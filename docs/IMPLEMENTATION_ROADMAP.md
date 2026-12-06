@@ -11,14 +11,18 @@
 
 | Item | Owner | Reference |
 |---|---|---|
-| Approve or amend the Phase 0 pack, especially the TB-xx recommendations | Team B lead | OPEN_DECISIONS §C |
-| Start the Docker Desktop engine (installed, not running) | Team B lead | SD-01 |
-| Python 3.13 via `uv python install 3.13`, or accept 3.12 | Team B lead | OD-23 |
+| Approve or amend the Phase 0 pack, especially the TB-xx recommendations | Team B lead | **Done** — TB-37, TB-50, TB-57 approved (OPEN_DECISIONS §C.0) |
+| Start the Docker Desktop engine | Team B lead | **Done** (SD-01) |
+| Python 3.13 via `uv python install 3.13`, or accept 3.12 | Team B lead | **Done** — 3.12 (OD-23, SD-08) |
 | Answer OD-11 and OD-12 before Phase 2 planning (staff creation scope; sign-in policy) | Owner | OPEN_DECISIONS §A |
 
 ---
 
 ## Phase 1 — Backend foundation
+
+> **Status: implemented on `phase-1/foundation`, awaiting review (CP-2).**
+> - **Scope as approved:** the audit foundation, server-side sessions and the security-state middleware were *designed* in Phase 1 (`design/SECURITY_ARCHITECTURE.md`) and move to Phase 2 for implementation (SD-06).
+> - **Additions** (designs only): transactional-outbox and locking designs (`design/RELIABILITY_AND_LOCKING.md`, proposals TB-65/TB-66) and the integration contract v0 (`api/CONVENTIONS.md`).
 
 - **Objective:** a Django 5.2 project that starts, connects to PostgreSQL 17 and has the conventions every module will use.
 - **Blocked by:** Docker engine running; OD-23.

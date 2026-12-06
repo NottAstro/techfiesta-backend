@@ -1,0 +1,75 @@
+# Reliability and Locking — Design
+
+**Status:** Phase 1 design document. Nothing in it is implemented.
+- The transactional outbox is proposal **TB-65** and the locking helpers are proposal **TB-66**. Both are **unapproved**.
+- This document records what the SRS requires and how each proposal would meet it, so the decision can be made before the first module that needs it (Phase 2 email; Phase 4.4 ledger).
+
+## 1. Transactional outbox (TB-65 — proposal)
+
+### 1.1 The problem
+Several SRS behaviours need *something to happen after a database change, reliably*:
+- email after signup, confirmation or cancellation (FR-CNT-13, FR-CNT-14 with recorded outcomes, FR-CNT-11 queued and rate-controlled);
+- later, notifications from payment and roster changes.
+
+The obvious implementation, `transaction.on_commit(lambda: task.delay(...))`, loses work in two cases:
+- the process dies between commit and enqueue;
+- the broker is unreachable at that moment.
+
+The business change is committed, the email never happens, and nothing records that it was lost. That conflicts with FR-CNT-14 (every email recorded with its delivery outcome).
+
+### 1.2 Proposed design
+| Element | Design |
+|---|---|
+| Table `OutboxMessage` | `id`; `topic` (e.g. `email.registration_confirmed`); `payload` JSONB with **IDs only, never secrets** (FR-DATA-25/29); `dedupe_key` (unique, nullable); `state` (`PENDING`, `PROCESSING`, `DONE`, `FAILED`, `DEAD`); `attempts`; `available_at`; `locked_until`; `last_error`; `created_at`; `processed_at` |
+| Writing | `outbox.enqueue(topic, payload, dedupe_key=None)` must run inside the business transaction; it asserts it is in an atomic block. Commit and message are one unit: both or neither |
+| Dispatching | A periodic job (Celery beat) plus an `on_commit` "kick" for low latency. It claims due rows with `SELECT … FOR UPDATE SKIP LOCKED LIMIT n`, so concurrent dispatchers never take the same row |
+| Delivery semantics | At least once. Handlers are idempotent, keyed on the message ID (e.g. the email log has a unique constraint on the outbox message) |
+| Failure | Exponential backoff via `available_at`; after N attempts the row becomes `DEAD` and is surfaced in operational health (FR-ANL-2 "failed email deliveries") |
+| Secrets | A payload validator refuses secret-looking keys. Credential emails (OTP, setup link, reset) carry only the account ID and purpose; the handler generates the credential at send time (TB-47) |
+
+### 1.3 SRS drivers
+- FR-CNT-11 (queued, rate-controlled, per-recipient outcome).
+- FR-CNT-14 (every email recorded and auditable).
+- FR-LDG-8 / §1.3 (one transaction per business event: the outbox row joins that transaction rather than adding a second system to keep consistent).
+- FR-PAY-7 (idempotent processing).
+
+### 1.4 If TB-65 is not approved
+Use `on_commit` enqueueing and record the email in the email log *before* enqueueing. The log's `PENDING` rows then show what may have been lost, and a manual resend path is needed. Simpler, but losses become visible rather than impossible.
+
+### 1.5 Test design
+- Rollback produces no message; commit produces exactly one.
+- Two dispatchers in parallel, as threads on separate connections, never process the same row.
+- A failing handler goes through retry, backoff and finally `DEAD`.
+- A secret key in a payload is refused.
+- A duplicate `dedupe_key` is a no-op.
+
+## 2. Locking (TB-66 — proposal)
+
+### 2.1 What the SRS requires
+| Requirement | Locking need |
+|---|---|
+| FR-LDG-9, AT-PAY-10 | Lock the participant's balance for any read-then-write; two spends must not both succeed |
+| FR-REG-5d, FR-REG-10, AT-REG-03f | Lock every affected event's capacity counter in one transaction; the last place goes to exactly one checkout |
+| FR-RDM-21, FR-DATA-13, AT-RDM-09 | Lock the inventory item; the last unit goes to exactly one redemption |
+| FR-PRD-18, FR-SQ-64b | Settlement and scheduled jobs are idempotent and must not run twice concurrently |
+| NFR-SYS-1 | Row-level locking available (verified in Phase 1: `tests/core/test_platform_capabilities.py`) |
+
+### 2.2 Proposed conventions and helpers
+- **Explicit transactions only.** `ATOMIC_REQUESTS` stays off; services open `transaction.atomic()` around exactly one business event.
+- **Fixed lock order** (ARCHITECTURE §6), so concurrent flows cannot deadlock. Acquire in this order, and only what is needed:
+  1. the participant balance row;
+  2. event capacity rows, by ascending ID;
+  3. inventory rows, by ascending ID;
+  4. the target business row.
+
+  Proposed helper: `lock_in_order(queryset)` runs `select_for_update().order_by("pk")`.
+- **Queues use `SKIP LOCKED`**, as in the outbox and in hold-expiry sweeps.
+- **Singleton jobs** take a transaction-scoped PostgreSQL advisory lock (`pg_try_advisory_xact_lock(hash(job name))`). A second concurrent run exits immediately, which covers the expiry sweep, settlement and roster lock.
+- **Timeouts:** `lock_timeout` (e.g. 3 s) and `statement_timeout` on the runtime connection, so a stuck lock degrades into a clear error rather than a hung request (NFR-SYS-2a spike points).
+- **Retry:** a bounded `retry_on_conflict` for deadlock (40P01) and serialization (40001) failures, re-running the whole transaction. Never partial retries.
+- **Isolation:** PostgreSQL's default READ COMMITTED plus explicit row locks. Any stronger isolation is decided per use case and documented.
+
+### 2.3 Dependencies and test design
+- **OD-05 (hold accounting) must be decided first.** The balance row's meaning depends on it.
+- **Tests:** two real connections or threads race for the last place, last stock unit and same balance (AT-REG-03f, AT-RDM-09, AT-PAY-10); an advisory-locked job refuses a second concurrent run; deadlock retry converges; `lock_timeout` surfaces as a clean error.
+- **If TB-66 is not approved:** each module implements its own locking against the same SRS requirements. The lock-order rule still applies, because it is the only way to avoid deadlocks between modules.

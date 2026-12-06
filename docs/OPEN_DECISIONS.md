@@ -45,7 +45,7 @@ Conflict IDs (`C-xx`) and gap IDs (`G-xx`) refer to `SRS_ANALYSIS.md` §4 and §
 | OD-20 | Does "first SideQuest" (first-completion reward, daily-challenge trigger) include the Mystery Quest? | 4.8 / 4.9 | See detail |
 | OD-21 | External typing platform | Not blocking v1 (Excel upload mandatory, A-67) | Choose before the festival; test the importer on a real export (§18.3) |
 | OD-22 | DigitalOcean deployment shape: App Platform or Droplet(s); managed Redis-compatible store | 7 | Decide during Phase 7 planning; confirm current DO offerings then |
-| OD-23 | Python 3.13 (not installed; stale launcher entry) or 3.12 (installed) for development | 1 | Install 3.13 via `uv python install 3.13` so dev matches the newest approved runtime; both are approved by A-78 |
+| OD-23 | Python 3.13 (not installed; stale launcher entry) or 3.12 (installed) for development | 1 | **Decided 2026-12-06: Python 3.12** (SD-08) |
 | OD-24 | Issue an SRS v1.5 errata for stale or defective text | None (documentation) | See detail. Engineering will follow the resolutions in `SRS_ANALYSIS.md` §4 meanwhile |
 | OD-25 | The empty nested `techfiesta-backend/techfiesta-backend/` folder seen at planning time | — | **Closed.** The folder was no longer present when Phase 0 began (removed outside this session). Phase 0 deleted nothing |
 | OD-26 | May a Proctor set an attempt to `DISQUALIFIED` directly, or only flag it? (C-28) | 4.8 | See detail |
@@ -202,7 +202,16 @@ Appendix B has **62** entries. B-53 … B-60 do not exist, and B-61 … B-70 app
 
 ## C. Engineering recommendations (TB-xx) — not established by the SRS
 
-Every item below is a **proposal**. Where the traceability matrix shows `PROPOSED: … (TB-xx)`, it refers to this table. **Owner decision?** is `Yes (OD-xx)` where the proposal embodies a business rule and needs explicit approval; `No` where it is an implementation choice within the latitude the SRS gives Team B ("the shapes are Team B's to settle", §15.4a). Even `No` items are open to your veto.
+Every item below is a **proposal** unless §C.0 records its approval. Where the traceability matrix shows `PROPOSED: … (TB-xx)`, it refers to this table. **Owner decision?** is `Yes (OD-xx)` where the proposal embodies a business rule and needs explicit approval; `No` where it is an implementation choice within the latitude the SRS gives Team B ("the shapes are Team B's to settle", §15.4a). Even `No` items are open to your veto.
+
+### C.0 Approval status (rule SD-07: nothing is implemented from a TB unless approved here, or independently required by the SRS)
+
+| TB | Status | Approved | Scope of approval | Implemented |
+|---|---|---|---|---|
+| TB-37 | **Approved, extended** | 2026-12-06 | Codes `NOT_FOUND`, `AUTHENTICATION_REQUIRED`, `SERVER_ERROR`, plus `METHOD_NOT_ALLOWED` (added at approval) | Phase 1: `backend/apps/core/errors.py` |
+| TB-50 | **Approved** | 2026-12-06 | Migration-owner and restricted runtime roles from Phase 1, treated as required by FR-DATA-6/16, FR-LDG-12, FR-AUD-3 | Phase 1: Compose init, `core.0001`, privilege reconciliation |
+| TB-57 | **Approved** | 2026-12-06 | Django project in `backend/` beside `admin-portal/`, `docs/`, `scripts/` | Phase 1 |
+| All others | Proposal | — | — | Not implemented |
 
 ### C.1 Proposed data entities and fields
 
@@ -283,6 +292,13 @@ Every item below is a **proposal**. Where the traceability matrix shows `PROPOSE
 | TB-60 | "Maximum total top-up per participant" is measured in rupees (paise), not coins | FR-TOP-6 | No |
 | TB-63 | Automated tests run against real PostgreSQL 17, never SQLite, because constraints, locks and triggers are Postgres-specific | FR-LDG-5, 9, 12 | No |
 
+### C.4 Reliability proposals (registered in Phase 1; designs in `docs/design/RELIABILITY_AND_LOCKING.md`)
+
+| TB | Proposal | Serves | If rejected | Owner decision? |
+|---|---|---|---|---|
+| TB-65 | Transactional outbox: messages written in the business transaction, dispatched with `SKIP LOCKED`, at-least-once delivery to idempotent handlers, backoff and dead-letter; no secrets in payloads | FR-CNT-11, FR-CNT-14, FR-LDG-8, FR-PAY-7 | `on_commit` enqueueing plus a pending email log; lost messages become visible rather than impossible | No |
+| TB-66 | Locking helpers: ordered `select_for_update`, advisory locks for singleton jobs, lock and statement timeouts, bounded deadlock/serialization retry | FR-LDG-9, FR-REG-5d, FR-REG-10, FR-RDM-21, FR-DATA-13, FR-PRD-18 | Each module implements its own locking; the lock-order rule still applies | No |
+
 ---
 
 ## D. Session decisions (2026-12-06)
@@ -294,3 +310,7 @@ Every item below is a **proposal**. Where the traceability matrix shows `PROPOSE
 | SD-03 | The owner supplies the original SRS file; it is committed unmodified | Done: commit `35d2267`, sha256 verified |
 | SD-04 | Execution scope limited to Phase 0; no Django, database, Redis or application code | This phase |
 | SD-05 | Work on the local branch `phase-0/srs-analysis`; no merge to `main`, no push | This phase |
+| SD-06 | Phase 1 *designs* the audit foundation, server-side sessions and the security-state middleware; they are *built* in Phase 2 | `docs/design/SECURITY_ARCHITECTURE.md` |
+| SD-07 | Every TB stays an unapproved proposal unless explicitly approved (§C.0) or independently required by the SRS. Approved: TB-37 (extended), TB-50, TB-57 | §C.0 |
+| SD-08 | OD-23: develop on Python 3.12 (installed); A-78 allows 3.12/3.13 | `backend/.python-version` |
+| SD-09 | CP-1: first migrations (`core.0001_runtime_role_privileges`, `accounts.0001_initial`) approved as generated, keeping Django's `last_login` column | Phase 1 Task 5 |

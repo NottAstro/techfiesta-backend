@@ -146,6 +146,11 @@ def test_lists_are_paginated_with_a_stable_total_count(client):
     assert last["next"] is None
 
 
+@pytest.mark.srs("FR-API-7", "FR-API-5")
+def test_a_page_past_the_end_returns_not_found(client):
+    assert_error_envelope(client.get("/api/_test/numbers", {"page_size": 3, "page": 9}), 404, "NOT_FOUND")
+
+
 # --- FR-API-8: timestamps --------------------------------------------------------------------------------
 
 

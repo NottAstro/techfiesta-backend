@@ -1,6 +1,18 @@
 # Architecture — Techfiesta '26 Backend & Admin Portal
 
-> **Proposed architecture. Nothing here is implemented.** Items tagged `TB-xx` are engineering recommendations registered in [OPEN_DECISIONS.md](OPEN_DECISIONS.md) §C, pending approval. Items tagged `SD-xx` were approved in the 2026-12-06 session. Everything else cites the SRS requirement that makes it mandatory. Where an open owner decision (`OD-xx`) affects a design, the design is shown as provisional.
+> **Proposed architecture.** Items tagged `TB-xx` are engineering recommendations registered in [OPEN_DECISIONS.md](OPEN_DECISIONS.md) §C, pending approval unless §C.0 records otherwise. Items tagged `SD-xx` were approved in the 2026-12-06 session. Everything else cites the SRS requirement that makes it mandatory. Where an open owner decision (`OD-xx`) affects a design, the design is shown as provisional.
+>
+> **Implemented so far (Phase 1, branch `phase-1/foundation`):**
+> - §3 repository layout (TB-57);
+> - the `core` and `accounts` apps of §4 (Account model only);
+> - §7 Argon2 hashing;
+> - §9 error envelope, catalogue (§15.5 + approved TB-37), pagination, timestamps and money fields;
+> - §10 owner/runtime roles and privilege reconciliation (TB-50);
+> - §11 Celery wiring (diagnostic task only);
+> - §14 HTTPS rejection;
+> - §15 log redaction.
+>
+> The detailed designs for Phase 2 are in [design/SECURITY_ARCHITECTURE.md](design/SECURITY_ARCHITECTURE.md) and [design/RELIABILITY_AND_LOCKING.md](design/RELIABILITY_AND_LOCKING.md). Everything else here is still a proposal.
 
 ## 1. Fixed inputs
 
