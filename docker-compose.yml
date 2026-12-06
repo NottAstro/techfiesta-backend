@@ -1,0 +1,63 @@
+# Local development infrastructure for the Techfiesta '26 backend (SD-01).
+# Everything is scoped to the "techfiesta" project and bound to 127.0.0.1 only.
+# Other Compose projects on this machine are never touched: do not run global prune or `down -v` elsewhere.
+#
+#   docker compose up -d db redis              # PostgreSQL 17 + Redis 7
+#   docker compose --profile workers up -d     # also the Celery worker (Celery does not support Windows)
+
+name: techfiesta
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${TF_DB_SUPERUSER_PASSWORD:?set TF_DB_SUPERUSER_PASSWORD in .env}
+      # Read by docker/postgres/init/01-roles.sql through psql \getenv.
+      TF_DB_NAME: ${TF_DB_NAME:-techfiesta}
+      TF_DB_OWNER_USER: ${TF_DB_OWNER_USER:-techfiesta_owner}
+      TF_DB_OWNER_PASSWORD: ${TF_DB_OWNER_PASSWORD:?set TF_DB_OWNER_PASSWORD in .env}
+      TF_DB_APP_USER: ${TF_DB_APP_USER:-techfiesta_app}
+      TF_DB_APP_PASSWORD: ${TF_DB_APP_PASSWORD:?set TF_DB_APP_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${TF_DB_PORT:-55432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7
+    ports:
+      - "127.0.0.1:${TF_REDIS_HOST_PORT:-56379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    profiles: ["workers"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    env_file: .env
+    environment:
+      # In-network addresses override the host-side values in .env.
+      TF_DB_HOST: db
+      TF_DB_PORT: "5432"
+      TF_REDIS_URL: redis://redis:6379/0
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
