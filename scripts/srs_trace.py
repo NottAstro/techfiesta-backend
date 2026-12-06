@@ -30,7 +30,7 @@ DEFAULT_MAP = ROOT / "docs" / "traceability" / "map.toml"
 MATRIX_PATH = ROOT / "docs" / "REQUIREMENT_TRACEABILITY.md"
 ANALYSIS_PATH = ROOT / "docs" / "SRS_ANALYSIS.md"
 DECISIONS_PATH = ROOT / "docs" / "OPEN_DECISIONS.md"
-TEST_ROOTS = [ROOT / "backend", ROOT / "tests"]
+TEST_ROOTS = [ROOT / "backend" / "tests"]
 
 BEGIN_MARK = "<!-- BEGIN GENERATED: srs_trace stats -->"
 END_MARK = "<!-- END GENERATED: srs_trace stats -->"
@@ -505,21 +505,88 @@ def origin_index(doc: Doc, mapping: Mapping) -> dict[str, list[str]]:
     return index
 
 
-def collect_tested_ats() -> dict[str, list[str]]:
-    found: dict[str, list[str]] = collections.defaultdict(list)
-    for root in TEST_ROOTS:
+MARKER_RE = re.compile(r"pytest\.mark\.srs\((.*?)\)", re.DOTALL)
+CITED_ID_RE = re.compile(rf"[\"']((?:{REQ_TOKEN})|AT-[A-Z]+-\d+[a-z]?)[\"']")
+SCOPE_RE = re.compile(r"scope\s*=\s*[\"'](\w+)[\"']")
+VALID_SCOPES = ("full", "infrastructure")
+
+
+@dataclasses.dataclass
+class Citations:
+    """What the test suite claims to prove, read statically from test files.
+
+    `full`  : requirement / AT IDs a test proves completely (test named test_AT_<AREA>_<NN>_…, or an
+              `@pytest.mark.srs(...)` marker with scope "full", the default).
+    `infra` : IDs proven only at infrastructure level (marker scope "infrastructure").
+    """
+
+    full: dict[str, list[str]]
+    infra: dict[str, list[str]]
+    unknown: list[tuple[str, str]]
+    bad_scopes: list[tuple[str, str]]
+
+
+def collect_test_citations(doc: Doc, roots: list[Path] | None = None) -> Citations:
+    full: dict[str, list[str]] = collections.defaultdict(list)
+    infra: dict[str, list[str]] = collections.defaultdict(list)
+    unknown: list[tuple[str, str]] = []
+    bad_scopes: list[tuple[str, str]] = []
+    for root in roots if roots is not None else TEST_ROOTS:
         if not root.exists():
             continue
-        for p in root.rglob("test*.py"):
+        for p in sorted(root.rglob("test_*.py")):
             try:
                 txt = p.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
+            rel = p.relative_to(ROOT).as_posix() if p.is_relative_to(ROOT) else p.as_posix()
             for m in re.finditer(r"def (test_\w+)", txt):
                 for t in TEST_AT_RE.finditer(m.group(1)):
                     aid = f"AT-{t.group(1)}-{t.group(2)}"
-                    found[aid].append(str(p.relative_to(ROOT)))
-    return found
+                    if aid in doc.ats:
+                        full[aid].append(rel)
+                    else:
+                        unknown.append((aid, rel))
+            for m in MARKER_RE.finditer(txt):
+                body = m.group(1)
+                sm = SCOPE_RE.search(body)
+                scope = sm.group(1) if sm else "full"
+                if scope not in VALID_SCOPES:
+                    bad_scopes.append((scope, rel))
+                    continue
+                target = full if scope == "full" else infra
+                for cid in CITED_ID_RE.findall(body):
+                    if cid in doc.reqs or cid in doc.ats:
+                        target[cid].append(rel)
+                    else:
+                        unknown.append((cid, rel))
+    return Citations(dict(full), dict(infra), unknown, bad_scopes)
+
+
+def requirement_status(rid: str, ats: list[str], cit: Citations) -> str:
+    """Tested only when the evidence is complete; anything weaker is Partial.
+
+    * Has SRS acceptance tests -> Tested only if every one of them is fully tested.
+    * Has none -> Tested only if a full-scope test cites the requirement directly.
+    * Any other evidence (infrastructure-scope citation, some but not all ATs, a direct citation while its
+      ATs are untested) -> Partial.
+    """
+    if ats:
+        if all(a in cit.full for a in ats):
+            return "Tested"
+    elif rid in cit.full:
+        return "Tested"
+    if rid in cit.full or rid in cit.infra or any(a in cit.full or a in cit.infra for a in ats):
+        return "Partial"
+    return "Pending"
+
+
+def at_status(aid: str, cit: Citations) -> str:
+    if aid in cit.full:
+        return "Tested"
+    if aid in cit.infra:
+        return "Partial"
+    return "Pending"
 
 
 # --------------------------------------------------------------------------- analysis
@@ -716,12 +783,17 @@ def cell(s: str | None) -> str:
 def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
     problems: list[str] = []
     origins = origin_index(doc, mapping)
-    tested = collect_tested_ats()
+    cit = collect_test_citations(doc)
+    for cid, where in cit.unknown:
+        problems.append(f"test cites an ID not defined in the SRS: {cid} ({where})")
+    for scope, where in cit.bad_scopes:
+        problems.append(f"srs marker with invalid scope {scope!r} ({where}); use one of {VALID_SCOPES}")
     ig = integrity(doc)
     at_by_req: dict[str, list[str]] = collections.defaultdict(list)
     for aid in doc.at_order:
         for rid in doc.ats[aid].req_ids:
             at_by_req[rid].append(aid)
+    statuses = {rid: requirement_status(rid, at_by_req.get(rid, []), cit) for rid in doc.req_order}
 
     L: list[str] = []
     L.append("# Requirement Traceability Matrix")
@@ -744,16 +816,17 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
     L.append("| **API** | The §15 endpoint(s). `PROPOSED: … (TB-xx)` marks an endpoint the SRS does not list. `None (…)` marks a deliberate absence the SRS requires. |")
     L.append("| **Permission / role** | §2.4 matrix cell(s) or §2.1.1 named permission; `System` = no human actor (job, consequence, webhook). |")
     L.append("| **Acceptance tests** | AT IDs whose §17 Req column cites this requirement (explicit citations only). `No SRS AT` = the SRS gives no acceptance test; Phase 6 must add one. |")
-    L.append("| **Status** | `Pending` until a test named `test_AT_<AREA>_<NN>_…` exists for one of its ATs, then `Tested`. Nothing is implemented in Phase 0. |")
+    L.append("| **Status** | Read from the test suite (`backend/tests`): a test named `test_AT_<AREA>_<NN>_…`, or an `@pytest.mark.srs(...)` marker, cites what it proves. **`Tested`** = complete evidence: every SRS acceptance test citing the requirement is fully tested, or, where the SRS gives none, a full-scope test cites it directly. **`Partial`** = some evidence only (infrastructure-scope tests, or not all of its ATs). **`Pending`** = no test yet. `Partial` is never reported as done. |")
     L.append("")
-    total_tested = sum(1 for rid in doc.req_order if any(a in tested for a in at_by_req.get(rid, [])))
+    status_counts = collections.Counter(statuses.values())
     unconfirmed_only = [
         rid for rid in doc.req_order
         if origins.get(rid)
         and all(lbl.startswith("B-") and lbl.endswith("(unconfirmed)") for lbl in origins[rid])
     ]
     L.append(f"**Coverage at generation time:** {len(doc.reqs)} requirements; {len(doc.reqs) - len(ig['no_at'])} cited by at least one SRS acceptance test; "
-             f"{len(ig['no_at'])} with `No SRS AT`; {total_tested} `Tested`; {len(doc.reqs) - total_tested} `Pending`; "
+             f"{len(ig['no_at'])} with `No SRS AT`; {status_counts['Tested']} `Tested`; "
+             f"{status_counts['Partial']} `Partial`; {status_counts['Pending']} `Pending`; "
              f"{len(unconfirmed_only)} resting only on unconfirmed builder's calls (§5).")
     L.append("")
     L.append("## Contents")
@@ -784,7 +857,7 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
                 problems.append(f"unmapped {field}: {rid} (§{r.section})")
         ats = at_by_req.get(rid, [])
         at_cell = ", ".join(ats) if ats else "No SRS AT"
-        status = "Tested" if any(a in tested for a in ats) else "Pending"
+        status = statuses[rid]
         orig = "; ".join(origins.get(rid, [])) or "—"
         summary = clean_md(r.text)
         if res.get("note"):
@@ -808,8 +881,7 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
             L.append("")
             L.append("| AT ID | Line | Test (abridged) | Req (as cited) | Status |")
             L.append("|---|---|---|---|---|")
-        status = "Tested" if aid in tested else "Pending"
-        L.append(f"| {aid} | L{a.line} | {clean_md(a.test, 120)} | {cell(a.req_raw)} | {status} |")
+        L.append(f"| {aid} | L{a.line} | {clean_md(a.test, 120)} | {cell(a.req_raw)} | {at_status(aid, cit)} |")
     L.append("")
 
     # 3. Non-ID content
