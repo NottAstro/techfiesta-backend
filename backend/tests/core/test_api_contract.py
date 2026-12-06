@@ -75,8 +75,30 @@ def test_application_errors_carry_their_code_message_status_and_fields(client):
 
 
 @pytest.mark.srs("FR-API-5")
-def test_unknown_api_path_returns_the_not_found_envelope(client):
+@pytest.mark.parametrize("debug", [False, True])
+def test_unknown_api_path_returns_the_not_found_envelope(client, settings, debug):
+    # Django skips handler404 when DEBUG is on, so the envelope must not depend on it.
+    settings.DEBUG = debug
     assert_error_envelope(client.get("/api/does-not-exist"), 404, "NOT_FOUND")
+
+
+@pytest.mark.srs("FR-API-5")
+@pytest.mark.parametrize("method", ["post", "put", "patch", "delete", "head", "options", "trace"])
+def test_unknown_api_path_is_not_found_for_every_method_even_without_a_csrf_token(settings, method):
+    # 404, not 403: an unrouted path has nothing to protect, matching handler404 in production.
+    settings.DEBUG = True
+    response = getattr(Client(enforce_csrf_checks=True), method)("/api/does-not-exist")
+    if method == "head":
+        assert response.status_code == 404
+    else:
+        assert_error_envelope(response, 404, "NOT_FOUND")
+
+
+def test_the_api_catch_all_is_the_last_root_route():
+    # A route added after it would be unreachable.
+    from config import urls as real_urls
+
+    assert real_urls.urlpatterns[-1].name == "api-not-found"
 
 
 @pytest.mark.srs("FR-API-5")

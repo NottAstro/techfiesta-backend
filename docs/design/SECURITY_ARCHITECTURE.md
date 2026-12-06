@@ -152,6 +152,7 @@ For every request: if the authenticated account's `security_state` is not `NONE`
 
 ### 5.3 The URL-walk test (AT-ACC-49)
 Iterate every registered URL pattern, including a test-only view added with no annotation, and call each as a restricted account. Every non-allowlisted route must return `PASSWORD_CHANGE_REQUIRED`, and each allowlisted route must not. This is what makes "a newly added endpoint is blocked by default" a tested property rather than a convention.
+- The walk includes the `/api/` catch-all (`api-not-found`), the route that gives unrouted paths the `NOT_FOUND` envelope even when `DEBUG` is on. It is not allowlisted, so a restricted account gets `PASSWORD_CHANGE_REQUIRED` there too. That is expected, not a bug.
 
 ### 5.4 Failure modes guarded against
 | Failure | Guard |

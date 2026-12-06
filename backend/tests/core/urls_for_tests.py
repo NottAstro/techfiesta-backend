@@ -104,7 +104,6 @@ def plain_django_crash(request):
 
 
 urlpatterns = [
-    *real_urls.urlpatterns,
     path("api/_test/validate", validate_submission),
     path("api/_test/api-error", raise_api_error),
     path("api/_test/not-authenticated", raise_not_authenticated),
@@ -115,6 +114,7 @@ urlpatterns = [
     path("api/_test/numbers", NumberList.as_view()),
     path("api/_test/plain-post", plain_django_post),
     path("api/_test/plain-crash", plain_django_crash),
+    *real_urls.urlpatterns,  # last, so the real /api catch-all cannot shadow the probes above
 ]
 
 handler404 = real_urls.handler404

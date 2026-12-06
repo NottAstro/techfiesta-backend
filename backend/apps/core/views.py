@@ -8,6 +8,7 @@ import redis
 from django.conf import settings
 from django.db import DatabaseError, connection
 from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -54,6 +55,12 @@ def health(request):
 
 def not_found(request, exception=None):
     return JsonResponse(error_body(ErrorCode.NOT_FOUND, "Not found."), status=404)
+
+
+@csrf_exempt  # it changes nothing; exempt so an unknown POST gets 404 (as handler404 gives), not a CSRF 403
+def unknown_api_path(request, *args, **kwargs):
+    """Every unrouted /api/* path. Routed explicitly because Django skips handler404 when DEBUG is on."""
+    return not_found(request)
 
 
 def server_error(request):
