@@ -9,11 +9,38 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def as_runtime_role(db):
+    """Context manager: run statements as the restricted runtime role inside the test's transaction.
+
+    Tests connect as the owner (it must create the test database), so privilege restrictions are proven by
+    switching to the real runtime role with SET LOCAL ROLE rather than assumed from configuration.
+    """
+    from django.conf import settings
+    from django.db import connection
+    from psycopg import sql
+
+    @contextmanager
+    def switch():
+        connection.ensure_connection()
+        role = sql.Identifier(settings.DB_RUNTIME_ROLE).as_string(connection.connection)
+        with connection.cursor() as cursor:
+            cursor.execute(f"SET LOCAL ROLE {role}")
+        try:
+            yield
+        finally:
+            with connection.cursor() as cursor:
+                cursor.execute("RESET ROLE")
+
+    return switch
 
 
 @pytest.fixture(scope="session")
