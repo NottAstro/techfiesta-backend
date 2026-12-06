@@ -1,0 +1,43 @@
+[project]
+name = "techfiesta-backend"
+version = "0.1.0"
+description = "Techfiesta '26 backend platform and Admin Portal API (SRS v1.4)."
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "argon2-cffi>=23.1",
+    "celery[redis]>=5.5",
+    "django>=5.2,<5.3",
+    "djangorestframework>=3.16",
+    "psycopg[binary]>=3.2",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "DJ", "S", "BLE"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "--strict-markers -ra"
+markers = [
+    "srs(*ids, scope): cites SRS requirement and acceptance-test IDs this test proves; scope is 'full' (default) or 'infrastructure'",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-django>=4.9",
+    "ruff>=0.8",
+]
