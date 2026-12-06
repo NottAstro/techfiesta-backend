@@ -17,7 +17,7 @@
 | **Acceptance tests** | AT IDs whose §17 Req column cites this requirement (explicit citations only). `No SRS AT` = the SRS gives no acceptance test; Phase 6 must add one. |
 | **Status** | Read from the test suite (`backend/tests`): a test named `test_AT_<AREA>_<NN>_…`, or an `@pytest.mark.srs(...)` marker, cites what it proves. **`Tested`** = complete evidence: every SRS acceptance test citing the requirement is fully tested, or, where the SRS gives none, a full-scope test cites it directly. **`Partial`** = some evidence only (infrastructure-scope tests, or not all of its ATs). **`Pending`** = no test yet. `Partial` is never reported as done. |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 0 `Tested`; 10 `Partial`; 642 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 1 `Tested`; 15 `Partial`; 636 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -55,7 +55,7 @@
 
 | Req ID | § (line) | Summary | Origin | Module | DB entity | API | Permission / role | Acceptance tests | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| FR-RBAC-1 | 2.1 (L290) | Every account must hold exactly one role. | A-05 | Access Control | Account (role) | PROPOSED: staff account endpoints (TB-32) | Admin (§2.4 Create staff accounts) | No SRS AT | Pending |
+| FR-RBAC-1 | 2.1 (L290) | Every account must hold exactly one role. | A-05 | Access Control | Account (role) | PROPOSED: staff account endpoints (TB-32) | Admin (§2.4 Create staff accounts) | No SRS AT | Partial |
 | FR-RBAC-2 | 2.1 (L292) | Staff accounts (Admin, Coin Manager, SideQuest Manager, Event Coordinator, Volunteer, Vendor) must be created by Admin. | — | Access Control | Account (role) | PROPOSED: staff account endpoints (TB-32) | Admin (§2.4 Create staff accounts) | No SRS AT | Pending |
 | FR-RBAC-3 | 2.1 (L294) | Every authorisation decision must be enforced server-side. | — | Access Control | — | All endpoints | Enforced server-side on every request | AT-RBAC-01 | Partial |
 | FR-RBAC-3a | 2.1.1 (L298) | Permissions must be a general catalogue, not a single Proctor flag. | B-21 (unconfirmed) | Access Control | PermissionGrant | POST /api/admin/permissions/grant · /revoke; PROPOSED: GET /api/admin/accounts/:id/grants (TB-42) | Admin; SQ Mgr and Event Coord for PROCTOR (§2.4 Grant / revoke Proctor permission) | No SRS AT | Pending |
@@ -86,14 +86,14 @@
 | FR-RBAC-14k | 2.5.1 (L596) | Staff must be able to use the participant password-reset flow (§6.2.3), since every staff account has an email address. | — | Identity & Accounts | EmailOtp, PasswordResetToken | POST /api/auth/password/reset/request · /verify · /complete | Staff (self) | AT-ACC-55 | Pending |
 | FR-RBAC-14l | 2.5.1 (L598) | Admin must be able to force a password reset on any staff account — for a suspected compromise, a shared credential, or a departing volunteer. | — | Identity & Accounts | Account (security_state); PROPOSED: AccountSession (TB-10) | POST /api/admin/accounts/:id/force-password-reset | Admin | AT-ACC-52 | Pending |
 | FR-RBAC-14m | 2.5.1 (L600) | Account creation, setup-link issue and consumption, temporary-password issue, the forced change, every later password change, and every Admin-forced reset must be… | — | Identity & Accounts | AuditLog | — | System | AT-ACC-44 | Pending |
-| FR-RBAC-14n | 2.5.2 (L606) | Every account must carry a security state: | A-22d | Access Control | Account (security_state); PROPOSED: AccountSession (TB-10) | All authenticated endpoints; allowlist: GET /api/auth/me, POST /api/auth/password/change, POST /api/auth/password/reset/*, POST /api/auth/logout | Single server-side enforcement layer (deny-by-default) | No SRS AT | Pending |
+| FR-RBAC-14n | 2.5.2 (L606) | Every account must carry a security state: | A-22d | Access Control | Account (security_state); PROPOSED: AccountSession (TB-10) | All authenticated endpoints; allowlist: GET /api/auth/me, POST /api/auth/password/change, POST /api/auth/password/reset/*, POST /api/auth/logout | Single server-side enforcement layer (deny-by-default) | No SRS AT | Partial |
 | FR-RBAC-14o | 2.5.2 (L615) | Enforcement must be deny-by-default and applied in one place — a single middleware or globally-applied permission class that every authenticated endpoint passes through. | A-22d; B-68 (unconfirmed) | Access Control | Account (security_state); PROPOSED: AccountSession (TB-10) | All authenticated endpoints; allowlist: GET /api/auth/me, POST /api/auth/password/change, POST /api/auth/password/reset/*, POST /api/auth/logout | Single server-side enforcement layer (deny-by-default) | AT-ACC-46, AT-ACC-47 | Pending |
 | FR-RBAC-14p | 2.5.2 (L621) | Only this narrow allowlist must remain reachable in a restricted state: | A-22d; B-68 (unconfirmed) | Access Control | Account (security_state); PROPOSED: AccountSession (TB-10) | All authenticated endpoints; allowlist: GET /api/auth/me, POST /api/auth/password/change, POST /api/auth/password/reset/*, POST /api/auth/logout | Single server-side enforcement layer (deny-by-default) | AT-ACC-48 | Pending |
 | FR-RBAC-14q | 2.5.2 (L630) | Enforcement must not depend on each endpoint opting in. | A-22d; B-68 (unconfirmed) | Access Control | Account (security_state); PROPOSED: AccountSession (TB-10) | All authenticated endpoints; allowlist: GET /api/auth/me, POST /api/auth/password/change, POST /api/auth/password/reset/*, POST /api/auth/logout | Single server-side enforcement layer (deny-by-default) | AT-ACC-49 | Pending |
 | FR-RBAC-14r | 2.5.2 (L634) | Redirecting the frontend to a password-change screen must not be treated as enforcement. | A-22d | Access Control | Account (security_state); PROPOSED: AccountSession (TB-10) | All authenticated endpoints; allowlist: GET /api/auth/me, POST /api/auth/password/change, POST /api/auth/password/reset/*, POST /api/auth/logout | Single server-side enforcement layer (deny-by-default) | AT-ACC-46, AT-ACC-50 | Pending |
 | FR-RBAC-14s | 2.5.2 (L636) | Clearing a security state must happen only as a consequence of the password actually changing, in the same transaction as the new password hash. | A-22d | Access Control | Account (security_state); PROPOSED: AccountSession (TB-10) | All authenticated endpoints; allowlist: GET /api/auth/me, POST /api/auth/password/change, POST /api/auth/password/reset/*, POST /api/auth/logout | Single server-side enforcement layer (deny-by-default) | AT-ACC-51 | Pending |
 | FR-RBAC-14t | 2.5.2 (L638) | On a security state being set or cleared, the account's existing sessions must be invalidated server-side (NFR-SEC-2), so a session established before the state changed… | A-22d | Access Control | Account (security_state); PROPOSED: AccountSession (TB-10) | All authenticated endpoints; allowlist: GET /api/auth/me, POST /api/auth/password/change, POST /api/auth/password/reset/*, POST /api/auth/logout | Single server-side enforcement layer (deny-by-default) | AT-ACC-52 | Pending |
-| NFR-SEC-1 | 2.5.2 (L640) | Passwords must be stored using a purpose-built password hashing function with a per-user salt and a deliberate work factor (bcrypt, scrypt or Argon2). | B-17 (unconfirmed) | Identity & Accounts | Account (password_hash, password_salt) | — | — | AT-ACC-14 | Partial |
+| NFR-SEC-1 | 2.5.2 (L640) | Passwords must be stored using a purpose-built password hashing function with a per-user salt and a deliberate work factor (bcrypt, scrypt or Argon2). | B-17 (unconfirmed) | Identity & Accounts | Account (password_hash, password_salt) | — | — | AT-ACC-14 | Tested |
 | NFR-SEC-2 | 2.5.2 (L644) | Sessions must carry the account's role and active permissions, must expire after an Admin-configurable period of inactivity, and must be invalidated server-side on… | — | Access Control | PROPOSED: AccountSession (TB-10) | POST /api/auth/logout; all authenticated endpoints | System | No SRS AT | Pending |
 | NFR-SEC-2a | 2.5.2 (L646) | Session invalidation must be destructive on the server — the session record is deleted or marked unusable, so a subsequent request bearing that session identifier is… | A-22e | Access Control | PROPOSED: AccountSession (TB-10) | All authenticated endpoints | System | AT-ACC-54 | Pending |
 | NFR-SEC-3 | 2.5.2 (L648) | Staff sessions used on shared festival devices must support explicit sign-out and must have a shorter default inactivity timeout than participant sessions. | — | Access Control | PROPOSED: AccountSession (TB-10); PROPOSED: PlatformSettings (TB-02) | POST /api/auth/logout | Staff | No SRS AT | Pending |
@@ -252,11 +252,11 @@
 |---|---|---|---|---|---|---|---|---|---|
 | FR-TEAM-1 | 6.1 (L1387) | Only an account in state `ACTIVE` counts as activated for the purposes of team confirmation (FR-REG-7). | — | Identity & Accounts | Account (state) | GET /api/auth/me | System | No SRS AT | Pending |
 | FR-TEAM-2 | 6.2.1 (L1393) | Signup must begin by asking whether the applicant is an NMIMS student. | A-22 | Identity & Accounts | Account, EmailOtp | POST /api/auth/signup/nmims; POST /api/auth/otp/verify; POST /api/auth/otp/resend | Public | No SRS AT | Pending |
-| FR-TEAM-3 | 6.2.1 (L1395) | For an NMIMS applicant, the system must collect: | A-22 | Identity & Accounts | Account; PROPOSED: Campus (TB-01) | POST /api/auth/signup/nmims; POST /api/auth/otp/verify; POST /api/auth/otp/resend | Public | AT-ACC-08 | Pending |
+| FR-TEAM-3 | 6.2.1 (L1395) | For an NMIMS applicant, the system must collect: | A-22 | Identity & Accounts | Account; PROPOSED: Campus (TB-01) | POST /api/auth/signup/nmims; POST /api/auth/otp/verify; POST /api/auth/otp/resend | Public | AT-ACC-08 | Partial |
 | FR-TEAM-4 | 6.2.1 (L1409) | On submission, the account is created in `PENDING_OTP` and an OTP is sent to the college email address. | A-22 | Identity & Accounts | Account, EmailOtp | POST /api/auth/signup/nmims; POST /api/auth/otp/verify; POST /api/auth/otp/resend | Public | AT-ACC-01, AT-ACC-02 | Pending |
 | FR-TEAM-5 | 6.2.1 (L1411) | OTP handling must follow NFR-SEC-9: single-use, Admin-configurable expiry, invalidated on use, request-rate-limited, with a cooling-off lock after repeated failures. | — | Identity & Accounts | Account, EmailOtp | POST /api/auth/signup/nmims; POST /api/auth/otp/verify; POST /api/auth/otp/resend | Public | No SRS AT | Pending |
 | FR-TEAM-6 | 6.2.1 (L1413) | An account in `PENDING_OTP` must be able to request a fresh OTP, subject to rate limits. | — | Identity & Accounts | Account, EmailOtp | POST /api/auth/signup/nmims; POST /api/auth/otp/verify; POST /api/auth/otp/resend | Public | No SRS AT | Pending |
-| FR-TEAM-7 | 6.2.1 (L1415) | Email addresses and SAP IDs must each be unique platform-wide. | — | Identity & Accounts | Account, EmailOtp | POST /api/auth/signup/nmims; POST /api/auth/otp/verify; POST /api/auth/otp/resend | Public | AT-ACC-06, AT-ACC-07 | Pending |
+| FR-TEAM-7 | 6.2.1 (L1415) | Email addresses and SAP IDs must each be unique platform-wide. | — | Identity & Accounts | Account, EmailOtp | POST /api/auth/signup/nmims; POST /api/auth/otp/verify; POST /api/auth/otp/resend | Public | AT-ACC-06, AT-ACC-07 | Partial |
 | FR-TEAM-8 | 6.2.2 (L1419) | An applicant who is not an NMIMS student must be presented a separate form. | A-22a | Identity & Accounts | Account, EmailOtp; PROPOSED: StoredFile (TB-11) | POST /api/auth/signup/external; POST /api/auth/otp/verify | Public | AT-ACC-10 | Pending |
 | FR-TEAM-8a | 6.2.2 (L1421) | External signup must follow the same OTP email-verification process as the NMIMS path (FR-TEAM-4 to FR-TEAM-6, NFR-SEC-9): the account is created `PENDING_OTP`, an OTP… | A-22a | Identity & Accounts | Account, EmailOtp; PROPOSED: StoredFile (TB-11) | POST /api/auth/signup/external; POST /api/auth/otp/verify | Public | AT-ACC-18, AT-ACC-19 | Pending |
 | FR-TEAM-8b | 6.2.2 (L1423) | An external application must not appear in the Admin approval queue until its email is verified. | A-22a | Identity & Accounts | Account, EmailOtp; PROPOSED: StoredFile (TB-11) | POST /api/auth/signup/external; POST /api/auth/otp/verify | Public | AT-ACC-18 | Pending |
@@ -756,9 +756,9 @@
 | FR-DATA-19 | 16.3 (L3783) | Every monetary value must be stored as an integer in paise. | — | Data (cross-cutting) | All entities | — | — | No SRS AT | Pending |
 | FR-DATA-20 | 16.3 (L3785) | Every timestamp must be stored with timezone information. | B-14 (unconfirmed) | Data (cross-cutting) | All entities | — | — | No SRS AT | Partial |
 | FR-DATA-21 | 16.3 (L3787) | Soft deletion must be used for configuration entities that settled records reference — events, challenge definitions, inventory items — so that history remains… | B-19 (unconfirmed) | Data (cross-cutting) | All entities | — | — | No SRS AT | Pending |
-| FR-DATA-22 | 16.3 (L3789) | Every table whose rows are created by a user action must carry `created_at` and, where mutable, `updated_at`. | — | Data (cross-cutting) | All entities | — | — | No SRS AT | Pending |
+| FR-DATA-22 | 16.3 (L3789) | Every table whose rows are created by a user action must carry `created_at` and, where mutable, `updated_at`. | — | Data (cross-cutting) | All entities | — | — | No SRS AT | Partial |
 | FR-DATA-23 | 16.3 (L3791) | Uploaded file references (`*_ref` fields) must point to storage outside the web root, with system-generated filenames (FR-SEC-1). | — | Data (cross-cutting) | *_ref fields; PROPOSED: StoredFile (TB-11) | — | — | No SRS AT | Pending |
-| FR-DATA-24 | 16.3 (L3793) | The database must enforce referential integrity with foreign keys. | — | Data (cross-cutting) | All entities | — | — | No SRS AT | Pending |
+| FR-DATA-24 | 16.3 (L3793) | The database must enforce referential integrity with foreign keys. | — | Data (cross-cutting) | All entities | — | — | No SRS AT | Partial |
 
 ### §18 Deployment and Release Checklist
 
@@ -783,13 +783,13 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-ACC-05 | L3808 | OTP requested repeatedly | NFR-SEC-9 | Pending |
 | AT-ACC-06 | L3809 | Signup with an email already registered | FR-TEAM-7 | Pending |
 | AT-ACC-07 | L3810 | Signup with a SAP ID already registered | FR-TEAM-7 | Pending |
-| AT-ACC-08 | L3811 | SAP ID of 7 digits submitted | FR-TEAM-3 | Pending |
+| AT-ACC-08 | L3811 | SAP ID of 7 digits submitted | FR-TEAM-3 | Partial |
 | AT-ACC-09 | L3812 | External signup without ID document | FR-TEAM-10 | Pending |
 | AT-ACC-10 | L3813 | External signup with all details | FR-TEAM-8, FR-TEAM-11 | Pending |
 | AT-ACC-11 | L3814 | Admin approves an external request | FR-TEAM-12 | Pending |
 | AT-ACC-12 | L3815 | Admin rejects an external request | FR-TEAM-13 | Pending |
 | AT-ACC-13 | L3816 | `PENDING_APPROVAL` account attempts to pay | FR-TEAM-15 | Pending |
-| AT-ACC-14 | L3817 | Password stored | NFR-SEC-1 | Pending |
+| AT-ACC-14 | L3817 | Password stored | NFR-SEC-1 | Tested |
 | AT-ACC-15 | L3818 | Participant changes email | FR-TEAM-50 | Pending |
 | AT-ACC-16 | L3819 | Unique User IDs of several accounts compared | FR-TEAM-19 | Pending |
 | AT-ACC-17 | L3820 | `SUSPENDED` account attempts to register, earn or spend | §6.1 | Pending |
