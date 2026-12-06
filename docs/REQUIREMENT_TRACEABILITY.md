@@ -17,7 +17,7 @@
 | **Acceptance tests** | AT IDs whose §17 Req column cites this requirement (explicit citations only). `No SRS AT` = the SRS gives no acceptance test; Phase 6 must add one. |
 | **Status** | Read from the test suite (`backend/tests`): a test named `test_AT_<AREA>_<NN>_…`, or an `@pytest.mark.srs(...)` marker, cites what it proves. **`Tested`** = complete evidence: every SRS acceptance test citing the requirement is fully tested, or, where the SRS gives none, a full-scope test cites it directly. **`Partial`** = some evidence only (infrastructure-scope tests, or not all of its ATs). **`Pending`** = no test yet. `Partial` is never reported as done. |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 1 `Tested`; 18 `Partial`; 633 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 9 `Tested`; 19 `Partial`; 624 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -149,9 +149,9 @@
 | FR-AUD-4 | 3.4.3 (L911) | Admin must be able to view, filter and export the full audit history: by actor, by participant, by action type, by module, by correlation ID and by date range. | — | Audit | AuditLog | PROPOSED: GET /api/admin/audit with filters (TB-33); GET /api/admin/exports/* | Admin (§2.4 View full audit log) | No SRS AT | Pending |
 | FR-AUD-5 | 3.4.3 (L913) | Every staff role must be able to view their own action history, so that staff can account for their own work. | — | Audit | AuditLog | PROPOSED: GET /api/audit/mine (TB-33) | Every role (§2.4 View own action history) | AT-AUD-04 | Pending |
 | FR-AUD-6 | 3.4.3 (L915) | The audit log must support "watching the watchers" review: Admin must be able to see per-actor action counts and flag rates, so that an outlier — one Proctor flagging a… | — | Analytics | AuditLog | GET /api/admin/reports/* | Admin | AT-AUD-05 | Pending |
-| NFR-SEC-5 | 3.5 (L919) | All traffic must be served over HTTPS. The system must reject plaintext HTTP. | — | Security (cross-cutting) | — | All endpoints | — | AT-SEC-01 | Pending |
+| NFR-SEC-5 | 3.5 (L919) | All traffic must be served over HTTPS. The system must reject plaintext HTTP. | — | Security (cross-cutting) | — | All endpoints | — | AT-SEC-01 | Tested |
 | NFR-SEC-6 | 3.5 (L921) | All input must be validated server-side against an explicit schema. | — | Security (cross-cutting) | — | All endpoints | — | AT-SEC-02 | Pending |
-| NFR-SEC-7 | 3.5 (L923) | The system must be protected against SQL injection (parameterised queries only), cross-site scripting (output encoding on all admin-rendered views), and cross-site… | — | Security (cross-cutting) | — | All endpoints | — | AT-SEC-03, AT-SEC-04, AT-SEC-05 | Pending |
+| NFR-SEC-7 | 3.5 (L923) | The system must be protected against SQL injection (parameterised queries only), cross-site scripting (output encoding on all admin-rendered views), and cross-site… | — | Security (cross-cutting) | — | All endpoints | — | AT-SEC-03, AT-SEC-04, AT-SEC-05 | Partial |
 | NFR-SEC-8 | 3.5 (L925) | Rate limits must apply to: authentication, OTP requests and verification, QR scanning, redemption initiation, top-up initiation, result upload, and all public content… | — | Security (cross-cutting) | — | Auth, OTP, QR scan, redemption, top-up, result upload and public content endpoints | — | No SRS AT | Pending |
 | NFR-SEC-9 | 3.5 (L927) | OTP codes must be single-use, must expire within an Admin-configurable window (recommended 10 minutes), and must be invalidated on successful verification. | — | Identity & Accounts | EmailOtp | POST /api/auth/otp/verify; POST /api/auth/otp/resend; POST /api/auth/password/reset/* | Public | AT-ACC-03, AT-ACC-04, AT-ACC-05 | Pending |
 | FR-SEC-1 | 3.5 (L929) | Uploaded files (result files, evidence, ID documents, sponsor logos) must be validated for type and size, must be stored outside the web root, and must not be served… | — | Security (cross-cutting) | PROPOSED: StoredFile (TB-11); *_ref fields | Upload endpoints (signup/external, results/import, evidence, sponsor logos, speaker photos) | — | AT-SEC-06, AT-SEC-07 | Pending |
@@ -677,15 +677,15 @@
 
 | Req ID | § (line) | Summary | Origin | Module | DB entity | API | Permission / role | Acceptance tests | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| FR-API-1 | 15.1 (L3041) | All APIs must be JSON over HTTPS, under the base path `/api`. | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Pending |
+| FR-API-1 | 15.1 (L3041) | All APIs must be JSON over HTTPS, under the base path `/api`. | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Tested |
 | FR-API-2 | 15.1 (L3043) | Endpoints must fall into three access classes: | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Pending |
 | FR-API-3 | 15.1 (L3051) | Every state-changing request must be authorised server-side against the caller's role and permissions (FR-RBAC-3). | — | API (cross-cutting) | — | All endpoints | Server-side role and permission check on every state-changing request | No SRS AT | Partial |
-| FR-API-4 | 15.1 (L3053) | Errors must return per-field messages keyed to the same field names as the request payload, plus a general `message`, so the frontend can display errors against the… | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Pending |
-| FR-API-5 | 15.1 (L3067) | Error responses must carry a machine-readable `code` from the catalogue in §15.5, so the frontend can distinguish failure kinds without parsing prose. | B-20 (unconfirmed) | API (cross-cutting) | — | All endpoints | — | No SRS AT | Pending |
+| FR-API-4 | 15.1 (L3053) | Errors must return per-field messages keyed to the same field names as the request payload, plus a general `message`, so the frontend can display errors against the… | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Tested |
+| FR-API-5 | 15.1 (L3067) | Error responses must carry a machine-readable `code` from the catalogue in §15.5, so the frontend can distinguish failure kinds without parsing prose. | B-20 (unconfirmed) | API (cross-cutting) | — | All endpoints | — | No SRS AT | Tested |
 | FR-API-6 | 15.1 (L3069) | Mutating endpoints that could be retried — registration submission, payment initiation, redemption confirmation, result import — must accept a client-supplied… | — | API (cross-cutting) | PROPOSED: IdempotencyRecord (TB-17) | POST /api/registrations; POST /api/payments/initiate; POST /api/vendor/redemptions/confirm; POST /api/staff/sidequest/results/import | — | No SRS AT | Pending |
-| FR-API-7 | 15.1 (L3071) | List endpoints must support pagination, and must return a stable total count. | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Pending |
-| FR-API-8 | 15.1 (L3073) | All timestamps must be ISO 8601 with offset. | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Partial |
-| FR-API-9 | 15.1 (L3075) | Monetary amounts must be integers in paise. | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Pending |
+| FR-API-7 | 15.1 (L3071) | List endpoints must support pagination, and must return a stable total count. | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Tested |
+| FR-API-8 | 15.1 (L3073) | All timestamps must be ISO 8601 with offset. | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Tested |
+| FR-API-9 | 15.1 (L3075) | Monetary amounts must be integers in paise. | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Tested |
 | FR-API-10 | 15.1 (L3077) | Public content endpoints must be cacheable, with cache headers and ETags, because they are hit by every visitor on every page load. | — | API (cross-cutting) | — | Public content endpoints (§15.3) | Public | No SRS AT | Pending |
 | FR-API-11 | 15.2 (L3081) | Authentication endpoints must preserve the response shape Team A's `src/lib/auth.js` already assumes — `{ ok, error, field }` — so that swapping their localStorage… | — | Identity & Accounts | Account | §15.2 authentication endpoints | Public / authenticated self | No SRS AT | Pending |
 | FR-API-12 | 15.2 (L3101) | `GET /api/auth/me` must return the account state (§6.1), so the frontend can tell a `PENDING_OTP` account why it cannot register. | — | Identity & Accounts | Account | GET /api/auth/me | Authenticated (any state) | No SRS AT | Pending |
@@ -711,7 +711,7 @@
 | FR-API-27 | 15.4.4 (L3245) | `POST /api/redemptions` must be refused where available balance is insufficient, stock is zero, the vendor is suspended, or the configured coin expiry has passed — each… | — | Redemption | Redemption, Hold, InventoryItem, Vendor | POST /api/redemptions | Participant (own) | No SRS AT | Pending |
 | FR-API-31a | 15.4a (L3280) | Staff endpoints used on the day — check-in scanning, lab check-in, attempt start, redemption confirmation — must be usable from a mobile web browser on a volunteer's own… | B-28 (unconfirmed) | API (cross-cutting) | — | Staff endpoints (§15.4a) | Staff (role-checked) | AT-API-02 | Pending |
 | FR-API-31b | 15.4a (L3282) | Every staff endpoint that scans or looks up a participant must degrade to manual key entry (SAP ID or Unique User ID), so a failed camera or an unreadable code never… | B-28 (unconfirmed) | API (cross-cutting) | — | Staff endpoints (§15.4a) | Staff (role-checked) | AT-API-01 | Pending |
-| FR-API-28 | 15.5 (L3288) | The system must distinguish at least these failure kinds by `code`: | B-20 (unconfirmed) | API (cross-cutting) | — | All endpoints (error code catalogue) | — | No SRS AT | Pending |
+| FR-API-28 | 15.5 (L3288) | The system must distinguish at least these failure kinds by `code`: | B-20 (unconfirmed) | API (cross-cutting) | — | All endpoints (error code catalogue) | — | No SRS AT | Tested |
 | FR-API-29 | 15.6 (L3338) | Every rule Team A's form enforces must be independently enforced server-side. | — | API (cross-cutting) | — | POST /api/registrations; POST /api/registrations/validate; POST /api/auth/signup/*; PATCH /api/auth/profile | System | AT-SEC-02 | Pending |
 | FR-API-30 | 15.6 (L3356) | The server must additionally enforce what the frontend cannot: duplicate registration, capacity, eligibility from configuration, account activation state, team type… | — | API (cross-cutting) | — | POST /api/registrations; POST /api/registrations/validate; POST /api/auth/signup/*; PATCH /api/auth/profile | System | No SRS AT | Pending |
 | FR-API-31 | 15.7 (L3378) | Until items 1, 2, 3 and 10 are implemented on the frontend, registration cannot function end to end. | B-11 (unconfirmed) | API (cross-cutting) | — | §15.7 items 1, 2, 3 and 10 (Team A frontend) | Team A (frontend change) | No SRS AT | Pending |
@@ -753,7 +753,7 @@
 | FR-DATA-16 | 16.2 (L3773) | The audit table must be append-only at the database privilege level, as the ledger is (FR-AUD-3, FR-DATA-6). | — | Audit | AuditLog (INSERT/SELECT only for app role) | — | No role may update or delete | AT-RBAC-15 | Partial |
 | FR-DATA-17 | 16.2 (L3775) | Indexes must support retrieval by actor, by participant, by correlation ID, by action type and by date range (FR-AUD-4). | — | Audit | AuditLog (indexes) | — | — | No SRS AT | Pending |
 | FR-DATA-18 | 16.2 (L3779) | Configuration must be versioned. | — | Configuration | Configuration — PROPOSED: PlatformSettings + history (TB-02) | — | — | No SRS AT | Pending |
-| FR-DATA-19 | 16.3 (L3783) | Every monetary value must be stored as an integer in paise. | — | Data (cross-cutting) | All entities | — | — | No SRS AT | Pending |
+| FR-DATA-19 | 16.3 (L3783) | Every monetary value must be stored as an integer in paise. | — | Data (cross-cutting) | All entities | — | — | No SRS AT | Partial |
 | FR-DATA-20 | 16.3 (L3785) | Every timestamp must be stored with timezone information. | B-14 (unconfirmed) | Data (cross-cutting) | All entities | — | — | No SRS AT | Partial |
 | FR-DATA-21 | 16.3 (L3787) | Soft deletion must be used for configuration entities that settled records reference — events, challenge definitions, inventory items — so that history remains… | B-19 (unconfirmed) | Data (cross-cutting) | All entities | — | — | No SRS AT | Pending |
 | FR-DATA-22 | 16.3 (L3789) | Every table whose rows are created by a user action must carry `created_at` and, where mutable, `updated_at`. | — | Data (cross-cutting) | All entities | — | — | No SRS AT | Partial |
@@ -1141,7 +1141,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 
 | AT ID | Line | Test (abridged) | Req (as cited) | Status |
 |---|---|---|---|---|
-| AT-SEC-01 | L4169 | Plain HTTP request | NFR-SEC-5 | Pending |
+| AT-SEC-01 | L4169 | Plain HTTP request | NFR-SEC-5 | Tested |
 | AT-SEC-02 | L4170 | Every frontend validation rule bypassed by calling the API directly | NFR-SEC-6, FR-API-29 | Pending |
 | AT-SEC-03 | L4171 | SQL injection attempted in every text input | NFR-SEC-7 | Pending |
 | AT-SEC-04 | L4172 | Script tag submitted and rendered in an admin view | NFR-SEC-7 | Pending |

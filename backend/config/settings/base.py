@@ -88,7 +88,15 @@ REST_FRAMEWORK = {
     # (FR-RBAC-3, FR-API-3).
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # Every error leaves as {"ok": false, "message", "code", "errors"} (FR-API-4, FR-API-5).
+    "EXCEPTION_HANDLER": "apps.core.exception_handler.handle_exception",
+    # Lists carry a stable total count (FR-API-7).
+    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.EnvelopePageNumberPagination",
+    "PAGE_SIZE": 50,
 }
+
+# CSRF failures keep the JSON envelope (NFR-SEC-7, FR-API-5).
+CSRF_FAILURE_VIEW = "apps.core.views.csrf_failure"
 
 # --- Celery (A-78, NFR-SYS-1) -----------------------------------------------------------------------------
 CELERY_BROKER_URL = env("TF_REDIS_URL")
