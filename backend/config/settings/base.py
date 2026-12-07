@@ -24,6 +24,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "apps.core",
     "apps.accounts",
+    "apps.audit",
 ]
 # django.contrib.admin is deliberately not installed (Phase 1 assumption A5): §16.2 Account defines no
 # is_staff / is_superuser fields, and the Admin Portal is the only administrative UI (FR-SYS-2).

@@ -13,7 +13,7 @@ verifies the result; the `check_db_privileges` command reports it.
 from __future__ import annotations
 
 from django.conf import settings
-from django.db import connections
+from django.db import connections, transaction
 
 APPEND_ONLY_TABLES: set[str] = set()
 
@@ -32,14 +32,16 @@ def _identifier(connection, name: str) -> str:
 def reconcile_privileges(using: str = "default") -> None:
     """Grant DML on every table and sequence to the runtime role, then revoke mutation on append-only tables.
 
-    Must run as the owner role: only a table's owner can grant on it.
+    Must run as the owner role: only a table's owner can grant on it. Runs as one transaction, so no other
+    session ever sees the moment between the blanket GRANT and the append-only REVOKE, and a failure part-way
+    leaves the privileges exactly as they were.
     """
     connection = connections[using]
     if connection.vendor != "postgresql":
         return
     connection.ensure_connection()
     app = _identifier(connection, settings.DB_RUNTIME_ROLE)
-    with connection.cursor() as cursor:
+    with transaction.atomic(using=using), connection.cursor() as cursor:
         cursor.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {app}")
         cursor.execute(f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {app}")
         for table in sorted(APPEND_ONLY_TABLES):

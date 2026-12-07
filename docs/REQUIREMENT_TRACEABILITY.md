@@ -17,7 +17,7 @@
 | **Acceptance tests** | AT IDs whose §17 Req column cites this requirement (explicit citations only). `No SRS AT` = the SRS gives no acceptance test; Phase 6 must add one. |
 | **Status** | Read from the test suite (`backend/tests`): a test named `test_AT_<AREA>_<NN>_…`, or an `@pytest.mark.srs(...)` marker, cites what it proves. **`Tested`** = complete evidence: every SRS acceptance test citing the requirement is fully tested, or, where the SRS gives none, a full-scope test cites it directly. **`Partial`** = some evidence only (infrastructure-scope tests, or not all of its ATs). **`Pending`** = no test yet. `Partial` is never reported as done. |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 9 `Tested`; 19 `Partial`; 624 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 12 `Tested`; 21 `Partial`; 619 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -71,7 +71,7 @@
 | FR-RBAC-10 | 2.3 (L485) | Every Proctor action must be recorded immutably with proctor identity, terminal ID, session ID, event ID, participant ID, timestamp, action and reason. | — | Access Control | AuditLog | Proctor endpoints (§15.4a) | PROCTOR | AT-SQ-29 | Pending |
 | FR-RBAC-11 | 2.3 (L487) | Proctor actions must be strictly additive. | — | Access Control | ProctorFlag (append-only), AuditLog | POST /api/staff/sidequest/attempts/:id/flag | PROCTOR (additive only) | AT-RBAC-07, AT-RBAC-08, AT-RBAC-09 | Pending |
 | FR-RBAC-12 | 2.3 (L491) | A clean automated or external-software result must not override a valid physical Proctor flag. | — | SideQuest | Attempt, ProctorFlag | POST /api/staff/sidequest/attempts/:id/review | SQ Mgr; Event Coord with SIDEQUEST_REVIEW | AT-SQ-25 | Pending |
-| FR-RBAC-13 | 2.4 (L556) | The bottom two rows are absolute. | — | Access Control | LedgerEntry, AuditLog (database privileges) | None (no update/delete path) | No role, including Admin | AT-RBAC-14 | Pending |
+| FR-RBAC-13 | 2.4 (L556) | The bottom two rows are absolute. | — | Access Control | LedgerEntry, AuditLog (database privileges) | None (no update/delete path) | No role, including Admin | AT-RBAC-14 | Partial |
 | FR-RBAC-14 | 2.5 (L560) | Staff and participants authenticate with credentials issued to their account. | — | Identity & Accounts | Account | POST /api/auth/login | Public (unauthenticated) | No SRS AT | Pending |
 | FR-RBAC-14a | 2.5.1 (L568) | Admin must be able to create a staff account without setting or seeing a password. | A-22c | Identity & Accounts | Account (security_state), CredentialSetupToken | PROPOSED: POST /api/admin/accounts (TB-32); POST /api/admin/accounts/:id/credential-setup; POST /api/auth/password/setup | Admin | AT-ACC-36 | Pending |
 | FR-RBAC-14b | 2.5.1 (L570) | The setup link must be single-use, must expire within an Admin-configurable window (recommended 24 hours), must be stored hashed, and must be consumed in the same… | A-22c | Identity & Accounts | Account (security_state), CredentialSetupToken | POST /api/admin/accounts/:id/credential-setup; POST /api/auth/password/setup | Admin | AT-ACC-38, AT-ACC-39, AT-ACC-40 | Pending |
@@ -85,7 +85,7 @@
 | FR-RBAC-14j | 2.5.1 (L594) | A staff member must be required to set or change their password before any other action is possible (§2.5.2). | A-22c; B-61 (unconfirmed) | Identity & Accounts | Account (security_state), CredentialSetupToken | POST /api/auth/password/setup; POST /api/auth/password/change | Staff (self) | No SRS AT | Pending |
 | FR-RBAC-14k | 2.5.1 (L596) | Staff must be able to use the participant password-reset flow (§6.2.3), since every staff account has an email address. | — | Identity & Accounts | EmailOtp, PasswordResetToken | POST /api/auth/password/reset/request · /verify · /complete | Staff (self) | AT-ACC-55 | Pending |
 | FR-RBAC-14l | 2.5.1 (L598) | Admin must be able to force a password reset on any staff account — for a suspected compromise, a shared credential, or a departing volunteer. | — | Identity & Accounts | Account (security_state); PROPOSED: AccountSession (TB-10) | POST /api/admin/accounts/:id/force-password-reset | Admin | AT-ACC-52 | Pending |
-| FR-RBAC-14m | 2.5.1 (L600) | Account creation, setup-link issue and consumption, temporary-password issue, the forced change, every later password change, and every Admin-forced reset must be… | — | Identity & Accounts | AuditLog | — | System | AT-ACC-44 | Pending |
+| FR-RBAC-14m | 2.5.1 (L600) | Account creation, setup-link issue and consumption, temporary-password issue, the forced change, every later password change, and every Admin-forced reset must be… | — | Identity & Accounts | AuditLog | — | System | AT-ACC-44 | Partial |
 | FR-RBAC-14n | 2.5.2 (L606) | Every account must carry a security state: | A-22d | Access Control | Account (security_state); PROPOSED: AccountSession (TB-10) | All authenticated endpoints; allowlist: GET /api/auth/me, POST /api/auth/password/change, POST /api/auth/password/reset/*, POST /api/auth/logout | Single server-side enforcement layer (deny-by-default) | No SRS AT | Partial |
 | FR-RBAC-14o | 2.5.2 (L615) | Enforcement must be deny-by-default and applied in one place — a single middleware or globally-applied permission class that every authenticated endpoint passes through. | A-22d; B-68 (unconfirmed) | Access Control | Account (security_state); PROPOSED: AccountSession (TB-10) | All authenticated endpoints; allowlist: GET /api/auth/me, POST /api/auth/password/change, POST /api/auth/password/reset/*, POST /api/auth/logout | Single server-side enforcement layer (deny-by-default) | AT-ACC-46, AT-ACC-47 | Pending |
 | FR-RBAC-14p | 2.5.2 (L621) | Only this narrow allowlist must remain reachable in a restricted state: | A-22d; B-68 (unconfirmed) | Access Control | Account (security_state); PROPOSED: AccountSession (TB-10) | All authenticated endpoints; allowlist: GET /api/auth/me, POST /api/auth/password/change, POST /api/auth/password/reset/*, POST /api/auth/logout | Single server-side enforcement layer (deny-by-default) | AT-ACC-48 | Pending |
@@ -143,9 +143,9 @@
 | FR-LDG-19 | 3.3.7 (L852) | Hold expiry must be configurable per hold type, not as one global value, because the two types have very different lifetimes: | B-29 (unconfirmed) | Coin Ledger | Hold, LedgerEntry | — | System (scheduled release of redemption holds) | AT-PAY-18, AT-PRD-16 | Pending |
 | FR-LDG-19a | 3.3.7 (L859) | Where a prediction market is never settled, Admin must resolve it by voiding it (FR-PRD-7), which returns every stake in full. | B-29 (unconfirmed) | Predictions | PredictionMarket, Hold | GET /api/admin/reports/*; PROPOSED: market void action (TB-36) | Admin | AT-PRD-17 | Pending |
 | FR-LDG-20 | 3.3.7 (L863) | Every hold must reach a terminal state. | — | Coin Ledger | Hold, LedgerEntry | GET /api/admin/reports/* (active holds) | Admin | No SRS AT | Pending |
-| FR-AUD-1 | 3.4.1 (L869) | The system must retain an immutable audit record for every one of the following: | — | Audit | AuditLog | — | System | AT-SQ-29, AT-AUD-01 | Pending |
-| FR-AUD-2 | 3.4.2 (L888) | Every audit record must carry: | — | Audit | AuditLog | — | System | AT-AUD-02, AT-AUD-03 | Pending |
-| FR-AUD-3 | 3.4.3 (L909) | Audit records must never be updated or deleted by any role, Admin included. | — | Audit | AuditLog | — | No role, including Admin (database privileges) | AT-RBAC-15 | Partial |
+| FR-AUD-1 | 3.4.1 (L869) | The system must retain an immutable audit record for every one of the following: | — | Audit | AuditLog | — | System | AT-SQ-29, AT-AUD-01 | Partial |
+| FR-AUD-2 | 3.4.2 (L888) | Every audit record must carry: | — | Audit | AuditLog | — | System | AT-AUD-02, AT-AUD-03 | Partial |
+| FR-AUD-3 | 3.4.3 (L909) | Audit records must never be updated or deleted by any role, Admin included. | — | Audit | AuditLog | — | No role, including Admin (database privileges) | AT-RBAC-15 | Tested |
 | FR-AUD-4 | 3.4.3 (L911) | Admin must be able to view, filter and export the full audit history: by actor, by participant, by action type, by module, by correlation ID and by date range. | — | Audit | AuditLog | PROPOSED: GET /api/admin/audit with filters (TB-33); GET /api/admin/exports/* | Admin (§2.4 View full audit log) | No SRS AT | Pending |
 | FR-AUD-5 | 3.4.3 (L913) | Every staff role must be able to view their own action history, so that staff can account for their own work. | — | Audit | AuditLog | PROPOSED: GET /api/audit/mine (TB-33) | Every role (§2.4 View own action history) | AT-AUD-04 | Pending |
 | FR-AUD-6 | 3.4.3 (L915) | The audit log must support "watching the watchers" review: Admin must be able to see per-actor action counts and flag rates, so that an outlier — one Proctor flagging a… | — | Analytics | AuditLog | GET /api/admin/reports/* | Admin | AT-AUD-05 | Pending |
@@ -750,8 +750,8 @@
 | FR-DATA-13 | 16.2 (L3749) | Stock decrement must occur under a row lock on `InventoryItem` inside the redemption transaction (FR-RDM-21). | — | Redemption | InventoryItem (row lock) | — | — | No SRS AT | Pending |
 | FR-DATA-14 | 16.2 (L3757) | A unique constraint on `Occupant.account_id` across active applications must prevent double accommodation (FR-ACM-5). | — | Accommodation | Occupant (account unique across active applications) | — | — | AT-ACM-05 | Pending |
 | FR-DATA-15 | 16.2 (L3759) | A check constraint or equivalent must enforce that all occupants of one application share one gender (FR-ACM-7). | — | Accommodation | AccommodationApplication (gender), Occupant | — | — | AT-ACM-03 | Pending |
-| FR-DATA-16 | 16.2 (L3773) | The audit table must be append-only at the database privilege level, as the ledger is (FR-AUD-3, FR-DATA-6). | — | Audit | AuditLog (INSERT/SELECT only for app role) | — | No role may update or delete | AT-RBAC-15 | Partial |
-| FR-DATA-17 | 16.2 (L3775) | Indexes must support retrieval by actor, by participant, by correlation ID, by action type and by date range (FR-AUD-4). | — | Audit | AuditLog (indexes) | — | — | No SRS AT | Pending |
+| FR-DATA-16 | 16.2 (L3773) | The audit table must be append-only at the database privilege level, as the ledger is (FR-AUD-3, FR-DATA-6). | — | Audit | AuditLog (INSERT/SELECT only for app role) | — | No role may update or delete | AT-RBAC-15 | Tested |
+| FR-DATA-17 | 16.2 (L3775) | Indexes must support retrieval by actor, by participant, by correlation ID, by action type and by date range (FR-AUD-4). | — | Audit | AuditLog (indexes) | — | — | No SRS AT | Tested |
 | FR-DATA-18 | 16.2 (L3779) | Configuration must be versioned. | — | Configuration | Configuration — PROPOSED: PlatformSettings + history (TB-02) | — | — | No SRS AT | Pending |
 | FR-DATA-19 | 16.3 (L3783) | Every monetary value must be stored as an integer in paise. | — | Data (cross-cutting) | All entities | — | — | No SRS AT | Partial |
 | FR-DATA-20 | 16.3 (L3785) | Every timestamp must be stored with timezone information. | B-14 (unconfirmed) | Data (cross-cutting) | All entities | — | — | No SRS AT | Partial |
@@ -851,7 +851,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-RBAC-12 | L3876 | Volunteer attempts any coin or configuration action | §2.2.5 | Pending |
 | AT-RBAC-13 | L3877 | Vendor attempts to view a participant's coin history | §2.2.6, NFR-PRIV-1 | Pending |
 | AT-RBAC-14 | L3878 | Admin attempts to delete a ledger entry | FR-RBAC-13, FR-DATA-6 | Pending |
-| AT-RBAC-15 | L3879 | Admin attempts to delete an audit record | FR-AUD-3, FR-DATA-16 | Pending |
+| AT-RBAC-15 | L3879 | Admin attempts to delete an audit record | FR-AUD-3, FR-DATA-16 | Tested |
 | AT-RBAC-16 | L3880 | Vendor self-signup attempted | FR-RBAC-7 | Pending |
 | AT-RBAC-17 | L3881 | Repeated failed logins | FR-RBAC-15 | Pending |
 
@@ -1151,7 +1151,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-SEC-08 | L4176 | Secrets searched for in source control, logs and API responses | NFR-SEC-4 | Pending |
 | AT-SEC-09 | L4177 | Suspicious pattern detected | FR-SEC-3 | Pending |
 | AT-AUD-01 | L4178 | Each audited category in FR-AUD-1 exercised | FR-AUD-1 | Pending |
-| AT-AUD-02 | L4179 | Audit record inspected | FR-AUD-2 | Pending |
+| AT-AUD-02 | L4179 | Audit record inspected | FR-AUD-2 | Tested |
 | AT-AUD-03 | L4180 | One business event traced by correlation ID | FR-AUD-2, FR-LDG-3 | Pending |
 | AT-AUD-04 | L4181 | Staff member views their own history | FR-AUD-5 | Pending |
 | AT-AUD-05 | L4182 | Per-actor flag rates reviewed | FR-AUD-6, FR-ANL-9, FR-ANL-10 | Pending |

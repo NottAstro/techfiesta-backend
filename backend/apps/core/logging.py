@@ -19,6 +19,8 @@ REDACTED = "[REDACTED]"
 # A pattern of key *names* to redact, not a credential (hence the S105 suppression).
 _SECRET_WORDS = r"password|passwd|pwd|token|otp|secret|signature|authorization|cookie|api[_-]?key|credential"  # noqa: S105
 _SECRET_KEY = re.compile(_SECRET_WORDS, re.IGNORECASE)
+# Public name for other guards that must refuse credential-like keys (the audit service, FR-RBAC-14m).
+SECRET_KEY_PATTERN = _SECRET_KEY
 _KEY_VALUE = re.compile(
     rf"(?i)\b(\w*(?:{_SECRET_WORDS})\w*)(\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|[^\s,;&]+)",
 )

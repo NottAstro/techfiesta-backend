@@ -1,0 +1,64 @@
+"""The audit action catalogue (FR-AUD-1; FR-AUD-2 "Action: enumerated action code").
+
+Codes are ``<module>.<verb>``. The module prefix is stored separately for FR-AUD-4 filtering. Phase 2 covers
+the identity, access, configuration and audit categories; later phases add their own modules' codes here.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+
+class AuditAction(StrEnum):
+    # Identity (FR-AUD-1 "Identity"; FR-RBAC-14m; FR-TEAM-14; FR-TEAM-15m)
+    SIGNUP = "identity.signup"
+    OTP_ISSUED = "identity.otp_issued"
+    OTP_VERIFIED = "identity.otp_verified"
+    OTP_FAILED = "identity.otp_failed"
+    APPROVAL_REQUESTED = "identity.approval_requested"
+    APPROVED = "identity.approved"
+    REJECTED = "identity.rejected"
+    LOGIN = "identity.login"
+    LOGIN_FAILED = "identity.login_failed"
+    LOGOUT = "identity.logout"
+    RESET_REQUESTED = "identity.reset_requested"
+    RESET_VERIFY_ATTEMPT = "identity.reset_verify_attempt"
+    PASSWORD_CHANGED = "identity.password_changed"  # noqa: S105  (an action code, not a credential)
+    SETUP_LINK_ISSUED = "identity.setup_link_issued"
+    SETUP_LINK_CONSUMED = "identity.setup_link_consumed"
+    TEMPORARY_PASSWORD_ISSUED = "identity.temporary_password_issued"  # noqa: S105  (an action code)
+    SECURITY_STATE_SET = "identity.security_state_set"
+    SECURITY_STATE_CLEARED = "identity.security_state_cleared"
+    FORCED_RESET = "identity.forced_reset"
+    PROFILE_CHANGED = "identity.profile_changed"
+    ACCOUNT_CREATED = "identity.account_created"
+    ACCOUNT_SUSPENDED = "identity.account_suspended"
+    ACCOUNT_REINSTATED = "identity.account_reinstated"
+
+    # Access (FR-AUD-1 "Access")
+    ROLE_ASSIGNED = "access.role_assigned"
+    PERMISSION_GRANTED = "access.permission_granted"
+    PERMISSION_REVOKED = "access.permission_revoked"
+    PERMISSION_EXPIRED = "access.permission_expired"
+
+    # Configuration (FR-AUD-1 "Configuration"; FR-CFG-13)
+    CONFIG_CHANGED = "config.changed"
+
+    # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
+    EXPORTED = "audit.exported"
+    CORRECTION = "audit.correction"
+
+
+# Actions whose record must carry a reason (FR-AUD-2 "Reason: mandatory where the action requires one").
+REASON_REQUIRED: frozenset[AuditAction] = frozenset(
+    {
+        AuditAction.APPROVED,  # I-12: approve and reject both need a reason
+        AuditAction.REJECTED,
+        AuditAction.FORCED_RESET,
+        AuditAction.ACCOUNT_SUSPENDED,
+        AuditAction.ACCOUNT_REINSTATED,  # OD-29
+        AuditAction.ROLE_ASSIGNED,
+        AuditAction.CONFIG_CHANGED,
+        AuditAction.CORRECTION,
+    }
+)
