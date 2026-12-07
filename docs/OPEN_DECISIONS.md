@@ -9,6 +9,7 @@ This register keeps the five kinds of statement apart. Nothing here changes the 
 | **SRS-REQ** | SRS body; traced in `REQUIREMENT_TRACEABILITY.md` | Normative requirement text |
 | **SRS-DECISION** | SRS Appendix A (A-01 … A-78, 83 entries) | Owner-approved and binding |
 | **SESSION-DECISION** | §D below (SD-xx) | Approved by the Team B lead during the 2026-12-06 planning session |
+| **INTERPRETATION** | §E below (I-xx) | An engineering reading of SRS text, accepted by the owner. None changes SRS meaning |
 | **BUILDER-CALL** | §B below (B-xx, from SRS Appendix B) | The SRS author's call. Status is as stated in the SRS |
 | **ENG-RECOMMENDATION** | §C below (TB-xx) | **Proposed by the engineering analysis; not established by the SRS.** Pending approval |
 | **UNRESOLVED** | §A below (OD-xx) | Needs an owner decision; no safe inference exists |
@@ -33,10 +34,10 @@ Conflict IDs (`C-xx`) and gap IDs (`G-xx`) refer to `SRS_ANALYSIS.md` §4 and §
 | OD-08 | What the expiry sweep does to coins under an active hold | 4.11 | See detail |
 | OD-09 | Two acceptance-fee forfeit cases that cannot occur as written | 4.9 (AT-CHL-08d) | See detail |
 | OD-10 | Challenge deadline model: absolute fields vs offsets from assignment | 4.9 | Store offsets on the definition; compute absolute deadlines at assignment |
-| OD-11 | May an Event Coordinator create Volunteer accounts? | 2 | See detail |
-| OD-12 | Sign-in for SUSPENDED and REJECTED accounts; how a REJECTED applicant reapplies | 2 | See detail |
+| OD-11 | May an Event Coordinator create Volunteer accounts? | 2 | **Decided 2026-12-06** (SD-10): see detail |
+| OD-12 | Sign-in for SUSPENDED and REJECTED accounts; how a REJECTED applicant reapplies | 2 | **Decided 2026-12-06** (SD-10): see detail |
 | OD-13 | Team registration row model, and slots held for keys with no account | 4.6 | See detail |
-| OD-14 | The NMIMS campus list | 2 (seed data only) | See detail |
+| OD-14 | The NMIMS campus list | 2 (seed data only) | **Open: the owner will supply the authoritative list** (SD-13). Team A's seven-campus list is not the production list |
 | OD-15 | Gender option values for accommodation | 4.13 | Owner to supply the list the hostel office uses |
 | OD-16 | Is human review mandatory for every SideQuest attempt? What is `REVIEW_REQUIRED`? | 4.8 | See detail |
 | OD-17 | Import identity: precedence between the file's Unique User ID and the external-handle join | 4.8 | Both must agree; on disagreement, route the row to review |
@@ -50,6 +51,11 @@ Conflict IDs (`C-xx`) and gap IDs (`G-xx`) refer to `SRS_ANALYSIS.md` §4 and §
 | OD-25 | The empty nested `techfiesta-backend/techfiesta-backend/` folder seen at planning time | — | **Closed.** The folder was no longer present when Phase 0 began (removed outside this session). Phase 0 deleted nothing |
 | OD-26 | May a Proctor set an attempt to `DISQUALIFIED` directly, or only flag it? (C-28) | 4.8 | See detail |
 | OD-27 | What roster powers does an Event Coordinator have? (C-29) | 4.6 | See detail |
+| OD-28 | Profile re-verification: where an email-change OTP goes; the OTP purpose for a SAP ID change; the confirming endpoint | 2 | **Decided 2026-12-06**: see detail |
+| OD-29 | Reinstating a SUSPENDED account; what "delete" means for staff accounts | 2 | **Decided 2026-12-06**: see detail |
+| OD-30 | Which action clears `FORCE_PASSWORD_RESET` | 2 | **Decided 2026-12-06**: see detail |
+| OD-31 | What an "approved Volunteer" is, for Proctor grants | 2 | **Decided 2026-12-06**: see detail |
+| OD-32 | When the password-reset OTP is consumed | 2 | **Decided 2026-12-06**: see detail |
 
 ### Details
 
@@ -118,6 +124,48 @@ Conflict IDs (`C-xx`) and gap IDs (`G-xx`) refer to `SRS_ANALYSIS.md` §4 and §
 - *Recommendation:* Event Coordinators get read access to rosters and the at-risk report for their events; roster changes stay with the leader, and with Admin after lock.
 
 **OD-24 — SRS errata.** The text to correct in a v1.5 is listed in `SRS_ANALYSIS.md` §4 (resolved conflicts) and §8 (editorial defects): stale stack wording, the external signup state in §15.2 and AT-ACC-10, "default 0" in A-39/A-68, the §7.7 reference field table, the scoping of AT-PAY-18, the §18.4 AT-REG-08 item, six `---` heading defects, the split Account table and three cross-reference errors.
+
+**OD-11 — decision (2026-12-06).** An Event Coordinator may create Volunteer accounts (setup link only, FR-RBAC-14a), reissue their setup links, and suspend or reinstate them. Nothing else: temporary passwords, role changes and every other role stay Admin-only. FR-RBAC-2's purpose, no self-registration, is preserved.
+
+**OD-12 — decision (2026-12-06).**
+- `PENDING_OTP`, `PENDING_APPROVAL` and `REJECTED` accounts may sign in, but reach only `GET /api/auth/me`, `POST /api/auth/logout`, `POST /api/auth/password/*` and `PATCH /api/auth/profile`. Every other endpoint refuses them with `ACCOUNT_NOT_ACTIVE`, `APPROVAL_PENDING` or `APPROVAL_REJECTED` (deny-by-default).
+- `SUSPENDED` accounts are refused at login with `ACCOUNT_NOT_ACTIVE`, and suspension deletes their sessions (NFR-SEC-2).
+- A `REJECTED` applicant reapplies by resubmitting `POST /api/auth/signup/external` with the same email, the account's current password and new details or a new ID document. The account returns to `PENDING_APPROVAL`; its email is already verified (FR-TEAM-8a). A wrong password gets the ordinary "email already registered" error.
+
+*Status (2026-12-06), OD-14:* the owner will supply the authoritative list separately. No campus data is invented. Team A's seven-campus list is not used as the production list, and tests use neutral, test-only campuses (SD-13).
+
+**OD-28 — Profile re-verification** (FR-TEAM-50; §16.2 `EmailOtp`).
+- *Problem:* FR-TEAM-50 requires OTP re-verification for an email or SAP ID change. `EmailOtp.purpose` lists only `EMAIL_CHANGE`, and the SRS names neither the receiving address nor the confirming endpoint.
+- *Decision (2026-12-06):*
+  - An email-change OTP is sent to the **new** address.
+  - A SAP ID change uses a new purpose, `SAP_CHANGE` (an owner-approved addition to the §16.2 list), sent to the registered email.
+  - Both are confirmed by a signed-in call to `POST /api/auth/otp/verify` with a `purpose` field.
+  - Pending values are held in `PendingProfileChange` (TB-29).
+
+**OD-29 — Suspension lifecycle** (§6.1, §2.2.1, FR-AUD-3, FR-DATA-24).
+- *Problem:* §6.1 has no way back from `SUSPENDED`. §2.2.1 lets Admin "delete" staff accounts, but audit rows hold foreign keys to the account and can never be deleted.
+- *Decision (2026-12-06):*
+  - Admin may reinstate a suspended account (`SUSPENDED → ACTIVE`), with a mandatory reason, audited.
+  - "Delete" means suspend; accounts are never hard-deleted.
+
+**OD-30 — Clearing `FORCE_PASSWORD_RESET`** (FR-RBAC-14l, FR-RBAC-14p).
+- *Problem:* a forced reset answers a suspected compromise. Yet FR-RBAC-14p names `password/change`, which needs only the current password, as the action that clears the state, so whoever holds a stolen password could clear it.
+- *Decision (2026-12-06):*
+  - `FORCE_PASSWORD_RESET` is cleared **only** by the password-reset flow (OTP to the registered email).
+  - `POST /api/auth/password/change` stays reachable, as FR-RBAC-14p requires, but answers `PASSWORD_CHANGE_REQUIRED` for this state and points to the reset.
+  - `MUST_CHANGE_PASSWORD` is still cleared by `password/change`.
+  - This deliberately narrows FR-RBAC-14p; it is a candidate for the v1.5 errata (OD-24).
+
+**OD-31 — "Approved Volunteer"** (§2.1, FR-RBAC-8).
+- *Problem:* Volunteers have no approval step.
+- *Decision (2026-12-06):* an approved Volunteer is a Volunteer account in state `ACTIVE` with security state `NONE`.
+
+**OD-32 — When the reset OTP is consumed** (NFR-SEC-9, AT-ACC-23, §15.2).
+- *Problem:* NFR-SEC-9 invalidates an OTP "on successful verification". AT-ACC-23 says that after a mismatched confirmation at completion, "the OTP is not consumed and can be reused". §15.2's verify step returns a reset token.
+- *Decision (2026-12-06):*
+  - Verify issues (or replaces) the reset token without consuming the OTP.
+  - Completion consumes the OTP and the token together, in the transaction that writes the new password hash (FR-DATA-27).
+  - "Successful verification" in NFR-SEC-9 is read as the completed reset.
 
 ---
 
@@ -206,12 +254,65 @@ Every item below is a **proposal** unless §C.0 records its approval. Where the 
 
 ### C.0 Approval status (rule SD-07: nothing is implemented from a TB unless approved here, or independently required by the SRS)
 
+Approvals dated 2026-12-06 were given in the Phase 2 decision checklist and take effect with CP-0 approval of the Phase 2 plan.
+
 | TB | Status | Approved | Scope of approval | Implemented |
 |---|---|---|---|---|
 | TB-37 | **Approved, extended** | 2026-12-06 | Codes `NOT_FOUND`, `AUTHENTICATION_REQUIRED`, `SERVER_ERROR`, plus `METHOD_NOT_ALLOWED` (added at approval) | Phase 1: `backend/apps/core/errors.py` |
 | TB-50 | **Approved** | 2026-12-06 | Migration-owner and restricted runtime roles from Phase 1, treated as required by FR-DATA-6/16, FR-LDG-12, FR-AUD-3 | Phase 1: Compose init, `core.0001`, privilege reconciliation |
 | TB-57 | **Approved** | 2026-12-06 | Django project in `backend/` beside `admin-portal/`, `docs/`, `scripts/` | Phase 1 |
-| All others | Proposal | — | — | Not implemented |
+| TB-01 | **Approved** | 2026-12-06 | `Campus` table; content only from the owner's list (OD-14) | Phase 2 (planned) |
+| TB-02 | **Approved, Phase 2 subset** | 2026-12-06 | Versioned `PlatformSettings` + append-only history, holding the Phase 2 security fields; other fields arrive in Phase 4.1 | Phase 2 (planned) |
+| TB-10 | **Approved, trimmed** | 2026-12-06 | `AccountSession` with account FK, kind and timestamps; no IP or user-agent columns | Phase 2 (planned) |
+| TB-12 | **Approved, log only** | 2026-12-06 | `EmailLog` now (FR-CNT-14); `EmailTemplate` later (FR-CNT-15) | Phase 2 (planned) |
+| TB-29 | **Approved** | 2026-12-06 | `PendingProfileChange` (OD-28) | Phase 2 (planned) |
+| TB-32 | **Approved** | 2026-12-06 | Staff account endpoints: create, list, suspend, reinstate, role | Phase 2 (planned) |
+| TB-33 | **Approved** | 2026-12-06 | `GET /api/audit/mine`, `GET /api/admin/audit`, CSV export (the export is audited) | Phase 2 (planned) |
+| TB-34 | **Approved** | 2026-12-06 | External approval queue and ID-document download | Phase 2 (planned) |
+| TB-38 | **Approved** | 2026-12-06 | Auth error union `{ok, message, code, errors, error, field}`; Team A payload names | Phase 2 (planned) |
+| TB-41 | **Approved** | 2026-12-06 | HTTP status map (Phase 2 plan §4.R.6) | Phase 2 (planned) |
+| TB-42 | **Approved** | 2026-12-06 | `GET /api/admin/accounts/:id/grants` | Phase 2 (planned) |
+| TB-45 | **Approved** | 2026-12-06 | A password change ends all of the account's sessions, the current one included; the user signs in again | Phase 2 (planned) |
+| TB-46 | **Approved** | 2026-12-06 | Fixed 500 ms minimum response time on the reset request | Phase 2 (planned) |
+| TB-47 | **Approved** | 2026-12-06 | OTPs and setup tokens generated inside the email worker; only their hashes are stored | Phase 2 (planned) |
+| TB-48 | **Approved** | 2026-12-06 | Django admin not installed (formalises Phase 1 assumption A5) | Phase 1 (in effect) |
+| TB-49 | **Approved, with condition** | 2026-12-06 | Row trigger rejecting UPDATE/DELETE on audit rows for every role. Corrections only by appending compensating `audit.correction` entries that reference the original `audit_id`, with a mandatory reason (§2.2.1) | Phase 2 (planned) |
+| TB-51 | **Approved** | 2026-12-06 | Database sessions behind an HttpOnly cookie with CSRF; role, permissions and security state read on every request | Phase 2 (planned) |
+| TB-52 | **Approved** | 2026-12-06 | `create_first_admin` command; refuses while an Admin exists | Phase 2 (planned) |
+| TB-53 | **Approved** | 2026-12-06 | Unique User ID format `TF26-` + 8 Crockford-base32 characters (40 random bits), an approved design proposal. The SRS requires only a unique, non-sequential ID (FR-TEAM-17–19) | Phase 2 (planned) |
+| TB-54 | **Approved, Phase 2 initial values** | 2026-12-06 | Values in the table below; every window and limit is Admin-editable and validated by the server | Phase 2 (planned) |
+| TB-58 | **Approved** | 2026-12-06 | `.gitattributes` with LF line endings for `docs/**`, applied only if nothing renormalises | Phase 2 Task 0 (planned) |
+| TB-63 | **Approved** | 2026-12-06 | Tests run on real PostgreSQL (formalises practice) | Phase 1 (in effect) |
+| TB-64 | **Approved** | 2026-12-06 | Consent timestamp and notice version recorded on signup | Phase 2 (planned) |
+| TB-65 | **Approved, narrowed** | 2026-12-06 | `EmailLog` doubles as the email outbox (claimed with `SKIP LOCKED`); the general outbox is deferred | Phase 2 (planned) |
+| TB-67 | **Approved** | 2026-12-06 | Error code `INVALID_CREDENTIALS` | Phase 2 (planned) |
+| TB-68 | **Approved, local only** | 2026-12-06 | Celery beat service in local Compose; production scheduling is decided in Phase 7 | Phase 2 (planned) |
+| TB-69 | **Approved, amended** | 2026-12-06 | The last active Admin cannot be suspended, demoted or deleted; an authorised, audited forced reset of them stays possible | Phase 2 (planned) |
+| TB-31 | **Withdrawn** | 2026-12-06 | `GET /api/auth/me` issues the CSRF cookie | — |
+| TB-11, TB-66 | **Deferred** | 2026-12-06 | TB-11 to Phase 4.8; TB-66 to Phase 4.4 | — |
+| All others (incl. TB-56) | Proposal | — | — | Not implemented |
+
+TB-54 Phase 2 initial values:
+
+| Setting | Initial value | Admin-editable |
+|---|---|---|
+| OTP validity | 10 min (SRS §4.5) | Yes |
+| Failed OTP verifications before cooling-off | 5 | Yes |
+| Cooling-off period | 15 min | Yes |
+| OTP requests per account | 3 per 15 min | Yes |
+| Setup-link validity | 24 h (FR-RBAC-14b recommendation) | Yes |
+| Temporary-password validity | 24 h | Yes |
+| Reset-token validity | 10 min | Yes |
+| Session inactivity | staff 30 min; participant 24 h (staff must stay shorter, NFR-SEC-3) | Yes |
+| Failed logins | 5 per account / 15 min; 100 per IP / 15 min | Yes |
+| Reset requests | 3 per account / 15 min; 30 per IP / 15 min | Yes |
+| Signups | 50 per IP / hour | Yes |
+| ID-document maximum size | 5 MB | Yes |
+| ID-document types | JPEG, PNG, PDF (checked by file signature) | No (code constant) |
+| OTP format | 6 digits | No (code constant) |
+| Temporary password | 16 characters, about 93 bits | No (code constant) |
+| Setup and reset tokens | 32 random bytes | No (code constant) |
+| Reset-request minimum response time (TB-46) | 500 ms | No (code constant) |
 
 ### C.1 Proposed data entities and fields
 
@@ -267,6 +368,7 @@ Every item below is a **proposal** unless §C.0 records its approval. Where the 
 | TB-40 | Participant notification-preference endpoint | FR-CNT-16 | No |
 | TB-41 | HTTP status conventions: 400 validation, 401 unauthenticated, 403 forbidden / `PASSWORD_CHANGE_REQUIRED`, 404, 409 conflicts (SRS fixes 409 only for `CHECKOUT_BLOCKED`), 429 | FR-API-4–5 | No |
 | TB-42 | `GET /api/admin/accounts/:id/grants` (grant-management view) | FR-RBAC-3d | No |
+| TB-67 | Error code `INVALID_CREDENTIALS` (401, `field: "password"`), the same for an unknown identifier and a wrong password | FR-API-5, FR-API-28 ("at least"), FR-RBAC-15 | No |
 
 ### C.3 Proposed rule interpretations and engineering conventions
 
@@ -291,6 +393,8 @@ Every item below is a **proposal** unless §C.0 records its approval. Where the 
 | TB-59 | Every SideQuest attempt reaches `APPROVED` only through a reviewer action (see OD-16) | FR-CHL-11a, A-72 | **Yes (OD-16)** |
 | TB-60 | "Maximum total top-up per participant" is measured in rupees (paise), not coins | FR-TOP-6 | No |
 | TB-63 | Automated tests run against real PostgreSQL 17, never SQLite, because constraints, locks and triggers are Postgres-specific | FR-LDG-5, 9, 12 | No |
+| TB-68 | A Celery beat service in local Compose (profile `workers`) for scheduled jobs: permission-expiry auditing, email retry, session purge | FR-AUD-1, FR-CNT-14, NFR-SEC-2 | No |
+| TB-69 | The last active Admin cannot be suspended, demoted or deleted; an authorised, audited forced reset of them stays possible (as amended) | Platform availability; FR-RBAC-2 | Yes (approved as amended) |
 
 ### C.4 Reliability proposals (registered in Phase 1; designs in `docs/design/RELIABILITY_AND_LOCKING.md`)
 
@@ -314,3 +418,30 @@ Every item below is a **proposal** unless §C.0 records its approval. Where the 
 | SD-07 | Every TB stays an unapproved proposal unless explicitly approved (§C.0) or independently required by the SRS. Approved: TB-37 (extended), TB-50, TB-57 | §C.0 |
 | SD-08 | OD-23: develop on Python 3.12 (installed); A-78 allows 3.12/3.13 | `backend/.python-version` |
 | SD-09 | CP-1: first migrations (`core.0001_runtime_role_privileges`, `accounts.0001_initial`) approved as generated, keeping Django's `last_login` column | Phase 1 Task 5 |
+| SD-10 | The Phase 2 decision checklist was answered: OD-11, OD-12 and OD-28–OD-32 decided; TB approvals in §C.0; interpretations in §E | Phase 2 plan §4.0; effective at CP-0 |
+| SD-11 | Commit identity: every commit is authored and committed as `Arindam Gogoi` with the configured email, via `git -c user.name=…` per commit. Git config is never changed; no AI co-author trailer; author and committer are verified after each commit. The first commit waits for the owner's confirmation that the email is linked to GitHub | All phases from Phase 2 |
+| SD-12 | Before CP-0, this register's Phase 2 update was kept as a draft outside the repository. It is applied as the first commit on `phase-2/identity-security` | Phase 2 Task 0 |
+| SD-13 | Campus data: the owner supplies the authoritative NMIMS list. Nothing is invented, Team A's seven-campus list is not the production list, and tests use neutral, test-only campuses | OD-14 |
+
+## E. Phase 2 interpretations (accepted 2026-12-06)
+
+Engineering readings of SRS text, accepted by the owner. None changes SRS meaning.
+
+| I | Interpretation | SRS basis |
+|---|---|---|
+| I-1 | External signup creates `PENDING_OTP`, not `PENDING_APPROVAL` as the §15.2 table row says | FR-TEAM-8a, AT-ACC-18/19; C-03 |
+| I-2 | Reset refusal for non-`ACTIVE` accounts happens internally: no OTP is sent and the response stays identical | FR-TEAM-15n vs FR-TEAM-15i |
+| I-3 | CSRF is required on anonymous state-changing requests too; `GET /api/auth/me` issues the cookie | NFR-SEC-7 ("all state-changing requests") |
+| I-4 | A restricted session passes only the six allowlisted route names; every other route, public ones included, is refused | FR-RBAC-14p ("Only") |
+| I-5 | Login checks `PENDING_PASSWORD_SETUP` before the password, so it can return `PASSWORD_SETUP_PENDING` | AT-ACC-37, FR-RBAC-14d |
+| I-6 | `credential-setup` and `force-password-reset` apply to staff accounts only | FR-RBAC-14a, FR-RBAC-14l |
+| I-7 | Staff accounts get no Unique User ID and sign in by email | FR-TEAM-17 ("participant") |
+| I-8 | Admin endpoints address accounts by internal `id`; participant-facing responses never expose internal ids | FR-TEAM-19; pending accounts have no Unique User ID |
+| I-9 | The password rule is a minimum of 8 characters; no other complexity rule is added | FR-TEAM-3, FR-TEAM-15e |
+| I-10 | Password change requires the current password (`current` + `next`); the confirmation field applies to reset and setup | FR-TEAM-15d; Team A `auth.js` |
+| I-11 | No automatic sign-in after password setup | Mirrors FR-TEAM-15g |
+| I-12 | Approve and reject both require a reason | §15.4a ("approve or reject with reason") |
+| I-13 | A new staff account is `ACTIVE`, `STAFF`, with security state `PENDING_PASSWORD_SETUP` | FR-RBAC-14d, §16.2 |
+| I-14 | Inactivity expiry deletes the session row on the next request; a change to the timeout applies immediately | NFR-SEC-2, NFR-SEC-2a; FR-CFG-14 (sessions are not settled records) |
+| I-15 | Every role, including Participant, may view its own action history | §2.4 ("View own action history: Participant Y"); FR-AUD-5 |
+| I-16 | Audit rows hold foreign keys for actor and participant, and a typed `(target_type, target_id)` reference for later-phase entities, so the audit app never depends on business apps | FR-AUD-2; partial reading of FR-DATA-24 (decision D-AUD) |

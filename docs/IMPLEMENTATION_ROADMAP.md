@@ -42,6 +42,11 @@
 
 ## Phase 2 — Authentication, accounts, RBAC, audit, security states
 
+> **Status: in progress on `phase-2/identity-security`; plan approved at CP-0 (2026-12-06).** Phase 1 was approved at CP-2 the same day.
+> - **Decided for this phase:** OD-11, OD-12 and OD-28–OD-32. TB approvals and interpretations are in `OPEN_DECISIONS.md` (§C.0, §E, SD-10–SD-13).
+> - **Proposals:** the deliverables below name proposals by number; only those approved in §C.0 are built. TB-49 is approved on the condition that corrections are compensating `audit.correction` entries.
+> - **Still open, not blocking:** OD-14 (campus list, owner to supply), OD-02, OD-03, OD-04, OD-15.
+
 - **Objective:** the complete identity and access layer, including the security-critical behaviours of SRS §2.5 and §6.2.3.
 - **Blocked by:** OD-11, OD-12, OD-14 (seed data only), OD-04 (cookie domain for Team A; dev unaffected), OD-02 and OD-03 (production only).
 - **Deliverables:**

@@ -132,7 +132,7 @@ Satisfies FR-RBAC-14–14t, NFR-SEC-1–3, FR-DATA-25–30 and A-22a–A-22e.
 - **Credentials:** OTPs, setup tokens and reset tokens are generated inside the email worker, and only keyed hashes are stored (TB-47; FR-DATA-25, FR-DATA-29). The temporary password is the sole exception: it is shown once in the issuing response with `Cache-Control: no-store` (FR-RBAC-14h).
 - **Enumeration resistance:** the reset request returns an identical body and status, with a fixed minimum latency (FR-TEAM-15i, TB-46). The team lookup is rate-limited (NFR-SEC-10).
 - **Sign-in policy by account state:** provisional pending OD-12 (TB-44).
-- **CSRF:** cookie sessions require CSRF tokens on state-changing requests (NFR-SEC-7). A bootstrap endpoint issues the cookie (TB-31). Cross-origin rules for Team A depend on OD-04.
+- **CSRF:** cookie sessions require CSRF tokens on state-changing requests (NFR-SEC-7). `GET /api/auth/me` issues the cookie, so no bootstrap endpoint is needed (TB-31 withdrawn; `design/SECURITY_ARCHITECTURE.md` §4.2). Cross-origin rules for Team A depend on OD-04.
 - **First Admin:** a management command creates the account in `PENDING_PASSWORD_SETUP` and emails a setup link (TB-52).
 
 ## 8. Authorisation

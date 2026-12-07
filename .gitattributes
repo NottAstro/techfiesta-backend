@@ -1,0 +1,3 @@
+# TB-58 (approved 2026-12-06): documentation keeps LF line endings on every checkout, so the SRS stays
+# byte-identical (its sha256 is checked) even on machines with core.autocrlf=true.
+docs/** text eol=lf
