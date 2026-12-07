@@ -10,5 +10,6 @@ urlpatterns = [
     re_path(r"^api/", core_views.unknown_api_path, name="api-not-found"),
 ]
 
+handler400 = "apps.core.views.bad_request"
 handler404 = "apps.core.views.not_found"
 handler500 = "apps.core.views.server_error"

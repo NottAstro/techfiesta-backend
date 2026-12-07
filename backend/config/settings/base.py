@@ -31,12 +31,16 @@ INSTALLED_APPS = [
 ]
 # django.contrib.admin is deliberately not installed (Phase 1 assumption A5): §16.2 Account defines no
 # is_staff / is_superuser fields, and the Admin Portal is the only administrative UI (FR-SYS-2).
-# Sessions are added in Phase 2 with the account-linked session store (docs/design/SECURITY_ARCHITECTURE.md).
+# django.contrib.sessions is not needed: the account-bound engine brings its own model (Phase 2 Task 3).
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",  # Phase 2 Task 3: server-side sessions
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",  # NFR-SEC-7
+    "django.contrib.auth.middleware.AuthenticationMiddleware",  # the account, read fresh on every request
+    "apps.accounts.middleware.SessionActivityMiddleware",  # inactivity expiry per session kind (NFR-SEC-2/3)
+    "apps.accounts.middleware.SecurityStateGateMiddleware",  # the single gate (FR-RBAC-14o; OD-12)
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -78,6 +82,15 @@ PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.Argon2PasswordHasher",  # NFR-SEC-1: purpose-built, salted, work factor
 ]
 
+# --- Sessions (NFR-SEC-2, NFR-SEC-2a, NFR-SEC-3; TB-10, TB-51; SD-16, SD-23, SD-24) ----------------------
+# Server-side, account-bound database sessions. Expiry slides from the account kind's inactivity timeout in
+# PlatformSettings (SD-23); the browser cookie keeps Django's default lifetime, and the server row decides.
+SESSION_ENGINE = "apps.accounts.session_store"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"  # production value depends on OD-04
+# The CSRF token lives in its own cookie, so it never needs a stored session (SD-24).
+CSRF_USE_SESSIONS = False
+
 # --- Time (FR-API-8, FR-DATA-20) -------------------------------------------------------------------------
 LANGUAGE_CODE = "en-in"
 TIME_ZONE = "Asia/Kolkata"
@@ -88,9 +101,9 @@ USE_TZ = True
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
-    # No authentication until the Phase 2 session store exists; every non-public view is therefore closed
-    # (FR-RBAC-3, FR-API-3).
-    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    # The account-bound session, with CSRF on every unsafe request, anonymous included (Phase 2 Task 3;
+    # NFR-SEC-7, I-3). Every view is closed unless it opts out (FR-RBAC-3, FR-API-3).
+    "DEFAULT_AUTHENTICATION_CLASSES": ["apps.accounts.authentication.CsrfEnforcingSessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     # Every error leaves as {"ok": false, "message", "code", "errors"} (FR-API-4, FR-API-5).
     "EXCEPTION_HANDLER": "apps.core.exception_handler.handle_exception",

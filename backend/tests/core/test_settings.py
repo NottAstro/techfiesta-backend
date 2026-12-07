@@ -41,9 +41,13 @@ def test_django_admin_site_is_not_installed():
 
 
 @pytest.mark.srs("FR-RBAC-3", "FR-API-3", scope="infrastructure")
-def test_api_is_closed_by_default_until_authentication_exists():
+def test_api_is_closed_by_default_and_authenticates_only_through_the_session_class():
+    # Phase 1 asserted an empty authentication list "until authentication exists"; since Phase 2 Task 3 the
+    # one class is the account-bound session with CSRF on every unsafe request (SD-29, SD-33).
     rest = settings.REST_FRAMEWORK
-    assert rest["DEFAULT_AUTHENTICATION_CLASSES"] == []
+    assert rest["DEFAULT_AUTHENTICATION_CLASSES"] == [
+        "apps.accounts.authentication.CsrfEnforcingSessionAuthentication"
+    ]
     assert rest["DEFAULT_PERMISSION_CLASSES"] == ["rest_framework.permissions.IsAuthenticated"]
     assert rest["DEFAULT_RENDERER_CLASSES"] == ["rest_framework.renderers.JSONRenderer"]
 

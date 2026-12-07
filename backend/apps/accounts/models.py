@@ -217,8 +217,11 @@ class AccountSession(AbstractBaseSession):
     created_at = models.DateTimeField(db_default=Now())
     last_activity_at = models.DateTimeField(db_default=Now())
 
-    # get_session_store_class() is supplied with the session engine in Phase 2 Task 3; until then the
-    # inherited AbstractBaseSession method raises NotImplementedError.
+    @classmethod
+    def get_session_store_class(cls):
+        from .session_store import SessionStore  # the engine (Phase 2 Task 3; SESSION_ENGINE)
+
+        return SessionStore
 
     class Meta:
         constraints = [

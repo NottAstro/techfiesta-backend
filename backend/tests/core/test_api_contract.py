@@ -107,9 +107,12 @@ def test_wrong_http_method_returns_method_not_allowed(client):
 
 
 @pytest.mark.srs("FR-API-5", "FR-RBAC-3", scope="infrastructure")
-def test_protected_view_is_refused_while_no_authentication_exists(client):
-    # Phase 1 has no authentication classes, so DRF refuses with PermissionDenied, not NotAuthenticated.
-    assert_error_envelope(client.get("/api/_test/protected"), 403, "FORBIDDEN")
+def test_protected_view_refuses_an_anonymous_caller_with_authentication_required(client):
+    # Since Phase 2 Task 3 the API has an authentication class, so an anonymous caller is refused with 401
+    # AUTHENTICATION_REQUIRED (TB-41; SD-33). In Phase 1, with no authentication class, this was 403.
+    response = client.get("/api/_test/protected")
+    assert_error_envelope(response, 401, "AUTHENTICATION_REQUIRED")
+    assert response["WWW-Authenticate"] == "Session"
 
 
 @pytest.mark.srs("FR-API-5")

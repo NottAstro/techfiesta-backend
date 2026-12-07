@@ -90,7 +90,15 @@ FR-AUD-2 and FR-LDG-3 require a correlation ID that groups everything arising fr
 - AT-AUD-04: own history.
 - AT-RBAC-15: delete refused at the privilege level, proven as the runtime role.
 
-## 4. Server-side sessions — DESIGN (Phase 2; TB-10 / TB-51 unapproved)
+## 4. Server-side sessions — IMPLEMENTED (Phase 2 Task 3; TB-10 trimmed, TB-51 approved)
+
+> **Status (2026-12-08):** implemented in Phase 2 Task 3 (T3-A to T3-C). The authoritative description is `docs/phase-2/TASK-3-IMPLEMENTATION-PLAN.md` §2–§3 and `OPEN_DECISIONS.md` SD-23–SD-33. Where the design below differs, the implementation and those decisions prevail:
+> - No `ip` / `user_agent` columns (TB-10 approved trimmed).
+> - A password change ends all of the account's sessions, the current one included (TB-45).
+> - CSRF is enforced by `CsrfEnforcingSessionAuthentication` on every unsafe request, anonymous ones included (I-3), not by DRF's `SessionAuthentication`, which checks authenticated requests only; an unauthenticated API request gets 401 `AUTHENTICATION_REQUIRED` (TB-41).
+> - An anonymous session is never stored (SD-24); expiry slides from the account kind's timeout (SD-23).
+> - The inactivity timeout is exact: activity is recorded on every signed-in request by one conditional, forward-only update that never revives a deleted or expired session (SD-32).
+> - The invalidation helper and inactivity expiry write no audit record of their own; the triggering business action is audited (SD-27).
 
 ### 4.1 Requirements
 | Requirement | Consequence for the design |
@@ -131,7 +139,9 @@ FR-AUD-2 and FR-LDG-3 require a correlation ID that groups everything arising fr
 - Inactivity expiry per kind (NFR-SEC-3).
 - Logout deletes only the current session.
 
-## 5. Security-state middleware — DESIGN (Phase 2; FR-RBAC-14n–14t)
+## 5. Security-state middleware — IMPLEMENTED (Phase 2 Task 3, T3-D; FR-RBAC-14n–14t)
+
+> **Status (2026-12-08):** implemented as `SecurityStateGateMiddleware` (Phase 2 Task 3, T3-D); the exact rules are in `docs/phase-2/TASK-3-IMPLEMENTATION-PLAN.md` §3, "Gate rules". Additions to the design below: FR-RBAC-14p's four rows are **six** URL names (I-4); the same gate enforces the OD-12 account states with an **eight**-name allowlist (SD-26); the security state is enforced first (SD-25); a `SUSPENDED` account's session is deleted on sight; the URL walk also proves that an allowlisted name used by a second route is caught.
 
 ### 5.1 Behaviour
 For every request: if the authenticated account's `security_state` is not `NONE`, and the resolved route is not one of the four allowlisted routes, respond 403 with the envelope code `PASSWORD_CHANGE_REQUIRED`.

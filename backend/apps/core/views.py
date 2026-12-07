@@ -53,6 +53,11 @@ def health(request):
 # --- Errors raised outside DRF (routing, CSRF, crashes in plain Django views) keep the envelope -------------
 
 
+def bad_request(request, exception=None):
+    # SD-28: e.g. Django's SessionInterrupted (the session was deleted while this request was using it).
+    return JsonResponse(error_body(ErrorCode.VALIDATION_FAILED, "The request is invalid."), status=400)
+
+
 def not_found(request, exception=None):
     return JsonResponse(error_body(ErrorCode.NOT_FOUND, "Not found."), status=404)
 
