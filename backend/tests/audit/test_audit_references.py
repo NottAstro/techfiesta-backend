@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import itertools
 import uuid
 
 import pytest
@@ -18,15 +19,20 @@ pytestmark = pytest.mark.django_db
 
 FOREIGN_KEY_VIOLATION = "23503"
 
+_uid_numbers = itertools.count(1)
+
 
 def _account(email: str, role: str = Role.PARTICIPANT) -> Account:
     participant_type = ParticipantType.NMIMS if role == Role.PARTICIPANT else ParticipantType.STAFF
+    # SD-18: an ACTIVE participant carries a valid Unique User ID (FR-TEAM-17; enforced since Task 2).
+    uid = f"TF26-{next(_uid_numbers):08d}" if role == Role.PARTICIPANT else None
     return Account.objects.create_account(
         email,
         full_name="Test Person",
         role=role,
         participant_type=participant_type,
         state=AccountState.ACTIVE,
+        unique_user_id=uid,
     )
 
 

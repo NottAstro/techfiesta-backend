@@ -3,6 +3,7 @@ and corrections by compensating entries (TB-49 condition; §2.2.1)."""
 
 from __future__ import annotations
 
+import itertools
 import uuid
 
 import pytest
@@ -17,16 +18,21 @@ from apps.audit.service import ANONYMOUS, SYSTEM, AuditError
 
 pytestmark = pytest.mark.django_db
 
+_uid_numbers = itertools.count(1)
+
 
 def _account(
     email: str, role: str = Role.PARTICIPANT, participant_type: str = ParticipantType.NMIMS
 ) -> Account:
+    # SD-18: an ACTIVE participant carries a valid Unique User ID (FR-TEAM-17; enforced since Task 2).
+    uid = f"TF26-{next(_uid_numbers):08d}" if role == Role.PARTICIPANT else None
     return Account.objects.create_account(
         email,
         full_name="Test Person",
         role=role,
         participant_type=participant_type,
         state=AccountState.ACTIVE,
+        unique_user_id=uid,
     )
 
 
@@ -115,11 +121,12 @@ def test_a_correlation_id_is_required(participant):
 
 
 def test_actions_that_require_a_reason_are_refused_without_one(admin, participant):
+    before = set(AuditLog.objects.values_list("pk", flat=True))
     with pytest.raises(AuditError):
         service.record(
             AuditAction.ACCOUNT_SUSPENDED, actor=admin, participant=participant, correlation_id=uuid.uuid4()
         )
-    assert not AuditLog.objects.exists()
+    assert set(AuditLog.objects.values_list("pk", flat=True)) == before  # the refused call wrote nothing
 
 
 def test_a_target_reference_needs_both_its_type_and_its_id(participant):
@@ -151,10 +158,11 @@ def test_the_database_refuses_inconsistent_rows_written_around_the_service(parti
 
 @pytest.mark.srs("FR-AUD-1", scope="infrastructure")
 def test_a_record_joins_the_callers_transaction_and_rolls_back_with_it(participant):
+    before = set(AuditLog.objects.values_list("pk", flat=True))
     with pytest.raises(RuntimeError), transaction.atomic():
         service.record(AuditAction.LOGIN, actor=participant, correlation_id=uuid.uuid4())
         raise RuntimeError("the business change failed")
-    assert not AuditLog.objects.exists()
+    assert set(AuditLog.objects.values_list("pk", flat=True)) == before  # rolled back with the change
 
 
 # --- FR-RBAC-14m / FR-AUD-1: credentials never enter an audit record ---------------------------------------
@@ -173,10 +181,11 @@ def test_a_record_joins_the_callers_transaction_and_rolls_back_with_it(participa
     ],
 )
 def test_metadata_with_a_credential_like_key_is_refused_and_nothing_is_written(participant, metadata):
+    before = set(AuditLog.objects.values_list("pk", flat=True))
     with pytest.raises(AuditError) as refused:
         service.record(AuditAction.LOGIN, actor=participant, correlation_id=uuid.uuid4(), metadata=metadata)
     assert "abc" not in str(refused.value) and "482913" not in str(refused.value)  # the value is never echoed
-    assert not AuditLog.objects.exists()
+    assert set(AuditLog.objects.values_list("pk", flat=True)) == before  # the refused call wrote nothing
 
 
 # --- Corrections are compensating entries; the original never changes (TB-49 condition, §2.2.1) -----------

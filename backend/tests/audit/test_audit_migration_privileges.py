@@ -49,11 +49,15 @@ def test_reconciliation_is_all_or_nothing(monkeypatch):
     with connection.cursor() as cursor:
         cursor.execute("CREATE TABLE reconcile_probe (id int)")
         cursor.execute(f"REVOKE ALL ON reconcile_probe FROM {app}")
-    # The REVOKE step then fails part-way, on a registered table that does not exist.
-    monkeypatch.setattr(privileges, "APPEND_ONLY_TABLES", {"audit_auditlog", "zz_missing_append_only_table"})
+        cursor.execute("CREATE INDEX zz_reconcile_probe_idx ON reconcile_probe (id)")
+    # The REVOKE step then fails part-way: the registered name exists but is an index, on which PostgreSQL
+    # refuses REVOKE (42809). (An absent registered table no longer fails: it is skipped, CP-1 finding R-1.)
+    monkeypatch.setattr(privileges, "APPEND_ONLY_TABLES", {"audit_auditlog", "zz_reconcile_probe_idx"})
 
-    with pytest.raises(ProgrammingError):
+    with pytest.raises(ProgrammingError) as refused:
         privileges.reconcile_privileges()
+    # 42809 wrong_object_type: the injected failure, and nothing else, stopped the reconciliation.
+    assert refused.value.__cause__.sqlstate == "42809"
 
     # The GRANT was rolled back with the failed REVOKE: nothing was left half-applied.
     assert _runtime_privileges("reconcile_probe")["SELECT"] is False

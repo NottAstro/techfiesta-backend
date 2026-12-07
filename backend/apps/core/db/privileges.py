@@ -35,6 +35,13 @@ def reconcile_privileges(using: str = "default") -> None:
     Must run as the owner role: only a table's owner can grant on it. Runs as one transaction, so no other
     session ever sees the moment between the blanket GRANT and the append-only REVOKE, and a failure part-way
     leaves the privileges exactly as they were.
+
+    A registered append-only table is skipped when it does not exist (its migration is unapplied, or was just
+    rolled back): an absent table holds no privileges and nothing to protect. The check runs inside the same
+    transaction, after the blanket GRANT, so every table that exists at that point is revoked; a table created
+    later is revoked by its own migration, and by the reconciliation that follows that migrate. A misspelled
+    registration, which this skip would otherwise hide, is refused by system check core.E002
+    (apps.core.checks).
     """
     connection = connections[using]
     if connection.vendor != "postgresql":
@@ -45,7 +52,11 @@ def reconcile_privileges(using: str = "default") -> None:
         cursor.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {app}")
         cursor.execute(f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {app}")
         for table in sorted(APPEND_ONLY_TABLES):
-            cursor.execute(f"REVOKE UPDATE, DELETE, TRUNCATE ON {_identifier(connection, table)} FROM {app}")
+            qualified = f"public.{_identifier(connection, table)}"
+            cursor.execute("SELECT to_regclass(%s) IS NOT NULL", [qualified])
+            if not cursor.fetchone()[0]:
+                continue
+            cursor.execute(f"REVOKE UPDATE, DELETE, TRUNCATE ON {qualified} FROM {app}")
 
 
 def privilege_problems(using: str = "default") -> list[str]:

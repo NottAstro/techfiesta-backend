@@ -14,18 +14,29 @@ item 1). Field-to-SRS mapping:
   last_login (inherited from AbstractBaseUser)
       -> framework field, not in §16.2
 
-Deferred to Phase 2 as additive migrations, each waiting on an open decision:
-  campus (OD-14), gender (OD-15), id_document_ref (OD-03).
+Added in Phase 2 Task 2 (accounts.0002): campus (FK to festival.Campus; TB-01), id_document_ref (OD-03 decides
+production storage; the column only holds a system-generated name, FR-DATA-23), consent_at / consent_version
+(TB-64), and the SD-17 integrity CHECKs. Still deferred: gender (OD-15, Phase 4.13).
+
+Also in this module (Phase 2 Task 2): AccountSession (TB-10, SD-16), EmailOtp, CredentialSetupToken,
+PasswordResetToken (§16.2; SD-19) and PendingProfileChange (TB-29, OD-28). Credentials are stored only as
+64-character lowercase hex hashes (FR-DATA-25, FR-DATA-29); minting and verification are Task 6.
 """
 
 from __future__ import annotations
 
 from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.sessions.base_session import AbstractBaseSession
 from django.db import models
 from django.db.models import Q
-from django.db.models.functions import Lower
+from django.db.models.functions import Lower, Now
 
 from .managers import AccountManager
+
+# Unique User ID: "TF26-" + 8 Crockford base32 characters (TB-53; SD-17).
+UNIQUE_USER_ID_PATTERN = r"^TF26-[0-9A-HJKMNP-TV-Z]{8}$"
+# A credential hash: hex HMAC-SHA256 (FR-DATA-25, FR-DATA-29).
+HASH_PATTERN = r"^[0-9a-f]{64}$"
 
 
 class Role(models.TextChoices):
@@ -116,6 +127,14 @@ class Account(AbstractBaseUser):
     approved_at = models.DateTimeField(null=True, blank=True)
     approval_reason = models.TextField(blank=True, default="")
 
+    # Phase 2 Task 2 additions.
+    campus = models.ForeignKey(  # NMIMS only (FR-TEAM-3); list content from OD-14
+        "festival.Campus", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    id_document_ref = models.CharField(max_length=255, blank=True, default="")  # external only (FR-TEAM-9/10)
+    consent_at = models.DateTimeField(null=True, blank=True)  # TB-64 (NFR-PRIV-2)
+    consent_version = models.CharField(max_length=32, blank=True, default="")
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -148,8 +167,207 @@ class Account(AbstractBaseUser):
                 condition=Q(year_of_study="") | _in_choices("year_of_study", YearOfStudy),
                 name="accounts_account_year_of_study_valid",
             ),
+            # Phase 2 Task 2 (FR-TEAM-16, FR-TEAM-17; SD-17).
+            models.CheckConstraint(
+                condition=Q(sap_id__isnull=True) | Q(participant_type=ParticipantType.NMIMS),
+                name="accounts_account_sap_only_nmims",
+            ),
+            models.CheckConstraint(
+                condition=~Q(role=Role.PARTICIPANT)
+                | ~Q(state__in=[AccountState.ACTIVE, AccountState.SUSPENDED])
+                | Q(unique_user_id__isnull=False),
+                name="accounts_account_active_participant_has_uid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(role=Role.PARTICIPANT)
+                    & Q(participant_type__in=[ParticipantType.NMIMS, ParticipantType.EXTERNAL])
+                )
+                | (~Q(role=Role.PARTICIPANT) & Q(participant_type=ParticipantType.STAFF)),
+                name="accounts_account_role_matches_type",
+            ),
+            models.CheckConstraint(
+                condition=Q(campus__isnull=True) | Q(participant_type=ParticipantType.NMIMS),
+                name="accounts_account_campus_only_nmims",
+            ),
+            models.CheckConstraint(
+                condition=Q(unique_user_id__isnull=True) | Q(unique_user_id__regex=UNIQUE_USER_ID_PATTERN),
+                name="accounts_account_uid_format",
+            ),
         ]
 
     def __str__(self) -> str:
         # Deliberately free of personal data so it is safe in logs (NFR-PRIV-1).
         return f"Account {self.pk}"
+
+
+# --- Server-side sessions (NFR-SEC-2, NFR-SEC-2a, NFR-SEC-3; TB-10 trimmed; SD-16) ------------------------
+
+
+class SessionKind(models.TextChoices):
+    STAFF = "STAFF", "Staff"
+    PARTICIPANT = "PARTICIPANT", "Participant"
+
+
+class AccountSession(AbstractBaseSession):
+    """A database session that always belongs to an account, so one DELETE ends all of its sessions."""
+
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="sessions")
+    kind = models.CharField(max_length=16, choices=SessionKind.choices)
+    created_at = models.DateTimeField(db_default=Now())
+    last_activity_at = models.DateTimeField(db_default=Now())
+
+    # get_session_store_class() is supplied with the session engine in Phase 2 Task 3; until then the
+    # inherited AbstractBaseSession method raises NotImplementedError.
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(kind__in=SessionKind.values), name="accounts_session_kind_valid"
+            ),
+        ]
+
+
+# --- Credentials (§16.2; FR-DATA-25–30) -------------------------------------------------------------------
+
+
+class OtpPurpose(models.TextChoices):
+    """FR-TEAM-15j: purposes are distinct and not interchangeable. SAP_CHANGE added by OD-28."""
+
+    SIGNUP_VERIFICATION = "SIGNUP_VERIFICATION", "Signup verification"
+    PASSWORD_RESET = "PASSWORD_RESET", "Password reset"
+    EMAIL_CHANGE = "EMAIL_CHANGE", "Email change"
+    SAP_CHANGE = "SAP_CHANGE", "SAP ID change"
+
+
+class EmailOtp(models.Model):
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="+")
+    purpose = models.CharField(max_length=24, choices=OtpPurpose.choices)
+    code_hash = models.CharField(max_length=64)  # never the code itself (FR-DATA-25)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    attempt_count = models.IntegerField(default=0)
+    created_at = models.DateTimeField(db_default=Now())
+    source_address = models.GenericIPAddressField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(purpose__in=OtpPurpose.values), name="accounts_emailotp_purpose_valid"
+            ),
+            models.CheckConstraint(
+                condition=Q(code_hash__regex=HASH_PATTERN), name="accounts_emailotp_code_hash_hex"
+            ),
+            models.CheckConstraint(
+                condition=Q(attempt_count__gte=0), name="accounts_emailotp_attempts_non_negative"
+            ),
+            # FR-DATA-26: at most one live OTP per (account, purpose).
+            models.UniqueConstraint(
+                fields=["account", "purpose"],
+                condition=Q(consumed_at__isnull=True),
+                name="accounts_emailotp_one_live_per_purpose",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"EmailOtp {self.pk}"
+
+
+class CredentialKind(models.TextChoices):
+    SETUP_LINK = "SETUP_LINK", "Setup link"
+    TEMPORARY_PASSWORD = "TEMPORARY_PASSWORD", "Temporary password"
+
+
+class CredentialSetupToken(models.Model):
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="+")
+    kind = models.CharField(max_length=24, choices=CredentialKind.choices)
+    token_hash = models.CharField(max_length=64, unique=True)  # FR-DATA-29; FR-RBAC-14f (never repeats)
+    issued_by = models.ForeignKey(  # NULL = SYSTEM (first-Admin bootstrap, TB-52)
+        Account, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(kind__in=CredentialKind.values), name="accounts_cst_kind_valid"
+            ),
+            models.CheckConstraint(
+                condition=Q(token_hash__regex=HASH_PATTERN), name="accounts_cst_token_hash_hex"
+            ),
+            models.CheckConstraint(
+                condition=Q(consumed_at__isnull=True) | Q(superseded_at__isnull=True),
+                name="accounts_cst_not_consumed_and_superseded",
+            ),
+            # FR-DATA-30: at most one live setup token per account.
+            models.UniqueConstraint(
+                fields=["account"],
+                condition=Q(consumed_at__isnull=True, superseded_at__isnull=True),
+                name="accounts_cst_one_live_per_account",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"CredentialSetupToken {self.pk}"
+
+
+class PasswordResetToken(models.Model):
+    """No relationship to EmailOtp (SD-19): completion consumes the account's single live reset OTP."""
+
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="+")
+    token_hash = models.CharField(max_length=64, unique=True)  # FR-DATA-27
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(token_hash__regex=HASH_PATTERN), name="accounts_prt_token_hash_hex"
+            ),
+            models.UniqueConstraint(
+                fields=["account"],
+                condition=Q(consumed_at__isnull=True),
+                name="accounts_prt_one_live_per_account",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"PasswordResetToken {self.pk}"
+
+
+# --- Profile re-verification (FR-TEAM-50; TB-29; OD-28) ----------------------------------------------------
+
+
+class ProfileField(models.TextChoices):
+    EMAIL = "EMAIL", "Email"
+    SAP = "SAP", "SAP ID"
+
+
+class PendingProfileChange(models.Model):
+    """An email or SAP ID change held until its OTP is verified (OD-28); applied by the Task 12 service."""
+
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="+")
+    field = models.CharField(max_length=8, choices=ProfileField.choices)
+    new_value = models.CharField(max_length=254)
+    created_at = models.DateTimeField(db_default=Now())
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(field__in=ProfileField.values), name="accounts_ppc_field_valid"
+            ),
+            models.CheckConstraint(condition=~Q(new_value=""), name="accounts_ppc_new_value_not_empty"),
+            models.UniqueConstraint(
+                fields=["account", "field"],
+                condition=Q(consumed_at__isnull=True),
+                name="accounts_ppc_one_live_per_field",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"PendingProfileChange {self.pk}"

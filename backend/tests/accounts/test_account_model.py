@@ -95,9 +95,9 @@ def test_accounts_without_a_sap_id_do_not_collide():
 def test_unique_user_id_is_absent_until_activation_but_unique_once_issued():
     make(email="one@example.com")
     make(email="two@example.com")  # two accounts without an ID are fine (issued on activation, FR-TEAM-17)
-    Account.objects.filter(email="one@example.com").update(unique_user_id="TEST-0001")
+    Account.objects.filter(email="one@example.com").update(unique_user_id="TF26-00000001")
     with pytest.raises(IntegrityError), transaction.atomic():
-        Account.objects.filter(email="two@example.com").update(unique_user_id="TEST-0001")
+        Account.objects.filter(email="two@example.com").update(unique_user_id="TF26-00000001")
 
 
 # --- FR-RBAC-1, §6.1, FR-RBAC-14n: enumerations enforced by the database ------------------------------------
