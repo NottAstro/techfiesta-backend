@@ -15,15 +15,21 @@ entries".
 
 from __future__ import annotations
 
+import ipaddress
+import logging
 import uuid
 from collections.abc import Mapping
 from typing import Any
+
+from django.conf import settings
 
 from apps.accounts.models import Account, Role
 from apps.core.logging import SECRET_KEY_PATTERN
 
 from .actions import REASON_REQUIRED, AuditAction
 from .models import ANONYMOUS_ACTOR, SYSTEM_ACTOR, AuditLog
+
+logger = logging.getLogger(__name__)
 
 
 class AuditError(ValueError):
@@ -52,8 +58,82 @@ def new_correlation_id() -> uuid.UUID:
 
 
 def client_address(request) -> str | None:
-    """The caller's network address (FR-AUD-2 "Source address"). Proxy headers are configured in Phase 7."""
-    return request.META.get("REMOTE_ADDR") or None
+    """The caller's network address (FR-AUD-2 "Source address"; FR-RBAC-15, NFR-SEC-8 per-address limits).
+
+    With `TRUSTED_PROXY_COUNT` = 0 (no proxy) this is REMOTE_ADDR and the forwarding header is ignored.
+    With N >= 1 trusted proxies in front, REMOTE_ADDR is the nearest proxy, so the client is the entry N
+    positions from the RIGHT of X-Forwarded-For: each trusted proxy appends the address it received the
+    request from, so the rightmost N entries are written by infrastructure and everything to the left of
+    them is client-controlled and never trusted. A missing or short header, or an entry that is not an IP
+    address, falls back to REMOTE_ADDR and logs one warning that never quotes the header (it is
+    attacker-controlled).
+    """
+    remote = _remote_address(request)
+    count = getattr(settings, "TRUSTED_PROXY_COUNT", 0)
+    if not count:
+        return remote
+    header = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    entries = [part.strip() for part in header.split(",")]
+    if not header:
+        problem = "is missing or empty"
+    elif len(entries) < count:
+        problem = "has fewer entries than the configured proxy count"
+    elif not entries[-count]:
+        problem = "has a blank entry at the trusted position"
+    else:
+        parsed = _parse_ip(entries[-count])
+        if parsed is not None:
+            return parsed
+        problem = "has an unparsable entry at the trusted position"
+    logger.warning(
+        "X-Forwarded-For %s with TRUSTED_PROXY_COUNT=%d; falling back to REMOTE_ADDR.", problem, count
+    )
+    return remote
+
+
+def _remote_address(request) -> str | None:
+    """REMOTE_ADDR as received. An IPv6 zone id (`fe80::1%eth0`) is dropped, because PostgreSQL `inet` refuses
+    it and the audit insert would fail."""
+    remote = request.META.get("REMOTE_ADDR") or None
+    if remote and "%" in remote:
+        try:
+            ipaddress.IPv6Address(remote.partition("%")[0])
+        except ValueError:
+            return remote
+        return str(ipaddress.IPv6Address(remote.partition("%")[0]))
+    return remote
+
+
+def _normalise_ip(host: str) -> str | None:
+    """Canonical text of an IP address: no zone id (refused), IPv4-mapped IPv6 as plain IPv4."""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.scope_id:
+            return None
+        if address.ipv4_mapped is not None:
+            address = address.ipv4_mapped
+    return str(address)
+
+
+def _parse_ip(entry: str) -> str | None:
+    """A normalised IPv4/IPv6 address from a forwarding-header entry, or None.
+
+    A port is removed only where the format is unambiguous: `a.b.c.d:port` or `[v6]:port`; a bare IPv6
+    address is never split."""
+    host = entry
+    if entry.startswith("["):
+        inner, bracket, rest = entry[1:].partition("]")
+        if not bracket or (rest and not (rest.startswith(":") and rest[1:].isascii() and rest[1:].isdigit())):
+            return None
+        host = inner
+    elif entry.count(":") == 1:
+        host, _, port = entry.partition(":")
+        if not (port.isascii() and port.isdigit()):
+            return None
+    return _normalise_ip(host)
 
 
 def record(

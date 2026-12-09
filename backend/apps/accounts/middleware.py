@@ -25,7 +25,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.http import JsonResponse
 from django.utils import timezone
 
-from apps.core.errors import ErrorCode, error_body
+from apps.core.errors import ErrorCode, error_body, with_auth_shape
 
 from .models import AccountSession, AccountState, SecurityState
 from .session_store import inactivity_timeout
@@ -129,17 +129,19 @@ class SecurityStateGateMiddleware:
 
         if security == SecurityState.PENDING_PASSWORD_SETUP:
             self._end_session(request)
-            return _refuse(ErrorCode.PASSWORD_SETUP_PENDING, "Set up your password to sign in.", 401)
+            return _refuse(request, ErrorCode.PASSWORD_SETUP_PENDING, "Set up your password to sign in.", 401)
         suspended = state == AccountState.SUSPENDED
         if suspended:
             self._end_session(request)
         if security in RESTRICTED_SECURITY_STATES and view_name not in SECURITY_STATE_ALLOWED_VIEWS:
-            return _refuse(ErrorCode.PASSWORD_CHANGE_REQUIRED, "Change your password to continue.", 403)
+            return _refuse(
+                request, ErrorCode.PASSWORD_CHANGE_REQUIRED, "Change your password to continue.", 403
+            )
         if suspended:
-            return _refuse(ErrorCode.ACCOUNT_NOT_ACTIVE, "This account is not active.", 403)
+            return _refuse(request, ErrorCode.ACCOUNT_NOT_ACTIVE, "This account is not active.", 403)
         refusal = ACCOUNT_STATE_REFUSALS.get(state)
         if refusal is not None and view_name not in ACCOUNT_STATE_ALLOWED_VIEWS:
-            return _refuse(*refusal, 403)
+            return _refuse(request, *refusal, 403)
         return None
 
     @staticmethod
@@ -148,5 +150,5 @@ class SecurityStateGateMiddleware:
         request.user = AnonymousUser()
 
 
-def _refuse(code: ErrorCode, message: str, status: int) -> JsonResponse:
-    return JsonResponse(error_body(code, message), status=status)
+def _refuse(request, code: ErrorCode, message: str, status: int) -> JsonResponse:
+    return JsonResponse(with_auth_shape(error_body(code, message), request.path), status=status)

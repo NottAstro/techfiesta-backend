@@ -13,7 +13,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from .errors import ErrorCode, error_body
+from .errors import ErrorCode, error_body, with_auth_shape
 
 logger = logging.getLogger("apps.core.health")
 
@@ -65,7 +65,8 @@ def not_found(request, exception=None):
 @csrf_exempt  # it changes nothing; exempt so an unknown POST gets 404 (as handler404 gives), not a CSRF 403
 def unknown_api_path(request, *args, **kwargs):
     """Every unrouted /api/* path. Routed explicitly because Django skips handler404 when DEBUG is on."""
-    return not_found(request)
+    body = with_auth_shape(error_body(ErrorCode.NOT_FOUND, "Not found."), request.path)  # FR-API-11
+    return JsonResponse(body, status=404)
 
 
 def server_error(request):

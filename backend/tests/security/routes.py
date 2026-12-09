@@ -63,6 +63,9 @@ ALL_METHODS = ("GET", "HEAD", "OPTIONS", *UNSAFE_METHODS)
 def gate_violations(urlconf: str, client, *, allowed: frozenset[str], refusal_code: str, status: int) -> list:
     """Call every route with every method as `client` (a restricted account) and list each policy breach.
 
+    `client` may also be a zero-argument callable returning a freshly signed-in client: needed when the walk
+    includes a real allowlisted route that ends the session (`POST /api/auth/logout`, Task 7).
+
     - a route outside the allowlist must be refused with `refusal_code`;
     - an allowlisted route must not be refused by the gate;
     - each allowlisted name must belong to exactly one route (an alias under the same name would be let in).
@@ -78,7 +81,7 @@ def gate_violations(urlconf: str, client, *, allowed: frozenset[str], refusal_co
     for route, view_name in zip(routes, names, strict=True):
         for method in ALL_METHODS:
             try:
-                response = client.generic(method, route.url)
+                response = (client() if callable(client) else client).generic(method, route.url)
             except Exception as exc:  # noqa: BLE001  (a view that runs at all is reported, not raised)
                 violations.append(f"{method} {route.url} ({view_name}) reached the view: {exc!r}")
                 continue

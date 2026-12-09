@@ -20,7 +20,7 @@
 
 ## Phase 1 — Backend foundation
 
-> **Status: implemented on `phase-1/foundation`, awaiting review (CP-2).**
+> **Status: implemented on `phase-1/foundation`, accepted (CP-2).**
 > - **Scope as approved:** the audit foundation, server-side sessions and the security-state middleware were *designed* in Phase 1 (`design/SECURITY_ARCHITECTURE.md`) and move to Phase 2 for implementation (SD-06).
 > - **Additions** (designs only): transactional-outbox and locking designs (`design/RELIABILITY_AND_LOCKING.md`, proposals TB-65/TB-66) and the integration contract v0 (`api/CONVENTIONS.md`).
 
@@ -46,6 +46,8 @@
 > - **Decided for this phase:** OD-11, OD-12 and OD-28–OD-32. TB approvals and interpretations are in `OPEN_DECISIONS.md` (§C.0, §E, SD-10–SD-13).
 > - **Proposals:** the deliverables below name proposals by number; only those approved in §C.0 are built. TB-49 is approved on the condition that corrections are compensating `audit.correction` entries.
 > - **Still open, not blocking:** OD-14 (campus list, owner to supply), OD-02, OD-03, OD-04, OD-15.
+> - **Progress (2026-12-08):** Tasks 0–3 committed (`847fb22`, `cd4fb48`, `fa0910b`, `f8bd108`). Tasks 4–8 **accepted** at the consolidated milestone review (SD-45; record in `docs/phase-2/PROGRESS-LOG-TASKS-4-8.md`), not yet committed. Task 9 **accepted** at its final review (2026-12-08; SD-65 to SD-69, including the SD-62 fix; `docs/phase-2/TASK-9-IMPLEMENTATION-PLAN.md`), not yet committed. Task 10: CP-0 approved (D-1 to D-11, recorded as SD-70 to SD-80); T10-A to T10-E implemented, and the T10-D remediation (SD-81 to SD-87) implemented and reviewed, all uncommitted; Task 10 acceptance pending. Task 11 blocked by OD-33 and OD-34. Tasks 12–15 not started.
+> - **Progress (2026-12-09, autonomous run):** Tasks 10–15 done. Task 10 is committee-recommended; Tasks 11–14 are committee-accepted with conditions. The suite stands at 1690 passed plus 59 committed races. Phase 2 is **functionally complete; CP-Z owner sign-off pending** (`docs/phase-2/PHASE-2-CLOSE-REPORT.md`). Everything from Task 4 on is uncommitted.
 
 - **Objective:** the complete identity and access layer, including the security-critical behaviours of SRS §2.5 and §6.2.3.
 - **Blocked by:** OD-11, OD-12, OD-14 (seed data only), OD-04 (cookie domain for Team A; dev unaffected), OD-02 and OD-03 (production only).
@@ -73,6 +75,7 @@
 
 - **Objective:** the React + TypeScript + Vite SPA shell that later modules plug into.
 - **Blocked by:** Phase 2.
+- **Progress (2026-12-09):** started under committee ruling C-22, bounded: frontend only, and Phase 2 stays formally open until CP-Z. Plan: `docs/phase-3/PHASE-3-IMPLEMENTATION-PLAN.md`. P3-A (scaffold, API client, auth) and P3-B (credential flows, shell, My activity) are committee-accepted; P3-C is in progress.
 - **Deliverables:**
   - Login and the forced-password-change flow (driven by `/me`).
   - Role-aware navigation.

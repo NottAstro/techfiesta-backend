@@ -10,7 +10,7 @@ import pytest
 from django.test import Client, RequestFactory
 from rest_framework.exceptions import ValidationError
 
-from apps.core.errors import TB37_CODES, ErrorCode
+from apps.core.errors import TB37_CODES, TB67_CODES, ErrorCode
 from apps.core.fields import CoinField, PaiseField
 from apps.core.middleware import RejectInsecureRequestMiddleware
 
@@ -41,7 +41,8 @@ def assert_error_envelope(response, status: int, code: str) -> dict:
 def test_error_catalogue_is_exactly_srs_15_5_plus_the_approved_tb37_codes(srs_doc):
     srs_codes = {entry["code"] for entry in srs_doc.error_codes}
     assert len(srs_codes) == 47
-    assert set(ErrorCode.values()) == srs_codes | TB37_CODES
+    assert set(ErrorCode.values()) == srs_codes | TB37_CODES | TB67_CODES  # TB-67 approved 2026-12-06
+    assert TB67_CODES == {"INVALID_CREDENTIALS"}
     assert TB37_CODES == {"NOT_FOUND", "METHOD_NOT_ALLOWED", "AUTHENTICATION_REQUIRED", "SERVER_ERROR"}
 
 

@@ -23,5 +23,6 @@ Prerequisites: Docker Desktop (running), [uv](https://docs.astral.sh/uv/), Pytho
    ```powershell
    docker compose --profile workers up -d worker
    ```
+   Compose, `manage.py` and pytest choose a settings module for you. Any other process that imports the project (a WSGI or ASGI server, or a Celery worker started by hand) must set `DJANGO_SETTINGS_MODULE` itself, or it refuses to start.
 
 Only this project's containers (`techfiesta-*`) are managed by this Compose file. Do not run global prune or `down -v` commands that could affect other projects on the machine.

@@ -15,7 +15,7 @@ from rest_framework.settings import api_settings
 from rest_framework.views import exception_handler as drf_exception_handler
 from rest_framework.views import set_rollback
 
-from .errors import ApiError, ErrorCode, error_body
+from .errors import ApiError, ErrorCode, error_body, with_auth_shape
 
 logger = logging.getLogger("apps.core.api")
 
@@ -42,22 +42,31 @@ _GENERIC_SERVER_ERROR = "An unexpected error occurred."
 
 
 def handle_exception(exc: Exception, context: dict[str, Any]) -> Response:
+    request = context.get("request")
+    path = getattr(request, "path", "") or ""
     if isinstance(exc, ApiError):
         set_rollback()
-        return Response(error_body(exc.code, exc.message, exc.errors), status=exc.status)
+        response = Response(
+            with_auth_shape(error_body(exc.code, exc.message, exc.errors), path), status=exc.status
+        )
+        if exc.status == 401:
+            response["WWW-Authenticate"] = "Session"  # as DRF does for its own 401 (TB-41)
+        return response
 
     response = drf_exception_handler(exc, context)  # APIException, Http404, Django PermissionDenied
     if response is None:
         view = context.get("view")
         logger.error("Unhandled exception in API view %s", type(view).__name__ if view else "?", exc_info=exc)
         set_rollback()
-        return Response(error_body(ErrorCode.SERVER_ERROR, _GENERIC_SERVER_ERROR), status=500)
+        return Response(
+            with_auth_shape(error_body(ErrorCode.SERVER_ERROR, _GENERIC_SERVER_ERROR), path), status=500
+        )
 
     if isinstance(exc, drf.ValidationError):
         message, errors = _flatten_validation(exc.detail)
     else:
         message, errors = _message_of(exc), {}
-    response.data = error_body(_code_for(exc, response.status_code), message, errors)
+    response.data = with_auth_shape(error_body(_code_for(exc, response.status_code), message, errors), path)
     return response
 
 

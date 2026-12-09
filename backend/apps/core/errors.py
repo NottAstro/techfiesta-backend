@@ -68,6 +68,9 @@ class ErrorCode(StrEnum):
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
     AUTHENTICATION_REQUIRED = "AUTHENTICATION_REQUIRED"
     SERVER_ERROR = "SERVER_ERROR"
+    # --- Approved TB-67 (owner, 2026-12-06): a failed sign-in, the same for an unknown identifier and a ----
+    # wrong password (401, field "password")
+    INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
 
     @classmethod
     def values(cls) -> frozenset[str]:
@@ -75,6 +78,11 @@ class ErrorCode(StrEnum):
 
 
 TB37_CODES = frozenset({"NOT_FOUND", "METHOD_NOT_ALLOWED", "AUTHENTICATION_REQUIRED", "SERVER_ERROR"})
+TB67_CODES = frozenset({"INVALID_CREDENTIALS"})
+
+# Authentication endpoints also carry Team A's `{ok, error, field}` (FR-API-11; TB-38): the error envelope
+# there is the union {ok, message, code, errors, error, field}.
+AUTH_PATH_PREFIX = "/api/auth/"
 
 
 class ApiError(Exception):
@@ -96,3 +104,12 @@ class ApiError(Exception):
 
 def error_body(code: ErrorCode | str, message: str, errors: dict[str, str] | None = None) -> dict:
     return {"ok": False, "message": message, "code": str(ErrorCode(code)), "errors": dict(errors or {})}
+
+
+def with_auth_shape(body: dict, path: str) -> dict:
+    """On `/api/auth/*`, add `error` (the first field's message, else the message) and `field` (the first
+    field's path, else null) to an error envelope (FR-API-11, TB-38). Other paths are unchanged."""
+    if not path.startswith(AUTH_PATH_PREFIX) or body.get("ok") is not False:
+        return body
+    field = next(iter(body.get("errors") or {}), None)
+    return {**body, "error": body["errors"][field] if field else body["message"], "field": field}

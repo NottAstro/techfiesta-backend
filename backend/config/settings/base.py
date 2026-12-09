@@ -73,6 +73,19 @@ def database_settings(connect_as: str) -> dict:
     }
 
 
+def parse_trusted_proxy_count(raw: str) -> int:
+    """The number of trusted reverse proxies in front of the app: a non-negative integer (0 = none)."""
+    value = raw.strip()
+    if not (value.isascii() and value.isdigit()):
+        raise ImproperlyConfigured("TF_TRUSTED_PROXY_COUNT must be a non-negative integer (0 = no proxy).")
+    return int(value)
+
+
+# --- Client address behind proxies (FR-RBAC-15, NFR-SEC-8, FR-AUD-2; OD-22) -------------------------------
+# How many trusted proxies append to X-Forwarded-For. 0 (default here) uses REMOTE_ADDR only; prod.py requires
+# the value to be stated explicitly. See apps.audit.service.client_address.
+TRUSTED_PROXY_COUNT = parse_trusted_proxy_count(env("TF_TRUSTED_PROXY_COUNT", "0"))
+
 DATABASES = database_settings(DB_CONNECT_AS)
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -81,6 +94,24 @@ AUTH_USER_MODEL = "accounts.Account"  # must exist before the first migration (S
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.Argon2PasswordHasher",  # NFR-SEC-1: purpose-built, salted, work factor
 ]
+
+# --- Credentials (FR-DATA-25, FR-DATA-29; TB-47; Phase 2 Task 6) ----------------------------------------
+# OTPs, setup tokens, reset tokens and temporary passwords are stored only as HMAC-SHA256 under this key, so a
+# database read reveals no live credential. Required in production (prod.py); unset elsewhere, issuing or
+# checking a credential fails (closed) rather than run with a weak or default key (NFR-SEC-4).
+CREDENTIAL_HMAC_KEY = env("TF_CREDENTIAL_HMAC_KEY", "")
+# Where a staff setup link points (the Admin Portal's password-setup page; its origin is decided with OD-04).
+SETUP_LINK_BASE_URL = env("TF_SETUP_LINK_BASE_URL", "http://127.0.0.1:5173/setup-password")
+
+# --- Private uploads (FR-SEC-1, FR-DATA-23; OD-03 decides production storage; Phase 2 Task 8) --------------
+# ID documents are stored outside any web root under system-generated names and are never URL-served: they
+# leave only through the Admin download endpoint, as attachments. `var/` is git-ignored.
+PRIVATE_MEDIA_ROOT = env("TF_PRIVATE_MEDIA_ROOT", str(BASE_DIR / "var" / "private-media"))
+
+# --- Audit export (FR-AUD-4; Task 13, C-14) ---------------------------------------------------------------
+# The CSV export is built in memory, so it refuses a request that matches more rows than this (400, no audit
+# row); the Admin narrows the date range and exports in chunks. Revisit streaming before Phase 4.4 volumes.
+AUDIT_EXPORT_MAX_ROWS = int(env("TF_AUDIT_EXPORT_MAX_ROWS", "50000"))
 
 # --- Sessions (NFR-SEC-2, NFR-SEC-2a, NFR-SEC-3; TB-10, TB-51; SD-16, SD-23, SD-24) ----------------------
 # Server-side, account-bound database sessions. Expiry slides from the account kind's inactivity timeout in
@@ -115,10 +146,42 @@ REST_FRAMEWORK = {
 # CSRF failures keep the JSON envelope (NFR-SEC-7, FR-API-5).
 CSRF_FAILURE_VIEW = "apps.core.views.csrf_failure"
 
+# --- Cache: the rate-limit and OTP-lockout store (Phase 2 Task 4; SD-39, SD-40, SD-42) --------------------
+# Redis database 1 (Celery uses database 0). Production requires TF_CACHE_URL (prod.py). Unset elsewhere, the
+# store refuses every operation, so rate-limited endpoints fail closed with 503 rather than fall back to a
+# per-process memory cache (SD-40). Short socket timeouts make an outage fail fast.
+CACHE_URL = env("TF_CACHE_URL", "")
+CACHES = {
+    "default": (
+        {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": CACHE_URL,
+            "KEY_PREFIX": "tf",
+            "OPTIONS": {"socket_connect_timeout": 2, "socket_timeout": 2},
+        }
+        if CACHE_URL
+        else {"BACKEND": "apps.core.cache.UnavailableCache"}
+    )
+}
+
 # --- Celery (A-78, NFR-SYS-1) -----------------------------------------------------------------------------
 CELERY_BROKER_URL = env("TF_REDIS_URL")
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_IGNORE_RESULT = True
+# Scheduled jobs (TB-68: local Compose "beat" service; production scheduling is decided in Phase 7).
+CELERY_BEAT_SCHEDULE = {
+    "retry-pending-emails": {"task": "notifications.retry_pending_emails", "schedule": 60.0},
+    "purge-expired-sessions": {"task": "accounts.purge_expired_sessions", "schedule": 3600.0},
+    "record-expired-grants": {"task": "access.record_expired_grants", "schedule": 60.0},  # Task 11, C-7
+}
+
+# --- Email: the only outbound channel (FR-CNT-12) ---------------------------------------------------------
+# Development prints email to the console (the worker's log); tests use Django's in-memory outbox. The
+# production provider is open (OD-02): prod.py reads SMTP settings from the environment.
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# Bounds the SMTP wait while the worker holds an account row lock (SD-64(1) extension); prod sets the same.
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = env("TF_EMAIL_FROM", "Techfiesta '26 <no-reply@techfiesta.invalid>")
 
 # --- Logging: secrets never reach log output (NFR-SEC-4, FR-RBAC-14h) -------------------------------------
 LOGGING = {

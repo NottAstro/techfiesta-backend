@@ -3,7 +3,7 @@
 # Other Compose projects on this machine are never touched: do not run global prune or `down -v` elsewhere.
 #
 #   docker compose up -d db redis              # PostgreSQL 17 + Redis 7
-#   docker compose --profile workers up -d     # also the Celery worker (Celery does not support Windows)
+#   docker compose --profile workers up -d     # also the Celery worker and beat (Celery does not support Windows)
 
 name: techfiesta
 
@@ -50,6 +50,29 @@ services:
       TF_DB_HOST: db
       TF_DB_PORT: "5432"
       TF_REDIS_URL: redis://redis:6379/0
+      TF_CACHE_URL: redis://redis:6379/1
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Scheduled jobs (TB-68, local only): email retry sweep, expired-session purge.
+  beat:
+    profiles: ["workers"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.dev
+    command: ["celery", "-A", "config", "beat", "--loglevel", "info", "--schedule", "/tmp/celerybeat-schedule"]
+    env_file: .env
+    environment:
+      TF_DB_HOST: db
+      TF_DB_PORT: "5432"
+      TF_REDIS_URL: redis://redis:6379/0
+      TF_CACHE_URL: redis://redis:6379/1
       DJANGO_SETTINGS_MODULE: config.settings.dev
     volumes:
       - ./backend:/app

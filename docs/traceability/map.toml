@@ -345,11 +345,11 @@ perm = "System"
 perm = "No role, including Admin (database privileges)"
 
 [req."FR-AUD-4"]
-api = "PROPOSED: GET /api/admin/audit with filters (TB-33); GET /api/admin/exports/*"
+api = "GET /api/admin/audit; GET /api/admin/audit/export"
 perm = "Admin (§2.4 View full audit log)"
 
 [req."FR-AUD-5"]
-api = "PROPOSED: GET /api/audit/mine (TB-33)"
+api = "GET /api/audit/mine"
 perm = "Every role (§2.4 View own action history)"
 
 [req."FR-AUD-6"]

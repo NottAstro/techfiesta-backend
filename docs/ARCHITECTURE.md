@@ -212,6 +212,13 @@ Reports stay synchronous unless measurement proves otherwise (NFR-SYS-3).
   - private object storage (OD-03);
   - static hosting for the Admin Portal build.
 - **HTTPS only:** plaintext HTTP is rejected, not redirected (NFR-SEC-5). Secrets come from environment configuration (NFR-SEC-4).
+- **Settings and proxies (SD-89):**
+  - Every process (web, worker, beat, the release step) sets `DJANGO_SETTINGS_MODULE=config.settings.prod` explicitly. WSGI, ASGI and Celery refuse to start without it; `manage.py` still defaults to the development settings, so the release step must set it.
+  - `TF_TRUSTED_PROXY_COUNT` is required by every process on the production settings (`prod.py` refuses to start without it). Only the web tier uses it: set the number of proxies that append to `X-Forwarded-For`, measured on the chosen platform (OD-22), and use the same value everywhere.
+- **Interim operational safeguard (R-3, 2026-12-09):**
+  - The Redis serving the rate-limit and lockout store (`TF_CACHE_URL`) runs with `maxmemory-policy noeviction`, with memory alerting well before the limit.
+  - Every lock key has a lifetime, so any other policy can evict OTP cooling-off locks. At the limit, writes fail and the limiters refuse with 503 (SD-40).
+  - This does not survive a restart without persistence. The durable fix is AUD-33. On 2026-12-09 the owner approved option P2 (a durable lock on the `EmailOtp` row) as the design direction (SD-98); it is not implemented and has no implementation authorisation yet. It must land before Phase 4 adds guessable codes.
 - **Rollback and migrations:** a code rollback never needs ledger or audit deletion (FR-SYS-7). Irreversible migrations run outside registration and festival hours, after a verified backup (FR-SYS-8).
 - **No deployment, paid resource or infrastructure change** happens without the owner's explicit authorisation.
 

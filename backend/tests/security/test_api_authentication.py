@@ -197,14 +197,62 @@ def test_safe_methods_need_no_csrf_token():
     assert client.options("/probe/protected").status_code == 200
 
 
-# --- The CSRF walk over every real route (AT-SEC-05, infrastructure until real unsafe routes exist) --------
+# --- The CSRF walk over every real route (AT-SEC-05, full scope: real unsafe routes exist) ------------------
 
 
-@pytest.mark.srs("NFR-SEC-7", "AT-SEC-05", scope="infrastructure")
+CSRF_MESSAGE = "CSRF verification failed."  # Django's CSRF refusal, in the project's error envelope
+
+
+def _seed_live_credentials() -> None:
+    """A person with a live OTP, a live setup token and a live reset token, issued by the real functions."""
+    from apps.accounts import credentials
+
+    person = Account.objects.create_account(
+        "victim@example.com",
+        password="correct horse battery staple",
+        full_name="Victim",
+        role=Role.VOLUNTEER,
+        participant_type=ParticipantType.STAFF,
+        state=AccountState.ACTIVE,
+    )
+    credentials.issue_otp(person, "PASSWORD_RESET")
+    credentials.issue_setup_token(person)
+    credentials.issue_reset_token(person)
+
+
+def _world_fingerprint() -> dict:
+    """What an unsafe request could change that this walk can observe: every account row (credential, role,
+    state, security state), the sessions, the audit log, the queued emails, the grants and the settings."""
+    from apps.access.models import PermissionGrant
+    from apps.accounts.models import CredentialSetupToken, EmailOtp, PasswordResetToken, PendingProfileChange
+    from apps.audit.models import AuditLog
+    from apps.festival.models import PlatformSettings, PlatformSettingsHistory
+    from apps.notifications.models import EmailLog
+
+    return {
+        # The credential and OTP tables, every column (hashes, attempt counters, consumed/superseded times).
+        "otps": list(EmailOtp.objects.order_by("pk").values()),
+        "setup_tokens": list(CredentialSetupToken.objects.order_by("pk").values()),
+        "reset_tokens": list(PasswordResetToken.objects.order_by("pk").values()),
+        "pending_profile_changes": list(PendingProfileChange.objects.order_by("pk").values()),
+        "accounts": list(Account.objects.order_by("pk").values()),
+        "sessions": sorted(AccountSession.objects.values_list("session_key", flat=True)),
+        "audit_rows": AuditLog.objects.count(),
+        "emails": EmailLog.objects.count(),
+        "grants": list(PermissionGrant.objects.order_by("pk").values_list("pk", "revoked_at")),
+        "settings": list(PlatformSettings.objects.values()),
+        "settings_history": PlatformSettingsHistory.objects.count(),
+    }
+
+
+@pytest.mark.srs("NFR-SEC-7", scope="infrastructure")  # NFR-SEC-7 also needs AT-SEC-03 and AT-SEC-04
+@pytest.mark.srs("AT-SEC-05")
 def test_every_real_route_is_csrf_protected_or_cannot_change_state():
     # Static guard: a route is protected by the authentication class (DRF), by Django's CSRF middleware
     # (plain views), or it has no unsafe handler at all; the only deliberate exemption is the catch-all.
-    for route in walk("config.urls"):
+    routes = walk("config.urls")
+    assert len(routes) > 20  # the walk really covers the application's routes
+    for route in routes:
         view = route.drf_view
         if view is not None:
             protected = any(
@@ -216,19 +264,45 @@ def test_every_real_route_is_csrf_protected_or_cannot_change_state():
             assert route.name in CSRF_EXEMPT_ROUTES, f"{route.url} is exempt from CSRF without approval"
 
 
-@pytest.mark.srs("NFR-SEC-7", "AT-SEC-05", scope="infrastructure")
+@pytest.mark.srs("NFR-SEC-7", scope="infrastructure")  # NFR-SEC-7 also needs AT-SEC-03 and AT-SEC-04
+@pytest.mark.srs("AT-SEC-05")
 @pytest.mark.parametrize("signed_in", [False, True])
-def test_every_real_route_refuses_or_cannot_perform_an_unsafe_request_without_a_csrf_token(signed_in):
-    client = _signed_in(_staff()) if signed_in else _client()
+def test_AT_SEC_05_every_real_route_refuses_an_unsafe_request_without_a_csrf_token_and_changes_nothing(
+    signed_in,
+):
+    # The caller is a real signed-in Admin (the most privileged caller), or anonymous. Every route of
+    # `config.urls` is sent every unsafe method with no token, and with a wrong one; each is refused 403
+    # before any view runs, so no account, session, audit row, email, grant or setting is written.
+    admin = _staff()
+    _seed_live_credentials()  # live OTP, setup token and reset token rows that a stray request could burn
+    client = _signed_in(admin) if signed_in else _client()
+    client.get("/probe/csrf")  # the browser holds a CSRF cookie, but sends no matching header
+    before = _world_fingerprint()
+    assert (
+        before["otps"] and before["setup_tokens"] and before["reset_tokens"]
+    )  # the fingerprint is not vacuous
+    walked = 0
     for route in walk("config.urls"):
         for method in UNSAFE_METHODS:
-            response = client.generic(method, route.url)
-            if route.name in CSRF_EXEMPT_ROUTES:
-                assert response.status_code == 404, f"{method} {route.url}"
-            elif route.accepts(method):
-                _assert_envelope(response, 403, "FORBIDDEN")
-            else:
-                assert response.status_code in (403, 405), f"{method} {route.url}"
+            for headers in ({}, {"HTTP_X_CSRFTOKEN": "x" * 32}):  # no token; a wrong token
+                response = client.generic(
+                    method, route.url, **headers
+                )  # no body: the CSRF verdict, not media type
+                walked += 1
+                if route.name in CSRF_EXEMPT_ROUTES:
+                    assert response.status_code == 404, f"{method} {route.url}"
+                elif route.accepts(method):
+                    body = _assert_envelope(response, 403, "FORBIDDEN")
+                    assert body["message"] == CSRF_MESSAGE, f"{method} {route.url}: {body}"  # the CSRF check
+                else:
+                    assert response.status_code in (403, 405), f"{method} {route.url}"
+                    if response.status_code == 403:
+                        body = _assert_envelope(response, 403, "FORBIDDEN")
+                        assert body["message"] == CSRF_MESSAGE, f"{method} {route.url}: {body}"
+    assert walked > 200
+    assert _world_fingerprint() == before  # a refused request wrote no audit row and changed no account
+    if signed_in:
+        assert client.get("/probe/protected").status_code == 200  # the session was not ended either
 
 
 def test_the_csrf_exemption_list_is_exactly_the_approved_set():

@@ -9,6 +9,7 @@ The default test client skips CSRF so that the gate's own verdict is observed; C
 from __future__ import annotations
 
 import itertools
+import json
 
 import pytest
 from django.conf import settings
@@ -24,6 +25,7 @@ from apps.accounts.models import (
     SecurityState,
 )
 from apps.accounts.sessions import invalidate_account_sessions
+from tests.accounts import auth_api
 from tests.security.routes import gate_violations
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.gate_probe_urls")]
@@ -317,11 +319,12 @@ def test_AT_ACC_49_every_route_including_an_unannotated_one_is_blocked_by_defaul
     assert violations == []
 
 
+@pytest.mark.urls("tests.security.probe_urls")  # every real route, plus only the sign-in probe
 def test_the_url_walk_covers_the_real_routes_on_their_own():
-    client = _signed_in(_account(security=SecurityState.FORCE_PASSWORD_RESET))
+    account = _account(security=SecurityState.FORCE_PASSWORD_RESET)
     violations = gate_violations(
         "config.urls",
-        client,
+        lambda: _signed_in(account),  # a fresh session per request: the real logout route ends one
         allowed=SECURITY_STATE_ALLOWED_VIEWS,
         refusal_code="PASSWORD_CHANGE_REQUIRED",
         status=403,
@@ -357,3 +360,120 @@ def test_the_url_walk_fails_when_a_new_endpoint_breaks_the_policy():
 def test_anonymous_callers_still_get_401_and_the_gate_ignores_them():
     _assert_refused(Client().get("/probe/admin/config"), 401, "AUTHENTICATION_REQUIRED")
     assert Client().get("/probe/public").status_code == 200  # public views stay public for anonymous callers
+
+
+# --- AT-ACC-46 / 47 / 50 against the REAL routes (Task 14, committee ruling C-21) ---------------------------
+#
+# The probes above stand in for route classes; these tests call the routes that exist: the participant
+# endpoint `PATCH /api/auth/profile`, the staff endpoint `POST /api/admin/permissions/grant` (SideQuest
+# Manager and Event Coordinator), the admin endpoint `PATCH /api/admin/config` and the read-only
+# account-scoped `GET /api/audit/mine`. Real sign-in, real cookies, CSRF enforced, the real URLconf. Each
+# refusal also proves that nothing was written: no audit row, no grant, no setting, no account change.
+
+REAL_URLS = "config.urls"
+CONFIG_BODY = {"version": 1, "reason": "AT-ACC-47", "signups_per_ip": 77}
+
+
+def _real_sign_in(person: Account) -> auth_api.Api:
+    api = auth_api.Api()
+    # A restricted account may sign in: the gate restricts what its session can reach (FR-RBAC-14n).
+    assert api.login(person.email).status_code == 200
+    return api
+
+
+def _patch_json(api: auth_api.Api, url: str, body: dict):
+    return api.client.patch(
+        url, json.dumps(body), content_type="application/json", HTTP_X_CSRFTOKEN=api.token
+    )
+
+
+def _real_call(api: auth_api.Api, category: str, volunteer: Account):
+    return {
+        "participant": lambda: _patch_json(api, "/api/auth/profile", {"name": "Renamed Person"}),
+        "staff": lambda: api.post(
+            "/api/admin/permissions/grant", {"account_id": volunteer.pk, "permission": "PROCTOR"}
+        ),
+        "admin": lambda: _patch_json(api, "/api/admin/config", CONFIG_BODY),
+        "read-only": lambda: api.get("/api/audit/mine"),
+    }[category]()
+
+
+def _written() -> tuple:
+    """Everything the four real calls could write, for a before/after comparison."""
+    from apps.access.models import PermissionGrant
+    from apps.audit.models import AuditLog
+    from apps.festival.models import PlatformSettings
+
+    return (
+        AuditLog.objects.count(),
+        PermissionGrant.objects.count(),
+        list(PlatformSettings.objects.values()),
+        list(Account.objects.order_by("pk").values()),
+    )
+
+
+def _refused_and_nothing_written(api, category, volunteer, security):
+    before = _written()
+    response = _real_call(api, category, volunteer)
+    _assert_refused(response, 403, "PASSWORD_CHANGE_REQUIRED", f"{category} / {security}")
+    assert _written() == before, f"{category}: a refused request wrote something"
+
+
+@pytest.mark.urls(REAL_URLS)
+@pytest.mark.parametrize("security", RESTRICTED)
+def test_AT_ACC_46_a_restricted_participant_calling_the_participant_endpoint_directly_is_refused(security):
+    person = auth_api.account(security=security)  # a participant
+    api = _real_sign_in(person)
+    _refused_and_nothing_written(api, "participant", person, security)
+    person.refresh_from_db()
+    assert person.full_name == "Test Person"  # the profile was not edited
+    # Control: without the restriction the same call reaches the view and edits the profile.
+    Account.objects.filter(pk=person.pk).update(security_state=SecurityState.NONE)
+    assert _real_call(api, "participant", person).status_code == 200
+    person.refresh_from_db()
+    assert person.full_name == "Renamed Person"
+
+
+@pytest.mark.urls(REAL_URLS)
+@pytest.mark.parametrize("security", RESTRICTED)
+@pytest.mark.parametrize("role", [Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR])
+def test_AT_ACC_47_a_restricted_account_calling_a_staff_an_admin_and_a_read_only_endpoint_is_refused(
+    security, role
+):
+    # Whatever the role would otherwise allow, the gate refuses first: all three are PASSWORD_CHANGE_REQUIRED.
+    volunteer = auth_api.account(role=Role.VOLUNTEER)
+    person = auth_api.account(role=role, security=security)
+    api = _real_sign_in(person)
+    for category in ("staff", "admin", "read-only"):
+        _refused_and_nothing_written(api, category, volunteer, security)
+    # Control: lifted, each call reaches its own view (the verdict is the endpoint's, not the gate's).
+    Account.objects.filter(pk=person.pk).update(security_state=SecurityState.NONE)
+    assert _real_call(api, "read-only", volunteer).status_code == 200
+    assert _real_call(api, "staff", volunteer).status_code == 201  # each of the three roles may grant PROCTOR
+    assert _real_call(api, "admin", volunteer).status_code == (200 if role == Role.ADMIN else 403)
+
+
+@pytest.mark.urls(REAL_URLS)
+@pytest.mark.parametrize("security", RESTRICTED)
+def test_AT_ACC_50_ignoring_the_frontend_redirect_and_calling_the_api_directly_is_still_refused(security):
+    # The client reads /api/auth/me (which tells the frontend to redirect), ignores it, and calls the API with
+    # the session cookie it holds, as a script would, on every route class, with every unsafe method too.
+    volunteer = auth_api.account(role=Role.VOLUNTEER)
+    person = auth_api.account(role=Role.ADMIN, security=security)
+    api = _real_sign_in(person)
+    assert api.get("/api/auth/me").json()["account"]["security_state"] == security  # the redirect signal
+    for category in ("participant", "staff", "admin", "read-only"):
+        _refused_and_nothing_written(api, category, volunteer, security)
+    for method in ("POST", "PUT", "PATCH", "DELETE"):
+        for url in (
+            "/api/admin/config",
+            "/api/admin/permissions/grant",
+            f"/api/admin/accounts/{volunteer.pk}/suspend",
+        ):
+            response = api.client.generic(
+                method, url, "{}", content_type="application/json", HTTP_X_CSRFTOKEN=api.token
+            )
+            _assert_refused(response, 403, "PASSWORD_CHANGE_REQUIRED", f"{method} {url}")
+    assert Account.objects.get(pk=volunteer.pk).state == AccountState.ACTIVE
+    # The enforcement is the server's: only the password change lifts it, and then a new session is free.
+    assert api.client.get("/api/auth/me").status_code == 200  # an allowlisted route still answers

@@ -8,8 +8,18 @@ Celery does not support Windows, so the local worker runs in a Linux container (
 import os
 
 from celery import Celery
+from django.core.exceptions import ImproperlyConfigured
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.dev")
+# Fail closed: there is deliberately no default. A worker or beat started without the variable would run
+# development settings (console email backend marking mail SENT while printing OTPs and links; DEBUG on).
+# The entry point must name the settings module: manage.py (development default) and pytest (`--ds`) set it
+# before importing `config`; WSGI/ASGI servers, the worker and beat must have it in their environment
+# (NFR-SEC-4, FR-CNT-12).
+if not os.environ.get("DJANGO_SETTINGS_MODULE"):
+    raise ImproperlyConfigured(
+        "DJANGO_SETTINGS_MODULE is not set. Set it explicitly (for example config.settings.prod) "
+        "before starting Celery or importing config.celery."
+    )
 
 app = Celery("techfiesta")
 app.config_from_object("django.conf:settings", namespace="CELERY")

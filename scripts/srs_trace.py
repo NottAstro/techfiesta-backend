@@ -563,28 +563,84 @@ def collect_test_citations(doc: Doc, roots: list[Path] | None = None) -> Citatio
     return Citations(dict(full), dict(infra), unknown, bad_scopes)
 
 
-def requirement_status(rid: str, ats: list[str], cit: Citations) -> str:
+# Requirements the owner holds at Partial even when every SRS acceptance test citing them passes, because the
+# requirement's own text covers behaviour those tests do not reach yet. ID -> reason (shown in the matrix).
+# FR-RBAC-14m was held until Phase 2 Task 10 (T10-E) proved it in full. Task 11 review added NFR-SEC-2 and
+# FR-RBAC-3d, each released when its reason no longer holds. NFR-SEC-2 was released at Task 14 (committee
+# ruling C-18) when the full-scope trigger walk (tests/security/test_session_trigger_walk.py) passed.
+HELD_PARTIAL: dict[str, str] = {
+    "FR-RBAC-3d": (
+        "Task 11 review: a grant's scope is always null until the FR-RBAC-3c scope columns arrive in Phase "
+        "4.3 / 4.8, and no production route yet confers a denied matrix cell through a named permission."
+    ),
+    "FR-TEAM-50": (
+        "Task 12 (committee, 2026-12-09): built on interim choices for OD-38 P-2 and P-3, which narrow 'edit "
+        "their own profile' (institution and city are not self-editable; pending states change direct fields "
+        "only). Held until the owner decides."
+    ),
+    "NFR-SEC-8": (
+        "rate-limited endpoints beyond auth/OTP/profile (QR scanning, redemption, top-up, result upload, "
+        "public content) arrive in Phase 4"
+    ),
+    "FR-TEAM-3": (
+        "AUD-08: its only acceptance test (AT-ACC-08) proves the SAP ID digit count. The campus must come "
+        "'from the Admin-maintained campus list', and no Admin campus management exists until Phase 4.1 "
+        "(OD-14); the conditional gender field is untested."
+    ),
+    "FR-TEAM-18": (
+        "AUD-08: the SRS gives it no acceptance test. The only full-scope evidence (the AT-ACC-15 test in "
+        "test_profile_reverification.py, which also cites FR-TEAM-18) proves the Unique User ID stays the "
+        "same through an email change. 'Displayed on the participant's dashboard' (Team A) and 'safe to share "
+        "with a team leader' are not yet proven."
+    ),
+}
+
+# Acceptance tests the owner holds at Partial even when a full-scope test cites them, because the test's
+# expected result reaches beyond what exists yet. ID -> reason. A held AT is also not "fully tested" for the
+# requirements that cite it (requirement_status). Keep this narrow.
+# AT-SEC-07 is deliberately NOT held (AUD-08): its text ("filename ... System-generated, not taken from the
+# upload") is generic and is fully proven for the only upload path that exists (the ID document); FR-SEC-1
+# stays Partial through AT-SEC-06 and the other upload paths. Every upload path added later (Phase 4) must
+# cite AT-SEC-07 in its own test, or AT-SEC-07 is added here.
+HELD_PARTIAL_ATS: dict[str, str] = {
+    "AT-RBAC-20": (
+        "AUD-08: the SRS result is 'every permission held, with scope and expiry'; scope does not exist until "
+        "the FR-RBAC-3c scope columns arrive in Phase 4.3 / 4.8, so the test can only assert scope is null."
+    ),
+}
+
+
+def requirement_status(
+    rid: str,
+    ats: list[str],
+    cit: Citations,
+    held: dict[str, str] | None = None,
+    held_ats: dict[str, str] | None = None,
+) -> str:
     """Tested only when the evidence is complete; anything weaker is Partial.
 
     * Has SRS acceptance tests -> Tested only if every one of them is fully tested.
     * Has none -> Tested only if a full-scope test cites the requirement directly.
     * Any other evidence (infrastructure-scope citation, some but not all ATs, a direct citation while its
       ATs are untested) -> Partial.
+    * Listed in `held` (default `HELD_PARTIAL`) -> never more than Partial.
+    * An acceptance test listed in `held_ats` (default `HELD_PARTIAL_ATS`) is not fully tested.
     """
-    if ats:
-        if all(a in cit.full for a in ats):
-            return "Tested"
-    elif rid in cit.full:
+    held = HELD_PARTIAL if held is None else held
+    held_ats = HELD_PARTIAL_ATS if held_ats is None else held_ats
+    complete = all(a in cit.full and a not in held_ats for a in ats) if ats else rid in cit.full
+    if complete and rid not in held:
         return "Tested"
     if rid in cit.full or rid in cit.infra or any(a in cit.full or a in cit.infra for a in ats):
         return "Partial"
     return "Pending"
 
 
-def at_status(aid: str, cit: Citations) -> str:
-    if aid in cit.full:
+def at_status(aid: str, cit: Citations, held_ats: dict[str, str] | None = None) -> str:
+    held_ats = HELD_PARTIAL_ATS if held_ats is None else held_ats
+    if aid in cit.full and aid not in held_ats:
         return "Tested"
-    if aid in cit.infra:
+    if aid in cit.full or aid in cit.infra:  # a held AT with any evidence is capped at Partial
         return "Partial"
     return "Pending"
 
@@ -788,6 +844,12 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
         problems.append(f"test cites an ID not defined in the SRS: {cid} ({where})")
     for scope, where in cit.bad_scopes:
         problems.append(f"srs marker with invalid scope {scope!r} ({where}); use one of {VALID_SCOPES}")
+    for rid in HELD_PARTIAL:
+        if rid not in doc.reqs:
+            problems.append(f"HELD_PARTIAL names an ID not defined in the SRS: {rid}")
+    for aid in HELD_PARTIAL_ATS:
+        if aid not in doc.ats:
+            problems.append(f"HELD_PARTIAL_ATS names an ID not defined in the SRS: {aid}")
     ig = integrity(doc)
     at_by_req: dict[str, list[str]] = collections.defaultdict(list)
     for aid in doc.at_order:
@@ -817,6 +879,10 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
     L.append("| **Permission / role** | §2.4 matrix cell(s) or §2.1.1 named permission; `System` = no human actor (job, consequence, webhook). |")
     L.append("| **Acceptance tests** | AT IDs whose §17 Req column cites this requirement (explicit citations only). `No SRS AT` = the SRS gives no acceptance test; Phase 6 must add one. |")
     L.append("| **Status** | Read from the test suite (`backend/tests`): a test named `test_AT_<AREA>_<NN>_…`, or an `@pytest.mark.srs(...)` marker, cites what it proves. **`Tested`** = complete evidence: every SRS acceptance test citing the requirement is fully tested, or, where the SRS gives none, a full-scope test cites it directly. **`Partial`** = some evidence only (infrastructure-scope tests, or not all of its ATs). **`Pending`** = no test yet. `Partial` is never reported as done. |")
+    for rid, reason in HELD_PARTIAL.items():
+        L.append(f"| **Held at Partial: {rid}** | {cell(reason)} |")
+    for aid, reason in HELD_PARTIAL_ATS.items():
+        L.append(f"| **Held at Partial (acceptance test): {aid}** | {cell(reason)} |")
     L.append("")
     status_counts = collections.Counter(statuses.values())
     unconfirmed_only = [

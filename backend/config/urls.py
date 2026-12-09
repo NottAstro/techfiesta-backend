@@ -6,6 +6,10 @@ from apps.core import views as core_views
 
 urlpatterns = [
     path("api/", include("apps.core.urls")),
+    path("api/", include("apps.festival.urls")),  # GET/PATCH /api/admin/config (Task 4)
+    path("api/", include("apps.accounts.urls")),  # /api/auth/* (Task 7)
+    path("api/", include("apps.access.urls")),  # permission grants (Task 11)
+    path("api/", include("apps.audit.urls")),  # audit reading (Task 13)
     # Keep last: every unrouted /api/* path gets the NOT_FOUND envelope, whether DEBUG is on or off.
     re_path(r"^api/", core_views.unknown_api_path, name="api-not-found"),
 ]

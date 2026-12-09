@@ -7,7 +7,7 @@ the allowlisted names arrive in Tasks 7 and 9; until then probes stand under tho
 from __future__ import annotations
 
 from django.http import JsonResponse
-from django.urls import include, path
+from django.urls import URLPattern, URLResolver, include, path
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -56,6 +56,24 @@ ALLOWLISTED_NAMES = (
 
 namespaced = ([path("me", probe, name="auth-me")], "namespaced")
 
+
+def _real_routes_without(patterns, names: frozenset[str]) -> list:
+    """The real URLconf minus routes whose names a probe above stands in for (Task 7 made `auth-me` and
+    `auth-logout` real): each allowlisted name must belong to exactly one route in this URLconf."""
+    kept = []
+    for entry in patterns:
+        if isinstance(entry, URLResolver):
+            inner = _real_routes_without(entry.url_patterns, names)
+            kept.append(
+                URLResolver(entry.pattern, inner, entry.default_kwargs, entry.app_name, entry.namespace)
+            )
+        elif isinstance(entry, URLPattern) and entry.name not in names:
+            kept.append(entry)
+    return kept
+
+
+_real = __import__("config.urls", fromlist=["urlpatterns"]).urlpatterns
+
 urlpatterns = [
     path("probe/sign-in", sign_in),
     # Stand-ins for the allowlisted endpoints (Tasks 7 and 9), under their exact names.
@@ -72,5 +90,5 @@ urlpatterns = [
     path("probe/alias-of-me", probe, name="auth-me-alias"),
     path("probe/auth-me/extra", probe, name="auth-me/extra"),
     path("probe/ns/", include(namespaced)),
-    path("", include("config.urls")),
+    path("", include(_real_routes_without(_real, frozenset(ALLOWLISTED_NAMES)))),
 ]

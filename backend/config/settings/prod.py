@@ -1,7 +1,7 @@
 """Production settings. Every secret is required from the environment; the process fails fast without it."""
 
 from .base import *  # noqa: F403
-from .base import MIDDLEWARE
+from .base import MIDDLEWARE, env, parse_trusted_proxy_count
 
 DEBUG = False
 
@@ -12,6 +12,27 @@ SECURE_SSL_REDIRECT = True
 
 # TLS terminates at the platform load balancer, which sets X-Forwarded-Proto (ARCHITECTURE §14).
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# The proxy topology must be stated, not assumed (OD-22): per-address rate limits and the audit source address
+# depend on it. 0 = no proxy in front (REMOTE_ADDR); N = N trusted proxies append to X-Forwarded-For.
+TRUSTED_PROXY_COUNT = parse_trusted_proxy_count(env("TF_TRUSTED_PROXY_COUNT"))
+# The rate-limit store is mandatory in production (SD-42): fail at startup, not at the first login.
+# base.py has already built the Redis entry from the same variable.
+CACHE_URL = env("TF_CACHE_URL")
+# Credential hashing key and the setup-link page are mandatory in production (Phase 2 Task 6).
+CREDENTIAL_HMAC_KEY = env("TF_CREDENTIAL_HMAC_KEY")
+SETUP_LINK_BASE_URL = env("TF_SETUP_LINK_BASE_URL")
+# Private uploads must be placed deliberately in production (outside the web root; OD-03), never by default.
+PRIVATE_MEDIA_ROOT = env("TF_PRIVATE_MEDIA_ROOT")
+
+# Email over SMTP; the provider and sender domain are open (OD-02), so the values are optional until Phase 7.
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = env("TF_EMAIL_HOST", "")
+EMAIL_PORT = int(env("TF_EMAIL_PORT", "587"))
+EMAIL_HOST_USER = env("TF_EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("TF_EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = True
+EMAIL_TIMEOUT = 10
+
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = 31_536_000
