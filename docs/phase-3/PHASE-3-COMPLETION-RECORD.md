@@ -1,6 +1,6 @@
 # Phase 3 completion record: Admin Portal foundation
 
-**Status (2026-12-09, evening):** complete by the engineering team under the delegated authority (SD-99). **Your acceptance of Phase 3 is requested.** This record does not accept Phase 3 on your behalf.
+**Status (2026-12-09, evening):** complete by the engineering team under the delegated authority (SD-99), and **accepted by the owner (SD-105, about 19:50 IST)**. The real screen-reader pass remains an open manual check before go-live.
 
 **Branch:** `phase-3/admin-portal`, cut from the Phase 2 tip `be018a1` (SD-100 (2), TD-06).
 
