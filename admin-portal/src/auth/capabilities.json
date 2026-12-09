@@ -1,0 +1,14 @@
+{
+  "_source": "UI-convenience mirror of CAPABILITY_ROLES in backend/apps/access/capabilities.py. The backend decides access (FR-RBAC-3); capabilities.test.ts fails if this drifts.",
+  "CAPABILITY_ROLES": {
+    "CREATE_STAFF_ACCOUNT": ["ADMIN"],
+    "MANAGE_VOLUNTEERS": ["ADMIN", "EVENT_COORDINATOR"],
+    "APPROVE_EXTERNAL": ["ADMIN"],
+    "GRANT_PROCTOR": ["ADMIN", "SIDEQUEST_MANAGER", "EVENT_COORDINATOR"],
+    "GRANT_ANY": ["ADMIN"],
+    "ISSUE_CREDENTIALS": ["ADMIN", "EVENT_COORDINATOR"],
+    "CONFIGURE_PLATFORM": ["ADMIN"],
+    "VIEW_FULL_AUDIT": ["ADMIN"],
+    "VIEW_OWN_HISTORY": ["ADMIN", "COIN_MANAGER", "SIDEQUEST_MANAGER", "EVENT_COORDINATOR", "VOLUNTEER", "VENDOR", "PARTICIPANT"]
+  }
+}

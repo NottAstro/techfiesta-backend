@@ -1,0 +1,89 @@
+import { Navigate, Route, Routes, useLocation } from 'react-router'
+import { useAuth } from './auth/AuthProvider'
+import { normalisePath } from './auth/paths'
+import { ROUTES, routeFor } from './auth/routeFor'
+import { SETUP_PATH, useScrubbedSetupToken } from './auth/setupToken'
+import { safeNext } from './auth/safeNext'
+import { AppShell } from './components/AppShell'
+import { StaffAccounts } from './pages/accounts/StaffAccounts'
+import { ExternalApprovals } from './pages/approvals/ExternalApprovals'
+import { AuditLog } from './pages/audit/AuditLog'
+import { ScanDemo } from './pages/dev/ScanDemo'
+import { PermissionsPage } from './pages/permissions/PermissionsPage'
+import { Settings } from './pages/settings/Settings'
+import { Home } from './pages/Home'
+import { Login } from './pages/Login'
+import { MyActivity } from './pages/MyActivity'
+import { ResetPassword } from './pages/public/ResetPassword'
+import { SetupPassword } from './pages/public/SetupPassword'
+import { ChangePassword } from './pages/restricted/ChangePassword'
+import { ForcedReset } from './pages/restricted/ForcedReset'
+import { NotFound, NotStaff } from './pages/Simple'
+
+const PUBLIC_PATHS: readonly string[] = [ROUTES.login, SETUP_PATH, '/reset-password']
+
+/** Setup and reset links are reachable signed out, and signed in (where they tell the user to sign out first,
+ *  OD-37). */
+
+export function App() {
+  const { status, account, retryBoot } = useAuth()
+  const location = useLocation()
+  const setup = useScrubbedSetupToken()
+  const publicRoutes = [
+    <Route key="login" path={ROUTES.login} element={<Login />} />,
+    <Route key="setup" path={SETUP_PATH} element={<SetupPassword token={setup.token} clearToken={setup.clear} />} />,
+    <Route key="reset" path="/reset-password" element={<ResetPassword />} />,
+  ]
+
+  if (status === 'loading') {
+    return (
+      <main>
+        <p role="status">Loading…</p>
+      </main>
+    )
+  }
+
+  if (status === 'error') {
+    return (
+      <main>
+        <h1>Cannot reach the server</h1>
+        <p role="alert">The portal could not check your session. Check your connection and try again.</p>
+        <button type="button" onClick={retryBoot}>
+          Retry
+        </button>
+      </main>
+    )
+  }
+
+  if (account === null) {
+    if (PUBLIC_PATHS.includes(normalisePath(location.pathname))) return <Routes>{publicRoutes}</Routes>
+    const wanted = safeNext(location.pathname + location.search)
+    const to = wanted ? `${ROUTES.login}?next=${encodeURIComponent(wanted)}` : ROUTES.login
+    return <Navigate to={to} replace />
+  }
+
+  // Signed in: the account state decides the one place the user may be (plan section 7).
+  const dest = routeFor(account)
+  return (
+    <Routes>
+      {publicRoutes}
+      {dest === ROUTES.changePassword && <Route path={ROUTES.changePassword} element={<ChangePassword />} />}
+      {dest === ROUTES.forcedReset && <Route path={ROUTES.forcedReset} element={<ForcedReset />} />}
+      {dest === ROUTES.notStaff && <Route path={ROUTES.notStaff} element={<NotStaff />} />}
+      {dest === ROUTES.home && (
+        <Route element={<AppShell />}>
+          <Route path={ROUTES.home} element={<Home />} />
+          <Route path="/my-activity" element={<MyActivity />} />
+          <Route path="/accounts" element={<StaffAccounts />} />
+          <Route path="/approvals" element={<ExternalApprovals />} />
+          <Route path="/permissions" element={<PermissionsPage />} />
+          <Route path="/audit" element={<AuditLog />} />
+          <Route path="/settings" element={<Settings />} />
+          {import.meta.env.DEV && <Route path="/dev/scan" element={<ScanDemo />} />}
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      )}
+      {dest !== ROUTES.home && <Route path="*" element={<Navigate to={dest} replace />} />}
+    </Routes>
+  )
+}

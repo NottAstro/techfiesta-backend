@@ -1,0 +1,201 @@
+import { ApiError, isBackendErrorCode } from './errors'
+
+export const API_BASE = '/api'
+/** The CSRF cookie name (Django default). One constant: Phase 7 must not set CSRF_COOKIE_HTTPONLY or
+ *  CSRF_USE_SESSIONS without changing this client (A-11). */
+export const CSRF_COOKIE_NAME = 'csrftoken'
+export const CSRF_HEADER_NAME = 'X-CSRFToken'
+
+/** The exact text of the backend's CSRF refusal (backend/apps/accounts/authentication.py CSRF_FAILED and
+ *  backend/apps/core/views.py). A text drift test (client.test.ts) checks it. */
+export const CSRF_FAILURE_MESSAGE = 'CSRF verification failed.'
+
+const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+/** Read the CSRF token fresh from document.cookie. Never cached: login rotates it. */
+export function readCsrfToken(): string | null {
+  for (const part of document.cookie.split(';')) {
+    const trimmed = part.trim()
+    const eq = trimmed.indexOf('=')
+    if (eq === -1) continue
+    if (trimmed.slice(0, eq) === CSRF_COOKIE_NAME) {
+      try {
+        return decodeURIComponent(trimmed.slice(eq + 1))
+      } catch {
+        return null
+      }
+    }
+  }
+  return null
+}
+
+type Observer = (error: ApiError, path: string) => void
+let observer: Observer | null = null
+
+/** AuthProvider registers here to react to session-level errors (401, ACCOUNT_NOT_ACTIVE, ...). */
+export function setApiErrorObserver(fn: Observer | null): void {
+  observer = fn
+}
+
+function networkError(status: number): ApiError {
+  return new ApiError({
+    status,
+    code: 'NETWORK_ERROR',
+    message: 'Could not reach the server. Check your connection and try again.',
+  })
+}
+
+function parseRetryAfter(header: string | null): number | undefined {
+  if (header === null) return undefined
+  const seconds = Number.parseInt(header, 10)
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+async function send<T>(method: HttpMethod, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (UNSAFE_METHODS.has(method)) {
+    let token = readCsrfToken()
+    if (token === null) {
+      // No cookie yet: GET /me sets it (the response itself may be a 401, which is fine).
+      try {
+        await send<unknown>('GET', '/auth/me')
+      } catch {
+        /* only the cookie matters */
+      }
+      token = readCsrfToken()
+    }
+    if (token !== null) headers[CSRF_HEADER_NAME] = token
+  }
+  let payload: string | undefined
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    payload = JSON.stringify(body)
+  }
+
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body: payload,
+      credentials: 'same-origin',
+    })
+  } catch {
+    throw networkError(0)
+  }
+
+  if (response.status === 502) throw networkError(502)
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(await response.text())
+  } catch {
+    throw networkError(response.status)
+  }
+  if (!isRecord(parsed)) throw networkError(response.status)
+
+  if (response.ok && parsed.ok === true) return parsed as T
+
+  throw envelopeError(response, parsed)
+}
+
+/** Turn a non-success response whose body parsed as JSON into the typed error. */
+function envelopeError(response: Response, parsed: Record<string, unknown>): ApiError {
+  if (parsed.ok !== false) return networkError(response.status)
+
+  const rawCode = parsed.code
+  const message = typeof parsed.message === 'string' ? parsed.message : 'Something went wrong.'
+  const errors: Record<string, string> = {}
+  if (isRecord(parsed.errors)) {
+    for (const [key, value] of Object.entries(parsed.errors)) {
+      if (typeof value === 'string') errors[key] = value
+    }
+  }
+  const csrfFailure =
+    response.status === 403 && rawCode === 'FORBIDDEN' && message === CSRF_FAILURE_MESSAGE
+  return new ApiError({
+    status: response.status,
+    code: isBackendErrorCode(rawCode) ? rawCode : 'UNKNOWN_ERROR',
+    message,
+    errors,
+    retryAfter: parseRetryAfter(response.headers.get('Retry-After')),
+    csrfFailure,
+  })
+}
+
+/** A file fetched as a blob. `contentType` is the response's media type without parameters, lower-cased. */
+export interface Download {
+  blob: Blob
+  contentType: string
+}
+
+/** GET a non-JSON file (ID document, audit export). A failure still arrives as the JSON error envelope, so
+ *  it is parsed into the same typed ApiError. Safe method: no CSRF header, no retry. */
+export async function download(path: string): Promise<Download> {
+  try {
+    let response: Response
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        method: 'GET',
+        headers: { Accept: '*/*' },
+        credentials: 'same-origin',
+      })
+    } catch {
+      throw networkError(0)
+    }
+    if (response.status === 502) throw networkError(502)
+    if (!response.ok) {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(await response.text())
+      } catch {
+        throw networkError(response.status)
+      }
+      if (!isRecord(parsed)) throw networkError(response.status)
+      throw envelopeError(response, parsed)
+    }
+    let blob: Blob
+    try {
+      blob = await response.blob()
+    } catch {
+      throw networkError(response.status)
+    }
+    const contentType = (response.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+    return { blob, contentType }
+  } catch (error) {
+    if (error instanceof ApiError) observer?.(error, path)
+    throw error
+  }
+}
+
+/** Perform a request. Unsafe methods carry X-CSRFToken. Unsafe requests are never retried (A-11: a CSRF
+ *  failure refreshes the cookie once through /me and surfaces the error so the user can try again). */
+export async function request<T>(method: HttpMethod, path: string, body?: unknown): Promise<T> {
+  try {
+    return await send<T>(method, path, body)
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.csrfFailure) {
+        try {
+          await send<unknown>('GET', '/auth/me')
+        } catch {
+          /* cookie refresh only */
+        }
+      }
+      observer?.(error, path)
+    }
+    throw error
+  }
+}
+
+export const api = {
+  get: <T>(path: string) => request<T>('GET', path),
+  post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
+}

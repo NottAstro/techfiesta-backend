@@ -1,0 +1,41 @@
+import { api } from './client'
+
+// Owner-accepted contract (Task 4, SD-35..SD-46). Source: backend/apps/festival/{serializers,views}.py and
+// docs/api/CONVENTIONS.md 7.
+
+export const SETTING_KEYS = [
+  'otp_validity_minutes',
+  'otp_max_failed_verifications',
+  'otp_cooldown_minutes',
+  'otp_requests_per_window',
+  'otp_request_window_minutes',
+  'setup_link_validity_hours',
+  'temporary_password_validity_hours',
+  'reset_token_validity_minutes',
+  'session_inactivity_staff_minutes',
+  'session_inactivity_participant_minutes',
+  'login_failures_per_account',
+  'login_failures_per_ip',
+  'login_failure_window_minutes',
+  'reset_requests_per_account',
+  'reset_requests_per_ip',
+  'reset_request_window_minutes',
+  'signups_per_ip',
+  'signup_window_minutes',
+  'id_document_max_bytes',
+] as const
+
+export type SettingKey = (typeof SETTING_KEYS)[number]
+export type Settings = Record<SettingKey, number>
+
+export interface ConfigResponse {
+  ok: true
+  config: Settings
+  version: number
+}
+
+export const getConfig = () => api.get<ConfigResponse>('/admin/config')
+
+/** `version` is the one that was loaded; `changes` holds only the keys that differ. */
+export const patchConfig = (version: number, reason: string, changes: Partial<Settings>) =>
+  api.patch<ConfigResponse>('/admin/config', { version, reason, ...changes })

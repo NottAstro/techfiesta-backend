@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Referrer policy is same-origin (A-1). Never no-referrer: a same-origin POST from a no-referrer
+         document sends "Origin: null", which Django's CSRF check refuses. -->
+    <meta name="referrer" content="same-origin" />
+    <title>Techfiesta Admin Portal</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
