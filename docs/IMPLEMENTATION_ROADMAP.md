@@ -80,6 +80,7 @@
 - **Blocked by:** Phase 2.
 - **Progress (2026-12-09):** started under committee ruling C-22, bounded: frontend only, and Phase 2 stays formally open until CP-Z. Plan: `docs/phase-3/PHASE-3-IMPLEMENTATION-PLAN.md`. P3-A (scaffold, API client, auth) and P3-B (credential flows, shell, My activity) are committee-accepted; P3-C is in progress.
 - **Progress (2026-12-09, evening):** P3-A to P3-E committee-accepted and committed (`6a9174f`; vitest 470/470, build 304 kB). Remaining for the Phase 3 exit: the live seven-role demo on desktop and phone; manual Chrome and screen-reader checks (AUD-05/06/22); hiding self-actions on the Admin's own row using `is_self` (SD-97); reason helper text (SD-93); the in-authority staff lookup for SideQuest Managers (N-8).
+- **Completion (2026-12-09, late evening):** P3-F done on `phase-3/admin-portal` (self-action hiding, reason guidance, N-8 staff lookup, layout fix). Exit criterion verified in a real browser (seven roles, setup through the emailed link, 360 px and 1,024 px), AUD-05/06/22 closed in Chrome. Vitest 494/494; backend 1,940 + 67. **Owner acceptance of Phase 3 requested** (`docs/phase-3/PHASE-3-COMPLETION-RECORD.md`). Open manual check: a real screen-reader pass.
 - **Deliverables:**
   - Login and the forced-password-change flow (driven by `/me`).
   - Role-aware navigation.

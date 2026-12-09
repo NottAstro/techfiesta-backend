@@ -288,11 +288,16 @@ A pending-state account cannot reach this route at all (it is not on the pending
 ## 8. Admin accounts — LIVE-PENDING (committee-accepted, C-15, 2026-12-09; owner ratification of SD-81..SD-87 pending)
 Access: Admin, or Event Coordinator **for Volunteers only**, unless stated. Anonymous 401; other roles 403 `FORBIDDEN`. A Coordinator acting on a non-Volunteer: 403 `FORBIDDEN`. Account summary (allowlist, never credentials):
 
-`{"id", "name", "email", "phone", "role", "participant_type", "state", "security_state", "unique_user_id", "created_at"}`
+`{"id", "name", "email", "phone", "role", "participant_type", "state", "security_state", "unique_user_id", "created_at", "is_self"}`
+
+`is_self` is computed by the server (the row is the caller's own account) and is present on the admin account rows only; clients must not infer it.
+
+Reasons (suspend, reinstate, role change, force reset, decisions) must be concise and factual and contain no credentials or unnecessary personal information. This is guidance only, not enforced by validation (owner decision SD-93).
 
 | Endpoint | Access | Request | Success | Errors |
 |---|---|---|---|---|
 | `GET /api/admin/accounts` | Admin: all; Coordinator: Volunteers only, whatever the filter | query `role`, `state`, `q` (name, email, SAP, Unique User ID), `page`, `page_size` | 200 list of summaries, oldest first | 400 invalid filter value |
+| `GET /api/admin/accounts/lookup` | Admin, SideQuest Manager, Event Coordinator (the roles that may grant `PROCTOR`); each sees only accounts in its own authority that could be granted `PROCTOR` right now (active; a Volunteer only once approved, OD-31); never the caller | query `q`, required, trimmed, 2 to 100 characters; case-insensitive contains match on name or email, `%` and `_` match literally | 200 `{"ok": true, "results": [{"id", "name", "role", "email"}], "truncated": <bool>}`; ordered by name then id; at most 20 results, `truncated` is true when more matched | 400 `errors.q` missing, too short or too long; 403 `FORBIDDEN` any other role ("Only Admins, SideQuest Managers and Event Coordinators can look up staff accounts."); 401 anonymous |
 | `POST /api/admin/accounts` | Admin: any staff role; Coordinator: `VOLUNTEER` | `name, email, role, phone?` and nothing else (extra fields refused; no password or state can be sent) | 201 `{"account": <summary>}`; the account is `ACTIVE` + `PENDING_PASSWORD_SETUP` and a setup link is emailed | 400 (`errors.email` taken, bad `role`, unknown field); 403 role not creatable by the caller |
 | `POST /api/admin/accounts/:id/suspend` | Admin any account; Coordinator Volunteers | `reason` (mandatory) | 200 `{"account": <summary>}`; ends the target's sessions and revokes its issued credentials | 404; 400 `errors.account` unless `ACTIVE`; 409 `errors.account` last active Admin |
 | `POST /api/admin/accounts/:id/reinstate` | as suspend | `reason` | 200 `{"account"}`; state only, security state and credentials untouched | 404; 400 `errors.account` unless `SUSPENDED` |
