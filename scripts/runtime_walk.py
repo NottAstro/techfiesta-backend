@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Live runtime walk (CP-Z gate Z-4b): the Phase 2 identity flows over real HTTP against a running backend.
+
+Stdlib only. Started by `scripts/test-isolated.sh walk`, which runs the backend (development settings, console
+email) and a Celery worker against disposable PostgreSQL and Redis containers. OTPs and setup links are read
+from the worker's console-email log, exactly as a developer would read them. Nothing secret is printed: codes,
+tokens and passwords are used but never echoed.
+
+Every step prints PASS or FAIL with the HTTP status and error code; the script exits 1 if any step fails.
+"""
+
+from __future__ import annotations
+
+import argparse
+import http.cookiejar
+import json
+import re
+import secrets
+import sys
+import time
+import urllib.error
+import urllib.request
+
+FAILURES: list[str] = []
+
+
+class Client:
+    """One browser-like client: its own cookie jar, the CSRF token read fresh from the cookie for every write."""
+
+    def __init__(self, base: str, label: str):
+        self.base = base.rstrip("/")
+        self.label = label
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def cookie(self, name: str) -> str | None:
+        return next((c.value for c in self.jar if c.name == name), None)
+
+    def call(self, method: str, path: str, body: dict | None = None, *, csrf: bool = True) -> tuple[int, dict]:
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(f"{self.base}/api{path}", data=data, method=method)
+        request.add_header("Accept", "application/json")
+        if data is not None:
+            request.add_header("Content-Type", "application/json")
+        token = self.cookie("csrftoken")
+        if csrf and method not in ("GET", "HEAD") and token:
+            request.add_header("X-CSRFToken", token)
+        try:
+            with self.opener.open(request, timeout=30) as response:
+                return response.status, _json(response.read())
+        except urllib.error.HTTPError as error:
+            return error.code, _json(error.read())
+
+    def bootstrap(self) -> int:
+        """GET /api/auth/me: 401 for an anonymous caller, and it sets the CSRF cookie (I-3)."""
+        status, _ = self.call("GET", "/auth/me")
+        return status
+
+
+def _json(raw: bytes) -> dict:
+    try:
+        return json.loads(raw or b"{}")
+    except ValueError:
+        return {"non_json_body": True}
+
+
+def check(step: str, ok: bool, status: int, payload: dict, expect: str) -> None:
+    code = payload.get("code", "")
+    result = "PASS" if ok else "FAIL"
+    print(f"{result}  {step}  [HTTP {status}{' ' + code if code else ''}; expected {expect}]")
+    if not ok:
+        FAILURES.append(step)
+
+
+def expect(step: str, response: tuple[int, dict], status: int, code: str | None = None) -> dict:
+    got_status, payload = response
+    ok = got_status == status and (code is None or payload.get("code") == code)
+    check(step, ok, got_status, payload, f"{status}{' ' + code if code else ''}")
+    return payload
+
+
+class Mailbox:
+    """The worker's console-email log. Celery may prefix each printed line, so matching is position-based:
+    the newest code or link that appears after the newest 'To: <address>' header for that recipient."""
+
+    CODE = re.compile(r"code is: (\d{6})")
+    TOKEN = re.compile(r"\?token=([A-Za-z0-9_\-]+)")
+
+    def __init__(self, path: str):
+        self.path = path
+
+    def _latest(self, address: str, pattern: re.Pattern, after: int) -> tuple[str | None, int]:
+        with open(self.path, encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+        headers = [m.end() for m in re.finditer(r"To: " + re.escape(address) + r"\b", text, re.IGNORECASE)]
+        headers = [h for h in headers if h > after]
+        if not headers:
+            return None, after
+        start = headers[-1]
+        found = pattern.search(text, start)
+        return (found.group(1), start) if found else (None, after)
+
+    def wait(self, address: str, kind: str, after: int = 0, timeout: float = 45.0) -> tuple[str, int]:
+        pattern = self.CODE if kind == "code" else self.TOKEN
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            value, position = self._latest(address, pattern, after)
+            if value:
+                return value, position
+            time.sleep(0.5)
+        raise SystemExit(f"FAIL  no {kind} email for {address} within {timeout:.0f}s (is the worker running?)")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base", required=True)
+    parser.add_argument("--mail-log", required=True)
+    parser.add_argument("--campus", required=True)
+    parser.add_argument("--admin-email", required=True)
+    args = parser.parse_args()
+    run = secrets.token_hex(3)
+    mail = Mailbox(args.mail_log)
+
+    print("== health and CSRF")
+    anon = Client(args.base, "anonymous")
+    expect("GET /api/health answers 200 (database and broker reachable)", anon.call("GET", "/health"), 200)
+    no_cookie = Client(args.base, "no-csrf")
+    expect(
+        "an unsafe request without a CSRF token is refused (NFR-SEC-7, I-3)",
+        no_cookie.call("POST", "/auth/login", {"id": "x@example.test", "password": "x"}, csrf=False),
+        403,
+    )
+    check("GET /api/auth/me anonymous: 401, CSRF cookie issued", anon.bootstrap() == 401 and bool(anon.cookie("csrftoken")), 401, {}, "401 + csrftoken")
+
+    print("== NMIMS signup, OTP, sign-in by email, SAP ID and Unique User ID")
+    email = f"walk-participant-{run}@example.test"
+    sap = "".join(secrets.choice("0123456789") for _ in range(11))
+    password = f"Walk-{secrets.token_urlsafe(9)}"
+    signup = {
+        "name": "Walk Participant",
+        "email": email,
+        "sap": sap,
+        "phone": "9" + "".join(secrets.choice("0123456789") for _ in range(9)),
+        "campus": args.campus,
+        "program": "B.Tech",
+        "year": "2",
+        "password": password,
+        "consent": True,
+    }
+    body = expect("POST /auth/signup/nmims: 201 PENDING_OTP", anon.call("POST", "/auth/signup/nmims", signup), 201)
+    check("  account state is PENDING_OTP", body.get("account", {}).get("state") == "PENDING_OTP", 201, body, "PENDING_OTP")
+    code, mark = mail.wait(email, "code")
+    body = expect("POST /auth/otp/verify with the emailed code: 200", anon.call("POST", "/auth/otp/verify", {"email": email, "otp": code}), 200)
+    check("  account is ACTIVE after verification", body.get("account", {}).get("state") == "ACTIVE", 200, body, "ACTIVE")
+
+    participant = Client(args.base, "participant")
+    participant.bootstrap()
+    expect("wrong password: 401 INVALID_CREDENTIALS", participant.call("POST", "/auth/login", {"id": email, "password": password + "x"}), 401, "INVALID_CREDENTIALS")
+    expect("POST /auth/login by email: 200", participant.call("POST", "/auth/login", {"id": email, "password": password}), 200)
+    status, me = participant.call("GET", "/auth/me")
+    uid = me.get("account", {}).get("unique_user_id") or ""
+    check("GET /auth/me: 200 PARTICIPANT with a Unique User ID", status == 200 and me.get("account", {}).get("role") == "PARTICIPANT" and re.fullmatch(r"TF26-[0-9A-HJKMNP-TV-Z]{8}", uid) is not None, status, me, "200 PARTICIPANT TF26-...")
+    expect("participant calling an Admin route: 403 FORBIDDEN", participant.call("GET", "/admin/accounts"), 403, "FORBIDDEN")
+    expect("POST /auth/logout: 200", participant.call("POST", "/auth/logout"), 200)
+    expect("GET /auth/me after logout: 401", participant.call("GET", "/auth/me"), 401, "AUTHENTICATION_REQUIRED")
+    for label, identifier in (("SAP ID", sap), ("Unique User ID", uid)):
+        participant.bootstrap()
+        expect(f"POST /auth/login by {label}: 200", participant.call("POST", "/auth/login", {"id": identifier, "password": password}), 200)
+        participant.call("POST", "/auth/logout")
+
+    print("== password reset; the old session and the old password stop working")
+    participant.bootstrap()
+    expect("sign in before the reset: 200", participant.call("POST", "/auth/login", {"id": email, "password": password}), 200)
+    resetter = Client(args.base, "reset")
+    resetter.bootstrap()
+    expect("POST /auth/password/reset/request: 200", resetter.call("POST", "/auth/password/reset/request", {"id": email}), 200)
+    code, mark = mail.wait(email, "code", after=mark)
+    body = expect("POST /auth/password/reset/verify with the emailed code: 200", resetter.call("POST", "/auth/password/reset/verify", {"id": email, "otp": code}), 200)
+    new_password = f"Walk-{secrets.token_urlsafe(9)}"
+    expect(
+        "POST /auth/password/reset/complete: 200",
+        resetter.call("POST", "/auth/password/reset/complete", {"reset_token": body.get("reset_token", ""), "new_password": new_password, "new_password_confirm": new_password}),
+        200,
+    )
+    expect("the session from before the reset is refused (NFR-SEC-2): 401", participant.call("GET", "/auth/me"), 401, "AUTHENTICATION_REQUIRED")
+    fresh = Client(args.base, "after-reset")
+    fresh.bootstrap()
+    expect("the old password is refused: 401", fresh.call("POST", "/auth/login", {"id": email, "password": password}), 401, "INVALID_CREDENTIALS")
+    expect("the new password works: 200", fresh.call("POST", "/auth/login", {"id": email, "password": new_password}), 200)
+
+    print("== first Admin: setup link, password setup, sign-in")
+    admin_token, _ = mail.wait(args.admin_email, "token")
+    admin_password = f"Walk-{secrets.token_urlsafe(9)}"
+    setup = Client(args.base, "setup")
+    setup.bootstrap()
+    expect(
+        "POST /auth/password/setup with the emailed link token: 200",
+        setup.call("POST", "/auth/password/setup", {"setup_token": admin_token, "new_password": admin_password, "new_password_confirm": admin_password}),
+        200,
+    )
+    admin = Client(args.base, "admin")
+    admin.bootstrap()
+    expect("Admin signs in: 200", admin.call("POST", "/auth/login", {"id": args.admin_email, "password": admin_password}), 200)
+    status, me = admin.call("GET", "/auth/me")
+    check("GET /auth/me: 200 ADMIN", status == 200 and me.get("account", {}).get("role") == "ADMIN", status, me, "200 ADMIN")
+
+    print("== staff account; forced reset ends the staff session")
+    staff_email = f"walk-volunteer-{run}@example.test"
+    body = expect("Admin creates a Volunteer: 201", admin.call("POST", "/admin/accounts", {"name": "Walk Volunteer", "email": staff_email, "role": "VOLUNTEER"}), 201)
+    staff_id = body.get("account", {}).get("id")
+    check("  new staff account awaits password setup", body.get("account", {}).get("security_state") == "PENDING_PASSWORD_SETUP", 201, body, "PENDING_PASSWORD_SETUP")
+    staff_token, _ = mail.wait(staff_email, "token")
+    staff_password = f"Walk-{secrets.token_urlsafe(9)}"
+    setup = Client(args.base, "staff-setup")
+    setup.bootstrap()
+    expect(
+        "Volunteer completes password setup: 200",
+        setup.call("POST", "/auth/password/setup", {"setup_token": staff_token, "new_password": staff_password, "new_password_confirm": staff_password}),
+        200,
+    )
+    staff = Client(args.base, "staff")
+    staff.bootstrap()
+    expect("Volunteer signs in: 200", staff.call("POST", "/auth/login", {"id": staff_email, "password": staff_password}), 200)
+    expect("Volunteer session works: GET /auth/me 200", staff.call("GET", "/auth/me"), 200)
+    expect(
+        "Admin forces a password reset on the Volunteer: 200",
+        admin.call("POST", f"/admin/accounts/{staff_id}/force-password-reset", {"reason": "Runtime walk: forced-reset check"}),
+        200,
+    )
+    expect("the Volunteer's existing session cookie is refused: 401", staff.call("GET", "/auth/me"), 401, "AUTHENTICATION_REQUIRED")
+    restricted = Client(args.base, "restricted")
+    restricted.bootstrap()
+    expect("Volunteer can still sign in (restricted session): 200", restricted.call("POST", "/auth/login", {"id": staff_email, "password": staff_password}), 200)
+    expect(
+        "a restricted session is refused outside the allowlist: 403 PASSWORD_CHANGE_REQUIRED",
+        restricted.call("GET", "/audit/mine"),
+        403,
+        "PASSWORD_CHANGE_REQUIRED",
+    )
+
+    print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
+    return 1 if FAILURES else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
