@@ -186,6 +186,8 @@ Run by Celery beat and worker (NFR-SYS-1). Every job is idempotent and safe to r
 | Stock-aware top-up guard evaluation | interval, if enabled | FR-TOP-6b |
 | Transactional and announcement email sending, with per-recipient outcome | queue | FR-CNT-11, FR-CNT-14 |
 | Challenge "deadline approaching" reminders | interval | FR-CNT-13 (lead time: TB-54) |
+| Delete pending profile changes 29 days after the request *(built, slice 4.15a)* | hourly | NFR-PRIV-3 (SD-90, SD-109) |
+| Delete external applicants' ID documents 89 days after the latest Admin decision; held while suspended *(built, slice 4.15a)* | hourly | NFR-PRIV-3 (SD-92, SD-109) |
 
 Reports stay synchronous unless measurement proves otherwise (NFR-SYS-3).
 

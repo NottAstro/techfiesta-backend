@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+import os
+import re
 import uuid
 
 from django.conf import settings
@@ -26,6 +28,9 @@ SIGNATURES: tuple[tuple[bytes, str], ...] = (
 )
 CONTENT_TYPES = {"jpg": "image/jpeg", "png": "image/png", "pdf": "application/pdf"}
 ID_DOCUMENT_DIR = "id-documents"
+# The names `store_id_document` produces: 32 hex digits, plus the `_xxxxxxx` suffix Django appends on a name
+# collision, plus the detected extension. Matched with `fullmatch` (4.15a, finding 11).
+GENERATED_NAME = re.compile(r"id-documents/[0-9a-f]{32}(_[A-Za-z0-9]{7})?\.(jpg|png|pdf)")
 
 
 class PrivateStorage(FileSystemStorage):
@@ -77,6 +82,49 @@ def delete_quietly(name: str) -> None:
         private_storage().delete(name)
     except OSError:
         pass
+
+
+def is_generated_name(name: object) -> bool:
+    """True only for a name this module generated (4.15a RT-7): the one form retention may ever delete."""
+    return isinstance(name, str) and GENERATED_NAME.fullmatch(name) is not None
+
+
+class IdDocumentStorageMissing(OSError):
+    """The directory that holds ID documents is not visible here (4.15a review H-1). A missing directory is
+    never read as "the file is already gone": that would clear references while the files remain."""
+
+
+def id_document_root_present() -> bool:
+    return os.path.isdir(private_storage().path(ID_DOCUMENT_DIR))
+
+
+def _require_id_document_root() -> None:
+    if not id_document_root_present():
+        raise IdDocumentStorageMissing("The ID-document directory is not visible to this process.")
+
+
+def generated_name_exists(name: str) -> bool:
+    if not is_generated_name(name):
+        raise ValueError("Not a generated ID-document name.")
+    _require_id_document_root()  # fail closed: a missing root is not a missing file
+    return private_storage().exists(name)
+
+
+def delete_generated_id_document(name: str) -> bool:
+    """Delete one generated ID document (4.15a, finding 3). Returns False only when the file is already
+    missing; every other storage error is raised, so a caller's transaction rolls back.
+
+    Never built on `delete_quietly` (which swallows every `OSError`) or on `FileSystemStorage.delete` (which
+    swallows a missing file, so it could not tell the two cases apart). A name that is not a generated name
+    is refused with `ValueError` before the file system is touched."""
+    if not is_generated_name(name):
+        raise ValueError("Not a generated ID-document name.")
+    _require_id_document_root()  # fail closed: only a missing file inside a present root counts as absent
+    try:
+        os.remove(private_storage().path(name))
+    except FileNotFoundError:
+        return False
+    return True
 
 
 def open_id_document(name: str):

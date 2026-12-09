@@ -549,6 +549,11 @@ def collect_test_citations(doc: Doc, roots: list[Path] | None = None) -> Citatio
                         unknown.append((aid, rel))
             for m in MARKER_RE.finditer(txt):
                 body = m.group(1)
+                if "**" in body:
+                    # Slice 4.15a: `**kwargs` hides the scope from this static reader, which would count the
+                    # citation as full scope. Refused, so every scope is written out as `scope="..."`.
+                    bad_scopes.append(("**unpacked keywords", rel))
+                    continue
                 sm = SCOPE_RE.search(body)
                 scope = sm.group(1) if sm else "full"
                 if scope not in VALID_SCOPES:
@@ -606,6 +611,10 @@ HELD_PARTIAL: dict[str, str] = {
         "4.3 plan H M-4: AT-RBAC-02 proves a Coordinator cannot view or modify foreign events on the event, "
         "schedule, staff and blocker routes; the registrations view (4.6a), check-in (4.6e), results (4.6f) "
         "and exports (4.14, FR-ANL-23) must each re-prove it before it is Tested."
+    ),
+    "NFR-PRIV-3": (
+        "4.15a (RT-13): retention jobs SD-90/SD-92 built in 4.15a; export, purge and the Admin-configurable "
+        "period are 4.15b (SD-94)."
     ),
     "FR-API-14": (
         "4.3 TD-24 hold: AT-CFG-08 proves a nullable, open-ended slot end on the Admin schedule API; the "

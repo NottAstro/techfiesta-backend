@@ -301,6 +301,10 @@ def test_the_retry_sweep_and_session_purge_are_scheduled():
         "notifications.retry_pending_emails",
         "accounts.purge_expired_sessions",
         "access.record_expired_grants",  # Task 11, C-7
+        # Deliberate change (4.15a plan, "Review round 1" finding 1): the two retention jobs (NFR-PRIV-3,
+        # SD-90, SD-92) join the beat schedule, so the pinned set grows from three tasks to five.
+        "accounts.delete_due_pending_changes",
+        "accounts.delete_due_id_documents",
     }
     compose = (Path(settings.BASE_DIR).parent / "docker-compose.yml").read_text(encoding="utf-8")
     assert "\n  beat:\n" in compose and '"celery", "-A", "config", "beat"' in compose

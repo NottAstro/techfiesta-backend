@@ -183,6 +183,9 @@ CELERY_BEAT_SCHEDULE = {
     "retry-pending-emails": {"task": "notifications.retry_pending_emails", "schedule": 60.0},
     "purge-expired-sessions": {"task": "accounts.purge_expired_sessions", "schedule": 3600.0},
     "record-expired-grants": {"task": "access.record_expired_grants", "schedule": 60.0},  # Task 11, C-7
+    # 4.15a (NFR-PRIV-3): hourly; the jobs act one day before the 30 and 90 day maxima (RT-3)
+    "retention-pending-changes": {"task": "accounts.delete_due_pending_changes", "schedule": 3600.0},
+    "retention-id-documents": {"task": "accounts.delete_due_id_documents", "schedule": 3600.0},
 }
 
 # --- Email: the only outbound channel (FR-CNT-12) ---------------------------------------------------------

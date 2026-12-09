@@ -39,6 +39,9 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         # only; later slices re-prove them.
         "FR-RBAC-6",
         "FR-API-14",
+        # 4.15a (deliberate addition, plan RT-13): the retention jobs are built, but export, purge and the
+        # Admin-configurable period are 4.15b (SD-94).
+        "NFR-PRIV-3",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)

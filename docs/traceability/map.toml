@@ -398,8 +398,9 @@ perm = "Participant"
 
 [req."NFR-PRIV-3"]
 entity = "Account (pseudonymisation); LedgerEntry and AuditLog retained"
-api = "GET /api/admin/exports/*; PROPOSED: purge action (TB-36)"
+api = "GET /api/admin/exports/*; PROPOSED: purge action (TB-36); scheduled jobs accounts.delete_due_pending_changes (SD-90), accounts.delete_due_id_documents (SD-92)"
 perm = "Admin"
+note = "4.15a: retention jobs SD-90/SD-92 built; export, purge and the Admin-configurable period are 4.15b (SD-94)."
 
 # --------------------------------------------------------------------------- §4 configuration
 

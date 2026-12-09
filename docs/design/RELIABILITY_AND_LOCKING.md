@@ -55,6 +55,8 @@ Use `on_commit` enqueueing and record the email in the email log *before* enqueu
 | NFR-SYS-1 | Row-level locking available (verified in Phase 1: `tests/core/test_platform_capabilities.py`) |
 
 ### 2.2 Proposed conventions and helpers
+
+> **Note (2026-12-10).** The lock order in force for Phase 2 and Phase 4 is the merged global order G0 to G12 in `docs/phase-4/4.3-EVENTS-CP0-PLAN.md` §10.1, with rules R1 to R7. Slice 4.15a adds two non-waiting sweeps that fit it: G1 account `FOR NO KEY UPDATE SKIP LOCKED`, then G2 `PendingProfileChange` `FOR UPDATE SKIP LOCKED` (4.15a plan §6, as revised in its review round). The list below is the Phase 1 proposal, kept as written.
 - **Explicit transactions only.** `ATOMIC_REQUESTS` stays off; services open `transaction.atomic()` around exactly one business event.
 - **Fixed lock order** (ARCHITECTURE §6), so concurrent flows cannot deadlock. Acquire in this order, and only what is needed:
   1. the participant balance row;

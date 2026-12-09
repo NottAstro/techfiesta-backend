@@ -44,6 +44,25 @@ def test_markers_and_at_named_tests_are_detected_with_their_scope(srs_trace, srs
     assert [scope for scope, _ in cit.bad_scopes] == ["partial"]
 
 
+def test_a_marker_with_unpacked_keywords_is_refused_not_read_as_full_scope(srs_trace, srs_doc, tmp_path):
+    """Slice 4.15a: `**INFRA` hid the scope from the static reader, so infrastructure citations counted as
+    full scope and FR-DATA-23 was wrongly rendered Tested. Mutation caught: drop the `**` refusal."""
+    sample = f"""
+import pytest
+
+INFRA = {{"scope": "infrastructure"}}
+
+
+@{MARK}("FR-DATA-23", **INFRA)
+{DEF}y():
+    pass
+"""
+    (tmp_path / "test_unpacked.py").write_text(sample, encoding="utf-8")
+    cit = srs_trace.collect_test_citations(srs_doc, roots=[tmp_path])
+    assert "FR-DATA-23" not in cit.full and "FR-DATA-23" not in cit.infra
+    assert [scope for scope, _ in cit.bad_scopes] == ["**unpacked keywords"]
+
+
 def test_status_is_tested_only_when_evidence_is_complete(srs_trace):
     cit = srs_trace.Citations(
         full={"AT-1": ["f"], "R-direct": ["f"]},

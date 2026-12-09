@@ -34,6 +34,9 @@ class AuditAction(StrEnum):
     ACCOUNT_CREATED = "identity.account_created"
     ACCOUNT_SUSPENDED = "identity.account_suspended"
     ACCOUNT_REINSTATED = "identity.account_reinstated"
+    # 4.15a retention (NFR-PRIV-3, SD-90, SD-92): written by the scheduled jobs, actor SYSTEM, no reason
+    PENDING_CHANGES_DELETED = "identity.pending_changes_deleted"
+    ID_DOCUMENTS_DELETED = "identity.id_documents_deleted"
 
     # Access (FR-AUD-1 "Access")
     ROLE_ASSIGNED = "access.role_assigned"
