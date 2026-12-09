@@ -44,7 +44,7 @@ describe('navItemsFor', () => {
   const cases: Array<[Role, string[]]> = [
     ['ADMIN', [...home, 'Staff accounts', 'External approvals', 'Permissions', 'Audit log', 'Settings']],
     ['EVENT_COORDINATOR', [...home, 'Staff accounts', 'Permissions']],
-    ['SIDEQUEST_MANAGER', home],
+    ['SIDEQUEST_MANAGER', [...home, 'Permissions']],
     ['COIN_MANAGER', home],
     ['VOLUNTEER', home],
     ['VENDOR', home],

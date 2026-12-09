@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { decideExternal } from '../../api/approvals'
 import type { Decision, ExternalRequest } from '../../api/approvals'
 import { ApiError } from '../../api/errors'
-import { Field } from '../../components/Field'
+import { ReasonField } from '../../components/ReasonField'
 import { FormError } from '../../components/FormError'
 import { RetryAfter } from '../../components/RetryAfter'
 import { useApiForm } from '../../hooks/useApiForm'
@@ -75,7 +75,7 @@ export function DecisionForm({
       <p>
         {request.name}. {copy.blurb}
       </p>
-      <Field id="decision-reason" label="Reason" multiline value={reason} onChange={setReason} error={reasonError ?? form.fieldErrors.reason} hint="Required. It is recorded in the audit log." />
+      <ReasonField id="decision-reason" value={reason} onChange={setReason} error={reasonError ?? form.fieldErrors.reason} lead="Required. It is recorded in the audit log." />
       <FormError message={form.formError} />
       <RetryAfter message={form.retry.message} wait={form.retry.wait} />
       <p>

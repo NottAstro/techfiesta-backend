@@ -31,6 +31,7 @@ const account = (id: number, name: string): AccountSummary => ({
   security_state: 'NONE',
   unique_user_id: null,
   created_at: '2026-12-01T00:00:00+00:00',
+  is_self: false,
 })
 
 const audit = (marker: string) => ({

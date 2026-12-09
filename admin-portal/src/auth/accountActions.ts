@@ -25,9 +25,10 @@ export function canManage(actor: Role, target: AccountSummary): boolean {
 export function actionsFor(actor: Role, target: AccountSummary): AccountAction[] {
   if (!canManage(actor, target)) return []
   const out: AccountAction[] = []
-  if (target.state === 'ACTIVE') out.push('suspend')
+  if (target.state === 'ACTIVE' && !target.is_self) out.push('suspend')
   if (target.state === 'SUSPENDED') out.push('reinstate')
-  if (actor === 'ADMIN' && isStaff(target)) out.push('role')
+  // SD-97/SD-104: the actor's own row offers no suspend and no role change (the backend refuses them too).
+  if (actor === 'ADMIN' && isStaff(target) && !target.is_self) out.push('role')
   // credential-setup needs an ACTIVE staff account. One action: a pending-setup account is offered its setup
   // link again (SD-82), anything else the general credential dialog.
   const pending = target.security_state === 'PENDING_PASSWORD_SETUP'
@@ -39,8 +40,9 @@ export function actionsFor(actor: Role, target: AccountSummary): AccountAction[]
   return out
 }
 
-export function mechanismsFor(actor: Role): Mechanism[] {
-  return actor === 'ADMIN' ? ['SETUP_LINK', 'TEMPORARY_PASSWORD'] : ['SETUP_LINK']
+/** Own row: a setup link only, never a temporary password (SD-97/SD-104). */
+export function mechanismsFor(actor: Role, self = false): Mechanism[] {
+  return actor === 'ADMIN' && !self ? ['SETUP_LINK', 'TEMPORARY_PASSWORD'] : ['SETUP_LINK']
 }
 
 export function creatableRoles(actor: Role): StaffRole[] {

@@ -16,6 +16,8 @@ export interface AccountSummary {
   security_state: SecurityState
   unique_user_id: string | null
   created_at: string
+  /** Server-computed: true on the actor's own row (SD-97, SD-104). */
+  is_self: boolean
 }
 
 export type StaffRole = Exclude<Role, 'PARTICIPANT'>
@@ -76,3 +78,20 @@ export const forcePasswordReset = (id: number, reason: string) =>
     `/admin/accounts/${pathId(id)}/force-password-reset`,
     { reason },
   )
+
+/** N-8 staff lookup for grantors (Admin, SideQuest Manager, Event Coordinator). `q` is 2 to 100 characters. */
+export interface LookupResult {
+  id: number
+  name: string
+  role: Role
+  email: string
+}
+
+export interface LookupResponse {
+  ok: true
+  results: LookupResult[]
+  truncated: boolean
+}
+
+export const lookupAccounts = (q: string) =>
+  api.get<LookupResponse>(`/admin/accounts/lookup${buildQuery([['q', q]])}`)

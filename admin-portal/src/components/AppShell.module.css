@@ -49,6 +49,7 @@
 }
 .main {
   max-width: 60rem;
+  min-width: 0;
   margin: 0 auto;
   padding: var(--space-3);
 }
@@ -58,7 +59,9 @@
 @media (min-width: 1024px) {
   .shell {
     display: grid;
-    grid-template-columns: 15rem 1fr;
+    /* minmax(0, 1fr): a plain 1fr track cannot shrink below its content's min-content width, so a wide form or
+       table pushed the page wider than the viewport at 1024px (found in the Phase 3 browser check). */
+    grid-template-columns: 15rem minmax(0, 1fr);
     grid-template-rows: auto 1fr;
   }
   .header {

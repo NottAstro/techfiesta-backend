@@ -14,8 +14,6 @@ export interface NavItem {
   label: string
   to: string
   capability: Capability | null
-  /** Roles shown no link despite holding the capability (plan section 12: no account-lookup route yet). */
-  blockedRoles?: readonly Role[]
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -27,15 +25,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Permissions',
     to: '/permissions',
     capability: 'GRANT_PROCTOR',
-    blockedRoles: ['SIDEQUEST_MANAGER'],
   },
   { label: 'Audit log', to: '/audit', capability: 'VIEW_FULL_AUDIT' },
   { label: 'Settings', to: '/settings', capability: 'CONFIGURE_PLATFORM' },
 ]
 
 export function navItemsFor(role: Role): NavItem[] {
-  return NAV_ITEMS.filter(
-    (item) =>
-      (item.capability === null || can(role, item.capability)) && !(item.blockedRoles?.includes(role) ?? false),
-  )
+  return NAV_ITEMS.filter((item) => item.capability === null || can(role, item.capability))
 }

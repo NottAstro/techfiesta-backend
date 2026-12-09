@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, RefObject } from 'react'
 import type { AccountSummary } from '../../api/accounts'
 import { ApiError } from '../../api/errors'
 import { grantPermission, listGrants, revokePermission } from '../../api/grants'
@@ -10,6 +10,7 @@ import { grantableBy, offeredPermissions, PERMISSION_LABELS } from '../../auth/g
 import { formatInstant, ROLE_LABELS } from '../../auth/roleLabels'
 import { DataTable } from '../../components/DataTable'
 import { Field, SelectField } from '../../components/Field'
+import { ReasonField } from '../../components/ReasonField'
 import { FormError } from '../../components/FormError'
 import { Pagination } from '../../components/Pagination'
 import { RetryAfter } from '../../components/RetryAfter'
@@ -18,6 +19,9 @@ import { useApiForm } from '../../hooks/useApiForm'
 
 // SUBJECT TO CP-Z: committee decisions C-1..C-8 and OD-33/OD-34 await owner ratification. If the contract
 // changes, this view and src/api/grants.ts change with it. Source: docs/api/CONVENTIONS.md 9a.
+
+/** What the grants view needs of an account: the accounts list and the staff lookup both supply it. */
+export type GrantTarget = Pick<AccountSummary, 'id' | 'name' | 'role'>
 
 const PAGE_SIZE = 10
 
@@ -42,15 +46,22 @@ export function toIstIso(local: string): string | null {
 
 /** Back from the revoke confirmation: the Revoke button of that grant if it is still there (the list may have
  *  reloaded after a failed revoke and no longer offer it), else the dialog's own heading. */
-function focusRevokeOrHeading(grantId: number): void {
+function focusRevokeOrHeading(grantId: number, heading: HeadingRef): void {
   const button = document.getElementById(`revoke-${grantId}`)
   if (button !== null) button.focus()
-  else document.querySelector<HTMLElement>('dialog[open] h2')?.focus()
+  else focusHeading(heading)
 }
 
-/** The grants of one account: list, grant form and revoke confirmation. The page opens it from an accounts
- *  row (there is no account lookup of its own, plan section 12). */
-export function Grants({ actor, target, onClose }: { actor: Role; target: AccountSummary; onClose: () => void }) {
+/** The page's own heading (Permissions page), else the open dialog's heading (Accounts page). */
+type HeadingRef = RefObject<HTMLElement | null> | undefined
+function focusHeading(heading: HeadingRef): void {
+  const el = heading?.current ?? document.querySelector<HTMLElement>('dialog[open] h2')
+  el?.focus()
+}
+
+/** The grants of one account: list, grant form and revoke confirmation. It is opened from an accounts row
+ *  (inside a dialog) or from the staff lookup on the Permissions page, which passes its own `headingRef`. */
+export function Grants({ actor, target, onClose, headingRef }: { actor: Role; target: GrantTarget; onClose: () => void; headingRef?: HeadingRef }) {
   const [page, setPage] = useState(1)
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [reload, setReload] = useState(0)
@@ -91,7 +102,7 @@ export function Grants({ actor, target, onClose }: { actor: Role; target: Accoun
   useEffect(() => {
     if (state.kind !== 'ready' || revoking !== null) return
     const active = document.activeElement
-    if (active === null || active === document.body) document.querySelector<HTMLElement>('dialog[open] h2')?.focus()
+    if (active === null || active === document.body) focusHeading(headingRef)
   }, [state, revoking])
 
   const refetch = useCallback(() => {
@@ -107,7 +118,7 @@ export function Grants({ actor, target, onClose }: { actor: Role; target: Accoun
         onCancel={() => {
           const id = revoking.id
           setRevoking(null)
-          window.setTimeout(() => focusRevokeOrHeading(id), 0)
+          window.setTimeout(() => focusRevokeOrHeading(id, headingRef), 0)
         }}
         onStale={refetch}
         onDone={() => {
@@ -122,9 +133,7 @@ export function Grants({ actor, target, onClose }: { actor: Role; target: Accoun
 
   return (
     <div>
-      <p>
-        {target.name} ({ROLE_LABELS[target.role]}). Scope is not available yet, so it shows “—”.
-      </p>
+      <p>Scope is not available yet, so it shows “—”.</p>
       {note && (
         <p role="status" id="grants-note" tabIndex={-1}>
           {note}
@@ -190,7 +199,7 @@ export function Grants({ actor, target, onClose }: { actor: Role; target: Accoun
   )
 }
 
-function GrantForm({ actor, target, onGranted }: { actor: Role; target: AccountSummary; onGranted: () => void }) {
+function GrantForm({ actor, target, onGranted }: { actor: Role; target: GrantTarget; onGranted: () => void }) {
   const options = offeredPermissions(actor, target.role)
   const form = useApiForm(['account_id', 'permission', 'expires_at'])
   const [permission, setPermission] = useState<string>(options.length === 1 ? (options[0] ?? '') : '')
@@ -257,7 +266,7 @@ function GrantForm({ actor, target, onGranted }: { actor: Role; target: AccountS
   )
 }
 
-function RevokeForm({ grant, holder, onCancel, onDone, onStale }: { grant: Grant; holder: AccountSummary; onCancel: () => void; onDone: () => void; onStale: () => void }) {
+function RevokeForm({ grant, holder, onCancel, onDone, onStale }: { grant: Grant; holder: GrantTarget; onCancel: () => void; onDone: () => void; onStale: () => void }) {
   const form = useApiForm(['grant_id', 'reason'])
   const [reason, setReason] = useState('')
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -291,7 +300,7 @@ function RevokeForm({ grant, holder, onCancel, onDone, onStale }: { grant: Grant
       <p role="note" className="form-error">
         {REVOKE_WARNING}
       </p>
-      <Field id="revoke-reason" label="Reason (optional)" multiline value={reason} onChange={setReason} error={form.fieldErrors.reason} hint="Recorded in the audit log." />
+      <ReasonField id="revoke-reason" label="Reason (optional)" value={reason} onChange={setReason} error={form.fieldErrors.reason} lead="Recorded in the audit log." />
       <FormError message={form.formError ?? (form.fieldErrors.grant_id ?? null)} />
       <RetryAfter message={form.retry.message} wait={form.retry.wait} />
       <p>

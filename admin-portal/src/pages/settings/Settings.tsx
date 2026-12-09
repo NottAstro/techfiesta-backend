@@ -5,6 +5,7 @@ import type { SettingKey, Settings as SettingsValues } from '../../api/config'
 import { ApiError } from '../../api/errors'
 import { presentError } from '../../api/messages'
 import { Field } from '../../components/Field'
+import { ReasonField } from '../../components/ReasonField'
 import { FormError } from '../../components/FormError'
 import { NavGate } from '../../components/NavGate'
 import { PageHeading } from '../../components/PageHeading'
@@ -169,7 +170,7 @@ function SettingsForm({ loaded: initial, onReload }: { loaded: Loaded; onReload:
           ))}
         </fieldset>
       ))}
-      <Field id="setting-reason" label="Reason" multiline value={reason} onChange={setReason} error={errorOf('reason')} hint="Required. It is recorded in the audit log." />
+      <ReasonField id="setting-reason" value={reason} onChange={setReason} error={errorOf('reason')} lead="Required. It is recorded in the audit log." />
       {stale && (
         <div role="alert" className="form-error">
           <p ref={staleRef} tabIndex={-1}>

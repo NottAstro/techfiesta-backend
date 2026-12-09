@@ -311,6 +311,17 @@ class AccountListFilterSerializer(serializers.Serializer):
     q = serializers.CharField(max_length=254, required=False, allow_blank=True)
 
 
+class AccountLookupSerializer(serializers.Serializer):
+    """`GET /api/admin/accounts/lookup` (N-8, TD-25): the text is trimmed, 2 to 100 characters."""
+
+    q = serializers.CharField(min_length=2, max_length=100)
+
+
+def lookup_result(account: Account) -> dict:
+    """Minimal disclosure (NFR-PRIV-1): exactly these four fields."""
+    return {"id": account.pk, "name": account.full_name, "role": account.role, "email": account.email}
+
+
 SUMMARY_FIELDS = (
     "id", "name", "email", "phone", "role", "participant_type", "state", "security_state", "unique_user_id",
     "created_at",

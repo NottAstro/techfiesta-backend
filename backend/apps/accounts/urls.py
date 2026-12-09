@@ -25,6 +25,8 @@ urlpatterns = [
     path("auth/password/setup", views.PasswordSetupView.as_view(), name="auth-password-setup"),
     # Admin and Event Coordinator: staff accounts (Task 10; TB-32, OD-11)
     path("admin/accounts", views.AccountsView.as_view(), name="admin-accounts"),
+    # N-8 / TD-25: in-authority lookup for PROCTOR grantors
+    path("admin/accounts/lookup", views.AccountLookupView.as_view(), name="admin-account-lookup"),
     path(
         "admin/accounts/<int:account_id>/suspend",
         views.AccountSuspendView.as_view(),

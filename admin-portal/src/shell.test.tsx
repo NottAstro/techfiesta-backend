@@ -22,7 +22,7 @@ const BASIC = ['Home', 'My activity']
 const cases: Array<[Role, string[]]> = [
   ['ADMIN', ADMIN_LINKS],
   ['EVENT_COORDINATOR', [...BASIC, 'Staff accounts', 'Permissions']],
-  ['SIDEQUEST_MANAGER', BASIC],
+  ['SIDEQUEST_MANAGER', [...BASIC, 'Permissions']],
   ['COIN_MANAGER', BASIC],
   ['VOLUNTEER', BASIC],
   ['VENDOR', BASIC],
@@ -49,10 +49,11 @@ describe('navigation per role', () => {
     expect(await screen.findByRole('heading', { name: 'No access' })).toBeInTheDocument()
   })
 
-  it('a SideQuest Manager on /permissions sees no access (blocked, plan section 12)', async () => {
+  it('a SideQuest Manager on /permissions sees the staff search (N-8)', async () => {
     installFetch({ 'GET /api/auth/me': me('SIDEQUEST_MANAGER') })
     renderApp('/permissions')
-    expect(await screen.findByRole('heading', { name: 'No access' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Permissions' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Search staff by name or email')).toBeInTheDocument()
   })
 
   it('a restricted session never reaches the shell', async () => {

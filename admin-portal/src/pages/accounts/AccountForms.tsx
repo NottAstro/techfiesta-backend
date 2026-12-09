@@ -6,6 +6,7 @@ import type { Role } from '../../api/types'
 import { creatableRoles, mechanismsFor, STAFF_ROLES } from '../../auth/accountActions'
 import { formatInstant, ROLE_LABELS } from '../../auth/roleLabels'
 import { Field, SelectField } from '../../components/Field'
+import { ReasonField } from '../../components/ReasonField'
 import { FormError } from '../../components/FormError'
 import { RetryAfter } from '../../components/RetryAfter'
 import { useApiForm } from '../../hooks/useApiForm'
@@ -135,7 +136,7 @@ export function ReasonForm({ kind, target, onCancel, onBusy, onDone }: FormProps
       <p>
         {target.name} ({ROLE_LABELS[target.role]}). {copy.blurb}
       </p>
-      <Field id="reason" label="Reason" multiline value={reason} onChange={setReason} error={form.fieldErrors.reason} hint="Required. It is recorded in the audit log." />
+      <ReasonField id="reason" value={reason} onChange={setReason} error={form.fieldErrors.reason} lead="Required. It is recorded in the audit log." />
       <FormError message={form.formError} />
       <RetryAfter message={form.retry.message} wait={form.retry.wait} />
       <Actions submit={copy.submit} busy={form.disabled} inFlight={form.busy} onCancel={onCancel} />
@@ -174,7 +175,7 @@ export function RoleForm({ target, onCancel, onBusy, onDone }: FormProps & { tar
         {target.name} is currently {ROLE_LABELS[target.role]}. Changing the role signs the user out everywhere (it applies from their next sign-in) and revokes any permission grants the new role cannot hold.
       </p>
       <SelectField id="role" label="New role" value={role} onChange={setRole} options={[{ value: '', label: 'Choose a role' }, ...options.map((r) => ({ value: r, label: ROLE_LABELS[r] }))]} error={roleError ?? form.fieldErrors.role} />
-      <Field id="reason" label="Reason" multiline value={reason} onChange={setReason} error={form.fieldErrors.reason} hint="Required. It is recorded in the audit log." />
+      <ReasonField id="reason" value={reason} onChange={setReason} error={form.fieldErrors.reason} lead="Required. It is recorded in the audit log." />
       <FormError message={form.formError} />
       <RetryAfter message={form.retry.message} wait={form.retry.wait} />
       <Actions submit="Change role" busy={form.disabled} inFlight={form.busy} onCancel={onCancel} />
@@ -200,7 +201,7 @@ export function CredentialForm({
   onIssued,
   onSecret,
 }: FormProps & { actor: Role; target: AccountSummary; initialMechanism?: Mechanism; onIssued: () => void; onSecret: (shown: boolean) => void }) {
-  const mechanisms = mechanismsFor(actor)
+  const mechanisms = mechanismsFor(actor, target.is_self)
   const form = useApiForm([])
   useReportBusy(form.busy, onBusy)
   const [mechanism, setMechanism] = useState<Mechanism>(mechanisms.includes(initialMechanism) ? initialMechanism : 'SETUP_LINK')
@@ -286,7 +287,7 @@ export function CredentialForm({
           ))}
         </fieldset>
       ) : (
-        <p>A setup link will be emailed. You can issue setup links only.</p>
+        <p>{target.is_self ? 'On your own account only a setup link can be issued.' : 'A setup link will be emailed. You can issue setup links only.'}</p>
       )}
       {pending && mechanism === 'TEMPORARY_PASSWORD' && (
         <p className="hint">This account has not set up its password yet. A temporary password supersedes the pending setup link (OD-35, provisional).</p>

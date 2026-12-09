@@ -1,0 +1,17 @@
+// Layout regressions found in the Phase 3 real-browser check (2026-12-09, Chrome at 1024px): jsdom cannot
+// measure layout, so these assert the CSS rules that keep wide content inside the viewport.
+import shellCss from '../components/AppShell.module.css?raw'
+import tableCss from '../components/DataTable.module.css?raw'
+
+describe('wide content never widens the page', () => {
+  it('lets the main grid track shrink below its content (minmax(0, 1fr), min-width: 0)', () => {
+    expect(shellCss).toMatch(/grid-template-columns:\s*15rem\s+minmax\(0,\s*1fr\)/)
+    expect(shellCss).toMatch(/\.main\s*\{[^}]*min-width:\s*0/)
+  })
+
+  it('lets long unbreakable table values wrap', () => {
+    expect(tableCss).toMatch(/^\.table td\s*\{[^}]*overflow-wrap:\s*anywhere/m)
+    // Headers keep normal word breaking: the rule applies to td only.
+    expect(tableCss).not.toMatch(/\.table th[^{]*\{[^}]*overflow-wrap/)
+  })
+})

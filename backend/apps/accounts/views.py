@@ -26,10 +26,11 @@ from apps.core.errors import ApiError, ErrorCode
 from apps.core.pagination import EnvelopePageNumberPagination
 from apps.core.responses import ok
 
-from . import storage, throttles
+from . import selectors, storage, throttles
 from .models import Account, AccountState, OtpPurpose, ParticipantType, Role
 from .serializers import (
     AccountListFilterSerializer,
+    AccountLookupSerializer,
     CredentialSetupSerializer,
     DecisionSerializer,
     ExternalSignupSerializer,
@@ -51,6 +52,7 @@ from .serializers import (
     account_payload,
     account_summary,
     external_request_payload,
+    lookup_result,
 )
 from .services import approval as approval_service
 from .services import login as login_service
@@ -65,6 +67,11 @@ _ADMIN_OR_COORDINATOR = "Only an Admin or an Event Coordinator may do this."
 CanApproveExternal = requires(Capability.APPROVE_EXTERNAL, _ADMIN_ONLY)
 CanManageVolunteers = requires(Capability.MANAGE_VOLUNTEERS, _ADMIN_OR_COORDINATOR)
 CanIssueCredentials = requires(Capability.ISSUE_CREDENTIALS, _ADMIN_OR_COORDINATOR)
+CanGrantProctor = requires(Capability.GRANT_PROCTOR, "You may not grant this permission.")
+CanLookUpStaff = requires(
+    Capability.GRANT_PROCTOR,
+    "Only Admins, SideQuest Managers and Event Coordinators can look up staff accounts.",
+)
 
 logger = logging.getLogger(__name__)
 
@@ -381,6 +388,19 @@ class AccountsView(APIView):
             data, actor=request.user, source_address=client_address(request)
         )
         return ok({"account": account_summary(account)}, status=status.HTTP_201_CREATED)
+
+
+class AccountLookupView(APIView):
+    """`GET /api/admin/accounts/lookup?q=` (N-8, TD-25): the staff the caller may grant PROCTOR to. Read-only,
+    not audited, like the other admin list views."""
+
+    permission_classes = [IsAuthenticated, CanLookUpStaff]
+
+    def get(self, request):
+        data = AccountLookupSerializer(data=request.query_params)
+        data.is_valid(raise_exception=True)
+        rows, truncated = selectors.lookup_proctor_candidates(request.user, data.validated_data["q"])
+        return ok({"results": [lookup_result(row) for row in rows], "truncated": truncated})
 
 
 class AccountSuspendView(APIView):

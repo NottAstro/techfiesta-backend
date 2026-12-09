@@ -10,7 +10,7 @@
 # touched: no prune, no compose, no development container.
 #
 # Usage (from the repository root, Git Bash on Windows or bash on Linux/macOS):
-#   scripts/test-isolated.sh [all|main|race|static|walk] [-- extra pytest args]
+#   scripts/test-isolated.sh [all|main|race|static|walk|serve] [-- extra pytest args]
 #     all     static checks, main suite, race suite (default)
 #     main    main suite (backend/tests) only
 #     race    race suite (backend/tests_committed) only
@@ -18,6 +18,10 @@
 #     walk    live runtime walk (CP-Z Z-4b): migrates the disposable database, starts the backend
 #             (development settings, console email) and a Celery worker on the current code, creates the
 #             first Admin, then runs scripts/runtime_walk.py over real HTTP. Stops both processes afterwards.
+#     serve   like walk, but the backend listens on 127.0.0.1:8000 (the Vite dev proxy target) and one account
+#             per role is seeded (scripts/seed_demo_accounts.py, per-run test-only password written to
+#             .test-runs/<run>/demo-credentials.txt). Keeps running until .test-runs/<run>/stop exists, then
+#             cleans up. For real-browser checks of the Admin Portal with `npm run dev`.
 #   Extra pytest args (after --) apply to the main suite, e.g. a node id or -k expression.
 #   TF_ISOLATED_UNSET_CACHE_URL=1 runs the main suite with TF_CACHE_URL unset (exercises the conftest default).
 #
@@ -28,7 +32,7 @@ MODE="${1:-all}"
 shift || true
 EXTRA=()
 if [[ "${1:-}" == "--" ]]; then shift; EXTRA=("$@"); fi
-case "$MODE" in all|main|race|static|walk) ;; *) echo "unknown mode: $MODE" >&2; exit 2 ;; esac
+case "$MODE" in all|main|race|static|walk|serve) ;; *) echo "unknown mode: $MODE" >&2; exit 2 ;; esac
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
@@ -45,7 +49,8 @@ LABEL_RUN="techfiesta.run=$RUN"
 d() { MSYS_NO_PATHCONV=1 docker "$@"; }
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$OUT/summary.txt"; }
 
-# ---- credentials: generated per run, held in this shell only, never written to disk ----------------------
+# ---- credentials: generated per run and held in this shell (only `serve` writes its demo-account password ----
+# ---- to the git-ignored run directory, for the browser checks; the container and role passwords never) -----
 rnd() { openssl rand -hex "$1"; }
 PG_SUPERUSER_PASSWORD="testonly-su-$(rnd 16)"
 DB_OWNER_PASSWORD="testonly-owner-$(rnd 16)"
@@ -139,7 +144,12 @@ done
 if [[ -n "$(d ps -aq --filter name="^${DB_CT}$" --filter name="^${REDIS_CT}$")" ]]; then
   echo "refusing: a container named $DB_CT or $REDIS_CT already exists" >&2; exit 2
 fi
-trap cleanup EXIT INT TERM
+# Cleanup runs exactly once, on EXIT; the signal traps only turn Ctrl+C, TERM and HUP into an exit (so a
+# long-running `serve` stops instead of returning to its wait loop after cleaning up).
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 # ---- disposable services ---------------------------------------------------------------------------------
 log "starting disposable PostgreSQL 17 ($DB_CT, 127.0.0.1:$PG_PORT) and Redis 7 ($REDIS_CT, 127.0.0.1:$REDIS_PORT)"
@@ -210,7 +220,7 @@ runpy.run_path(target, run_name="__main__") if mode == "path" else runpy.run_mod
 }
 
 run_walk() {
-  local port=18080 admin_email="walk-admin-$RUN@example.test" code=""
+  local port="${WALK_PORT:-18080}" admin_email="walk-admin-$RUN@example.test" code=""
   VENV_PY="$REPO/backend/.venv/Scripts/python.exe"
   [[ -x "$VENV_PY" ]] || VENV_PY="$REPO/backend/.venv/bin/python"
   if port_busy "$port"; then echo "refusing: port $port is already in use" >&2; STATUS=2; return; fi
@@ -234,6 +244,18 @@ run_walk() {
     sleep 1
   done
   if [[ "$code" != "200" ]]; then log "walk: backend not healthy (last status '$code')"; STATUS=1; return; fi
+  if [[ "$MODE" == "serve" ]]; then
+    local demo_password="testonly-demo-$(rnd 9)"
+    isolated "${WALK_ENV[@]}" TF_DEMO_SEED=disposable-only "TF_DEMO_PASSWORD=$demo_password" "$VENV_PY" \
+      scripts/seed_demo_accounts.py >"$OUT/demo-accounts.txt" 2>&1 || { log "seeding failed"; STATUS=1; return; }
+    { echo "Disposable stack only. Password for every demo account: $demo_password"; cat "$OUT/demo-accounts.txt"; } \
+      >"$OUT/demo-credentials.txt"
+    log "serve: backend on http://127.0.0.1:$port (Vite: cd admin-portal && npm run dev, then http://127.0.0.1:5173)"
+    log "serve: demo accounts and password in .test-runs/$RUN/demo-credentials.txt; create .test-runs/$RUN/stop to end"
+    while [[ ! -e "$OUT/stop" ]]; do sleep 2; done
+    log "serve: stop requested"
+    return
+  fi
   ( cd backend && isolated "${WALK_ENV[@]}" "$VENV_PY" manage.py create_first_admin --email "$admin_email" --name "Walk Admin" ) \
     >>"$OUT/walk-setup.log" 2>&1 || { log "create_first_admin failed (see walk-setup.log)"; STATUS=1; return; }
   log "walk: running scripts/runtime_walk.py"
@@ -243,6 +265,7 @@ run_walk() {
 }
 
 if [[ "$MODE" == "walk" ]]; then run_walk; log "exit status $STATUS"; exit $STATUS; fi
+if [[ "$MODE" == "serve" ]]; then WALK_PORT=8000 run_walk; log "exit status $STATUS"; exit $STATUS; fi
 
 # ---- suites --------------------------------------------------------------------------------------------
 if [[ "$MODE" == "all" ]]; then run_static; fi

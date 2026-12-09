@@ -52,6 +52,7 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "auth-password-reset-complete": frozenset({"POST"}),
     "auth-password-setup": frozenset({"POST"}),
     "admin-accounts": frozenset({"GET", "POST"}),
+    "admin-account-lookup": frozenset({"GET"}),
     "admin-account-suspend": frozenset({"POST"}),
     "admin-account-reinstate": frozenset({"POST"}),
     "admin-account-role": frozenset({"POST"}),

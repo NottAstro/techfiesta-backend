@@ -38,7 +38,7 @@ from django.db.models import CharField, Exists, OuterRef
 from django.db.models.functions import Cast
 from django.utils import timezone
 
-from apps.accounts.models import Account, AccountState, Role, SecurityState
+from apps.accounts.models import Account, AccountState, SecurityState
 from apps.accounts.passwords import participant_of
 from apps.accounts.sessions import invalidate_account_sessions
 from apps.audit import service as audit
@@ -47,6 +47,7 @@ from apps.audit.models import AuditLog
 from apps.core.errors import ApiError, ErrorCode
 
 from .capabilities import grantable_by, in_authority, role_may_hold
+from .eligibility import NOT_ACTIVE, ROLE_CANNOT_HOLD, VOLUNTEER_NOT_APPROVED, ineligibility
 from .models import PermissionGrant
 from .selectors import STATUS_ACTIVE, grant_status, live_q
 
@@ -117,14 +118,18 @@ def _require_target_in_authority(actor: Account, target: Account) -> None:
         raise _forbidden("This account is outside your authority.")
 
 
+_INELIGIBLE_MESSAGES = {
+    NOT_ACTIVE: "Only an active account can be granted a permission.",
+    ROLE_CANNOT_HOLD: "An account with this role cannot hold this permission.",
+    VOLUNTEER_NOT_APPROVED: "This Volunteer is not yet approved to hold a permission.",  # OD-31
+}
+
+
 def _require_eligible(target: Account, permission: str) -> None:
     """Who may hold the permission (C-2, FR-RBAC-8, OD-31). Every refusal names the account."""
-    if target.state != AccountState.ACTIVE:
-        raise _invalid("account_id", "Only an active account can be granted a permission.")
-    if not role_may_hold(target.role, permission):
-        raise _invalid("account_id", "An account with this role cannot hold this permission.")
-    if target.role == Role.VOLUNTEER and target.security_state != SecurityState.NONE:
-        raise _invalid("account_id", "This Volunteer is not yet approved to hold a permission.")  # OD-31
+    reason = ineligibility(target, permission)
+    if reason is not None:
+        raise _invalid("account_id", _INELIGIBLE_MESSAGES[reason])
 
 
 def _subject(grant: PermissionGrant) -> dict:

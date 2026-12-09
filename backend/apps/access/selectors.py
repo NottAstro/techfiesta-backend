@@ -16,9 +16,10 @@ from datetime import datetime
 from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
 from django.utils import timezone
 
-from apps.accounts.models import Account, AccountState, Role, SecurityState
+from apps.accounts.models import Account
 
 from .capabilities import HOLDER_ROLES, Capability, grantable_by, in_authority, role_has
+from .eligibility import holder_q
 from .models import PermissionGrant
 
 STATUS_ACTIVE = "ACTIVE"
@@ -32,10 +33,11 @@ def live_q(now: datetime) -> Q:
 
 
 def _holder_may_hold() -> Q:
-    """The holder's current role may hold the grant's permission (joined on the account row)."""
+    """The holder is eligible for the grant's permission (joined on the account row): the one rule of
+    `eligibility.holder_q` (role may hold it, ACTIVE, an approved Volunteer)."""
     allowed = Q(pk__in=[])
-    for permission, roles in HOLDER_ROLES.items():
-        allowed |= Q(permission=permission, account__role__in=roles)
+    for permission in HOLDER_ROLES:
+        allowed |= Q(permission=permission) & holder_q(permission, "account__")
     return allowed
 
 
@@ -43,10 +45,9 @@ def effective_grants(account: Account, *, now: datetime | None = None) -> QueryS
     """The grants that count for `account` at `now` (default: the current time), judged against the account
     row as stored, not against the instance passed."""
     now = now or timezone.now()
-    volunteer_unrestricted = ~Q(account__role=Role.VOLUNTEER) | Q(account__security_state=SecurityState.NONE)
     return (
-        PermissionGrant.objects.filter(account_id=account.pk, account__state=AccountState.ACTIVE)
-        .filter(live_q(now), _holder_may_hold(), volunteer_unrestricted)
+        PermissionGrant.objects.filter(account_id=account.pk)
+        .filter(live_q(now), _holder_may_hold())
         .order_by("permission", "pk")
     )
 

@@ -25,6 +25,7 @@ function staff(over: Partial<AccountSummary> = {}): AccountSummary {
     security_state: 'NONE',
     unique_user_id: null,
     created_at: '2026-12-01T00:00:00+00:00',
+    is_self: false,
     ...over,
   }
 }
@@ -80,15 +81,7 @@ describe('entry points', () => {
 })
 
 describe('/permissions page', () => {
-  it.each(['ADMIN', 'EVENT_COORDINATOR'] as Role[])('%s is told to open an account from Accounts', async (role) => {
-    installFetch({ 'GET /api/auth/me': meAs(role) })
-    renderApp('/permissions')
-    expect(await screen.findByRole('heading', { name: 'Permissions' })).toBeInTheDocument()
-    expect(screen.getByText('Open an account from Accounts to manage its permissions.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Go to Accounts' })).toHaveAttribute('href', '/accounts')
-  })
-
-  it.each(['SIDEQUEST_MANAGER', 'COIN_MANAGER', 'VOLUNTEER', 'VENDOR'] as Role[])('%s sees "No access"', async (role) => {
+  it.each(['COIN_MANAGER', 'VOLUNTEER', 'VENDOR'] as Role[])('%s sees "No access"', async (role) => {
     installFetch({ 'GET /api/auth/me': meAs(role) })
     renderApp('/permissions')
     expect(await screen.findByRole('heading', { name: 'No access' })).toBeInTheDocument()
