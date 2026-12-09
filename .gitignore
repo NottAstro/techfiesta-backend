@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- TechFiesta project rules (2026-12-09) ---
+# The Python packaging patterns above (lib/, build/, env/, var/, target/ ...) are unanchored. They must never
+# hide Admin Portal source, so every directory under admin-portal/src is re-included.
+!/admin-portal/src/**/
+# Environment files: only the template is tracked.
+.env.*
+!.env.example
+# Local Claude Code settings are machine-specific and may hold permissions; never commit them.
+.claude/settings.local.json
+# Output of scripts/test-isolated.sh (logs and JUnit reports of isolated test runs).
+/.test-runs/
