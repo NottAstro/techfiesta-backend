@@ -2,6 +2,8 @@
 
 > **Proposed, not started.** Phase 0 (this analysis) is the only phase executed so far. **Each phase below starts only after its own plan has been written and approved by the Team B lead.** Coverage is stated as SRS sections, requirement prefixes and acceptance-test (AT) ranges. The traceability matrix is the authoritative per-requirement list.
 
+> **Status update (2026-12-09, night):** Phase 2 closed (CP-Z signed, SD-101). Phase 3 accepted (SD-105). Phase 4 in progress on `phase-4/business-modules`: **slice 4.1 (festival configuration) implemented and verified** (isolated suites, live walk, real browser, independent and adversarial reviews; record `docs/phase-4/4.1-SLICE-RECORD.md`). Slice 4.3 (events) is next. The status line below is kept as written earlier the same day.
+>
 > **Status update (2026-12-09):** Phases 0–1 accepted. Phase 2 functionally complete, fix batch done, **CP-Z pending the owner's sign-off** (acceptance package §19). Phase 3 (Admin Portal, P3-A to P3-E) built and committed, exit checks pending. Phase 4 planned (revised slice plan below, TD-23); **no Phase 4 code before CP-Z** (SD-100 (4)). Technical decisions are delegated to the team (SD-99) and recorded as TD-nn in `OPEN_DECISIONS.md` §F.
 
 **Conventions for every phase**

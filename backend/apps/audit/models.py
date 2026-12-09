@@ -79,6 +79,12 @@ class AuditLog(models.Model):
             models.Index(fields=["action"], name="audit_action_idx"),
             models.Index(fields=["module"], name="audit_module_idx"),
             models.Index(fields=["created_at"], name="audit_created_at_idx"),
+            # 4.1 S-5: per-target history in time order (campus and category history, grant-expiry scans).
+            models.Index(
+                fields=["target_type", "target_id", "created_at"],
+                condition=~Q(target_type=""),
+                name="audit_target_idx",
+            ),
         ]
         constraints = [
             models.CheckConstraint(

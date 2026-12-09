@@ -38,6 +38,12 @@ DRF_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "health": frozenset({"GET"}),
     "admin-config": frozenset({"GET", "PATCH"}),
+    # Deliberate change (4.1 plan 10.2): +1 public route and +4 admin routes.
+    "public-fest": frozenset({"GET"}),
+    "admin-campuses": frozenset({"GET", "POST"}),
+    "admin-campus": frozenset({"PATCH"}),
+    "admin-event-categories": frozenset({"GET", "POST"}),
+    "admin-event-category": frozenset({"PATCH"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),
@@ -84,6 +90,7 @@ PUBLIC_VIEWS = frozenset(
         "auth-password-reset-complete",
         "auth-password-setup",
         "health",
+        "public-fest",  # 4.1: SRS 15.2 "Public" festival content (GET /api/fest)
     }
 )
 # `GET /api/auth/me` is public so that an anonymous caller can obtain the CSRF cookie (I-3); it then answers

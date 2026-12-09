@@ -152,6 +152,18 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     },
     "festival.Campus": {"name": FREE},
     "festival.PlatformSettingsHistory": {"reason": FREE, "before": JSON, "after": JSON},
+    # Slice 4.1 (deliberate addition, TD-38): the festival information columns, day labels and category
+    # names are Admin-entered free text, the social links a JSON list, the contact email free text (as
+    # Account.email).
+    "festival.PlatformSettings": {
+        **dict.fromkeys(
+            ("festival_name", "edition", "theme", "tagline", "former_name", "host", "city", "contact_email"),
+            FREE,
+        ),
+        "social_links": JSON,
+    },
+    "festival.FestivalDay": {"label": FREE},
+    "festival.EventCategory": {"name": FREE},
     "notifications.EmailLog": {**dict.fromkeys(EMAIL_FIXED, FIXED), **dict.fromkeys(EMAIL_FREE, FREE)},
 }
 PROJECT_APP_LABELS = ("core", "accounts", "audit", "festival", "access", "notifications")

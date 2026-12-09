@@ -10,6 +10,12 @@ version, writes one append-only history row with full before and after snapshots
 and one `config.changed` audit record (SD-36). Everything commits together or not at all, so a refused or
 failed update leaves the settings, the history and the audit log exactly as they were.
 
+Phase 4.1 extends this to the calendar, info and social-link settings and the day labels (the typed registry,
+`registry.py`; S-1). Snapshots in history and audit hold JSON-native values only (S-2): dates are ISO
+strings and `day_labels` is a list indexed by day number minus one. The day rows are reconciled in the
+same transaction (`days.reconcile_days`, S-3). History rows written before 4.1 lack the new keys and are
+never rewritten.
+
 Audit metadata (SD-36) records each changed setting's name as a *value*:
 `{"settings_version": n, "changes": [{"field": name, "before": old, "after": new}, ...]}`. Seven setting names
 contain words such as "otp", "password" or "token"; used as keys, the audit service's credential-key guard
@@ -20,6 +26,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping
+from datetime import date
 from typing import Any
 
 from django.db import transaction
@@ -30,7 +37,8 @@ from apps.accounts.services.actors import current_actor
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 
-from .models import SETTING_FIELDS, PlatformSettings, PlatformSettingsHistory
+from . import days, registry
+from .models import FESTIVAL_SETTING_FIELDS, SETTING_FIELDS, PlatformSettings, PlatformSettingsHistory
 
 # The PostgreSQL `integer` range of the settings columns: a storage limit, not a business rule. A larger value
 # is refused as invalid instead of failing in the database.
@@ -68,7 +76,9 @@ BOUNDS: dict[str, int] = {
 # Every setting is classified: test_config_bounds.py asserts set(BOUNDS) == set(SETTING_FIELDS).
 STAFF_TIMEOUT = "session_inactivity_staff_minutes"
 PARTICIPANT_TIMEOUT = "session_inactivity_participant_minutes"
+MAX_REASON_LENGTH = 2000  # SD-93 guidance, as the serializer
 AUDIT_TARGET = ("platform_settings", "1")
+DP6_MESSAGE = "Set the festival dates before labelling days."  # 4.1 DP-6
 
 
 class SettingsError(Exception):
@@ -107,27 +117,45 @@ def current_settings() -> PlatformSettings:
     return PlatformSettings.objects.get(pk=1)
 
 
-def _snapshot(row: PlatformSettings) -> dict[str, int]:
-    return {field: getattr(row, field) for field in SETTING_FIELDS}
+def snapshot(row: PlatformSettings, day_labels: list[str | None]) -> dict[str, Any]:
+    """Every editable setting as JSON-native values (S-2): the 19 integers, the 4.1 fields, `day_labels`."""
+    values: dict[str, Any] = {field: getattr(row, field) for field in SETTING_FIELDS}
+    for field in FESTIVAL_SETTING_FIELDS:
+        values[field] = registry.to_json(field, getattr(row, field))
+    values[registry.DAY_LABELS] = list(day_labels)
+    return values
 
 
-def _validate_request(changes: Mapping[str, Any], reason: str, actor: object) -> None:
+def _validate_request(changes: Mapping[str, Any], reason: str, actor: object) -> dict[str, Any]:
+    """Check types and per-field values before any lock; returns the parsed changes (dates as `date`)."""
     errors: dict[str, str] = {}
+    parsed: dict[str, Any] = {}
     for field, value in changes.items():
-        if field not in SETTING_FIELDS:
+        if field not in registry.EDITABLE:
             errors[field] = "Not an editable setting."
-        elif isinstance(value, bool) or not isinstance(value, int):
-            errors[field] = "Must be a whole number."
-        elif value <= 0:
-            errors[field] = "Must be greater than zero."
-        elif value > BOUNDS[field]:
-            errors[field] = f"Must be at most {BOUNDS[field]}."
+        elif field in SETTING_FIELDS:
+            if isinstance(value, bool) or not isinstance(value, int):
+                errors[field] = "Must be a whole number."
+            elif value <= 0:
+                errors[field] = "Must be greater than zero."
+            elif value > BOUNDS[field]:
+                errors[field] = f"Must be at most {BOUNDS[field]}."
+            else:
+                parsed[field] = value
+        else:
+            try:
+                parsed[field] = registry.SPECS[field].parse(field, value)
+            except registry.ValueProblems as problem:
+                errors.update(problem.errors)
     if not isinstance(reason, str) or not reason.strip():
         errors["reason"] = "A reason is required."
+    elif len(reason) > MAX_REASON_LENGTH:
+        errors["reason"] = f"At most {MAX_REASON_LENGTH} characters."
     if errors:
         raise SettingsValidationError(errors)
     if not isinstance(actor, Account) or actor.pk is None:
         raise SettingsValidationError({}, "The change must be made by a saved account.")
+    return parsed
 
 
 def update_settings(
@@ -140,7 +168,7 @@ def update_settings(
     source_address: str | None = None,
 ) -> PlatformSettings:
     """Apply `changes` to the settings at `expected_version`; return the settings at the new version."""
-    _validate_request(changes, reason, actor)
+    parsed = _validate_request(changes, reason, actor)
     with transaction.atomic():
         current = PlatformSettings.objects.select_for_update().get(pk=1)
         # AUD-30: judge the actor as stored now, after the settings row lock was granted. A plain re-read
@@ -148,23 +176,44 @@ def update_settings(
         actor = current_actor(actor.pk, roles={Role.ADMIN})
         if current.version != expected_version:
             raise StaleSettingsVersion(expected_version, current.version)
-        before = _snapshot(current)
-        after = {**before, **changes}
-        changed = [field for field in SETTING_FIELDS if after[field] != before[field]]
+        old_labels = days.stored_labels()  # only this code writes day rows, and we hold G4
+        before = snapshot(current, old_labels)
+        after = {**before, **{f: registry.to_json(f, v) for f, v in parsed.items()}}
+        start = _date_of(after["festival_start_date"])
+        end = _date_of(after["festival_end_date"])
+        # The span is judged before anything is sized by the day count (4.1 review H L-1): a mistyped range
+        # such as 0001-01-01..9999-12-31 is refused by _cross_field_errors without building a huge label list.
+        span_refused = days.span_problem(start, end) is not None
+        new_count = 0 if span_refused else days.day_count(start, end)
+        if registry.DAY_LABELS in parsed and new_count == 0 and not span_refused:
+            # DP-6 before the no-op check (4.1 review H-1): `day_labels: []` with no days would otherwise
+            # equal the stored empty list and be answered as a no-op, without naming the field.
+            raise SettingsValidationError({registry.DAY_LABELS: DP6_MESSAGE})
+        # The labels follow the dates unless the request sends the full list (5.4). Computed before the no-op
+        # check so a date change that drops or adds days is a change even if nothing else is.
+        if registry.DAY_LABELS not in parsed:
+            after[registry.DAY_LABELS] = [
+                (old_labels[i] if i < len(old_labels) else None) for i in range(new_count)
+            ]
+        changed = [field for field in registry.EDITABLE if after[field] != before[field]]
         if not changed:
             raise NoSettingsChange
-        if after[STAFF_TIMEOUT] >= after[PARTICIPANT_TIMEOUT]:  # NFR-SEC-3
-            raise SettingsValidationError(
-                {STAFF_TIMEOUT: "Must be shorter than the participant inactivity timeout."}
-            )
+        errors = _cross_field_errors(after, parsed, start, end, new_count)
+        if errors:
+            raise SettingsValidationError(errors)
 
         previous_version = current.version
-        for field in changed:
-            setattr(current, field, after[field])
+        columns = [field for field in changed if field != registry.DAY_LABELS]
+        for field in columns:
+            setattr(current, field, parsed[field])
         current.version = previous_version + 1
         current.updated_by = actor
         current.updated_at = Now()
-        current.save(update_fields=[*changed, "version", "updated_by", "updated_at"])
+        current.save(update_fields=[*columns, "version", "updated_by", "updated_at"])
+        try:
+            days.reconcile_days(old_labels, after[registry.DAY_LABELS])
+        except days.DaysReferenced as referenced:
+            raise SettingsValidationError({"festival_end_date": referenced.message()}) from referenced
 
         PlatformSettingsHistory.objects.create(
             version=current.version, changed_by=actor, reason=reason, before=before, after=after
@@ -184,3 +233,25 @@ def update_settings(
             },
         )
     return current_settings()
+
+
+def _date_of(value: str | None) -> date | None:
+    return None if value is None else date.fromisoformat(value)
+
+
+def _cross_field_errors(
+    after: Mapping[str, Any], parsed: Mapping[str, Any], start: date | None, end: date | None, count: int
+) -> dict[str, str]:
+    errors: dict[str, str] = {}
+    problem = days.span_problem(start, end)  # DP-2, DP-3, DP-4
+    if problem:
+        errors["festival_end_date"] = problem
+    if after[STAFF_TIMEOUT] >= after[PARTICIPANT_TIMEOUT]:  # NFR-SEC-3
+        errors[STAFF_TIMEOUT] = "Must be shorter than the participant inactivity timeout."
+    if registry.DAY_LABELS in parsed and "festival_end_date" not in errors:
+        sent = parsed[registry.DAY_LABELS]
+        # count is at least 1 here: labels sent with no days were refused earlier, before the no-op check
+        # (DP-6).
+        if len(sent) != count:
+            errors[registry.DAY_LABELS] = f"Send exactly {count} entries, one for each day."
+    return errors

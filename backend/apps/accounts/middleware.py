@@ -55,6 +55,14 @@ ACCOUNT_STATE_ALLOWED_VIEWS = frozenset(
         "auth-profile",
     }
 )
+# SD-103 O-1 (4.1 S-8): public content routes are answered for a PENDING_OTP, PENDING_APPROVAL or REJECTED
+# session exactly as for an anonymous caller. Checked ONLY at the account-state step: the security-state
+# allowlist above (I-4) is unchanged, so a restricted security state still reaches only its six routes and the
+# SD-26 set keeps exactly its eight names. 4.2a and 4.2b add their public routes here.
+PUBLIC_CONTENT_VIEWS = frozenset({"public-fest"})
+# Only reads pass: any other method on a public-content route keeps the account-state refusal (deny by
+# default; 4.1 verification, TD-38). The routes define only `get`, so this changes the answer, not what runs.
+PUBLIC_CONTENT_METHODS = frozenset({"GET", "HEAD"})
 RESTRICTED_SECURITY_STATES = frozenset(
     {SecurityState.MUST_CHANGE_PASSWORD, SecurityState.FORCE_PASSWORD_RESET}
 )
@@ -109,8 +117,8 @@ class SecurityStateGateMiddleware:
        else, public routes included (I-4), is refused `PASSWORD_CHANGE_REQUIRED`. Security state comes first
        (SD-25).
     4. A suspended account is then refused `ACCOUNT_NOT_ACTIVE`.
-    5. `PENDING_OTP`, `PENDING_APPROVAL` and `REJECTED` reach only the eight SD-26 routes; anything else is
-       refused with the state's code (OD-12).
+    5. `PENDING_OTP`, `PENDING_APPROVAL` and `REJECTED` reach only the eight SD-26 routes and the public
+       content routes (SD-103 O-1); anything else is refused with the state's code (OD-12).
     """
 
     def __init__(self, get_response):
@@ -140,7 +148,11 @@ class SecurityStateGateMiddleware:
         if suspended:
             return _refuse(request, ErrorCode.ACCOUNT_NOT_ACTIVE, "This account is not active.", 403)
         refusal = ACCOUNT_STATE_REFUSALS.get(state)
-        if refusal is not None and view_name not in ACCOUNT_STATE_ALLOWED_VIEWS:
+        if (
+            refusal is not None
+            and view_name not in ACCOUNT_STATE_ALLOWED_VIEWS
+            and not (view_name in PUBLIC_CONTENT_VIEWS and request.method in PUBLIC_CONTENT_METHODS)
+        ):
             return _refuse(request, *refusal, 403)
         return None
 

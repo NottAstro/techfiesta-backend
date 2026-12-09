@@ -6,14 +6,19 @@
   SRS makes Admin-configurable. Later phases add their own fields.
 * `PlatformSettingsHistory`: one append-only row per settings version (FR-CFG-15, FR-DATA-18). Protected by
   privilege removal only (SD-14).
+* Phase 4.1 (festival configuration): the calendar, info and social-link columns on `PlatformSettings`
+  (`FESTIVAL_SETTING_FIELDS`), `FestivalDay` (a row per derived day, FR-SYS-5, FR-DATA-24) and `EventCategory`
+  (the Admin-maintained category list, FR-CFG-5).
 """
 
+# ruff: noqa: DJ001  (4.1: the info columns are NULL until an Admin sets them, with a not-blank CHECK)
 from __future__ import annotations
 
 from django.conf import settings
 from django.db import models
-from django.db.models import F, Q
+from django.db.models import F, Func, Q, Value
 from django.db.models.functions import Lower, Now
+from django.db.models.lookups import Exact, LessThanOrEqual
 
 # The editable TB-54 values (decision 1.12), as stored on PlatformSettings. Code constants are not columns.
 SETTING_FIELDS: tuple[str, ...] = (
@@ -37,6 +42,34 @@ SETTING_FIELDS: tuple[str, ...] = (
     "signup_window_minutes",
     "id_document_max_bytes",
 )
+
+# 4.1 S-1: the calendar, info and social-link columns. NOT part of SETTING_FIELDS, which generates
+# the `> 0` CHECK `festival_ps_values_positive` and must stay exactly the 19 integer columns.
+FESTIVAL_SETTING_FIELDS: tuple[str, ...] = (
+    "festival_start_date",
+    "festival_end_date",
+    "provisional_timings",
+    "festival_name",
+    "edition",
+    "theme",
+    "tagline",
+    "former_name",
+    "host",
+    "city",
+    "contact_email",
+    "social_links",
+)
+INFO_TEXT_FIELDS: tuple[str, ...] = (
+    "festival_name",
+    "edition",
+    "theme",
+    "tagline",
+    "former_name",
+    "host",
+    "city",
+    "contact_email",
+)
+MAX_FESTIVAL_DAYS = 31  # DP-4: a technical guard (TD-14 precedent), also the CHECK `festival_ps_span_cap`
 
 
 class Campus(models.Model):
@@ -83,6 +116,20 @@ class PlatformSettings(models.Model):
     signup_window_minutes = models.IntegerField(db_default=60)
     id_document_max_bytes = models.IntegerField(db_default=5_242_880)
 
+    # 4.1 (S-1): calendar, info and social links. Json-native snapshots are built in service.py (S-2).
+    festival_start_date = models.DateField(null=True, blank=True)  # FR-SYS-4; plain dates (DP-8)
+    festival_end_date = models.DateField(null=True, blank=True)
+    provisional_timings = models.BooleanField(db_default=True)  # FR-SYS-4, FR-CFG-12 (C 4.1-1)
+    festival_name = models.CharField(max_length=100, null=True, blank=True)
+    edition = models.CharField(max_length=40, null=True, blank=True)
+    theme = models.CharField(max_length=200, null=True, blank=True)
+    tagline = models.CharField(max_length=200, null=True, blank=True)
+    former_name = models.CharField(max_length=100, null=True, blank=True)
+    host = models.CharField(max_length=200, null=True, blank=True)
+    city = models.CharField(max_length=100, null=True, blank=True)
+    contact_email = models.CharField(max_length=254, null=True, blank=True)
+    social_links = models.JSONField(db_default=Value([], output_field=models.JSONField()))  # [{label, url}]
+
     updated_at = models.DateTimeField(db_default=Now())
     updated_by = models.ForeignKey(  # NULL = SYSTEM
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
@@ -101,6 +148,47 @@ class PlatformSettings(models.Model):
             models.CheckConstraint(
                 condition=Q(session_inactivity_staff_minutes__lt=F("session_inactivity_participant_minutes")),
                 name="festival_ps_staff_timeout_shorter",
+            ),
+            # 4.1 (DP-2, DP-3, DP-4, S-1): the calendar rules, backed by the database.
+            models.CheckConstraint(
+                condition=Q(festival_end_date__isnull=True) | Q(festival_start_date__isnull=False),
+                name="festival_ps_end_needs_start",
+            ),
+            models.CheckConstraint(
+                condition=Q(festival_end_date__isnull=True)
+                | Q(festival_end_date__gte=F("festival_start_date")),
+                name="festival_ps_end_not_before_start",
+            ),
+            models.CheckConstraint(  # date - date is a whole number of days; 30 means 31 festival days
+                condition=Q(festival_end_date__isnull=True)
+                | Q(
+                    LessThanOrEqual(
+                        Func(
+                            F("festival_end_date"),
+                            F("festival_start_date"),
+                            arg_joiner=" - ",
+                            output_field=models.IntegerField(),
+                            template="(%(expressions)s)",
+                        ),
+                        MAX_FESTIVAL_DAYS - 1,
+                    )
+                ),
+                name="festival_ps_span_cap",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    *[Q(**{f"{f}__isnull": True}) | ~Q(**{f: ""}) for f in INFO_TEXT_FIELDS],
+                ),
+                name="festival_ps_info_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    Exact(
+                        Func(F("social_links"), function="jsonb_typeof", output_field=models.CharField()),
+                        "array",
+                    )
+                ),
+                name="festival_ps_social_links_array",
             ),
         ]
 
@@ -127,3 +215,46 @@ class PlatformSettingsHistory(models.Model):
 
     def __str__(self) -> str:
         return f"PlatformSettingsHistory v{self.version}"
+
+
+class FestivalDay(models.Model):
+    """One row per festival day (S-3, TB-03 narrowed). The date is derived (start + day_number - 1), never
+    stored, so moving the festival rewrites no row. Written only by the settings service, under the settings
+    row lock; 4.3 slots and 4.8 windows reference `day_number` (FR-DATA-24)."""
+
+    day_number = models.IntegerField(unique=True)
+    label = models.CharField(max_length=40, null=True, blank=True)
+    created_at = models.DateTimeField(db_default=Now())
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(day_number__gte=1), name="festival_fd_day_positive"),
+            models.CheckConstraint(
+                condition=Q(label__isnull=True) | ~Q(label=""), name="festival_fd_label_not_blank"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Day {self.day_number}"
+
+
+class EventCategory(models.Model):
+    """The Admin-maintained event-category list (TB-04, FR-CFG-5). Mirrors `Campus`: deactivate, never delete
+    (DP-16)."""
+
+    name = models.CharField(max_length=100)
+    display_order = models.IntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(db_default=Now())
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "event categories"
+        constraints = [
+            models.UniqueConstraint(Lower("name"), name="festival_eventcategory_name_ci_unique"),
+            models.CheckConstraint(condition=~Q(name=""), name="festival_eventcategory_name_not_empty"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name

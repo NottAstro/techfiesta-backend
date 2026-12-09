@@ -13,6 +13,7 @@ import { RetryAfter } from '../../components/RetryAfter'
 import { ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
+import { SettingsNav } from './festivalShared'
 
 // Owner-accepted contract (Task 4, SD-35..SD-46). Admin only (CONFIGURE_PLATFORM).
 
@@ -81,6 +82,7 @@ function SettingsPage() {
   return (
     <>
       <PageHeading>Settings</PageHeading>
+      <SettingsNav />
       {load.kind === 'loading' && <Loading />}
       {load.kind === 'error' && <ErrorState message={load.message} onRetry={load.noAccess ? undefined : () => setAttempt((n) => n + 1)} />}
       {load.kind === 'ready' && <SettingsForm key={`${attempt}`} loaded={load.loaded} onReload={() => setAttempt((n) => n + 1)} />}

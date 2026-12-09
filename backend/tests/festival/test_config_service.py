@@ -60,6 +60,22 @@ TB54 = {  # the seeded version-1 values (festival.0001)
     "signup_window_minutes": 60,
     "id_document_max_bytes": 5_242_880,
 }
+# 4.1 S-2: the keys a snapshot gains beyond the 19 integers, at their defaults (nothing configured yet).
+DEFAULT_FESTIVAL_SNAPSHOT = {
+    "festival_start_date": None,
+    "festival_end_date": None,
+    "provisional_timings": True,
+    "festival_name": None,
+    "edition": None,
+    "theme": None,
+    "tagline": None,
+    "former_name": None,
+    "host": None,
+    "city": None,
+    "contact_email": None,
+    "social_links": [],
+    "day_labels": [],
+}
 # The range of the PostgreSQL `integer` columns: a storage limit, not a business rule.
 INT_MAX = 2_147_483_647
 
@@ -140,7 +156,12 @@ def test_an_update_writes_the_values_the_version_a_full_history_snapshot_and_one
 
     history = PlatformSettingsHistory.objects.get(version=2)  # SD-37: full snapshots of all 19 settings
     assert (history.changed_by, history.reason) == (admin, "Tighten limits")
-    assert history.before == TB54 and history.after == after_values
+    # Deliberate change (4.1 plan 10.2): the 19 integers are unchanged inside the snapshot, which also
+    # holds the S-2 keys at their defaults.
+    assert {f: history.before[f] for f in SETTING_FIELDS} == TB54
+    assert {f: history.after[f] for f in SETTING_FIELDS} == after_values
+    assert history.before == {**TB54, **DEFAULT_FESTIVAL_SNAPSHOT}
+    assert history.after == {**after_values, **DEFAULT_FESTIVAL_SNAPSHOT}
 
     (record,) = AuditLog.objects.exclude(pk__in=audit_before)  # exactly one new audit record
     assert record.action == "config.changed" and record.module == "config"

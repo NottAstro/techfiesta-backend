@@ -60,7 +60,15 @@ def walk(urlconf: str) -> list[Route]:
 ALL_METHODS = ("GET", "HEAD", "OPTIONS", *UNSAFE_METHODS)
 
 
-def gate_violations(urlconf: str, client, *, allowed: frozenset[str], refusal_code: str, status: int) -> list:
+def gate_violations(
+    urlconf: str,
+    client,
+    *,
+    allowed: frozenset[str],
+    refusal_code: str,
+    status: int,
+    open_reads: frozenset[str] = frozenset(),
+) -> list:
     """Call every route with every method as `client` (a restricted account) and list each policy breach.
 
     `client` may also be a zero-argument callable returning a freshly signed-in client: needed when the walk
@@ -68,6 +76,8 @@ def gate_violations(urlconf: str, client, *, allowed: frozenset[str], refusal_co
 
     - a route outside the allowlist must be refused with `refusal_code`;
     - an allowlisted route must not be refused by the gate;
+    - a route in `open_reads` (public content, SD-103 O-1) must not be refused for GET and HEAD, and must be
+      refused like any other route for every other method (4.1, TD-38);
     - each allowlisted name must belong to exactly one route (an alias under the same name would be let in).
     """
     from django.urls import resolve
@@ -88,8 +98,9 @@ def gate_violations(urlconf: str, client, *, allowed: frozenset[str], refusal_co
             refused = response.status_code == status and (
                 method == "HEAD" or response.json().get("code") == refusal_code
             )
-            if view_name in allowed and refused:
+            let_in = view_name in allowed or (view_name in open_reads and method in ("GET", "HEAD"))
+            if let_in and refused:
                 violations.append(f"{method} {route.url} ({view_name}) is allowlisted but refused")
-            elif view_name not in allowed and not refused:
+            elif not let_in and not refused:
                 violations.append(f"{method} {route.url} ({view_name}) answered {response.status_code}")
     return violations

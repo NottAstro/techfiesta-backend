@@ -1,0 +1,151 @@
+# ruff: noqa: S101  (test assertions)
+"""SD-103 O-1 (4.1 S-8): a signed-in `PENDING_OTP`, `PENDING_APPROVAL` or `REJECTED` session calling
+`GET /api/fest` is answered exactly as an anonymous caller; accounts in a security state stay refused
+(FR-RBAC-14p, I-4). The SD-26 eight-name set is unchanged (test_security_gate.py still pins it)."""
+
+from __future__ import annotations
+
+import itertools
+
+import pytest
+from django.test import Client
+
+from apps.accounts.middleware import (
+    ACCOUNT_STATE_ALLOWED_VIEWS,
+    PUBLIC_CONTENT_VIEWS,
+    SECURITY_STATE_ALLOWED_VIEWS,
+)
+from apps.accounts.models import Account, AccountSession, AccountState, ParticipantType, Role, SecurityState
+from apps.festival.models import Campus
+
+pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
+
+FEST = "/api/fest"
+_ids = itertools.count(1)
+
+
+def _account(role: str = Role.PARTICIPANT) -> Account:
+    n = next(_ids)
+    participant = role == Role.PARTICIPANT
+    return Account.objects.create_account(
+        f"gate{n}@example.com",
+        password="correct horse battery staple",
+        full_name="Gate Tester",
+        role=role,
+        participant_type=ParticipantType.EXTERNAL if participant else ParticipantType.STAFF,
+        state=AccountState.ACTIVE,
+        unique_user_id=f"TF26-{7000 + n:08d}" if participant else None,
+    )
+
+
+def _signed_in(account: Account, **state) -> Client:
+    client = Client()
+    assert client.post("/probe/sign-in", {"account": account.pk}).status_code == 200
+    if state:
+        Account.objects.filter(pk=account.pk).update(**state)
+    return client
+
+
+def _body(response) -> dict:
+    return response.json()
+
+
+@pytest.fixture(autouse=True)
+def _a_campus():
+    Campus.objects.create(name="Test Campus A")
+
+
+def test_the_public_content_set_is_exactly_the_fest_route_and_the_sd_26_set_is_untouched():
+    assert PUBLIC_CONTENT_VIEWS == {"public-fest"}
+    assert "public-fest" not in ACCOUNT_STATE_ALLOWED_VIEWS  # SD-26 keeps exactly its eight names
+    assert len(ACCOUNT_STATE_ALLOWED_VIEWS) == 8
+    assert "public-fest" not in SECURITY_STATE_ALLOWED_VIEWS  # I-4: the security-state allowlist is unchanged
+
+
+@pytest.mark.srs("FR-RBAC-14r", scope="infrastructure")
+@pytest.mark.parametrize(
+    "state", [AccountState.PENDING_OTP, AccountState.PENDING_APPROVAL, AccountState.REJECTED]
+)
+def test_o_1_a_pending_or_rejected_session_gets_the_anonymous_answer(state):
+    """Mutation: leave `public-fest` out of `PUBLIC_CONTENT_VIEWS` (the account-state step refuses it)."""
+    anonymous = Client().get(FEST)
+    signed_in = _signed_in(_account(), state=state).get(FEST)
+    assert signed_in.status_code == anonymous.status_code == 200
+    assert _body(signed_in) == _body(anonymous)
+    assert signed_in["ETag"] == anonymous["ETag"]  # status, body and ETag match (5.5)
+    assert AccountSession.objects.count() == 1  # the pending session was kept, not ended
+
+
+@pytest.mark.srs("FR-RBAC-14r", scope="infrastructure")
+@pytest.mark.parametrize("role", Role.values)
+def test_an_active_account_of_every_role_gets_the_same_answer(role):
+    anonymous = Client().get(FEST)
+    response = _signed_in(_account(role)).get(FEST)
+    assert response.status_code == 200 and _body(response) == _body(anonymous)
+    assert response["ETag"] == anonymous["ETag"]
+
+
+@pytest.mark.srs("FR-RBAC-14p", scope="infrastructure")
+@pytest.mark.parametrize("security", [SecurityState.MUST_CHANGE_PASSWORD, SecurityState.FORCE_PASSWORD_RESET])
+@pytest.mark.parametrize("role", [Role.PARTICIPANT, Role.VOLUNTEER, Role.ADMIN])
+def test_a_security_state_is_still_refused_on_the_public_route(security, role):
+    """I-4. Mutation: put `public-fest` in the security-state allowlist."""
+    response = _signed_in(_account(role), security_state=security).get(FEST)
+    assert response.status_code == 403
+    assert _body(response)["code"] == "PASSWORD_CHANGE_REQUIRED"
+
+
+@pytest.mark.srs("FR-RBAC-14p", scope="infrastructure")
+@pytest.mark.parametrize("state", [AccountState.PENDING_OTP, AccountState.REJECTED])
+def test_a_security_state_wins_over_a_pending_account_state(state):
+    client = _signed_in(
+        _account(), state=state, security_state=SecurityState.FORCE_PASSWORD_RESET
+    )  # SD-25: security state first
+    assert _body(client.get(FEST))["code"] == "PASSWORD_CHANGE_REQUIRED"
+
+
+@pytest.mark.srs("FR-RBAC-14r", scope="infrastructure")
+def test_a_suspended_account_loses_its_session_and_is_refused():
+    client = _signed_in(_account(), state=AccountState.SUSPENDED)
+    response = client.get(FEST)
+    assert response.status_code == 403 and _body(response)["code"] == "ACCOUNT_NOT_ACTIVE"
+    assert not AccountSession.objects.exists()  # destructive, as before
+
+
+@pytest.mark.srs("FR-RBAC-14r", scope="infrastructure")
+def test_a_pending_password_setup_account_is_refused_401():
+    client = _signed_in(_account(Role.VOLUNTEER), security_state=SecurityState.PENDING_PASSWORD_SETUP)
+    response = client.get(FEST)
+    assert response.status_code == 401 and _body(response)["code"] == "PASSWORD_SETUP_PENDING"
+    assert not AccountSession.objects.exists()
+
+
+@pytest.mark.srs("FR-RBAC-14r", scope="infrastructure")
+@pytest.mark.parametrize(
+    "state", [AccountState.PENDING_OTP, AccountState.PENDING_APPROVAL, AccountState.REJECTED]
+)
+def test_a_pending_session_is_still_refused_everywhere_else(state):
+    """The exception is confined to the public content set."""
+    client = _signed_in(_account(), state=state)
+    for path in ("/api/admin/config", "/api/admin/campuses", "/api/health"):
+        response = client.get(path)
+        assert response.status_code == 403, path
+        assert _body(response)["code"] in {"ACCOUNT_NOT_ACTIVE", "APPROVAL_PENDING", "APPROVAL_REJECTED"}
+
+
+@pytest.mark.srs("FR-RBAC-14r", scope="infrastructure")
+@pytest.mark.parametrize(
+    "state", [AccountState.PENDING_OTP, AccountState.PENDING_APPROVAL, AccountState.REJECTED]
+)
+@pytest.mark.parametrize("method", ["OPTIONS", "POST", "PUT", "PATCH", "DELETE"])
+def test_only_reads_of_public_content_pass_the_account_state_step(state, method):
+    """TD-38: the exception covers GET and HEAD only; any other method keeps the state's refusal.
+
+    Mutation caught: dropping the method condition (the request would reach the view and answer 405, or the
+    OPTIONS metadata, instead of the account-state refusal)."""
+    client = _signed_in(_account(), state=state)
+    head = client.head(FEST)
+    assert head.status_code == 200 and head["ETag"]
+    response = client.generic(method, FEST)
+    assert response.status_code == 403
+    assert _body(response)["code"] in {"ACCOUNT_NOT_ACTIVE", "APPROVAL_PENDING", "APPROVAL_REJECTED"}

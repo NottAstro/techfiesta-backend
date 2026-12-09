@@ -2,6 +2,14 @@
 // measure layout, so these assert the CSS rules that keep wide content inside the viewport.
 import shellCss from '../components/AppShell.module.css?raw'
 import tableCss from '../components/DataTable.module.css?raw'
+import baseCss from './base.css?raw'
+
+describe('touch targets', () => {
+  // Found at 360px in the slice 4.1 browser check: the Settings section links were 21px tall.
+  it('gives the inline section links the 44px minimum height', () => {
+    expect(baseCss).toMatch(/\.inline-item a\s*\{[^}]*min-height:\s*var\(--tap-min\)/)
+  })
+})
 
 describe('wide content never widens the page', () => {
   it('lets the main grid track shrink below its content (minmax(0, 1fr), min-width: 0)', () => {

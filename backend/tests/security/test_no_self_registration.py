@@ -674,6 +674,10 @@ KNOWN_CREATION_CALLS = {
     "accounts/session_store.py": {"self.model", "self.create"},  # the session table
     "audit/service.py": {"AuditLog.objects.create"},
     "festival/service.py": {"PlatformSettingsHistory.objects.create"},
+    # Slice 4.1 (deliberate addition, TD-38): the generic list service constructs `model(...)`, which
+    # `_only_catalogue` limits to Campus and EventCategory; day rows are inserted by the settings transaction.
+    "festival/catalogue.py": {"model"},
+    "festival/days.py": {"FestivalDay.objects.bulk_create"},
     "notifications/service.py": {"EmailLog.objects.create"},
 }
 

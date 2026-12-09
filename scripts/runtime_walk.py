@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Live runtime walk (CP-Z gate Z-4b): the Phase 2 identity flows over real HTTP against a running backend.
+"""Live runtime walk (CP-Z gate Z-4b): the Phase 2 identity flows over real HTTP against a running backend,
+plus the slice 4.1 public festival payload (`/api/fest`) before and after an Admin sets the dates.
 
 Stdlib only. Started by `scripts/test-isolated.sh walk`, which runs the backend (development settings, console
 email) and a Celery worker against disposable PostgreSQL and Redis containers. OTPs and setup links are read
@@ -37,6 +38,13 @@ class Client:
         return next((c.value for c in self.jar if c.name == name), None)
 
     def call(self, method: str, path: str, body: dict | None = None, *, csrf: bool = True) -> tuple[int, dict]:
+        status, payload, _ = self.call_full(method, path, body, csrf=csrf)
+        return status, payload
+
+    def call_full(
+        self, method: str, path: str, body: dict | None = None, *, csrf: bool = True, headers: dict | None = None
+    ) -> tuple[int, dict, dict[str, str]]:
+        """Like call(), with extra request headers, and the response headers returned with lower-case names."""
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(f"{self.base}/api{path}", data=data, method=method)
         request.add_header("Accept", "application/json")
@@ -45,11 +53,13 @@ class Client:
         token = self.cookie("csrftoken")
         if csrf and method not in ("GET", "HEAD") and token:
             request.add_header("X-CSRFToken", token)
+        for name, value in (headers or {}).items():
+            request.add_header(name, value)
         try:
             with self.opener.open(request, timeout=30) as response:
-                return response.status, _json(response.read())
-        except urllib.error.HTTPError as error:
-            return error.code, _json(error.read())
+                return response.status, _json(response.read()), {k.lower(): v for k, v in response.headers.items()}
+        except urllib.error.HTTPError as error:  # urllib raises for every non-2xx status, 304 included
+            return error.code, _json(error.read()), {k.lower(): v for k, v in error.headers.items()}
 
     def bootstrap(self) -> int:
         """GET /api/auth/me: 401 for an anonymous caller, and it sets the CSRF cookie (I-3)."""
@@ -203,6 +213,63 @@ def main() -> int:
     expect("Admin signs in: 200", admin.call("POST", "/auth/login", {"id": args.admin_email, "password": admin_password}), 200)
     status, me = admin.call("GET", "/auth/me")
     check("GET /auth/me: 200 ADMIN", status == 200 and me.get("account", {}).get("role") == "ADMIN", status, me, "200 ADMIN")
+
+    print("== festival calendar: the public payload before and after an Admin sets the dates (slice 4.1)")
+    public = Client(args.base, "public")
+    status, fest, headers = public.call_full("GET", "/fest")
+    payload = fest.get("fest", {})
+    check(
+        "GET /api/fest anonymous, dates unset: 200, no days, campus as {id, name}, no cookie set (AT-CFG-03, S-11, SD-24)",
+        status == 200
+        and payload.get("start") is None
+        and payload.get("day_count") is None
+        and payload.get("days") == []
+        and any(c.get("name") == args.campus and isinstance(c.get("id"), int) for c in payload.get("campuses", []))
+        and "set-cookie" not in headers,
+        status,
+        fest,
+        "200, start null, days [], walk campus listed, no Set-Cookie",
+    )
+    status, config = admin.call("GET", "/admin/config")
+    labels = ["Walk opening", None, None, "Walk finale"]
+    expect(
+        "Admin sets a four-day festival with day labels: 200",
+        admin.call(
+            "PATCH",
+            "/admin/config",
+            {
+                "version": config.get("version"),
+                "reason": "Runtime walk: festival calendar check",
+                "festival_start_date": "2027-02-18",
+                "festival_end_date": "2027-02-21",
+                "day_labels": labels,
+            },
+        ),
+        200,
+    )
+    status, fest, headers = public.call_full("GET", "/fest")
+    days = fest.get("fest", {}).get("days", [])
+    check(
+        "GET /api/fest: four days with derived dates and the labels, a strong ETag, no-cache (AT-CFG-02, S-7)",
+        status == 200
+        and fest.get("fest", {}).get("day_count") == 4
+        and [d.get("day") for d in days] == [1, 2, 3, 4]
+        and [d.get("date") for d in days] == ["2027-02-18", "2027-02-19", "2027-02-20", "2027-02-21"]
+        and [d.get("label") for d in days] == labels
+        and re.fullmatch(r'"[0-9a-f]{32}"', headers.get("etag", "")) is not None
+        and "no-cache" in headers.get("cache-control", ""),
+        status,
+        fest,
+        "200, day_count 4, days 1-4, ETag, Cache-Control no-cache",
+    )
+    status, _, again = public.call_full("GET", "/fest", headers={"If-None-Match": headers.get("etag", "")})
+    check(
+        "GET /api/fest with the matching If-None-Match: 304 with the same ETag",
+        status == 304 and again.get("etag") == headers.get("etag"),
+        status,
+        {},
+        "304",
+    )
 
     print("== staff account; forced reset ends the staff session")
     staff_email = f"walk-volunteer-{run}@example.test"

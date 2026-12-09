@@ -49,3 +49,41 @@ export function fakeConfig(overrides: Record<string, number> = {}) {
     ...overrides,
   }
 }
+
+// Shape source: plan 4.1 section 5.4 (GET /api/admin/config). Fake values.
+export function fakeFestival(over: Record<string, unknown> = {}, days = 4, version = 7) {
+  const start = '2027-02-18'
+  const config = {
+    ...fakeConfig(),
+    festival_start_date: days > 0 ? start : null,
+    festival_end_date: days > 0 ? `2027-02-${17 + days}` : null,
+    provisional_timings: true,
+    festival_name: null,
+    edition: null,
+    theme: null,
+    tagline: null,
+    former_name: null,
+    host: null,
+    city: null,
+    contact_email: null,
+    social_links: [{ label: 'Instagram', url: 'https://example.test/tf' }],
+    day_labels: Array.from({ length: days }, (_, i) => (i === 0 ? 'Opening' : null)),
+    ...over,
+  }
+  return {
+    ok: true,
+    config,
+    days: Array.from({ length: days }, (_, i) => ({ day: i + 1, date: `2027-02-${18 + i}`, label: (config.day_labels as Array<string | null>)[i] ?? null })),
+    version,
+  }
+}
+
+export const fakeCatalogItem = (id: number, name: string, over: Record<string, unknown> = {}) => ({
+  id,
+  name,
+  display_order: id,
+  is_active: true,
+  created_at: '2026-12-01T00:00:00Z',
+  updated_at: '2026-12-01T00:00:00Z',
+  ...over,
+})

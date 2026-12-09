@@ -11,6 +11,8 @@
 #
 # Usage (from the repository root, Git Bash on Windows or bash on Linux/macOS):
 #   scripts/test-isolated.sh [all|main|race|static|walk|serve] [-- extra pytest args]
+#   TF_ISOLATED_CP1="app:migration:previous ..." with walk or serve: also record sqlmigrate (forward and
+#   backward) for those migrations and run each one back and forward on the disposable database (CP-1).
 #     all     static checks, main suite, race suite (default)
 #     main    main suite (backend/tests) only
 #     race    race suite (backend/tests_committed) only
@@ -235,6 +237,25 @@ run_walk() {
       "from apps.festival.models import Campus; Campus.objects.get_or_create(name='Walk Test Campus')"
   ) >"$OUT/walk-setup.log" 2>&1 || { log "walk setup failed (see walk-setup.log)"; STATUS=1; return; }
   grep -E "privileges OK|Applying|No migrations" "$OUT/walk-setup.log" | tail -2 | tee -a "$OUT/summary.txt" || true
+  # CP-1 evidence for a slice's new migrations (optional): TF_ISOLATED_CP1="app:migration:previous ...".
+  # For each entry: the forward and backward SQL (sqlmigrate), then a reversal to <previous> and a re-apply, on
+  # the disposable database only; privileges are re-checked after the round trip.
+  if [[ -n "${TF_ISOLATED_CP1:-}" ]]; then
+    local entry app mig prev
+    for entry in $TF_ISOLATED_CP1; do
+      IFS=: read -r app mig prev <<<"$entry"
+      log "cp1: sqlmigrate $app $mig (forward and backward), then migrate $app $prev and back"
+      ( cd backend \
+        && isolated "${WALK_ENV[@]}" TF_DB_ROLE=owner "$VENV_PY" manage.py sqlmigrate "$app" "$mig" >"$OUT/sqlmigrate-$app-$mig.sql" \
+        && isolated "${WALK_ENV[@]}" TF_DB_ROLE=owner "$VENV_PY" manage.py sqlmigrate --backwards "$app" "$mig" >"$OUT/sqlmigrate-$app-$mig-backwards.sql" \
+        && isolated "${WALK_ENV[@]}" TF_DB_ROLE=owner "$VENV_PY" manage.py migrate --noinput "$app" "$prev" \
+        && isolated "${WALK_ENV[@]}" TF_DB_ROLE=owner "$VENV_PY" manage.py migrate --noinput "$app" \
+      ) >>"$OUT/cp1.log" 2>&1 || { log "cp1 failed for $entry (see cp1.log)"; STATUS=1; return; }
+    done
+    ( cd backend && isolated "${WALK_ENV[@]}" "$VENV_PY" manage.py check_db_privileges ) >>"$OUT/cp1.log" 2>&1 \
+      || { log "cp1: check_db_privileges failed after the round trip (see cp1.log)"; STATUS=1; return; }
+    { grep -E "Unapplying|Applying|privileges OK" "$OUT/cp1.log" || true; } | tee -a "$OUT/summary.txt"
+  fi
   log "walk: start the Celery worker and the backend on 127.0.0.1:$port (current code)"
   start_logged worker module celery -A config worker --pool=solo --loglevel=INFO
   start_logged server path manage.py runserver "127.0.0.1:$port" --noreload

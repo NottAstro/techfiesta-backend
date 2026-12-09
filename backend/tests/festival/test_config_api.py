@@ -19,7 +19,12 @@ from django.utils import timezone
 from apps.accounts.models import Account, AccountSession, AccountState, ParticipantType, Role
 from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
-from apps.festival.models import SETTING_FIELDS, PlatformSettings, PlatformSettingsHistory
+from apps.festival.models import (
+    FESTIVAL_SETTING_FIELDS,
+    SETTING_FIELDS,
+    PlatformSettings,
+    PlatformSettingsHistory,
+)
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
 
@@ -125,7 +130,9 @@ def test_an_admin_reads_every_setting_and_the_version():
     assert response.status_code == 200
     body = response.json()
     assert body["ok"] is True and body["version"] == 1
-    assert set(body["config"]) == set(SETTING_FIELDS)
+    # Deliberate change (4.1 plan 10.2): config carries the editable set; days is derived and read-only.
+    assert set(body["config"]) == set(SETTING_FIELDS) | set(FESTIVAL_SETTING_FIELDS) | {"day_labels"}
+    assert body["days"] == []  # dates unset (DP-1)
     assert body["config"]["otp_validity_minutes"] == 10  # SRS §4.5
 
 

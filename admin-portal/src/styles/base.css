@@ -130,3 +130,27 @@ td button {
 a {
   color: var(--color-accent);
 }
+.inactive-row {
+  color: var(--color-muted);
+  font-style: italic;
+}
+.inline-list {
+  list-style: none;
+  padding: 0;
+}
+.inline-item {
+  display: inline-block;
+  margin-right: var(--space-3);
+}
+.inline-item a {
+  /* A 44px touch target, as every other control (found at 360px in the slice 4.1 browser check). */
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+}
+.inline-item a[aria-current='page'] {
+  font-weight: 700;
+}
+.field-group {
+  margin: var(--space-2) 0;
+}

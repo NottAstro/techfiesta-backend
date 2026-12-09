@@ -11,6 +11,9 @@ import { AuditLog } from './pages/audit/AuditLog'
 import { ScanDemo } from './pages/dev/ScanDemo'
 import { PermissionsPage } from './pages/permissions/PermissionsPage'
 import { Settings } from './pages/settings/Settings'
+import { Campuses, EventCategories } from './pages/settings/Catalog'
+import { Festival } from './pages/settings/Festival'
+import { FestivalDays } from './pages/settings/FestivalDays'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
 import { MyActivity } from './pages/MyActivity'
@@ -79,6 +82,10 @@ export function App() {
           <Route path="/permissions" element={<PermissionsPage />} />
           <Route path="/audit" element={<AuditLog />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/settings/festival" element={<Festival />} />
+          <Route path="/settings/festival/days" element={<FestivalDays />} />
+          <Route path="/settings/campuses" element={<Campuses />} />
+          <Route path="/settings/categories" element={<EventCategories />} />
           {import.meta.env.DEV && <Route path="/dev/scan" element={<ScanDemo />} />}
           <Route path="*" element={<NotFound />} />
         </Route>
