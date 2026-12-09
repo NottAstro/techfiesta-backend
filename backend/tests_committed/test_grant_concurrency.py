@@ -216,7 +216,8 @@ def test_a_grant_committed_first_is_revoked_by_the_waiting_demotion_to_volunteer
     assert grant.revoked_at is not None and grant.revoked_by_id == admin
     assert _as(coordinator).role == Role.VOLUNTEER
     assert _live_grants_the_role_may_not_hold(coordinator) == []
-    assert not selectors.has_permission(_as(coordinator), MANAGE)
+    # 4.3 CP-6 (H H-2): `context` is required; these grants are unscoped, so NO_CONTEXT decides them.
+    assert not selectors.has_permission(_as(coordinator), MANAGE, context=selectors.NO_CONTEXT)
     assert [a.action for a in _audit(grant.pk).order_by("id")] == [
         AuditAction.PERMISSION_GRANTED,
         AuditAction.PERMISSION_REVOKED,
@@ -272,7 +273,7 @@ def test_a_grant_committed_before_the_suspension_never_counts_for_the_suspended_
     (grant,) = _grants(volunteer)
     assert grant.revoked_at is None  # a suspension keeps the row; the selector is what refuses it
     assert selectors.effective_grants(_as(volunteer)).count() == 0
-    assert not selectors.has_permission(_as(volunteer), PROCTOR)
+    assert not selectors.has_permission(_as(volunteer), PROCTOR, context=selectors.NO_CONTEXT)  # H H-2
 
 
 def test_a_suspension_committed_first_makes_the_waiting_grant_refuse(monkeypatch, observer):
@@ -339,7 +340,7 @@ def test_a_login_racing_a_revocation_waits_for_it_and_the_session_it_gets_carrie
     status, cookie = results["second"][1]
     assert status == 200
     assert _grants(holder)[0].revoked_at is not None
-    assert not selectors.has_permission(_as(holder), PROCTOR)
+    assert not selectors.has_permission(_as(holder), PROCTOR, context=selectors.NO_CONTEXT)  # H H-2
     # Whatever session the login holds, it carries no permission: the next request reads the grants afresh.
     session = AccountSession.objects.filter(account_id=holder)
     assert session.count() == 1 and session.get().session_key == cookie

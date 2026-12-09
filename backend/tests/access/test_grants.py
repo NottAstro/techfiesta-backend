@@ -1,8 +1,8 @@
 """Granting, revoking and viewing permissions (Phase 2 Task 11; FR-RBAC-3a-3d, 8, 9, AT-RBAC-20, FR-AUD-1).
 
 Through the real endpoints. FR-RBAC-3b is Tested at grant level only (AT-RBAC-18/19 need the SideQuest
-endpoints of Phase 4.8) and FR-RBAC-3c is Partial: scope columns arrive with Phase 4.3 / 4.8, so a `scope`
-in the request is refused.
+endpoints of Phase 4.8) and FR-RBAC-3c is Partial: the event scope arrived with Phase 4.3 (see
+`test_grant_scope.py`); the lab-session scope arrives with 4.8.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
 from apps.core.errors import ApiError
 from tests.access.helpers import (
+    assigned_sidequest_event,
     do_grant,
     do_revoke,
     grant_audits,
@@ -47,8 +48,9 @@ GRANT_KEYS = {
 }  # fmt: skip
 
 
-def expected(grantor: str, permission: str, target_role: str) -> int:
-    """The Task 11 plan §2, written out independently of the code under test."""
+def expected(grantor: str, permission: str, target_role: str, *, scoped: bool = True) -> int:
+    """The Task 11 plan §2, written out independently of the code under test. `scoped`: whether the request
+    names an event (plan 4.3 section 12.1, SD-106 (5): an Event Coordinator's grant needs one)."""
     # Who may grant / revoke what.
     may_grant = {
         Role.ADMIN: set(PERMISSIONS),
@@ -66,18 +68,26 @@ def expected(grantor: str, permission: str, target_role: str) -> int:
     # Who may hold what.
     holders = {"PROCTOR": proctor_roles, "SIDEQUEST_MANAGE": {Role.EVENT_COORDINATOR}}
     holders["SIDEQUEST_REVIEW"] = holders["SIDEQUEST_MANAGE"]
-    return 201 if target_role in holders[permission] else 400
+    if target_role not in holders[permission]:
+        return 400
+    # Plan 4.3 section 12.1 (SD-106 (5)): an Event Coordinator's Proctor grant without a scope is 400.
+    return 400 if grantor == Role.EVENT_COORDINATOR and not scoped else 201
 
 
 @pytest.mark.parametrize("grantor", Role.values)
 @pytest.mark.srs("FR-RBAC-3a", "FR-RBAC-8")
 @pytest.mark.srs("FR-RBAC-3b", scope="infrastructure")  # grant level only: AT-RBAC-18/19 need Phase 4.8
 def test_the_grantor_by_permission_by_target_role_matrix(grantor):
-    api = signed_in(staff(grantor))
+    person = staff(grantor)
+    api = signed_in(person)
+    # Plan 4.3 section 12.1: a Coordinator names an event they are assigned to (here and in the next test).
+    extra = {}
+    if grantor == Role.EVENT_COORDINATOR:
+        extra = {"scope": {"type": "EVENT", "event_id": assigned_sidequest_event(person).pk}}
     for permission in PERMISSIONS:
         for target_role in TARGET_ROLES:
             target = staff(target_role)
-            response = do_grant(api, target, permission)
+            response = do_grant(api, target, permission, **extra)
             want = expected(grantor, permission, target_role)
             assert response.status_code == want, (grantor, permission, target_role, response.content)
             assert PermissionGrant.objects.filter(account=target).exists() is (want == 201)
@@ -92,6 +102,22 @@ def test_the_grantor_by_permission_by_target_role_matrix(grantor):
                 assert response.json()["code"] == "VALIDATION_FAILED"
             elif grantor in (Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR):
                 assert response.json()["code"] == "FORBIDDEN"
+
+
+@pytest.mark.srs("FR-RBAC-3c", scope="infrastructure")
+def test_the_matrix_without_a_scope_differs_only_for_an_event_coordinators_proctor_grant():
+    """Plan 4.3 section 12.1 (SD-106 (5)). Mutation caught: let a Coordinator grant Proctor unscoped."""
+    person = staff(Role.EVENT_COORDINATOR)
+    api = signed_in(person)
+    for permission in PERMISSIONS:
+        for target_role in TARGET_ROLES:
+            target = staff(target_role)
+            response = do_grant(api, target, permission)
+            want = expected(Role.EVENT_COORDINATOR, permission, target_role, scoped=False)
+            assert response.status_code == want, (permission, target_role, response.content)
+            assert PermissionGrant.objects.filter(account=target).exists() is False
+            if want == 400 and permission == "PROCTOR" and target_role == Role.VOLUNTEER:
+                assert list(response.json()["errors"]) == ["scope"]
 
 
 def test_the_grant_object_has_exactly_the_documented_fields_and_iso_offsets():
@@ -125,11 +151,16 @@ def test_event_manage_and_unknown_permissions_are_refused_by_the_api_and_the_dat
 
 
 @pytest.mark.srs("FR-RBAC-3c", scope="infrastructure")
-def test_a_scope_or_any_unknown_field_is_refused_and_nothing_is_written():
+def test_a_malformed_scope_or_any_unknown_field_is_refused_and_nothing_is_written():
     api = signed_in(staff(Role.ADMIN))
     holder = staff(Role.VOLUNTEER)
+    # Plan 4.3 section 12.1: `scope` is now accepted; this body is refused for its own shape.
     body = refused(do_grant(api, holder, scope={"event": 1}), 400, "VALIDATION_FAILED")
-    assert body["errors"] == {"scope": "This field is not accepted."}
+    assert body["errors"] == {
+        "scope.type": "This field is required.",
+        "scope.event_id": "This field is required.",
+        "scope.event": "This field is not accepted.",
+    }
     body = refused(do_grant(api, holder, granted_by=1, role="ADMIN"), 400, "VALIDATION_FAILED")
     assert set(body["errors"]) == {"granted_by", "role"}
     grant = do_grant(api, holder).json()["grant"]
@@ -189,11 +220,15 @@ def test_roles_outside_the_grant_capability_are_refused_and_anonymous_is_401(rol
 
 
 def test_event_coordinator_grants_proctor_to_volunteers_only():
-    api = signed_in(staff(Role.EVENT_COORDINATOR))
-    assert do_grant(api, staff(Role.VOLUNTEER)).status_code == 201
+    coordinator = staff(Role.EVENT_COORDINATOR)
+    api = signed_in(coordinator)
+    scope = {"type": "EVENT", "event_id": assigned_sidequest_event(coordinator).pk}
+    # Plan 4.3 section 12.1 (SD-106 (5)): the 201 needs a scope on an assigned SideQuest event; the four 403
+    # cases are unchanged.
+    assert do_grant(api, staff(Role.VOLUNTEER), scope=scope).status_code == 201
     for other in (Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.COIN_MANAGER, Role.ADMIN):
-        refused(do_grant(api, staff(other)), 403, "FORBIDDEN")
-    refused(do_grant(api, staff(Role.VOLUNTEER), "SIDEQUEST_MANAGE"), 403, "FORBIDDEN")
+        refused(do_grant(api, staff(other), scope=scope), 403, "FORBIDDEN")
+    refused(do_grant(api, staff(Role.VOLUNTEER), "SIDEQUEST_MANAGE", scope=scope), 403, "FORBIDDEN")
 
 
 @pytest.mark.parametrize(
@@ -282,8 +317,13 @@ def test_a_sidequest_manager_revokes_any_proctor_grant_within_authority_but_no_o
 
 def test_an_event_coordinator_revokes_volunteer_proctor_grants_only():
     admin = staff(Role.ADMIN)
-    api = signed_in(staff(Role.EVENT_COORDINATOR))
-    assert do_revoke(api, make_grant(staff(Role.VOLUNTEER), admin).pk).status_code == 200
+    coordinator = staff(Role.EVENT_COORDINATOR)
+    api = signed_in(coordinator)
+    # Plan 4.3 section 12.1 (H H-1 with SD-106 (5)): an Admin-made UNSCOPED grant is now 403 for a
+    # Coordinator; a grant scoped to their own event is 200.
+    refused(do_revoke(api, make_grant(staff(Role.VOLUNTEER), admin).pk), 403, "FORBIDDEN")
+    own = make_grant(staff(Role.VOLUNTEER), admin, scope_event=assigned_sidequest_event(coordinator))
+    assert do_revoke(api, own.pk).status_code == 200
     outside = make_grant(staff(Role.SIDEQUEST_MANAGER), admin)
     refused(do_revoke(api, outside.pk), 403, "FORBIDDEN")
     assert PermissionGrant.objects.get(pk=outside.pk).revoked_at is None
@@ -341,8 +381,9 @@ def test_me_lists_only_effective_grants():
     admin = staff(Role.ADMIN)
     volunteer = staff(Role.VOLUNTEER)
     make_grant(volunteer, admin)
+    # Plan 4.3 section 12.1 (H M-1): the entry gains `scope`.
     assert signed_in(volunteer).get("/api/auth/me").json()["account"]["permissions"] == [
-        {"permission": "PROCTOR", "expires_at": None}
+        {"permission": "PROCTOR", "expires_at": None, "scope": None}
     ]
     # A grant the role may not hold (stored directly), and a lapsed one, are never listed.
     vendor = staff(Role.VENDOR)
@@ -459,9 +500,11 @@ def test_a_suspended_holders_grant_is_not_effective():
 
     admin, holder = staff(Role.ADMIN), staff(Role.VOLUNTEER)
     make_grant(holder, admin)
-    assert selectors.has_permission(holder, "PROCTOR") is True
+    # Plan 4.3 section 12.1 (H H-2): `has_permission` requires a context; NO_CONTEXT keeps the old meaning.
+    no_context = selectors.NO_CONTEXT
+    assert selectors.has_permission(holder, "PROCTOR", context=no_context) is True
     type(holder).objects.filter(pk=holder.pk).update(state=AccountState.SUSPENDED)
-    assert selectors.has_permission(holder, "PROCTOR") is False
+    assert selectors.has_permission(holder, "PROCTOR", context=no_context) is False
     assert selectors.effective_grants(holder).count() == 0
     assert selectors.permission_entries(holder) == []
     assert PermissionGrant.objects.get().revoked_at is None  # the row stays; the selector refuses it

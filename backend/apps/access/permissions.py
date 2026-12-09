@@ -49,8 +49,12 @@ class HasGrantedPermission(BasePermission):
 
     def has_permission(self, request, view) -> bool:
         account = request.user
+        # H H-2: a view has no event row read under a lock, so it decides with NO_CONTEXT: a grant scoped to
+        # an event never counts here, whatever the URL or body names.
         return bool(
-            account and account.is_authenticated and selectors.has_permission(account, self.permission)
+            account
+            and account.is_authenticated
+            and selectors.has_permission(account, self.permission, context=selectors.NO_CONTEXT)
         )
 
 

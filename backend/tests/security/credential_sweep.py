@@ -164,9 +164,30 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     },
     "festival.FestivalDay": {"label": FREE},
     "festival.EventCategory": {"name": FREE},
+    # Slice 4.3 (deliberate addition, 4.3, TD-38 pattern): the event catalogue's text and JSON columns.
+    # Titles, descriptions, venues, notes, option titles and reasons are Admin-entered free text; refs,
+    # slugs, states, modes and kinds are fixed-vocabulary or format-checked values; the configuration
+    # snapshot is JSON. (The two eligibility arrays are ArrayFields, which the sweep's column scan skips.)
+    "events.ParentExhibit": {"title": FREE, "slug": FIXED, "description": FREE},
+    "events.RegisterableEvent": {
+        "ref": FIXED,
+        "title": FREE,
+        "slug": FIXED,
+        "organising_club": FREE,
+        "description": FREE,
+        "participation_mode": FIXED,
+        "fee_type": FIXED,
+        "state": FIXED,
+    },
+    "events.EventConfigVersion": {"snapshot": JSON, "reason": FREE},
+    "events.EventOption": {"title": FREE},
+    "events.ScheduleSlot": {"venue": FREE, "note": FREE},
+    "events.EventStaffAssignment": {"kind": FIXED},
+    "events.EventSlugAlias": {"slug": FIXED},
     "notifications.EmailLog": {**dict.fromkeys(EMAIL_FIXED, FIXED), **dict.fromkeys(EMAIL_FREE, FREE)},
 }
-PROJECT_APP_LABELS = ("core", "accounts", "audit", "festival", "access", "notifications")
+# 4.3, TD-38 pattern: "events" joins the swept apps.
+PROJECT_APP_LABELS = ("core", "accounts", "audit", "festival", "events", "access", "notifications")
 LABEL_COLUMN = {"audit.AuditLog": "action", "notifications.EmailLog": "template"}  # row label in a report
 
 TEXT_FIELD_TYPES = (

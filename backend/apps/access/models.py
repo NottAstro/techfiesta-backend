@@ -2,7 +2,8 @@
 
 The catalogue (FR-RBAC-3a) has four permissions. `EVENT_MANAGE` is implicit in the Event Coordinator role and
 is never granted, so the table stores only the three grantable ones (SD-15). Scope columns (event, lab
-session) arrive with those entities in Phases 4.3 and 4.8; until then FR-RBAC-3c is Partial.
+session) arrive with those entities: `scope_event` in Phase 4.3 (access.0002), the lab session in 4.8; until
+then FR-RBAC-3c is Partial. The scope is read only through the two selectors of `selectors.py` (E-29).
 """
 
 from __future__ import annotations
@@ -42,9 +43,30 @@ class PermissionGrant(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     revoked_at = models.DateTimeField(null=True, blank=True)
+    # FR-RBAC-3c (slice 4.3, plan 3.9, E-19): null means platform-wide. `db_index=False`: the partial index
+    # below replaces Django's default full index (C 4.3-7). 4.8 adds `scope_lab_session` and the
+    # at-most-one CHECK.
+    scope_event = models.ForeignKey(
+        "events.RegisterableEvent",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_column="scope_event_id",
+        db_index=False,
+    )
 
     class Meta:
-        indexes = [models.Index(fields=["account", "permission"], name="access_grant_acct_perm_idx")]
+        indexes = [
+            models.Index(fields=["account", "permission"], name="access_grant_acct_perm_idx"),
+            models.Index(
+                fields=["scope_event"],
+                condition=Q(scope_event__isnull=False),
+                name="access_grant_scope_event_idx",
+            ),
+        ]
+        # The exclusion constraint `access_grant_one_live_per_scope` (E-30) is created by `RunSQL` in
+        # access.0002: Django cannot declare its time-range expression, so it is not in this list.
         constraints = [
             models.CheckConstraint(
                 condition=Q(permission__in=GrantablePermission.values),

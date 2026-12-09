@@ -162,12 +162,12 @@ Every error here carries `error` and `field` as well (3). "Anon" = no session ne
 Access: anonymous allowed (sets the CSRF cookie). Success 200:
 
 ```json
-{"ok": true, "account": {"unique_user_id": "…", "role": "PARTICIPANT", "permissions": [{"permission": "…", "expires_at": null}],
+{"ok": true, "account": {"unique_user_id": "…", "role": "PARTICIPANT", "permissions": [{"permission": "…", "expires_at": null, "scope": null}],
  "state": "ACTIVE", "security_state": "NONE", "participant_type": "NMIMS", "name": "…", "email": "…",
  "sap": "…", "phone": "…", "campus": "…", "institution": null, "city": null, "program": "…", "year": "2"}}
 ```
 
-`permissions` lists the **effective** grants only (`expires_at` null = no expiry): not revoked, not expired, the holder `ACTIVE`, the holder's current role allowed to hold it, and a Volunteer's security state `NONE` (9a). It is read afresh on every request and is empty for most accounts. It does not include the `pending` list of 6.7. Fields not applicable to the account are `null`/empty (staff have no campus). Errors: 401 `AUTHENTICATION_REQUIRED` (anonymous, with a fresh CSRF cookie), 401 `PASSWORD_SETUP_PENDING`, 403 gate codes cannot occur (`/me` is on every allowlist).
+`permissions` lists the **effective** grants only (`expires_at` null = no expiry; `scope` null = platform-wide, else the event, 9a.1): not revoked, not expired, the holder `ACTIVE`, the holder's current role allowed to hold it, and a Volunteer's security state `NONE` (9a). It is read afresh on every request and is empty for most accounts. It does not include the `pending` list of 6.7. Fields not applicable to the account are `null`/empty (staff have no campus). Errors: 401 `AUTHENTICATION_REQUIRED` (anonymous, with a fresh CSRF cookie), 401 `PASSWORD_SETUP_PENDING`, 403 gate codes cannot occur (`/me` is on every allowlist).
 
 ### 6.2 Signup and verification
 | Endpoint | Request | Success | Errors |
@@ -330,17 +330,17 @@ Top-level fields, not nested under `account`; the response is `Cache-Control: no
 | `POST /api/admin/accounts/external/:id/decision` | `decision` (`APPROVE` or `REJECT`), `reason` (mandatory for both) | 200 `{"account": {"id", "state", "unique_user_id"}}`; approval issues the Unique User ID and activates; the applicant is emailed | 404 `NOT_FOUND`; 400 `errors.decision` when the application is not awaiting a decision (decided or reapplied meanwhile) |
 
 ## 9a. Permission grants (Task 11) — LIVE-PENDING (committee decisions C-1..C-8; owner ratification of OD-33 and OD-34 pending)
-Named permissions are held by staff accounts through grants. SRS §15.4a, FR-RBAC-3a, FR-RBAC-8, FR-RBAC-9. Anonymous 401; any role other than Admin, SideQuest Manager and Event Coordinator 403 `FORBIDDEN`. The routes are not on any gate allowlist, so a restricted-session or pending-state account gets the gate's 403. Proved by `backend/tests/access/` (`test_grants.py`, `test_revocation_sessions.py`, `test_capabilities.py`, `test_grant_expiry.py`) and `backend/tests_committed/test_grant_concurrency.py`.
+Named permissions are held by staff accounts through grants. SRS §15.4a, FR-RBAC-3a, FR-RBAC-8, FR-RBAC-9. Anonymous 401; any role other than Admin, SideQuest Manager and Event Coordinator 403 `FORBIDDEN`. The routes are not on any gate allowlist, so a restricted-session or pending-state account gets the gate's 403. Proved by `backend/tests/access/` (`test_grants.py`, `test_grant_scope.py`, `test_grant_scope_schema.py`, `test_revocation_sessions.py`, `test_capabilities.py`, `test_grant_expiry.py`) and `backend/tests_committed/test_grant_concurrency.py` and `test_grant_scope_races.py`.
 
 **Catalogue (C-2):** `PROCTOR`, `SIDEQUEST_MANAGE`, `SIDEQUEST_REVIEW`. `EVENT_MANAGE` is implicit in the Event Coordinator role and is never stored or accepted. Unknown values are refused on `permission`.
 
 | Endpoint | Request | Success | Errors |
 |---|---|---|---|
-| `POST /api/admin/permissions/grant` | `account_id` (integer), `permission`, optional `expires_at` (ISO 8601 with offset, strictly in the future; `null` or absent = no expiry). Nothing else: a `scope` or `reason` is refused 400 "This field is not accepted." | **201** `{"ok": true, "grant": {...}}` | below |
+| `POST /api/admin/permissions/grant` | `account_id` (integer), `permission`, optional `expires_at` (ISO 8601 with offset, strictly in the future; `null` or absent = no expiry), optional `scope` (9a.1). Nothing else: a `reason` or any other field is refused 400 "This field is not accepted." | **201** `{"ok": true, "grant": {...}}` | below |
 | `POST /api/admin/permissions/revoke` | `grant_id` (integer), optional `reason` (at most 2000 characters) | **200** `{"ok": true, "grant": {...}}` with `status: "REVOKED"` | below |
 | `GET /api/admin/accounts/:id/grants` | query `page`, `page_size` | 200 paginated list (3) of grants, live ones first, then newest first; every status is included | 404 no such account; 403 target outside the caller's authority |
 
-**The `grant` object:** `{"id", "account_id", "permission", "scope": null, "granted_by", "granted_at", "expires_at", "revoked_by", "revoked_at", "status"}`. `status` is `ACTIVE`, `EXPIRED` or `REVOKED`, computed from the grant row alone. `scope` is always `null` (scope arrives with the event modules, Phase 4.3 / 4.8; FR-RBAC-3c is Partial). `expires_at` is returned in UTC. The grant response is where a non-Admin grantor gets the `id` to revoke with.
+**The `grant` object:** `{"id", "account_id", "permission", "scope", "granted_by", "granted_at", "expires_at", "revoked_by", "revoked_at", "status"}`. `status` is `ACTIVE`, `EXPIRED` or `REVOKED`, computed from the grant row alone. `scope` is `null` or an event (9a.1; the lab-session scope arrives with 4.8, so FR-RBAC-3c stays Partial). `expires_at` is returned in UTC. The grant response is where a non-Admin grantor gets the `id` to revoke with.
 
 **Who may call, and on whom (C-2, C-6; provisional where marked):**
 
@@ -348,7 +348,7 @@ Named permissions are held by staff accounts through grants. SRS §15.4a, FR-RBA
 |---|---|---|---|
 | Admin | every permission | any account that may hold it | any account, every permission |
 | SideQuest Manager | `PROCTOR` only | SideQuest Managers, Event Coordinators and Volunteers | those accounts, `PROCTOR` grants only |
-| Event Coordinator | `PROCTOR` only | **Volunteers only** (provisional) | Volunteers, `PROCTOR` grants only |
+| Event Coordinator | `PROCTOR` only, **always scoped to one of their own events** (9a.1) | **Volunteers only** (provisional) | Volunteers, `PROCTOR` grants only; unscoped grants and grants on their own events |
 
 Who may **hold** a permission: `PROCTOR` goes to a SideQuest Manager, Event Coordinator or Volunteer; `SIDEQUEST_MANAGE` and `SIDEQUEST_REVIEW` go to Event Coordinators only. The holder must be `ACTIVE`; a Volunteer must also have security state `NONE` (OD-31). **No one may grant or revoke their own permissions** (provisional). The acting account must itself be `ACTIVE` with security state `NONE`.
 
@@ -376,6 +376,25 @@ A non-Admin caller can tell, from 404 versus 403, whether an account or grant ex
 **What counts as held (C-3).** `permissions` on `/me` (6.1) and every server-side check read the same selector on every request, never cached in the session: not revoked, `expires_at` null or later than now, the holder's current role may hold it, the holder `ACTIVE`, and (Volunteer) security state `NONE`. The grants view's `status` is looser (it shows `ACTIVE` for a grant whose holder is suspended); use `/me` for what the signed-in account may do.
 
 **Audit (FR-AUD-1):** `access.permission_granted`, `access.permission_revoked`, and `access.permission_expired` (written by a background sweep about once a minute, actor `SYSTEM`; a lapsed grant is refused at `expires_at` whether or not the sweep has run).
+
+### 9a.1 Grant scope (slice 4.3 CP-6; FR-RBAC-3c; SD-106 (5); plan 4.3 sections 3.9 and 6.4)
+**Request.** `scope` is `null` or absent (platform-wide), or `{"type": "EVENT", "event_id": <positive integer>}`. Nothing else is accepted inside it: an unknown key is 400 `errors["scope.<key>"]` "This field is not accepted.". `type` other than `EVENT` (for example `LAB_SESSION`) is 400 `errors["scope.type"]` "Lab-session scope arrives with SideQuest.". An `event_id` that is not a positive integer is 400 `errors["scope.event_id"]`.
+
+**Response and `/me`.** `grant.scope` and each entry of `/api/auth/me` `permissions[]` (additive) are `null`, or `{"type": "EVENT", "event_id": 12, "event_ref": "EV-…", "title": "…"}`. The grants list carries `scope` too. A grant scoped to an **archived** event confers nothing: it is left out of `/me`, and the grants view still lists it with its status and `effective: false`.
+
+**Rules.**
+- The event must exist, must not be archived and must have SideQuest linkage (`requires_sidequest_linkage`): otherwise 400 `errors["scope.event_id"]` ("There is no such event.", "This event is archived.", "This event does not use SideQuest, so a Proctor scope on it means nothing.").
+- The one-live-grant rule (C-4) is per (account, permission, scope): `errors.permission` "This account already holds this permission." when that exact scope is held. An unscoped grant and one or more scoped grants of the same permission may coexist. The database backs the rule with an exclusion constraint, so two concurrent identical grants give one 201 and one 400 with the same message.
+- **An Event Coordinator's `PROCTOR` grant must be scoped to an event the Coordinator is effectively assigned to.** Without a scope: 400 `errors.scope` "Name one of your events: an Event Coordinator's Proctor grants are always for a single event.". An Admin may grant unscoped or scoped; the SideQuest Manager's rule is unchanged (scoped or unscoped, any event).
+- **Foreign events reveal nothing.** The assignment is checked before anything about the event is read. For any event id the Coordinator is not assigned to (live, draft, archived, non-SideQuest or unknown) the response is the same 403 `FORBIDDEN` with the fixed message "You may grant Proctor only on your own events.", byte-identical, with no title or reference.
+- **Revoking.** An Event Coordinator revokes only a `PROCTOR` grant scoped to an event they are assigned to. A grant scoped to any other event, **and an unscoped grant**, is 403 `FORBIDDEN` "You may revoke Proctor grants only on your own events." (an Admin or SideQuest Manager revokes those). An unknown `grant_id` stays 404. Grants an Event Coordinator made unscoped before 4.3 stay valid.
+- **Who sees what.** The grants list for an Event Coordinator viewer holds unscoped grants and grants scoped to the viewer's own events only; an Admin or SideQuest Manager sees all.
+- **Audit.** `access.permission_granted`, `_revoked` and `_expired` rows of a scoped grant carry the event's `ref` in `event_ref` and a `metadata.scope` of `{"type", "event_id", "event_ref"}`; an unscoped grant's rows have no `scope` key and an empty `event_ref`.
+
+**For server code (not an API).** A grant is read through two selectors: `listed_grants` lists (the grants view and `/me`) and never authorises; `has_permission(account, permission, *, context)` decides, and `context` is required: `NO_CONTEXT` counts only unscoped grants, and an `EventContext` built by `events.scope.grant_context(event)` from an event row read under the caller's lock also counts grants scoped to that event while it is not archived. A request field is never a context.
+
+## 9b. Events (slice 4.3)
+The event endpoints are documented with the slice (plan `docs/phase-4/4.3-EVENTS-CP0-PLAN.md` section 6). One client rule is fixed here (owner decision SD-108 (2)): an event's `description` is **Markdown source**, never HTML, at most 10,000 characters. Clients render it with **raw HTML disabled** (and must not insert it into the page as HTML), so a description cannot carry script. It is stored and returned exactly as sent (line breaks and tabs kept; other control characters refused).
 
 ## 10. Emails — what users experience
 - **Only the latest** setup link or code works (SD-81, LIVE-PENDING). Requesting a new signup code, reset code or setup link, setting a password, changing security state, or suspending the account makes any earlier, still-unsent or already-sent credential for that purpose stop working. Clients should tell users to use the **newest** email and not to request repeatedly.

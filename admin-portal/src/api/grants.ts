@@ -1,6 +1,6 @@
 import { api } from './client'
 import { buildQuery, pathId } from './query'
-import type { Page } from './types'
+import type { GrantScope, Page } from './types'
 
 // SUBJECT TO CP-Z: the grant contract (Task 11, committee decisions C-1..C-8, OD-33/OD-34) awaits owner
 // ratification. Source: backend/apps/access/serializers.py (grant_payload) and docs/api/CONVENTIONS.md 9a.
@@ -12,8 +12,8 @@ export interface Grant {
   id: number
   account_id: number
   permission: GrantablePermission
-  /** Always null until Phase 4.3 / 4.8 (FR-RBAC-3c, Partial). */
-  scope: null
+  /** Slice 4.3 (plan 6.4): null, or an event scope. Lab-session scope arrives with 4.8. */
+  scope: GrantScope | null
   granted_by: number | null
   granted_at: string | null
   expires_at: string | null
@@ -34,10 +34,16 @@ export interface GrantBody {
   account_id: number
   permission: GrantablePermission
   expires_at?: string
+  /** Plan 6.4: omit for the whole platform (Admin only); an Event Coordinator must always send one. */
+  scope?: { type: 'EVENT'; event_id: number }
 }
 
 export const grantPermission = (body: GrantBody) =>
-  api.post<{ ok: true; grant: Grant }>('/admin/permissions/grant', { ...body, account_id: pathId(body.account_id) })
+  api.post<{ ok: true; grant: Grant }>('/admin/permissions/grant', {
+    ...body,
+    account_id: pathId(body.account_id),
+    ...(body.scope ? { scope: { type: 'EVENT', event_id: pathId(body.scope.event_id) } } : {}),
+  })
 
 export const revokePermission = (grantId: number, reason?: string) =>
   api.post<{ ok: true; grant: Grant }>('/admin/permissions/revoke', {

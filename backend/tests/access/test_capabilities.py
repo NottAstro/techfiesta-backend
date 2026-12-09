@@ -31,6 +31,11 @@ SRS_2_4 = {
     Capability.CONFIGURE_PLATFORM: {ADMIN},  # "Configure festival calendar" and the other Admin-only rows
     Capability.VIEW_FULL_AUDIT: {ADMIN},  # "View full audit log"
     Capability.VIEW_OWN_HISTORY: {ADMIN, COIN, SQM, EC, VOL, VENDOR, PART},  # "View own action history"
+    # Deliberate change (4.3 plan §12.1, E-23): the four event capabilities.
+    Capability.MANAGE_EVENTS: {ADMIN},  # "Create / delete events", "Edit event parameters"
+    Capability.VIEW_EVENTS: {ADMIN, EC},  # the Coordinator sees assigned events only (service-level scope)
+    Capability.EDIT_EVENT_SCHEDULE: {ADMIN, EC},  # SD-103 O-2: slots and venues of assigned events
+    Capability.ASSIGN_EVENT_STAFF: {ADMIN, EC},  # FR-REG-25: a Coordinator assigns Volunteers on own events
 }
 
 

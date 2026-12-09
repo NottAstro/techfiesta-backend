@@ -1206,7 +1206,8 @@ entity = "—"
 api = "Public content endpoints (§15.3)"
 
 [req."FR-API-19"]
-api = "GET /api/events; PROPOSED: event CRUD slug-change confirmation (TB-36)"
+# Slice 4.3 (TD-41): the Admin confirmation is built on the event edit route; the public read is slice 4.2b.
+api = "PATCH /api/admin/events/:id (confirm_slug_change, TB-36); GET /api/events"
 perm = "Public read; Admin confirms slug change"
 
 [section."15.4.1"]

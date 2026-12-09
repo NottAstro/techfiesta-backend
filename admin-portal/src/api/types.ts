@@ -17,9 +17,19 @@ export type SecurityState =
   | 'MUST_CHANGE_PASSWORD'
   | 'FORCE_PASSWORD_RESET'
 
+/** Slice 4.3 (plan 6.4): a grant's scope. `null` is the whole platform. */
+export interface GrantScope {
+  type: 'EVENT'
+  event_id: number
+  event_ref: string
+  title: string
+}
+
 export interface PermissionEntry {
   permission: string
   expires_at: string | null
+  /** Gained in slice 4.3 (plan 6.4); absent from older payloads. */
+  scope?: GrantScope | null
 }
 
 export interface Account {

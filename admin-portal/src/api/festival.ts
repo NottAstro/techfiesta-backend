@@ -38,3 +38,15 @@ export const getFestivalConfig = () => api.get<FestivalConfigResponse>('/admin/c
 /** `changes` holds only the keys that differ from what was loaded. */
 export const patchFestivalConfig = (version: number, reason: string, changes: Partial<FestivalConfig>) =>
   api.patch<FestivalConfigResponse>('/admin/config', { version, reason, ...changes })
+
+/** The public `GET /api/fest` (4.1 plan 5.4), readable by every signed-in role: the Schedule screen takes its day
+ *  list from it so an Event Coordinator needs no Admin endpoint (4.3 E-28). */
+export interface PublicFestDay {
+  day: number
+  date: string
+  label: string | null
+}
+export interface PublicFest {
+  days: PublicFestDay[]
+}
+export const getFestDays = async (): Promise<PublicFestDay[]> => (await api.get<{ ok: true; fest: PublicFest }>('/fest')).fest.days

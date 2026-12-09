@@ -19,6 +19,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Home', to: '/', capability: null },
   { label: 'My activity', to: '/my-activity', capability: 'VIEW_OWN_HISTORY' },
+  { label: 'Events', to: '/events', capability: 'VIEW_EVENTS' },
   { label: 'Staff accounts', to: '/accounts', capability: 'MANAGE_VOLUNTEERS' },
   { label: 'External approvals', to: '/approvals', capability: 'APPROVE_EXTERNAL' },
   {

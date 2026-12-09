@@ -678,6 +678,19 @@ KNOWN_CREATION_CALLS = {
     # `_only_catalogue` limits to Campus and EventCategory; day rows are inserted by the settings transaction.
     "festival/catalogue.py": {"model"},
     "festival/days.py": {"FestivalDay.objects.bulk_create"},
+    # Slice 4.3 (deliberate addition, 4.3, TD-38 pattern): the event catalogue's writers. They create the
+    # events app's own rows (snapshots, slots, options, eligibility joins, gate, alias, assignment); none
+    # creates an Account.
+    "events/config_versions.py": {"EventConfigVersion.objects.create"},
+    "events/schedule.py": {"ScheduleSlot.objects.bulk_create"},
+    "events/service.py": {
+        "EventEligibleCampus.objects.bulk_create",
+        "EventGate.objects.create",
+        "EventOption.objects.bulk_create",
+        "EventPrerequisite.objects.bulk_create",
+    },
+    "events/slugs.py": {"EventSlugAlias.objects.bulk_create"},
+    "events/staff.py": {"EventStaffAssignment.objects.create"},
     "notifications/service.py": {"EmailLog.objects.create"},
 }
 

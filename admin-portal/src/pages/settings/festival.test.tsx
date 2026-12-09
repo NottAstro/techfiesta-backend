@@ -194,7 +194,10 @@ describe('Festival screen', () => {
     await user.type(screen.getByLabelText('Theme'), 'x')
     await user.type(screen.getByLabelText('Reason'), 'r')
     await save(user)
-    expect(await screen.findByText(/30/)).toBeInTheDocument()
+    // The announcement is fixed when the 429 arrives; the visible "Wait Ns" ticks every second, so matching
+    // the bare number was flaky under load (found during the slice 4.3 portal run).
+    expect(await screen.findByText(/You can try again in 30 seconds/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save festival' })).toBeDisabled()
   })
 })
 

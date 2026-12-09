@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.audit",
     "apps.festival",
+    "apps.events",
     "apps.access",
     "apps.notifications",
 ]

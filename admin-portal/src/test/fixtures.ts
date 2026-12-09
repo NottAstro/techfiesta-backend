@@ -1,3 +1,4 @@
+import type { EventRecord } from '../api/events'
 import type { Account } from '../api/types'
 
 // Shape source: backend/apps/accounts/serializers.py account_payload(). All values are obviously fake (A-10).
@@ -87,3 +88,45 @@ export const fakeCatalogItem = (id: number, name: string, over: Record<string, u
   updated_at: '2026-12-01T00:00:00Z',
   ...over,
 })
+
+// Shape source: docs/phase-4/4.3-EVENTS-CP0-PLAN.md section 6.2 (the event representation). Fake values.
+export function fakeEvent(over: Record<string, unknown> = {}): EventRecord {
+  return {
+    id: 12,
+    ref: 'EV-7K3M9Q2D',
+    slug: 'code-relay',
+    title: 'Code Relay',
+    exhibit: { id: 3, title: 'Tech Arena', slug: 'tech-arena' },
+    category: { id: 2, name: 'Competition', is_active: true },
+    organising_club: '',
+    description: '',
+    participation_mode: 'TEAM',
+    min_team_size: 2,
+    max_team_size: 4,
+    fee_type: 'PAID',
+    fee_amount: 20000,
+    capacity_limit: 30,
+    places_taken: 3,
+    places_reserved: 1,
+    places_remaining: 26,
+    base_coin_reward: 50,
+    winner_coin_reward: 200,
+    registration_opens_at: '2027-02-01T10:00:00+05:30',
+    registration_closes_at: '2027-02-14T23:59:00+05:30',
+    roster_lock_at: '2027-02-15T23:59:00+05:30',
+    state: 'PUBLISHED',
+    first_published_at: '2027-01-20T12:00:00+05:30',
+    archived_at: null,
+    requires_sidequest_linkage: false,
+    option_required: false,
+    options: [],
+    eligibility: { participant_types: ['NMIMS', 'EXTERNAL'], years: null, campus_ids: [], programmes: null, prior_event_ids: [] },
+    slots: [{ id: 5, day: 1, date: '2027-02-18', start: '10:00', end: null, venue: 'Hall B', note: null }],
+    staff: [{ assignment_id: 9, account_id: 41, name: 'Cora Coordinator', kind: 'EVENT_COORDINATOR', effective: true, email: 'cora@example.invalid' }],
+    config_version: 3,
+    version: 9,
+    created_at: '2027-01-10T10:00:00+05:30',
+    updated_at: '2027-01-20T12:00:00+05:30',
+    ...over,
+  } as EventRecord
+}

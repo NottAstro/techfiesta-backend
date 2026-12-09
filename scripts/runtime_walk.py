@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Live runtime walk (CP-Z gate Z-4b): the Phase 2 identity flows over real HTTP against a running backend,
-plus the slice 4.1 public festival payload (`/api/fest`) before and after an Admin sets the dates.
+plus the slice 4.1 public festival payload (`/api/fest`) before and after an Admin sets the dates, and the
+slice 4.3 event flow (a Coordinator's schedule edit, the Admin's lifecycle moves to LIVE).
 
 Stdlib only. Started by `scripts/test-isolated.sh walk`, which runs the backend (development settings, console
 email) and a Celery worker against disposable PostgreSQL and Redis containers. OTPs and setup links are read
@@ -21,6 +22,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
 
 FAILURES: list[str] = []
 
@@ -269,6 +271,99 @@ def main() -> int:
         status,
         {},
         "304",
+    )
+
+    print("== events: a Coordinator edits the schedule; the Admin takes the event live (slice 4.3)")
+    later = lambda days: (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()  # noqa: E731
+    body = expect(
+        "Admin adds an event category: 201",
+        admin.call("POST", "/admin/event-categories", {"name": f"Walk Category {run}", "reason": "Runtime walk"}),
+        201,
+    )
+    category_id = body.get("category", {}).get("id")
+    event_body = {
+        "title": "Walk Event",
+        "slug": f"walk-event-{run}",
+        "category_id": category_id,
+        "registration_opens_at": later(1),
+        "registration_closes_at": later(10),
+    }
+    body = expect("Admin creates an event: 201", admin.call("POST", "/admin/events", event_body), 201)
+    event = body.get("event", {})
+    check(
+        "  the event is a DRAFT with an immutable EV- reference (E-5)",
+        event.get("state") == "DRAFT" and re.fullmatch(r"EV-[0-9A-HJKMNP-TV-Z]{8}", event.get("ref") or "") is not None,
+        201,
+        body,
+        "DRAFT EV-...",
+    )
+    other = admin.call("POST", "/admin/events", {"title": "Walk Other", "slug": f"walk-other-{run}"})[1].get("event", {})
+
+    coord_email = f"walk-coordinator-{run}@example.test"
+    body = expect(
+        "Admin creates an Event Coordinator: 201",
+        admin.call("POST", "/admin/accounts", {"name": "Walk Coordinator", "email": coord_email, "role": "EVENT_COORDINATOR"}),
+        201,
+    )
+    coord_id = body.get("account", {}).get("id")
+    coord_token, _ = mail.wait(coord_email, "token")
+    coord_password = f"Walk-{secrets.token_urlsafe(9)}"
+    setup = Client(args.base, "coordinator-setup")
+    setup.bootstrap()
+    setup.call("POST", "/auth/password/setup", {"setup_token": coord_token, "new_password": coord_password, "new_password_confirm": coord_password})
+    coordinator = Client(args.base, "coordinator")
+    coordinator.bootstrap()
+    expect("Coordinator signs in: 200", coordinator.call("POST", "/auth/login", {"id": coord_email, "password": coord_password}), 200)
+    expect(
+        "Admin assigns the Coordinator to the event: 201",
+        admin.call("POST", f"/admin/events/{event.get('id')}/staff", {"account_id": coord_id}),
+        201,
+    )
+    status, current = coordinator.call("GET", f"/admin/events/{event.get('id')}")
+    slot = {"day": 1, "start": "10:00", "end": None, "venue": "Walk Hall", "note": None}
+    status, body = coordinator.call(
+        "PUT",
+        f"/admin/events/{event.get('id')}/schedule",
+        {"version": current.get("event", {}).get("version"), "slots": [slot]},
+    )
+    slots = body.get("event", {}).get("slots", [])
+    check(
+        "Coordinator saves an open-ended slot on day 1: 200, end null, date derived (AT-CFG-08, O-2)",
+        status == 200 and len(slots) == 1 and slots[0].get("end") is None and slots[0].get("date") == "2027-02-18",
+        status,
+        body,
+        "200, end null, date 2027-02-18",
+    )
+    expect(
+        "Coordinator opens an event they are not assigned to: 403 FORBIDDEN (FR-RBAC-6)",
+        coordinator.call("GET", f"/admin/events/{other.get('id')}"),
+        403,
+        "FORBIDDEN",
+    )
+    event = body.get("event", event)
+    for target in ("PUBLISHED", "REGISTRATION_OPEN", "REGISTRATION_CLOSED", "LIVE"):
+        body = expect(
+            f"Admin moves the event to {target}: 200",
+            admin.call(
+                "POST",
+                f"/admin/events/{event.get('id')}/transition",
+                {"to": target, "expected_state": event.get("state"), "reason": f"Runtime walk: to {target}"},
+            ),
+            200,
+        )
+        event = body.get("event", event)
+    # A real change (another venue), so a "nothing changed" refusal cannot pass for the rule under test.
+    status, body = coordinator.call(
+        "PUT",
+        f"/admin/events/{event.get('id')}/schedule",
+        {"version": event.get("version"), "slots": [{**slot, "venue": "Walk Hall 2"}]},
+    )
+    check(
+        "Coordinator changes the schedule once the event is LIVE: 400 on slots, Admin only (SD-106 (4), plan 6.1)",
+        status == 400 and "Only an Admin" in str(body.get("errors", {}).get("slots", "")),
+        status,
+        body,
+        "400 errors.slots 'Only an Admin ...'",
     )
 
     print("== staff account; forced reset ends the staff session")

@@ -26,13 +26,20 @@ pytestmark = pytest.mark.django_db
 
 @pytest.mark.srs("FR-RBAC-9", scope="infrastructure")  # selector called directly: not AT-RBAC-11 evidence
 def test_a_grant_is_refused_exactly_at_its_expiry_and_one_instant_before_it_still_counts():
+    # Plan 4.3 section 12.1 (H H-2): `has_permission` requires a context; this test uses NO_CONTEXT.
+    NO_CONTEXT = selectors.NO_CONTEXT
     admin, holder = staff(Role.ADMIN), staff(Role.VOLUNTEER)
     expiry = timezone.now() + timedelta(hours=1)
     make_grant(holder, admin, expires_at=expiry)
     before = expiry - timedelta(microseconds=1)
-    assert selectors.has_permission(holder, "PROCTOR", now=before) is True
-    assert selectors.has_permission(holder, "PROCTOR", now=expiry) is False  # exactly at expires_at
-    assert selectors.has_permission(holder, "PROCTOR", now=expiry + timedelta(seconds=1)) is False
+    assert selectors.has_permission(holder, "PROCTOR", context=NO_CONTEXT, now=before) is True
+    assert (
+        selectors.has_permission(holder, "PROCTOR", context=NO_CONTEXT, now=expiry) is False
+    )  # exactly at expires_at
+    assert (
+        selectors.has_permission(holder, "PROCTOR", context=NO_CONTEXT, now=expiry + timedelta(seconds=1))
+        is False
+    )
     assert selectors.permission_entries(holder, now=expiry) == []
 
 

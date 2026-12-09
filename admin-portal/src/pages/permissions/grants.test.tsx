@@ -6,12 +6,19 @@ import type { Grant } from '../../api/grants'
 import type { Role } from '../../api/types'
 import { envelope, installFetch, setCsrfCookie } from '../../test/fetchMock'
 import type { Handler, Reply } from '../../test/fetchMock'
-import { fakeAccount } from '../../test/fixtures'
+import { fakeAccount, fakeEvent } from '../../test/fixtures'
 import { renderApp } from '../../test/render'
 import { toIstIso } from './Grants'
 
 const LIST = 'GET /api/admin/accounts?page=1&page_size=25'
 const GRANTS = (id: number) => `GET /api/admin/accounts/${id}/grants?page=1&page_size=10`
+// Slice 4.3 (plan 6.4, 13): the events a grant may be scoped to; for an Event Coordinator the server returns only
+// the events assigned to them.
+const EVENTS = 'GET /api/admin/events?archived=all&page_size=200'
+const OWN_EVENT = fakeEvent({ id: 12, ref: 'EV-7K3M9Q2D', title: 'Code Relay', requires_sidequest_linkage: true })
+const OTHER_EVENT = fakeEvent({ id: 13, ref: 'EV-AAAAAAAA', title: 'Plain Quiz', requires_sidequest_linkage: false })
+const ARCHIVED_EVENT = fakeEvent({ id: 14, ref: 'EV-BBBBBBBB', title: 'Old Hunt', requires_sidequest_linkage: true, archived_at: '2027-01-01T00:00:00+05:30' })
+const SCOPE = { type: 'EVENT' as const, event_id: 12, event_ref: 'EV-7K3M9Q2D', title: 'Code Relay' }
 
 function staff(over: Partial<AccountSummary> = {}): AccountSummary {
   return {
@@ -89,11 +96,12 @@ describe('/permissions page', () => {
 })
 
 describe('grants view', () => {
-  it('lists grants from GET /accounts/:id/grants, scope shown as a dash, revoke only on live grants', async () => {
+  // Plan 12.1 (deliberate change): the scope column shows the event when a grant is scoped; it showed a dash always.
+  it('lists grants from GET /accounts/:id/grants, scope shown (a dash only for the whole platform), revoke only on live grants', async () => {
     const { user, calls } = await open('ADMIN', [staff()], {
       [GRANTS(11)]: rows([
         grant({ id: 90 }),
-        grant({ id: 91, status: 'EXPIRED', expires_at: '2026-12-03T10:00:00+00:00' }),
+        grant({ id: 91, status: 'EXPIRED', expires_at: '2026-12-03T10:00:00+00:00', scope: SCOPE }),
         grant({ id: 92, status: 'REVOKED', revoked_at: '2026-12-04T10:00:00+00:00' }),
       ]),
     })
@@ -105,6 +113,7 @@ describe('grants view', () => {
     expect(within(bodyRows[0] as HTMLElement).getAllByText('—').length).toBeGreaterThanOrEqual(1) // scope
     expect(within(bodyRows[0] as HTMLElement).getByText('Active')).toBeInTheDocument()
     expect(within(bodyRows[1] as HTMLElement).getByText('Expired')).toBeInTheDocument()
+    expect(within(bodyRows[1] as HTMLElement).getByText('Code Relay (EV-7K3M9Q2D)')).toBeInTheDocument() // plan 12.1: scope, not a dash
     expect(within(bodyRows[2] as HTMLElement).getByText('Revoked')).toBeInTheDocument()
     expect(within(dialog).getAllByRole('button', { name: /^Revoke / })).toHaveLength(1)
   })
@@ -112,6 +121,7 @@ describe('grants view', () => {
   it('shows the server 403 when the account is outside the caller authority', async () => {
     const { user } = await open('EVENT_COORDINATOR', [staff()], {
       [GRANTS(11)]: { status: 403, json: envelope('FORBIDDEN', 'This account is outside your authority.') },
+      [EVENTS]: rows([OWN_EVENT]), // plan 12.1: a Coordinator's dialog loads their events
     })
     await user.click(screen.getByRole('button', { name: 'Permissions: Vera Volunteer' }))
     const dialog = await screen.findByRole('dialog')
@@ -159,9 +169,26 @@ describe('grant form per role', () => {
     expect(options(await openGrants(user, 'Vera Volunteer'))).toEqual(['Proctor'])
   })
 
-  it('Event Coordinator on a Volunteer: Proctor only', async () => {
-    const { user } = await open('EVENT_COORDINATOR', [staff()], { [GRANTS(11)]: rows([]) })
-    expect(options(await openGrants(user, 'Vera Volunteer'))).toEqual(['Proctor'])
+  // Plan 12.1 / SD-106 (5): Proctor only, and the scope is required: the Coordinator's dialog offers their own
+  // assigned SideQuest-linked events and no "whole platform".
+  it('Event Coordinator on a Volunteer: Proctor only, with a required event and no whole-platform option', async () => {
+    const { user } = await open('EVENT_COORDINATOR', [staff()], { [GRANTS(11)]: rows([]), [EVENTS]: rows([OWN_EVENT, OTHER_EVENT, ARCHIVED_EVENT]) })
+    const dialog = await openGrants(user, 'Vera Volunteer')
+    expect(options(dialog)).toEqual(['Proctor'])
+    expect(within(dialog).queryByLabelText('Scope')).not.toBeInTheDocument()
+    const picker = await within(dialog).findByLabelText('Event (required)')
+    expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose an event', 'Code Relay (EV-7K3M9Q2D)'])
+    expect(within(dialog).queryByRole('option', { name: /whole platform/i })).not.toBeInTheDocument()
+  })
+
+  it('Admin gets an optional scope: whole platform by default, SideQuest-linked events on request', async () => {
+    const { user } = await open('ADMIN', [staff()], { [GRANTS(11)]: rows([]), [EVENTS]: rows([OWN_EVENT, OTHER_EVENT, ARCHIVED_EVENT]) })
+    const dialog = await openGrants(user, 'Vera Volunteer')
+    expect(within(within(dialog).getByLabelText('Scope')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Whole platform', 'A single event'])
+    expect(within(dialog).queryByLabelText('Event')).not.toBeInTheDocument()
+    await user.selectOptions(within(dialog).getByLabelText('Scope'), 'event')
+    const picker = await within(dialog).findByLabelText('Event')
+    expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose an event', 'Code Relay (EV-7K3M9Q2D)'])
   })
 
   it('Admin on a role that cannot hold anything: says so and offers no form', async () => {
@@ -171,12 +198,27 @@ describe('grant form per role', () => {
     expect(within(dialog).queryByRole('button', { name: 'Grant permission' })).not.toBeInTheDocument()
   })
 
-  it('an Event Coordinator gets no revoke button on a non-Proctor grant', async () => {
+  // Plan 12.1 (consequence of SD-106 (5) and H H-1, not named in the 12.1 portal row): an Event Coordinator gets a
+  // revoke button only on a PROCTOR grant scoped to one of their own events.
+  it('an Event Coordinator gets a revoke button only on a Proctor grant scoped to their own event', async () => {
     const { user } = await open('EVENT_COORDINATOR', [staff()], {
-      [GRANTS(11)]: rows([grant({ id: 1, permission: 'PROCTOR' }), grant({ id: 2, permission: 'SIDEQUEST_MANAGE' })]),
+      [GRANTS(11)]: rows([
+        grant({ id: 1, permission: 'PROCTOR', scope: SCOPE }),
+        grant({ id: 2, permission: 'SIDEQUEST_MANAGE', scope: SCOPE }),
+        grant({ id: 3, permission: 'PROCTOR' }), // unscoped: an Admin or SideQuest Manager revokes it
+        grant({ id: 4, permission: 'PROCTOR', scope: { ...SCOPE, event_id: 99, title: 'Foreign Event' } }),
+      ]),
+      [EVENTS]: rows([OWN_EVENT]),
     })
     const dialog = await openGrants(user, 'Vera Volunteer')
-    expect(within(dialog).getAllByRole('button', { name: /^Revoke / }).map((b) => b.getAttribute('aria-label'))).toEqual(['Revoke Proctor: Vera Volunteer'])
+    await waitFor(() => expect(within(dialog).getAllByRole('button', { name: /^Revoke / })).toHaveLength(1))
+    expect(within(dialog).getByRole('button', { name: /^Revoke / })).toHaveAttribute('id', 'revoke-1')
+  })
+
+  it('an Admin still revokes a grant whatever its scope', async () => {
+    const { user } = await open('ADMIN', [staff()], { [GRANTS(11)]: rows([grant({ id: 1 }), grant({ id: 2, scope: SCOPE })]) })
+    const dialog = await openGrants(user, 'Vera Volunteer')
+    expect(within(dialog).getAllByRole('button', { name: /^Revoke / })).toHaveLength(2)
   })
 })
 
@@ -224,6 +266,60 @@ describe('grant request', () => {
     expect(calls.some((c) => c.method === 'POST')).toBe(false)
   })
 
+  // Plan 12.1 (request-body test, Coordinator variant): the body gains `scope`, and the dialog will not send without one.
+  it('an Event Coordinator must choose an event, then posts {account_id, permission, scope}', async () => {
+    const { user, calls } = await open('EVENT_COORDINATOR', [staff()], {
+      [GRANTS(11)]: rows([]),
+      [EVENTS]: rows([OWN_EVENT]),
+      'POST /api/admin/permissions/grant': { status: 201, json: { ok: true, grant: grant({ scope: SCOPE }) } },
+    })
+    const dialog = await openGrants(user, 'Vera Volunteer')
+    const picker = await within(dialog).findByLabelText('Event (required)')
+    await user.click(within(dialog).getByRole('button', { name: 'Grant permission' }))
+    expect(picker).toHaveAccessibleDescription('Choose one of your events.')
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+    await user.selectOptions(picker, '12')
+    await user.click(within(dialog).getByRole('button', { name: 'Grant permission' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ account_id: 11, permission: 'PROCTOR', scope: { type: 'EVENT', event_id: 12 } })
+  })
+
+  it('an Admin posts a scope only when an event is chosen', async () => {
+    const { user, calls } = await open('ADMIN', [staff()], {
+      [GRANTS(11)]: rows([]),
+      [EVENTS]: rows([OWN_EVENT]),
+      'POST /api/admin/permissions/grant': { status: 201, json: { ok: true, grant: grant({ scope: SCOPE }) } },
+    })
+    const dialog = await openGrants(user, 'Vera Volunteer')
+    await user.selectOptions(within(dialog).getByLabelText('Scope'), 'event')
+    await user.click(within(dialog).getByRole('button', { name: 'Grant permission' }))
+    expect(await within(dialog).findByLabelText('Event')).toHaveAccessibleDescription('Choose an event.')
+    await user.selectOptions(within(dialog).getByLabelText('Event'), '12')
+    await user.click(within(dialog).getByRole('button', { name: 'Grant permission' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ account_id: 11, permission: 'PROCTOR', scope: { type: 'EVENT', event_id: 12 } })
+  })
+
+  it('a scope refusal from the server is shown against the event', async () => {
+    const { user } = await open('ADMIN', [staff()], {
+      [GRANTS(11)]: rows([]),
+      [EVENTS]: rows([OWN_EVENT]),
+      'POST /api/admin/permissions/grant': { status: 400, json: envelope('VALIDATION_FAILED', 'Invalid.', { 'scope.event_id': 'This event is archived.' }) },
+    })
+    const dialog = await openGrants(user, 'Vera Volunteer')
+    await user.selectOptions(within(dialog).getByLabelText('Scope'), 'event')
+    await user.selectOptions(await within(dialog).findByLabelText('Event'), '12')
+    await user.click(within(dialog).getByRole('button', { name: 'Grant permission' }))
+    await waitFor(() => expect(within(dialog).getByLabelText('Event')).toHaveAccessibleDescription('This event is archived.'))
+  })
+
+  it('an Event Coordinator with no assigned SideQuest event is told so and cannot submit', async () => {
+    const { user } = await open('EVENT_COORDINATOR', [staff()], { [GRANTS(11)]: rows([]), [EVENTS]: rows([OTHER_EVENT]) })
+    const dialog = await openGrants(user, 'Vera Volunteer')
+    expect(await within(dialog).findByText(/None of your assigned events is linked to SideQuest/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Grant permission' })).toBeDisabled()
+  })
+
   it('shows a field error from the server (already holds it) against the permission', async () => {
     const { user } = await open('ADMIN', [staff()], {
       [GRANTS(11)]: rows([]),
@@ -237,9 +333,11 @@ describe('grant request', () => {
   it('shows the server 403 for a grant it refuses', async () => {
     const { user } = await open('EVENT_COORDINATOR', [staff()], {
       [GRANTS(11)]: rows([]),
+      [EVENTS]: rows([OWN_EVENT]), // plan 12.1: the Coordinator must name an event before the request is sent
       'POST /api/admin/permissions/grant': { status: 403, json: envelope('FORBIDDEN', 'You may not grant or revoke this permission.') },
     })
     const dialog = await openGrants(user, 'Vera Volunteer')
+    await user.selectOptions(await within(dialog).findByLabelText('Event (required)'), '12')
     await user.click(within(dialog).getByRole('button', { name: 'Grant permission' }))
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('You may not grant or revoke this permission.')
   })
@@ -277,13 +375,15 @@ describe('revoke', () => {
     expect(await within(dialog).findByText('Revoked')).toBeInTheDocument()
   })
 
+  // Plan 12.1 (consequence of SD-106 (5)): the Coordinator's revoke is on a grant scoped to their own event.
   it('omits an empty reason', async () => {
     const { user, calls } = await open('EVENT_COORDINATOR', [staff()], {
-      [GRANTS(11)]: rows([grant()]),
+      [GRANTS(11)]: rows([grant({ scope: SCOPE })]),
+      [EVENTS]: rows([OWN_EVENT]),
       'POST /api/admin/permissions/revoke': { json: { ok: true, grant: grant({ status: 'REVOKED' }) } },
     })
     const dialog = await openGrants(user, 'Vera Volunteer')
-    await user.click(within(dialog).getByRole('button', { name: 'Revoke Proctor: Vera Volunteer' }))
+    await user.click(await within(dialog).findByRole('button', { name: 'Revoke Proctor: Vera Volunteer' }))
     await user.click(within(dialog).getByRole('button', { name: 'Revoke and end sessions' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ grant_id: 90 })

@@ -460,7 +460,10 @@ def test_AT_ACC_47_a_restricted_account_calling_a_staff_an_admin_and_a_read_only
     # Control: lifted, each call reaches its own view (the verdict is the endpoint's, not the gate's).
     Account.objects.filter(pk=person.pk).update(security_state=SecurityState.NONE)
     assert _real_call(api, "read-only", volunteer).status_code == 200
-    assert _real_call(api, "staff", volunteer).status_code == 201  # each of the three roles may grant PROCTOR
+    # 4.3 CP-6, TD-38 pattern (plan 4.3 section 12.1 family, SD-106 (5)): an Event Coordinator's unscoped
+    # Proctor grant is now 400 `errors.scope`; the verdict is still the endpoint's (the gate let it through).
+    wanted = 400 if role == Role.EVENT_COORDINATOR else 201
+    assert _real_call(api, "staff", volunteer).status_code == wanted
     assert _real_call(api, "admin", volunteer).status_code == (200 if role == Role.ADMIN else 403)
 
 

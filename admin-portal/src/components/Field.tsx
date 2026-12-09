@@ -14,10 +14,12 @@ interface FieldProps {
   /** Render a <textarea> (reasons). */
   multiline?: boolean
   inputMode?: 'numeric'
+  /** Rows of a multiline field (default 3). */
+  rows?: number
 }
 
 /** A labelled input. An error sets aria-invalid and aria-describedby, as plan section 6 requires. */
-export function Field({ id, label, value, onChange, error, type = 'text', autoComplete, inputRef, hint, readOnly, multiline, inputMode }: FieldProps) {
+export function Field({ id, label, value, onChange, error, type = 'text', autoComplete, inputRef, hint, readOnly, multiline, inputMode, rows = 3 }: FieldProps) {
   const errorId = `${id}-error`
   const hintId = `${id}-hint`
   const described = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ')
@@ -33,7 +35,7 @@ export function Field({ id, label, value, onChange, error, type = 'text', autoCo
     <div className="field">
       <label htmlFor={id}>{label}</label>
       {multiline ? (
-        <textarea {...common} rows={3} onChange={(e) => onChange(e.target.value)} />
+        <textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
       ) : (
         <input {...common} ref={inputRef} type={type} autoComplete={autoComplete} inputMode={inputMode} onChange={(e) => onChange(e.target.value)} />
       )}

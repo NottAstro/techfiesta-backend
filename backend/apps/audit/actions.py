@@ -40,9 +40,14 @@ class AuditAction(StrEnum):
     PERMISSION_GRANTED = "access.permission_granted"
     PERMISSION_REVOKED = "access.permission_revoked"
     PERMISSION_EXPIRED = "access.permission_expired"
+    EVENT_ASSIGNED = "access.event_assigned"  # 4.3 (E-20): a staff assignment to an event
+    EVENT_UNASSIGNED = "access.event_unassigned"
 
     # Configuration (FR-AUD-1 "Configuration"; FR-CFG-13)
     CONFIG_CHANGED = "config.changed"
+    EXHIBIT_CHANGED = "config.exhibit_changed"  # 4.3 (E-20)
+    EVENT_CHANGED = "config.event_changed"
+    EVENT_STATE_CHANGED = "config.event_state_changed"
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -59,6 +64,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.ACCOUNT_REINSTATED,  # OD-29
         AuditAction.ROLE_ASSIGNED,
         AuditAction.CONFIG_CHANGED,
+        AuditAction.EVENT_STATE_CHANGED,  # 4.3, SD-106 (6): every lifecycle transition needs a reason
         AuditAction.CORRECTION,
     }
 )

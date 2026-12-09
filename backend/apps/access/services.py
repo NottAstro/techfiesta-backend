@@ -24,6 +24,16 @@ Locking (C-5), one transaction per operation, in this order:
 4. insert, or set `revoked_by` / `revoked_at`; delete the holder's sessions (revoke); write the audit row.
 Grants never change the active-Admin set (SD-71), so they take no active-Admin advisory lock.
 
+Scope (4.3 CP-6, FR-RBAC-3c, plan 3.9, 10.1; SD-106 (5)). A grant may be scoped to one event. After step 2 a
+scoped grant locks the event `FOR KEY SHARE` (G8) and, for an Event Coordinator, the Coordinator's live
+assignment row `FOR SHARE` (G9): a concurrent unassignment is serialised, and the grant's own foreign-key
+lock on the event is taken here rather than at commit. The grant rows come last (G10). An Event Coordinator's
+Proctor grant **must** be scoped to an event they are effectively assigned to (400 `errors.scope` without a
+scope), and the assignment is checked before anything about the event is read (H H-1), so every event the
+Coordinator is not assigned to gets the same fixed 403. A Coordinator revokes only grants scoped to such an
+event, unscoped ones included in the refusal. `apps.events` is imported lazily: `apps.access` never imports it
+at module level.
+
 The expiry sweep takes the holders' account rows `FOR KEY SHARE SKIP LOCKED` (ascending pk) before the grant
 rows, the same order as grant and revoke (holder, then grant); a busy holder is retried next sweep.
 """
@@ -33,12 +43,13 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime
 
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import CharField, Exists, OuterRef
 from django.db.models.functions import Cast
 from django.utils import timezone
 
-from apps.accounts.models import Account, AccountState, SecurityState
+from apps.accounts.integrity import constraint_name
+from apps.accounts.models import Account, AccountState, Role, SecurityState
 from apps.accounts.passwords import participant_of
 from apps.accounts.sessions import invalidate_account_sessions
 from apps.audit import service as audit
@@ -57,6 +68,27 @@ EXPIRY_LOCK_NAME = "techfiesta.access.grant_expiry"
 # Distinct from the active-Admin key (`accounts.admin_set.ADMIN_SET_LOCK_KEY`): the sweep never blocks, and is
 # never blocked by, an Admin-set change.
 EXPIRY_LOCK_KEY = int.from_bytes(hashlib.sha256(EXPIRY_LOCK_NAME.encode()).digest()[:8], "big", signed=True)
+
+
+ONE_LIVE_PER_SCOPE = "access_grant_one_live_per_scope"  # the exclusion constraint of access.0002 (E-30)
+# H H-1: fixed texts. A refusal for an event the Coordinator is not assigned to names no event and is
+# byte-identical whether the event exists, is archived or is unknown.
+GRANT_OWN_EVENTS_ONLY = "You may grant Proctor only on your own events."
+# TD-39 (4.3 security review L-4): plan 3.9 keeps "the SideQuest Manager's Phase 2 rule unchanged", and that
+# rule has no scope. A scope from a SideQuest Manager is refused before any event is read.
+SCOPE_NOT_FOR_ROLE = "A SideQuest Manager's Proctor grants cover the whole platform; leave the scope out."
+REVOKE_OWN_EVENTS_ONLY = "You may revoke Proctor grants only on your own events."
+SCOPE_REQUIRED = (
+    "Name one of your events: an Event Coordinator's Proctor grants are always for a single event."
+)
+ALREADY_HELD = "This account already holds this permission."
+
+
+def _events():
+    """`apps.events.scope`, imported on first use (the module level stays free of `apps.events`)."""
+    from apps.events import scope
+
+    return scope
 
 
 def _forbidden(message: str) -> ApiError:
@@ -113,6 +145,29 @@ def _precheck(actor: Account, permission: str, target_id: int, target_role: str 
         raise _forbidden("This account is outside your authority.")
 
 
+def _precheck_grant_scope(actor: Account, scope_event_id: int | None) -> None:
+    """Unlocked, for an Event Coordinator (SD-106 (5), H H-1): a scope is required, and the event must be one
+    the Coordinator is effectively assigned to, judged before anything about the event is read. A SideQuest
+    Manager may not scope at all (TD-39)."""
+    if actor.role == Role.SIDEQUEST_MANAGER and scope_event_id is not None:
+        raise _invalid("scope", SCOPE_NOT_FOR_ROLE)
+    if actor.role != Role.EVENT_COORDINATOR:
+        return
+    if scope_event_id is None:
+        raise _invalid("scope", SCOPE_REQUIRED)
+    if not _events().is_assigned(actor.pk, scope_event_id):
+        raise _forbidden(GRANT_OWN_EVENTS_ONLY)
+
+
+def _precheck_revoke_scope(actor: Account, scope_event_id: int | None) -> None:
+    """Unlocked, for an Event Coordinator (H H-1, SD-106 (5)): only a grant scoped to an event they are
+    effectively assigned to; an unscoped grant is refused too."""
+    if actor.role != Role.EVENT_COORDINATOR:
+        return
+    if scope_event_id is None or not _events().is_assigned(actor.pk, scope_event_id):
+        raise _forbidden(REVOKE_OWN_EVENTS_ONLY)
+
+
 def _require_target_in_authority(actor: Account, target: Account) -> None:
     if not in_authority(actor.role, target.role):
         raise _forbidden("This account is outside your authority.")
@@ -134,25 +189,79 @@ def _require_eligible(target: Account, permission: str) -> None:
 
 def _subject(grant: PermissionGrant) -> dict:
     # N-9: the audit `participant` column names participant accounts only; a staff holder is on the grant
-    # target and in metadata["holder_account_id"].
-    return {"participant": participant_of(grant.account), "target": (GRANT_TARGET_TYPE, str(grant.pk))}
+    # target and in metadata["holder_account_id"]. A scoped grant's row carries the event's public reference.
+    return {
+        "participant": participant_of(grant.account),
+        "target": (GRANT_TARGET_TYPE, str(grant.pk)),
+        "event_ref": grant.scope_event.ref if grant.scope_event_id is not None else "",
+    }
 
 
 def _metadata(grant: PermissionGrant, **extra) -> dict:
-    return {
+    meta = {
         "holder_account_id": grant.account_id,
         "account_id": grant.account_id,
         "permission": grant.permission,
         "expires_at": grant.expires_at.isoformat() if grant.expires_at else None,
-        **extra,
     }
+    if grant.scope_event_id is not None:  # plan 8: `scope` (absent for an unscoped grant, as before 4.3)
+        meta["scope"] = {
+            "type": "EVENT",
+            "event_id": grant.scope_event_id,
+            "event_ref": grant.scope_event.ref,
+        }
+    return {**meta, **extra}
+
+
+def _live_grant_exists(target: Account, permission: str, scope_event_id: int | None, now: datetime) -> bool:
+    """C-4, extended (E-19): a live grant of this (account, permission, scope), under the target row lock. The
+    exclusion constraint `access_grant_one_live_per_scope` is the backstop (E-30)."""
+    return (
+        PermissionGrant.objects.select_for_update()
+        .filter(live_q(now), account=target, permission=permission, scope_event_id=scope_event_id)
+        .exists()
+    )
+
+
+def _scope_event_under_locks(locked_actor: Account, scope_event_id: int):
+    """G8 then G9 for a scoped grant, and the event rules (plan 3.9). Returns the event row, read after its
+    lock. For an Event Coordinator the assignment is checked first, under its `FOR SHARE` lock, before
+    anything about the event is read (H H-1); only then are existence, archive and SideQuest linkage
+    judged."""
+    from apps.events import locks
+    from apps.events.models import RegisterableEvent
+
+    if locked_actor.role == Role.SIDEQUEST_MANAGER:  # TD-39, again on the locked actor
+        raise _invalid("scope", SCOPE_NOT_FOR_ROLE)
+    locks.lock_rows(RegisterableEvent, [scope_event_id], locks.KEY_SHARE)  # G8: reads nothing about it
+    if locked_actor.role == Role.EVENT_COORDINATOR and not _events().is_assigned_under_share_lock(
+        locked_actor.pk, scope_event_id
+    ):
+        raise _forbidden(GRANT_OWN_EVENTS_ONLY)
+    event = RegisterableEvent.objects.filter(pk=scope_event_id).first()
+    if event is None:
+        raise _invalid("scope.event_id", "There is no such event.")
+    if event.archived_at is not None:
+        raise _invalid("scope.event_id", "This event is archived.")
+    if not event.requires_sidequest_linkage:
+        raise _invalid(
+            "scope.event_id", "This event does not use SideQuest, so a Proctor scope on it means nothing."
+        )
+    return event
 
 
 def grant_permission(
-    account_id: int, permission: str, *, expires_at: datetime | None, actor: Account, source_address
+    account_id: int,
+    permission: str,
+    *,
+    expires_at: datetime | None,
+    scope_event_id: int | None = None,
+    actor: Account,
+    source_address,
 ) -> PermissionGrant:
     target_role = Account.objects.filter(pk=account_id).values_list("role", flat=True).first()
     _precheck(actor, permission, account_id, target_role)
+    _precheck_grant_scope(actor, scope_event_id)
     if target_role is not None and not role_may_hold(target_role, permission):
         # Same refusal as under the lock, taken before it: an Admin is always "in authority", so without this
         # an Admin-to-Admin grant would reach the row locks and could cross another operation's (deadlock).
@@ -169,20 +278,27 @@ def grant_permission(
             expires_at = expires_at.astimezone(UTC)  # one offset in every payload and audit row
         if expires_at is not None and expires_at <= now:
             raise _invalid("expires_at", "The expiry must be in the future.")
-        held = (
-            PermissionGrant.objects.select_for_update()
-            .filter(live_q(now), account=target, permission=permission)
-            .exists()
-        )
-        if held:  # C-4: one live grant per (account, permission), decided under the target row lock
-            raise _invalid("permission", "This account already holds this permission.")
-        grant = PermissionGrant.objects.create(
-            account=target,
-            permission=permission,
-            granted_by=locked_actor,
-            granted_at=now,
-            expires_at=expires_at,
-        )
+        event = None
+        if scope_event_id is not None:
+            event = _scope_event_under_locks(locked_actor, scope_event_id)
+        elif locked_actor.role == Role.EVENT_COORDINATOR:  # SD-106 (5), judged on the actor as stored now
+            raise _invalid("scope", SCOPE_REQUIRED)
+        if _live_grant_exists(target, permission, scope_event_id, now):  # C-4, decided under the target lock
+            raise _invalid("permission", ALREADY_HELD)
+        try:
+            with transaction.atomic():  # a savepoint: an exclusion violation must not poison the transaction
+                grant = PermissionGrant.objects.create(
+                    account=target,
+                    permission=permission,
+                    granted_by=locked_actor,
+                    granted_at=now,
+                    expires_at=expires_at,
+                    scope_event=event,
+                )
+        except IntegrityError as exc:
+            if constraint_name(exc) == ONE_LIVE_PER_SCOPE:  # E-30: a duplicate that passed the check above
+                raise _invalid("permission", ALREADY_HELD) from exc
+            raise
         audit.record(
             AuditAction.PERMISSION_GRANTED,
             actor=locked_actor,
@@ -222,28 +338,38 @@ def _end_grant(
 def revoke_permission(grant_id: int, *, reason: str, actor: Account, source_address) -> PermissionGrant:
     existing = (
         PermissionGrant.objects.filter(pk=grant_id)
-        .values_list("account_id", "permission", "account__role")
+        .values_list("account_id", "permission", "account__role", "scope_event_id")
         .first()
     )
     if existing is None:
         raise _not_found("There is no such grant.")
-    holder_id, permission, holder_role = existing
+    holder_id, permission, holder_role, scope_event_id = existing
     _precheck(actor, permission, holder_id, holder_role)
+    _precheck_revoke_scope(actor, scope_event_id)
     with transaction.atomic():
         locked_actor, target = _lock_actor_and_target(actor.pk, holder_id)
         locked_actor = _require_actor(locked_actor, permission)
         if target is None:  # unreachable: grants protect their account from deletion
             raise _not_found("There is no such account.")
         _require_target_in_authority(locked_actor, target)
+        if locked_actor.role == Role.EVENT_COORDINATOR:
+            # G8 then G9 (H H-1): the grant's scope is immutable, so the event read before the lock is the one
+            # to check; the assignment is read under `FOR SHARE` so a concurrent unassignment is serialised.
+            if scope_event_id is None or not _coordinator_assigned_under_locks(locked_actor, scope_event_id):
+                raise _forbidden(REVOKE_OWN_EVENTS_ONLY)
         grant = (
             PermissionGrant.objects.select_for_update(of=("self",))
             .filter(pk=grant_id)
-            .select_related("account")
+            .select_related("account", "scope_event")
             .first()
         )
         if grant is None:
             raise _not_found("There is no such grant.")
-        if (grant.account_id, grant.permission) != (holder_id, permission):
+        if (grant.account_id, grant.permission, grant.scope_event_id) != (
+            holder_id,
+            permission,
+            scope_event_id,
+        ):
             # I-4, defence in depth: the row locked is not the one the locks and checks above were taken for.
             raise _invalid("grant_id", "This grant changed while it was being revoked. Reload and try again.")
         now = timezone.now()
@@ -259,6 +385,14 @@ def revoke_permission(grant_id: int, *, reason: str, actor: Account, source_addr
         )
         invalidate_account_sessions(target)  # NFR-SEC-2, FR-RBAC-16: the actor's own sessions are untouched
     return grant
+
+
+def _coordinator_assigned_under_locks(coordinator: Account, event_id: int) -> bool:
+    from apps.events import locks
+    from apps.events.models import RegisterableEvent
+
+    locks.lock_rows(RegisterableEvent, [event_id], locks.KEY_SHARE)  # G8, in order before G9
+    return _events().is_assigned_under_share_lock(coordinator.pk, event_id)
 
 
 def revoke_ineligible_grants(
@@ -330,7 +464,7 @@ def record_expired_grants(*, now: datetime | None = None) -> int:
         candidates = list(
             lapsed.filter(account_id__in=free_holders)
             .select_for_update(skip_locked=True, of=("self",))
-            .select_related("account")
+            .select_related("account", "scope_event")
             .order_by("expires_at", "pk")
         )
         for grant in candidates:

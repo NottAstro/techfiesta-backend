@@ -148,9 +148,54 @@ a {
   align-items: center;
   min-height: var(--tap-min);
 }
+/* A standalone link (not inside running text) gets the 44px touch target too (slice 4.3 browser check). */
+.tap-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+}
 .inline-item a[aria-current='page'] {
   font-weight: 700;
 }
 .field-group {
   margin: var(--space-2) 0;
+}
+.badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.badge-warn {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+/* The lifecycle stepper wraps on a phone: no horizontal scrolling (slice 4.3 portal). */
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-3) 0;
+}
+.stepper li {
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.stepper li[aria-current='step'] {
+  border-color: var(--color-accent);
+  border-width: 2px;
+  font-weight: 700;
+}
+fieldset {
+  min-width: 0;
+  max-width: 100%;
 }

@@ -7,7 +7,7 @@ from urllib.parse import quote
 import pytest
 
 from apps.accounts.models import Account, AccountState, Role, SecurityState
-from tests.access.helpers import do_grant, signed_in
+from tests.access.helpers import assigned_sidequest_event, do_grant, signed_in
 from tests.accounts.auth_api import Api, account
 
 pytestmark = [
@@ -136,13 +136,19 @@ def test_lookup_agrees_with_the_grant_endpoint(people, grantor):
     api = signed_in(people[grantor])
     returned = set(ids(search(api, "zed")))
     assert returned
+    # 4.3 CP-6 deliberate change (SD-106 (5), TD-38 pattern): an Event Coordinator's PROCTOR grant is always
+    # scoped to an event the Coordinator is assigned to; the lookup's eligibility rule is unchanged.
+    scope = {}
+    if grantor == "ec":
+        event = assigned_sidequest_event(people[grantor])
+        scope = {"scope": {"type": "EVENT", "event_id": event.pk}}
     for pk in sorted(returned):
-        response = do_grant(api, Account.objects.get(pk=pk))
+        response = do_grant(api, Account.objects.get(pk=pk), **scope)
         assert response.status_code == 201, (grantor, pk, response.content)
     for key in ("vol_setup", "vol_suspended", "ec_suspended", "sqm_suspended", "coin", "vendor", "part"):
         if people[key].pk in returned:
             continue
-        response = do_grant(api, people[key])
+        response = do_grant(api, people[key], **scope)
         assert response.status_code in (400, 403), (grantor, key, response.status_code)
 
 

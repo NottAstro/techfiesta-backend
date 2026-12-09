@@ -444,12 +444,14 @@ def test_a_role_change_revokes_every_live_grant_the_new_role_may_not_hold_under_
     proctor = PermissionGrant.objects.create(account=staff, permission="PROCTOR", granted_by=admin)
     manage = PermissionGrant.objects.create(account=staff, permission="SIDEQUEST_MANAGE", granted_by=admin)
     review = PermissionGrant.objects.create(account=staff, permission="SIDEQUEST_REVIEW", granted_by=admin)
+    revoked_now = timezone.now()
     done = PermissionGrant.objects.create(
         account=staff,
         permission="SIDEQUEST_REVIEW",
         granted_by=admin,
+        granted_at=revoked_now,  # plan 4.3 E-30: no overlap with the live SIDEQUEST_REVIEW grant above
         revoked_by=admin,
-        revoked_at=timezone.now(),
+        revoked_at=revoked_now,
     )
     lapsed = PermissionGrant.objects.create(
         account=staff,

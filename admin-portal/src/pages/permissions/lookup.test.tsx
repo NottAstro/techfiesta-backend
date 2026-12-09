@@ -76,6 +76,11 @@ describe('staff lookup (N-8)', () => {
     expect(calls.some((c) => c.path === '/api/admin/accounts/21/grants?page=1&page_size=10')).toBe(true)
     const select = screen.getByLabelText('Permission') as HTMLSelectElement
     expect(within(select).getByRole('option', { name: 'Proctor' })).toBeInTheDocument()
+    // TD-39 (4.3 security review L-4): a SideQuest Manager's Proctor grants are platform-wide; the server
+    // refuses a scope from that role, so no scope is offered and no event list is requested.
+    expect(screen.queryByLabelText('Scope')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Event/)).not.toBeInTheDocument()
+    expect(calls.some((c) => c.path.startsWith('/api/admin/events'))).toBe(false)
     // Close returns to the search.
     await user.click(screen.getByRole('button', { name: 'Close' }))
     expect(await screen.findByLabelText('Search staff by name or email')).toBeInTheDocument()

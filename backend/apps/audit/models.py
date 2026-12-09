@@ -85,6 +85,12 @@ class AuditLog(models.Model):
                 condition=~Q(target_type=""),
                 name="audit_target_idx",
             ),
+            # 4.3 E-20: the per-event history, in time order (event_ref is the public reference, E-5).
+            models.Index(
+                fields=["event_ref", "created_at"],
+                condition=~Q(event_ref=""),
+                name="audit_event_ref_idx",
+            ),
         ]
         constraints = [
             models.CheckConstraint(

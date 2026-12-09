@@ -577,8 +577,9 @@ _SEC5_HOLD = (
 HELD_PARTIAL: dict[str, str] = {
     "NFR-SEC-5": _SEC5_HOLD,
     "FR-RBAC-3d": (
-        "Task 11 review: a grant's scope is always null until the FR-RBAC-3c scope columns arrive in Phase "
-        "4.3 / 4.8, and no production route yet confers a denied matrix cell through a named permission."
+        "Task 11 review, updated after slice 4.3: grants now carry an event scope (4.3), but the lab-session "
+        "scope arrives in 4.8, and no production route yet confers a denied matrix cell through a named "
+        "permission."
     ),
     # FR-TEAM-50's hold ended 2026-12-09: the owner decided OD-38 P-2/P-3 and the FR-TEAM-11 freeze (SD-101).
     "NFR-SEC-8": (
@@ -601,6 +602,16 @@ HELD_PARTIAL: dict[str, str] = {
         "same through an email change. 'Displayed on the participant's dashboard' (Team A) and 'safe to share "
         "with a team leader' are not yet proven."
     ),
+    "FR-RBAC-6": (
+        "4.3 plan H M-4: AT-RBAC-02 proves a Coordinator cannot view or modify foreign events on the event, "
+        "schedule, staff and blocker routes; the registrations view (4.6a), check-in (4.6e), results (4.6f) "
+        "and exports (4.14, FR-ANL-23) must each re-prove it before it is Tested."
+    ),
+    "FR-API-14": (
+        "4.3 TD-24 hold: AT-CFG-08 proves a nullable, open-ended slot end on the Admin schedule API; the "
+        "requirement is about Team A's data shape, which the public schedule endpoint (slice 4.2b) carries "
+        "and must re-prove."
+    ),
 }
 
 # Acceptance tests the owner holds at Partial even when a full-scope test cites them, because the test's
@@ -613,8 +624,8 @@ HELD_PARTIAL: dict[str, str] = {
 HELD_PARTIAL_ATS: dict[str, str] = {
     "AT-SEC-01": _SEC5_HOLD,
     "AT-RBAC-20": (
-        "AUD-08: the SRS result is 'every permission held, with scope and expiry'; scope does not exist until "
-        "the FR-RBAC-3c scope columns arrive in Phase 4.3 / 4.8, so the test can only assert scope is null."
+        "AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; "
+        "the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8."
     ),
 }
 

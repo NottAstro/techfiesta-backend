@@ -9,6 +9,12 @@ import { StaffAccounts } from './pages/accounts/StaffAccounts'
 import { ExternalApprovals } from './pages/approvals/ExternalApprovals'
 import { AuditLog } from './pages/audit/AuditLog'
 import { ScanDemo } from './pages/dev/ScanDemo'
+import { EventDetails } from './pages/events/EventDetails'
+import { EventLifecycle } from './pages/events/EventLifecycle'
+import { Events } from './pages/events/Events'
+import { EventSchedule } from './pages/events/EventSchedule'
+import { EventStaff } from './pages/events/EventStaff'
+import { Exhibits } from './pages/events/Exhibits'
 import { PermissionsPage } from './pages/permissions/PermissionsPage'
 import { Settings } from './pages/settings/Settings'
 import { Campuses, EventCategories } from './pages/settings/Catalog'
@@ -77,6 +83,12 @@ export function App() {
         <Route element={<AppShell />}>
           <Route path={ROUTES.home} element={<Home />} />
           <Route path="/my-activity" element={<MyActivity />} />
+          <Route path="/events" element={<Events />} />
+          <Route path="/events/exhibits" element={<Exhibits />} />
+          <Route path="/events/:id" element={<EventDetails />} />
+          <Route path="/events/:id/schedule" element={<EventSchedule />} />
+          <Route path="/events/:id/lifecycle" element={<EventLifecycle />} />
+          <Route path="/events/:id/staff" element={<EventStaff />} />
           <Route path="/accounts" element={<StaffAccounts />} />
           <Route path="/approvals" element={<ExternalApprovals />} />
           <Route path="/permissions" element={<PermissionsPage />} />

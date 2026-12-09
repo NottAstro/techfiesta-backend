@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 
 from django.utils import timezone
 from rest_framework import serializers
 
 from .models import GrantablePermission, PermissionGrant
-from .selectors import grant_status
+from .selectors import grant_status, scope_payload
 
 NOT_ACCEPTED = "This field is not accepted."
 
 
 class _StrictSerializer(serializers.Serializer):
-    """Refuses every field it does not declare, a `scope` included (scope arrives with Phase 4.3 / 4.8)."""
+    """Refuses every field it does not declare."""
 
     def validate(self, attrs):
         unknown = sorted(set(self.initial_data) - set(self.fields))
@@ -23,13 +24,45 @@ class _StrictSerializer(serializers.Serializer):
         return attrs
 
 
+LAB_SESSION_LATER = "Lab-session scope arrives with SideQuest."
+
+
+class ScopeSerializer(serializers.Serializer):
+    """`scope`: `{"type": "EVENT", "event_id": <int>}` (plan 6.4). Shape only; the event itself is judged by
+    the service under its locks. Unknown keys are refused, as at the top level."""
+
+    type = serializers.CharField(max_length=40)
+    event_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+
+    def validate_type(self, value):
+        if value != "EVENT":
+            raise serializers.ValidationError(LAB_SESSION_LATER)  # LAB_SESSION: 4.8; nothing else exists
+        return value
+
+    def to_internal_value(self, data):
+        unknown = sorted(set(data) - set(self.fields)) if isinstance(data, Mapping) else []
+        try:
+            value = super().to_internal_value(data)
+        except serializers.ValidationError as exc:
+            if not unknown or not isinstance(exc.detail, dict):
+                raise
+            raise serializers.ValidationError(
+                {**exc.detail, **dict.fromkeys(unknown, [NOT_ACCEPTED])}
+            ) from exc
+        if unknown:
+            raise serializers.ValidationError(dict.fromkeys(unknown, [NOT_ACCEPTED]))
+        return value
+
+
 class GrantSerializer(_StrictSerializer):
-    """`POST /api/admin/permissions/grant`: `{account_id, permission, expires_at?}`. `EVENT_MANAGE` and every
-    unknown permission fail the choice check (FR-RBAC-3a)."""
+    """`POST /api/admin/permissions/grant`: `{account_id, permission, expires_at?, scope?}`. `EVENT_MANAGE`
+    and every unknown permission fail the choice check (FR-RBAC-3a). `scope` is null or an event
+    (FR-RBAC-3c)."""
 
     account_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
     permission = serializers.ChoiceField(choices=GrantablePermission.values)
     expires_at = serializers.DateTimeField(required=False, allow_null=True, default=None)
+    scope = ScopeSerializer(required=False, allow_null=True, default=None)
 
     def validate_expires_at(self, value):
         if value is not None and value <= timezone.now():
@@ -49,7 +82,8 @@ def _iso(value: datetime | None) -> str | None:
 
 
 def grant_payload(grant: PermissionGrant, *, now: datetime, effective: bool | None = None) -> dict:
-    """The `grant` object (plan §3). `scope` is null until the scope columns exist (FR-RBAC-3c, Partial).
+    """The `grant` object (plan §3). `scope` is null, or the event the grant is limited to (plan 4.3 6.4;
+    FR-RBAC-3c stays Partial until the lab-session scope of 4.8).
 
     `effective` (M-1, additive) is added only when the caller computed it from the effective-grant selector:
     it says whether the grant counts now, which `status` (the row alone) does not (a suspended holder, a role
@@ -58,7 +92,7 @@ def grant_payload(grant: PermissionGrant, *, now: datetime, effective: bool | No
         "id": grant.pk,
         "account_id": grant.account_id,
         "permission": grant.permission,
-        "scope": None,
+        "scope": scope_payload(grant),
         "granted_by": grant.granted_by_id,
         "granted_at": _iso(grant.granted_at),
         "expires_at": _iso(grant.expires_at),

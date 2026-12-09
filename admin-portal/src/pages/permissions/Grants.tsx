@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
 import type { AccountSummary } from '../../api/accounts'
 import { ApiError } from '../../api/errors'
+import { listEvents } from '../../api/events'
+import type { EventRecord } from '../../api/events'
 import { grantPermission, listGrants, revokePermission } from '../../api/grants'
 import type { Grant, GrantablePermission } from '../../api/grants'
 import { presentError } from '../../api/messages'
@@ -31,6 +33,36 @@ type State =
   | { kind: 'ready'; rows: Grant[]; count: number }
 
 const STATUS_LABELS: Record<Grant['status'], string> = { ACTIVE: 'Active', EXPIRED: 'Expired', REVOKED: 'Revoked' }
+
+/** Slice 4.3 (plan 6.4, 13): the events a grant may be scoped to. The server returns an Event Coordinator only
+ *  their assigned events, so for them this list is "their own events"; an Admin sees every event. */
+type EventsLoad = { kind: 'idle' } | { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'ready'; events: EventRecord[] }
+
+function useEvents(enabled: boolean): { load: EventsLoad; retry: () => void } {
+  const [load, setLoad] = useState<EventsLoad>({ kind: 'idle' })
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    setLoad({ kind: 'loading' })
+    // archived=all: a Coordinator may still revoke a grant scoped to an own event after it is archived;
+    // `scopable` keeps new grants to live, SideQuest-linked events.
+    listEvents({ page_size: 200, archived: 'all' })
+      .then((r) => !cancelled && setLoad({ kind: 'ready', events: r.results }))
+      .catch((error: unknown) => {
+        if (cancelled) return
+        const shown = error instanceof ApiError ? presentError(error) : null
+        setLoad({ kind: 'error', message: error instanceof ApiError ? (shown?.action === 'no-access' ? error.message : (shown?.message ?? error.message)) : 'Something went wrong. Try again.' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [enabled, attempt])
+  return { load, retry: () => setAttempt((n) => n + 1) }
+}
+
+/** SideQuest-linked, not archived: the only events a scope may name (plan 3.9). */
+const scopable = (events: EventRecord[]) => events.filter((e) => e.requires_sidequest_linkage && e.archived_at === null)
 
 export const REVOKE_WARNING =
   'Revoking a permission ends all of this account\u2019s sessions: the holder is signed out everywhere and must sign in again.'
@@ -70,6 +102,12 @@ export function Grants({ actor, target, onClose, headingRef }: { actor: Role; ta
   const [revoking, setRevoking] = useState<Grant | null>(null)
   const [note, setNote] = useState('')
   const canRevoke = grantableBy(actor)
+  // SD-106 (5) with H H-1: an Event Coordinator revokes only grants scoped to their own events, so their
+  // assigned events are loaded (the server returns exactly those).
+  const coordinator = actor === 'EVENT_COORDINATOR'
+  const own = useEvents(coordinator)
+  const ownIds = new Set(own.load.kind === 'ready' ? own.load.events.map((e) => e.id) : [])
+  const mayRevoke = (g: Grant) => g.status === 'ACTIVE' && canRevoke.includes(g.permission) && (!coordinator || (g.scope !== null && ownIds.has(g.scope.event_id)))
 
   useEffect(() => {
     let cancelled = false
@@ -133,7 +171,7 @@ export function Grants({ actor, target, onClose, headingRef }: { actor: Role; ta
 
   return (
     <div>
-      <p>Scope is not available yet, so it shows “—”.</p>
+      <p>Scope shows the event a grant is limited to; “—” means the whole platform.</p>
       {note && (
         <p role="status" id="grants-note" tabIndex={-1}>
           {note}
@@ -151,14 +189,14 @@ export function Grants({ actor, target, onClose, headingRef }: { actor: Role; ta
             rows={state.rows}
             columns={[
               { header: 'Permission', cell: (g) => PERMISSION_LABELS[g.permission] ?? g.permission },
-              { header: 'Scope', cell: () => '—' },
+              { header: 'Scope', cell: (g) => (g.scope === null ? '—' : `${g.scope.title} (${g.scope.event_ref})`) },
               { header: 'Status', cell: (g) => STATUS_LABELS[g.status] ?? g.status },
               { header: 'Granted', cell: (g) => (g.granted_at ? formatInstant(g.granted_at) : '—') },
               { header: 'Expires', cell: (g) => (g.expires_at ? formatInstant(g.expires_at) : 'Never') },
               {
                 header: 'Actions',
                 cell: (g) =>
-                  g.status === 'ACTIVE' && canRevoke.includes(g.permission) ? (
+                  mayRevoke(g) ? (
                     <button type="button" id={`revoke-${g.id}`} className="button-secondary" aria-label={`Revoke ${PERMISSION_LABELS[g.permission]}: ${target.name}`} onClick={() => { setNote(''); setRevoking(g) }}>
                       Revoke
                     </button>
@@ -183,6 +221,7 @@ export function Grants({ actor, target, onClose, headingRef }: { actor: Role; ta
       <GrantForm
         actor={actor}
         target={target}
+        ownEvents={own}
         onGranted={() => {
           setNote('Permission granted.')
           setQuiet(true)
@@ -199,9 +238,19 @@ export function Grants({ actor, target, onClose, headingRef }: { actor: Role; ta
   )
 }
 
-function GrantForm({ actor, target, onGranted }: { actor: Role; target: GrantTarget; onGranted: () => void }) {
+function GrantForm({ actor, target, ownEvents, onGranted }: { actor: Role; target: GrantTarget; ownEvents: { load: EventsLoad; retry: () => void }; onGranted: () => void }) {
   const options = offeredPermissions(actor, target.role)
-  const form = useApiForm(['account_id', 'permission', 'expires_at'])
+  const form = useApiForm(['account_id', 'permission', 'expires_at', 'scope', 'scope.type', 'scope.event_id'])
+  // An Event Coordinator's scope is required and is one of their events (SD-106 (5)); an Admin chooses between
+  // the whole platform and one event, and the events are loaded only when that is chosen. A SideQuest
+  // Manager's grants are platform-wide (TD-39): no scope is offered.
+  const coordinator = actor === 'EVENT_COORDINATOR'
+  const [scopeKind, setScopeKind] = useState<'' | 'event'>('')
+  const [eventId, setEventId] = useState('')
+  const adminEvents = useEvents(!coordinator && scopeKind === 'event')
+  const events = coordinator ? ownEvents : adminEvents
+  const eventChoices = events.load.kind === 'ready' ? scopable(events.load.events) : []
+  const scoped = coordinator || scopeKind === 'event'
   const [permission, setPermission] = useState<string>(options.length === 1 ? (options[0] ?? '') : '')
   const [expires, setExpires] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
@@ -214,6 +263,7 @@ function GrantForm({ actor, target, onGranted }: { actor: Role; target: GrantTar
     event.preventDefault()
     const errors: Record<string, string> = {}
     if (permission === '') errors.permission = 'Choose a permission.'
+    if (scoped && eventId === '') errors.event_id = coordinator ? 'Choose one of your events.' : 'Choose an event.'
     let expiresAt: string | undefined
     if (expires !== '') {
       const iso = toIstIso(expires)
@@ -227,10 +277,11 @@ function GrantForm({ actor, target, onGranted }: { actor: Role; target: GrantTar
       return
     }
     const ok = await form.run(async () => {
-      await grantPermission({ account_id: target.id, permission: permission as GrantablePermission, ...(expiresAt ? { expires_at: expiresAt } : {}) })
+      await grantPermission({ account_id: target.id, permission: permission as GrantablePermission, ...(expiresAt ? { expires_at: expiresAt } : {}), ...(scoped ? { scope: { type: 'EVENT' as const, event_id: Number(eventId) } } : {}) })
     })
     if (ok) {
       setExpires('')
+      setEventId('')
       onGranted()
     }
   }
@@ -246,6 +297,38 @@ function GrantForm({ actor, target, onGranted }: { actor: Role; target: GrantTar
         options={[...(options.length === 1 ? [] : [{ value: '', label: 'Choose a permission' }]), ...options.map((p) => ({ value: p, label: PERMISSION_LABELS[p] }))]}
         error={local.permission ?? form.fieldErrors.permission ?? form.fieldErrors.account_id}
       />
+      {actor === 'ADMIN' && (
+        <SelectField
+          id="grant-scope"
+          label="Scope"
+          value={scopeKind}
+          onChange={(v) => {
+            setScopeKind(v as '' | 'event')
+            setEventId('')
+          }}
+          options={[
+            { value: '', label: 'Whole platform' },
+            { value: 'event', label: 'A single event' },
+          ]}
+          error={scopeKind === '' ? form.fieldErrors.scope : undefined}
+        />
+      )}
+      {scoped && events.load.kind === 'error' && <ErrorState message={events.load.message} onRetry={events.retry} />}
+      {scoped && events.load.kind === 'loading' && <Loading />}
+      {scoped && events.load.kind === 'ready' && eventChoices.length === 0 && (
+        <p role="note">{coordinator ? 'None of your assigned events is linked to SideQuest, so there is no event to scope a Proctor grant to.' : 'No SideQuest-linked event exists to scope a grant to.'}</p>
+      )}
+      {scoped && events.load.kind === 'ready' && eventChoices.length > 0 && (
+        <SelectField
+          id="grant-event"
+          label={coordinator ? 'Event (required)' : 'Event'}
+          value={eventId}
+          onChange={setEventId}
+          options={[{ value: '', label: 'Choose an event' }, ...eventChoices.map((e) => ({ value: String(e.id), label: `${e.title} (${e.ref})` }))]}
+          error={local.event_id ?? form.fieldErrors['scope.event_id'] ?? form.fieldErrors.scope ?? form.fieldErrors['scope.type']}
+        />
+      )}
+      {coordinator && <p className="hint">An Event Coordinator&rsquo;s Proctor grants are always for a single one of their events.</p>}
       <Field
         id="grant-expires"
         label="Expires (optional, IST)"
@@ -258,7 +341,7 @@ function GrantForm({ actor, target, onGranted }: { actor: Role; target: GrantTar
       <FormError message={form.formError} />
       <RetryAfter message={form.retry.message} wait={form.retry.wait} />
       <p>
-        <button type="submit" disabled={form.disabled}>
+        <button type="submit" disabled={form.disabled || (scoped && (events.load.kind !== 'ready' || eventChoices.length === 0))}>
           Grant permission
         </button>
       </p>

@@ -260,12 +260,14 @@ def test_me_returns_the_account_its_state_and_live_permissions_only():
     person = account(role=Role.VOLUNTEER)
     granter = account(role=Role.ADMIN)
     PermissionGrant.objects.create(account=person, permission="PROCTOR", granted_by=granter)
+    revoked_now = timezone.now()
     PermissionGrant.objects.create(
         account=person,
         permission="PROCTOR",
         granted_by=granter,
+        granted_at=revoked_now,  # plan 4.3 E-30: a revoked grant's live period must not overlap the live one
         revoked_by=granter,
-        revoked_at=timezone.now(),
+        revoked_at=revoked_now,
     )
     api = Api()
     api.login(person.email)
@@ -275,7 +277,8 @@ def test_me_returns_the_account_its_state_and_live_permissions_only():
         "email", "sap", "phone", "campus", "institution", "city", "program", "year",
     }  # fmt: skip
     assert (me["role"], me["state"], me["security_state"]) == ("VOLUNTEER", "ACTIVE", "NONE")
-    assert me["permissions"] == [{"permission": "PROCTOR", "expires_at": None}]
+    # Plan 4.3 section 12.1 (H M-1): `/me` permission entries gain `scope` (null for an unscoped grant).
+    assert me["permissions"] == [{"permission": "PROCTOR", "expires_at": None, "scope": None}]
     assert "password" not in str(me)
 
 

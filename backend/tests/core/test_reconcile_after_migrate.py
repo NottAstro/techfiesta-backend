@@ -72,7 +72,9 @@ def test_partial_forward_migrate_succeeds_while_a_registered_append_only_table_i
     MigrationExecutor(connection).migrate([("festival", None), ("access", None)])
     assert not _exists(HISTORY)
     try:
-        _migrate("access")  # a partial forward migrate that leaves festival.0001 unapplied
+        # A partial forward migrate that leaves festival.0001 unapplied. 4.3 deliberate change (TD-38
+        # pattern): access.0002 depends on events, which depends on festival, so the target is access.0001.
+        _migrate("access", "0001_initial")
         assert _runtime_privileges("access_permissiongrant") == FULL_DML
         assert not _exists(HISTORY)
         assert _runtime_privileges(AUDIT) == APPEND_ONLY

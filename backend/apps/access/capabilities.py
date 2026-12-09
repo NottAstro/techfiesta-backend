@@ -29,6 +29,11 @@ class Capability(StrEnum):
     CONFIGURE_PLATFORM = "CONFIGURE_PLATFORM"  # "Configure festival calendar" and the other Admin rows
     VIEW_FULL_AUDIT = "VIEW_FULL_AUDIT"  # "View full audit log"
     VIEW_OWN_HISTORY = "VIEW_OWN_HISTORY"  # "View own action history"
+    # Slice 4.3 (E-23). Capabilities admit a role; the events services decide scope under the event lock.
+    MANAGE_EVENTS = "MANAGE_EVENTS"  # "Create / delete events", "Edit event parameters"
+    VIEW_EVENTS = "VIEW_EVENTS"  # Coordinator: effectively assigned events only (E-11)
+    EDIT_EVENT_SCHEDULE = "EDIT_EVENT_SCHEDULE"  # Coordinator: slots on own events (SD-103 O-2)
+    ASSIGN_EVENT_STAFF = "ASSIGN_EVENT_STAFF"  # Admin: any; Coordinator: Volunteers on own events (FR-REG-25)
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -44,6 +49,10 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.CONFIGURE_PLATFORM: _ADMIN,
     Capability.VIEW_FULL_AUDIT: _ADMIN,
     Capability.VIEW_OWN_HISTORY: frozenset(Role.values),
+    Capability.MANAGE_EVENTS: _ADMIN,
+    Capability.VIEW_EVENTS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
+    Capability.EDIT_EVENT_SCHEDULE: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
+    Capability.ASSIGN_EVENT_STAFF: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
 }
 
 

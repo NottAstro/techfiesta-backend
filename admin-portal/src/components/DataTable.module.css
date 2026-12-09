@@ -9,6 +9,12 @@
   border-bottom: 1px solid var(--color-border);
   vertical-align: top;
 }
+/* A link in a cell stands alone (an event title): a 44px touch target (slice 4.3 browser check). */
+.table td a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+}
 .table td {
   /* Long unbreakable values (correlation ids, emails, timestamps) may wrap anywhere, so a wide table never
      widens the page (found at 1024px in the Phase 3 browser check). */

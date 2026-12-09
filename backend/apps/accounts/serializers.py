@@ -123,7 +123,9 @@ def account_payload(account: Account) -> dict:
     return {
         "unique_user_id": account.unique_user_id,
         "role": account.role,
-        "permissions": permission_entries(account),  # the one selector (Task 11, C-3)
+        "permissions": permission_entries(
+            account
+        ),  # the listing selector (Task 11, C-3; 4.3 E-29: adds `scope`)
         "state": account.state,
         "security_state": account.security_state,
         "participant_type": account.participant_type,

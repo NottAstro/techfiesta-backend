@@ -7,7 +7,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.accounts.models import Account
+from apps.accounts.models import Account, Role
 from apps.audit.service import client_address
 from apps.core.errors import ApiError, ErrorCode
 from apps.core.pagination import EnvelopePageNumberPagination
@@ -39,6 +39,7 @@ class GrantView(APIView):
             data["account_id"],
             data["permission"],
             expires_at=data["expires_at"],
+            scope_event_id=data["scope"]["event_id"] if data["scope"] else None,
             actor=request.user,
             source_address=client_address(request),
         )
@@ -67,7 +68,7 @@ class AccountGrantsView(APIView):
     their authority (C-6), so they can revoke a grant they did not make.
 
     `status` is computed from the grant row alone (revoked, expired or active). A grant held by a suspended or
-    otherwise ineligible holder can show ACTIVE here while `selectors.effective_grants` does not count it.
+    otherwise ineligible holder can show ACTIVE here while `selectors.listed_grants` does not count it.
     `effective` (M-1) says whether the grant counts now, taken from that same selector."""
 
     permission_classes = [IsAuthenticated, CanGrantProctor]
@@ -82,8 +83,15 @@ class AccountGrantsView(APIView):
             raise ApiError(ErrorCode.FORBIDDEN, "This account is outside your authority.", status=403)
         now = timezone.now()
         paginator = EnvelopePageNumberPagination()
+        own_events = None
+        if actor.role == Role.EVENT_COORDINATOR:  # C-6: unscoped grants and grants on their own events only
+            from apps.events.scope import assigned_event_ids  # lazy: access never imports events at load
+
+            own_events = assigned_event_ids(actor.pk)
         page = paginator.paginate_queryset(
-            selectors.grants_of(target.pk, permissions=permissions, now=now), request, view=self
+            selectors.grants_of(target.pk, permissions=permissions, now=now, own_event_ids=own_events),
+            request,
+            view=self,
         )
         counting = selectors.effective_grant_ids(target, now=now)  # M-1: the one effective-grant rule
         return paginator.get_paginated_response(

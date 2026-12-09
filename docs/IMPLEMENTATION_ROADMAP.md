@@ -2,7 +2,9 @@
 
 > **Proposed, not started.** Phase 0 (this analysis) is the only phase executed so far. **Each phase below starts only after its own plan has been written and approved by the Team B lead.** Coverage is stated as SRS sections, requirement prefixes and acceptance-test (AT) ranges. The traceability matrix is the authoritative per-requirement list.
 
-> **Status update (2026-12-09, night):** Phase 2 closed (CP-Z signed, SD-101). Phase 3 accepted (SD-105). Phase 4 in progress on `phase-4/business-modules`: **slice 4.1 (festival configuration) implemented and verified** (isolated suites, live walk, real browser, independent and adversarial reviews; record `docs/phase-4/4.1-SLICE-RECORD.md`). Slice 4.3 (events) is next. The status line below is kept as written earlier the same day.
+> **Status update (2026-12-09, late night):** Phase 2 closed (CP-Z signed, SD-101). Phase 3 accepted (SD-105). Phase 4 in progress on `phase-4/business-modules`: **slices 4.1 (festival configuration) and 4.3 (event catalogue and lifecycle core) implemented and verified** (isolated suites, live walk, real browser, independent and adversarial reviews, development-database migrations under SD-107; records `docs/phase-4/4.1-SLICE-RECORD.md` and `docs/phase-4/4.3-SLICE-RECORD.md`). Next in the TD-23 order: 4.15a (retention jobs), then 4.7a, 4.2a, 4.2b. The status lines below are kept as written earlier the same day.
+>
+> *(Earlier the same night:)* Phase 4 in progress: slice 4.1 implemented and verified; slice 4.3 next.
 >
 > **Status update (2026-12-09):** Phases 0–1 accepted. Phase 2 functionally complete, fix batch done, **CP-Z pending the owner's sign-off** (acceptance package §19). Phase 3 (Admin Portal, P3-A to P3-E) built and committed, exit checks pending. Phase 4 planned (revised slice plan below, TD-23); **no Phase 4 code before CP-Z** (SD-100 (4)). Technical decisions are delegated to the team (SD-99) and recorded as TD-nn in `OPEN_DECISIONS.md` §F.
 
@@ -123,11 +125,11 @@ Each slice delivers models, migrations, services, APIs, capabilities, portal scr
 | # | Slice (was) | Scope | Depends on | Owner-blocking | FR/AT |
 |---|---|---|---|---|---|
 | 1 | 4.1 Festival configuration (+FR-CNT-4/5) | §1.5, §4.5, §13.2; FR-SYS-4–6, FR-CFG-12–15, FR-API-16/17 | CP-Z | O-1 (pending sessions on public pages, DP-12); OD-14 data | 11/3 |
-| 2 | 4.3 Event catalogue and lifecycle core | §4.1–4.4, §4.6 to LIVE; FR-CFG-1–11, 16–17 (blocker registry), FR-RBAC-6, FR-RBAC-3c event scope | 4.1 | O-2 (Coordinator edit scope), O-3 (lifecycle triggers) | 18/4 |
+| 2 | 4.3 Event catalogue and lifecycle core | §4.1–4.4, §4.6 to LIVE; FR-CFG-1–11, 16–17 (blocker registry), FR-RBAC-6, FR-RBAC-3c event scope; *(E-27)* FR-API-19, AT-CNT-12 | 4.1 | O-2 (Coordinator edit scope), O-3 (lifecycle triggers) | ~~18/4~~ 18/5 |
 | 3 | 4.15a Retention jobs (new) | NFR-PRIV-3 part: SD-90 (30 days), SD-92 (90 days) | CP-Z | SD-90/92 readings | 1/0 |
 | 4 | 4.7a Email template core (from 4.7) | §13.4: FR-CNT-12–15 | CP-Z | — | 4/2 |
 | 5 | 4.2a Sponsors, speakers, FAQ, cache (from 4.2) | §13.1, 13.5–13.7; FR-CNT-1–3, 17–26; FR-API-10 | 4.1 | — | 15/2 |
-| 6 | 4.2b Event feed and schedule (from 4.2) | §15.3: FR-API-13, 14, 18, 19 (FR-API-15 completes in 4.6a) | 4.3, 4.2a | — | 6/4 |
+| 6 | 4.2b Event feed and schedule (from 4.2) | §15.3: FR-API-13, 14, 18 (FR-API-15 completes in 4.6a); ~~19~~ *(FR-API-19 and AT-CNT-12 moved to 4.3 with the Admin confirmation, 4.3 plan E-27)* | 4.3, 4.2a | — | ~~6/4~~ 5/3 |
 | 7 | 4.4 Ledger core (+ FR-TOP-17, 19–21 cut-off) | §3.3; FR-LDG-1–20; FR-DATA-5–8; TD-22 timeouts and retry | 4.1 | OD-05; O-5 (approval threshold) | 37/16 |
 | 8 | 4.5 Payments core | §3.1–3.2; FR-PAY-1–11; FR-API-6, 23, 24 | 4.1 | OD-01 (live keys only) | 14/6 |
 | 9 | 4.6a Checkout validation and capacity reservation | §5.1–5.2, 5.2a to AWAITING_PAYMENT, §5.4 | 4.3 | OD-18 (expiry half) | 35/21 |

@@ -108,7 +108,7 @@ export function differingKeys(a: FestivalConfig, b: FestivalConfig): string[] {
 }
 
 /** The "changed by someone else" alert: it takes focus when it appears. */
-export function ConflictNotice({ keys }: { keys: string[] }) {
+export function ConflictNotice({ keys, labels = KEY_LABELS }: { keys: string[]; labels?: Record<string, string> }) {
   const ref = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     ref.current?.focus()
@@ -117,7 +117,7 @@ export function ConflictNotice({ keys }: { keys: string[] }) {
     <div role="alert" className="form-error">
       <p ref={ref} tabIndex={-1}>
         Changed by someone else. The current values were reloaded and your edits are kept; check them and save again.
-        {keys.length > 0 ? ` Fields that differ: ${keys.map((k) => KEY_LABELS[k] ?? k).join(', ')}.` : ''}
+        {keys.length > 0 ? ` Fields that differ: ${keys.map((k) => labels[k] ?? k).join(', ')}.` : ''}
       </p>
     </div>
   )

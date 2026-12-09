@@ -35,6 +35,10 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-TEAM-18",
         "NFR-SEC-5",  # held until the Phase 7 deployment check (SD-96 / R-1)
         "NFR-SEC-8",
+        # 4.3 (deliberate addition, plan §1 and H M-4): proven for the 4.3 routes and the Admin schedule API
+        # only; later slices re-prove them.
+        "FR-RBAC-6",
+        "FR-API-14",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)
