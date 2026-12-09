@@ -1,0 +1,140 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Least privilege (C-23): read-only token; no repository secrets are referenced anywhere in this file, so a
+# fork pull request can run it without exposing anything.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    # Pinned image, not ubuntu-latest: the role step needs psql 15+ (\getenv), and a moving label could change
+    # the client version under us.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    services:
+      db:
+        image: postgres:17
+        env:
+          # CI-ONLY throwaway value for a container that exists for this job alone. Not a secret.
+          POSTGRES_PASSWORD: ci-only-superuser-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      # ---- CI-ONLY values: throwaway credentials for the disposable service containers above. NOT secrets. ----
+      PGPASSWORD: ci-only-superuser-password          # used by psql in the role-creation step
+      TF_DB_HOST: 127.0.0.1
+      TF_DB_PORT: "5432"
+      TF_DB_NAME: techfiesta
+      TF_DB_OWNER_USER: techfiesta_owner
+      TF_DB_OWNER_PASSWORD: ci-only-owner-password
+      TF_DB_APP_USER: techfiesta_app
+      TF_DB_APP_PASSWORD: ci-only-app-password
+      TF_DB_ROLE: runtime
+      TF_REDIS_URL: redis://127.0.0.1:6379/0
+      TF_CACHE_URL: redis://127.0.0.1:6379/1
+      DJANGO_SECRET_KEY: ci-only-django-secret-key-not-a-secret-0123456789abcdef
+      DJANGO_ALLOWED_HOSTS: 127.0.0.1,localhost
+      TF_CREDENTIAL_HMAC_KEY: ci-only-credential-hmac-key-0123456789abcdef0123456789abcdef
+      TF_SETUP_LINK_BASE_URL: https://admin.test.invalid/setup-password
+      # manage.py defaults to the dev settings; CI uses the test settings, as pytest does.
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      UV_PYTHON: "3.12"
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4 # TODO: pin to commit SHA (supply-chain)
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@v6 # TODO: pin to commit SHA (supply-chain)
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Create database roles (same SQL as the local Compose init)
+        # Reuses docker/postgres/init/01-roles.sql unchanged: it reads TF_DB_* through psql \getenv (psql 15+,
+        # expected on the ubuntu-24.04 image; unverified until the first run) and creates the owner role (CREATEDB), the runtime role, the membership
+        # grant and the database, exactly as docker-compose.yml does on first start.
+        run: psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U postgres -d postgres -f ../docker/postgres/init/01-roles.sql
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Format check
+        run: uv run ruff format --check .
+
+      - name: Django system check
+        run: uv run python manage.py check
+
+      # Migration drift is already covered by the makemigrations test inside the main suite, so there is no
+      # separate `makemigrations --check` step.
+
+      - name: Main suite
+        id: main-suite
+        run: uv run pytest -q -p no:cacheprovider
+
+      - name: Race suite (tests_committed, own process and own throwaway database)
+        # Never mixed with the main suite (both conftests refuse that). The suffix gives it
+        # test_techfiesta_race, its own test_* database. It also runs when the main suite failed (but not when
+        # an earlier setup step failed), so one red run reports both suites.
+        if: ${{ !cancelled() && steps.main-suite.outcome != 'skipped' }}
+        env:
+          TF_TEST_DB_SUFFIX: race
+        run: uv run pytest -q -p no:cacheprovider tests_committed
+
+      - name: SRS traceability check
+        run: uv run python ../scripts/srs_trace.py check
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: admin-portal
+    steps:
+      - uses: actions/checkout@v4 # TODO: pin to commit SHA (supply-chain)
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4 # TODO: pin to commit SHA (supply-chain)
+        with:
+          node-version: 22.x
+          cache: npm
+          cache-dependency-path: admin-portal/package-lock.json
+
+      - run: npm ci --ignore-scripts
+      - run: npx --no-install tsc -b
+      - run: npx --no-install vitest run
+      - run: npx --no-install vite build
+      - run: npm run check:bundle
+      - run: npm audit --omit=dev --audit-level=high
