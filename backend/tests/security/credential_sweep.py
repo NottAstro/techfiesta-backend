@@ -185,6 +185,14 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     "events.EventStaffAssignment": {"kind": FIXED},
     "events.EventSlugAlias": {"slug": FIXED},
     "notifications.EmailLog": {**dict.fromkeys(EMAIL_FIXED, FIXED), **dict.fromkeys(EMAIL_FREE, FREE)},
+    # 4.7a (deliberate addition, plan §12.1): the template text columns. A version holds placeholders, never a
+    # rendered email, so a minted credential must not appear in any of them (FR-DATA-25, FR-DATA-29).
+    "notifications.EmailTemplateVersion": {
+        "template_key": FIXED,
+        "subject": FREE,
+        "body": FREE,
+        "reason": FREE,
+    },
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps.
 PROJECT_APP_LABELS = ("core", "accounts", "audit", "festival", "events", "access", "notifications")

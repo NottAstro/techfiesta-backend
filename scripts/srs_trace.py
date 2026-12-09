@@ -616,6 +616,12 @@ HELD_PARTIAL: dict[str, str] = {
         "4.15a (RT-13): retention jobs SD-90/SD-92 built in 4.15a; export, purge and the Admin-configurable "
         "period are 4.15b (SD-94)."
     ),
+    "FR-CNT-13": (
+        "4.7a ET-19: the templates and registry for five of the 18 trigger rows exist (OTP for signup, OTP for "
+        "password reset, password changed, staff initial credentials, external approval or rejection); the "
+        "other 13 triggers arrive with their slices (AT-CNT-05 is 4.6b's). Released when every row of "
+        "FR_CNT_13_TRIGGERS names a registered template."
+    ),
     "FR-API-14": (
         "4.3 TD-24 hold: AT-CFG-08 proves a nullable, open-ended slot end on the Admin schedule API; the "
         "requirement is about Team A's data shape, which the public schedule endpoint (slice 4.2b) carries "

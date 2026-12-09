@@ -24,11 +24,12 @@
 | **Held at Partial: FR-TEAM-18** | AUD-08: the SRS gives it no acceptance test. The only full-scope evidence (the AT-ACC-15 test in test_profile_reverification.py, which also cites FR-TEAM-18) proves the Unique User ID stays the same through an email change. 'Displayed on the participant's dashboard' (Team A) and 'safe to share with a team leader' are not yet proven. |
 | **Held at Partial: FR-RBAC-6** | 4.3 plan H M-4: AT-RBAC-02 proves a Coordinator cannot view or modify foreign events on the event, schedule, staff and blocker routes; the registrations view (4.6a), check-in (4.6e), results (4.6f) and exports (4.14, FR-ANL-23) must each re-prove it before it is Tested. |
 | **Held at Partial: NFR-PRIV-3** | 4.15a (RT-13): retention jobs SD-90/SD-92 built in 4.15a; export, purge and the Admin-configurable period are 4.15b (SD-94). |
+| **Held at Partial: FR-CNT-13** | 4.7a ET-19: the templates and registry for five of the 18 trigger rows exist (OTP for signup, OTP for password reset, password changed, staff initial credentials, external approval or rejection); the other 13 triggers arrive with their slices (AT-CNT-05 is 4.6b's). Released when every row of FR_CNT_13_TRIGGERS names a registered template. |
 | **Held at Partial: FR-API-14** | 4.3 TD-24 hold: AT-CFG-08 proves a nullable, open-ended slot end on the Admin schedule API; the requirement is about Team A's data shape, which the public schedule endpoint (slice 4.2b) carries and must re-prove. |
 | **Held at Partial (acceptance test): AT-SEC-01** | SD-96/R-1 implemented (header trusted only with TF_TRUSTED_PROXY_COUNT >= 1), but production terminates TLS at a proxy: rejection of plain HTTP reaching the app directly, and a proxy that overwrites X-Forwarded-Proto, depend on deployment topology; held until the Phase 7 deployment check. |
 | **Held at Partial (acceptance test): AT-RBAC-20** | AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8. |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 94 `Tested`; 57 `Partial`; 501 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 97 `Tested`; 55 `Partial`; 500 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -638,10 +639,10 @@
 | FR-CNT-9 | 13.3 (L2851) | Where an announcement is scoped to an event, email delivery must go only to participants with a `CONFIRMED` registration for that event. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-02 | Pending |
 | FR-CNT-10 | 13.3 (L2853) | Admin must be able to edit and unpublish an announcement. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-03 | Pending |
 | FR-CNT-11 | 13.3 (L2855) | Announcement email sending must be rate-controlled and queued, and must record per-recipient delivery outcome so a failed send is visible. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | No SRS AT | Pending |
-| FR-CNT-12 | 13.4 (L2859) | Email is the only outbound notification channel. | A-55 | Content (notifications) | PROPOSED: EmailTemplate, EmailLog (TB-12) | — (outbound email) | System | AT-CNT-04 | Partial |
-| FR-CNT-13 | 13.4 (L2861) | The system must send email for: | — | Content (notifications) | PROPOSED: EmailTemplate, EmailLog (TB-12) | — (outbound email) | System | AT-CNT-05 | Partial |
-| FR-CNT-14 | 13.4 (L2884) | Every email must be recorded with recipient, template, trigger, timestamp and delivery outcome, and must be auditable. | — | Content (notifications) | PROPOSED: EmailTemplate, EmailLog (TB-12) | — (outbound email) | System | AT-CNT-07 | Partial |
-| FR-CNT-15 | 13.4 (L2886) | Email templates must be configurable by Admin without a code change. | — | Content (notifications) | PROPOSED: EmailTemplate, EmailLog (TB-12) | PROPOSED: email template CRUD (TB-36) | Admin | No SRS AT | Pending |
+| FR-CNT-12 | 13.4 (L2859) | Email is the only outbound notification channel. | A-55 | Content (notifications) | EmailLog (email is the only channel: no SMS, push or WhatsApp component exists) | — (outbound email) | System | AT-CNT-04 | Tested |
+| FR-CNT-13 | 13.4 (L2861) | The system must send email for: | — | Content (notifications) | EmailLog; code registry apps.notifications.templates (TemplateSpec, FR_CNT_13_TRIGGERS) | — (outbound email) | System | AT-CNT-05 | Partial |
+| FR-CNT-14 | 13.4 (L2884) | Every email must be recorded with recipient, template, trigger, timestamp and delivery outcome, and must be auditable. | — | Content (notifications) | EmailLog (recipient, template, template_version, trigger, state, timestamps) | GET /api/admin/email-log | Admin (VIEW_FULL_AUDIT) | AT-CNT-07 | Tested |
+| FR-CNT-15 | 13.4 (L2886) | Email templates must be configurable by Admin without a code change. | — | Content (notifications) | EmailTemplateVersion (append-only), code registry | GET, PUT /api/admin/email-templates/:key; POST .../reset, .../preview; GET .../versions | Admin (CONFIGURE_PLATFORM) | No SRS AT | Tested |
 | FR-CNT-16 | 13.4 (L2888) | Transactional email — OTP, QR delivery, payment confirmation — must not be suppressible by a participant preference. | — | Content (notifications) | PROPOSED: NotificationPreference (TB-13) | PROPOSED: notification preference endpoint (TB-40) | Participant (own) | AT-CNT-06 | Pending |
 | FR-CNT-17 | 13.5 (L2892) | Admin must be able to manage sponsors: name, tier, logo upload, website link, display order, and active flag. | — | Content | Sponsor, SponsorTier | GET /api/sponsors; PROPOSED: sponsor CRUD (TB-36) | Admin (§2.4 Manage sponsors / speakers) | No SRS AT | Pending |
 | FR-CNT-18 | 13.5 (L2894) | Admin must be able to manage the sponsor tier list — its names, descriptions and display order. | — | Content | Sponsor, SponsorTier | GET /api/sponsors; PROPOSED: sponsor CRUD (TB-36) | Admin (§2.4 Manage sponsors / speakers) | No SRS AT | Pending |
@@ -1138,10 +1139,10 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-CNT-01 | L4152 | Admin publishes an announcement | FR-CNT-8 | Pending |
 | AT-CNT-02 | L4153 | Event-scoped announcement emailed | FR-CNT-9 | Pending |
 | AT-CNT-03 | L4154 | Announcement unpublished after email was sent | FR-CNT-10 | Pending |
-| AT-CNT-04 | L4155 | SMS or push notification sought | FR-CNT-12 | Pending |
+| AT-CNT-04 | L4155 | SMS or push notification sought | FR-CNT-12 | Tested |
 | AT-CNT-05 | L4156 | Registration confirmed | FR-CNT-13, FR-REG-20 | Pending |
 | AT-CNT-06 | L4157 | Participant disables announcement email | FR-CNT-16 | Pending |
-| AT-CNT-07 | L4158 | Every email sent | FR-CNT-14 | Pending |
+| AT-CNT-07 | L4158 | Every email sent | FR-CNT-14 | Tested |
 | AT-CNT-08 | L4159 | Sponsors API called | FR-CNT-19 | Pending |
 | AT-CNT-09 | L4160 | FAQ API called | FR-CNT-25 | Pending |
 | AT-CNT-10 | L4161 | Admin changes a venue | NFR-API-1 | Pending |

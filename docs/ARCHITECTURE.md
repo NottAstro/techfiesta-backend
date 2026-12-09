@@ -87,7 +87,7 @@ Each app maps to an SRS §1.7 module. "Owns" lists SRS §16 entities and, separa
 | `redemption` | Redemption | Vendor, InventoryItem, Redemption | VendorStockAllocation (TB-25) | ledger, accounts |
 | `accommodation` | Accommodation | AccommodationApplication, Occupant | AccommodationSettings, AccommodationReservation (TB-26) | payments, accounts |
 | `content` | Content | Sponsor, SponsorTier, Speaker, FAQEntry, Announcement | — | festival, events |
-| `notifications` | Content (§13.4) | — | EmailTemplate, EmailLog (TB-12), NotificationPreference (TB-13) | accounts |
+| `notifications` | Content (§13.4) | — | EmailLog (TB-12; built, Phase 2), EmailTemplateVersion (append-only Admin template text, slice 4.7a; the built-in texts and placeholders are a code registry), NotificationPreference (TB-13) | accounts |
 | `analytics` | Analytics | — | ReviewFlag (TB-24); report and export services | reads from all |
 
 **Dependency direction.** `ledger` and `payments` never import business apps. A ledger entry records its cause as a typed source reference (`source_type`, `source_id`, FR-LDG-3); the business app calls the ledger, never the reverse. This keeps the money core small, testable and free of circular imports.

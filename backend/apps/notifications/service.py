@@ -26,6 +26,15 @@ which is what a delivery failure records.
 Stale decision emails (AUD-20): an approval or rejection email is rendered from the live account, so it takes
 the same account lock and is refused the same way (`FAILED` / `not-current`) unless no newer decision email
 exists for the account and the account is still `ACTIVE` (approved) or `REJECTED` (rejected).
+
+Template version (4.7a ET-14, review L-1): the text comes from one read of the latest template version, taken
+inside the savepoint (`templates.select`) and never re-read. The row records that version in the same UPDATE
+as the outcome, on `SENT` and on a counted failure only. A counted failure before any version was selected
+writes NULL explicitly, never an earlier attempt's value; a not-current outcome leaves `template_version` and
+`attempts` as the last counted attempt left them (NULL and 0 if there was none).
+
+Single sender (FR-CNT-14, 4.7a M-3): this is the only module that may send mail; a structural test refuses any
+other import of Django's mail API, `smtplib` or the `email` message classes under `apps/` and `config/`.
 """
 
 from __future__ import annotations
@@ -40,8 +49,9 @@ from django.core.mail import EmailMessage
 from django.db import connection, transaction
 from django.utils import timezone
 
+from . import templates
 from .models import EmailLog, EmailState
-from .templates import CREDENTIAL_TEMPLATES, DECISION_TEMPLATES, Template, render
+from .templates import CREDENTIAL_TEMPLATES, DECISION_TEMPLATES, Template
 
 logger = logging.getLogger("apps.notifications")
 
@@ -154,11 +164,15 @@ def deliver(email_id: int, *, now=None) -> str | None:
             return None
         if account is not None:
             row.account = account
+        selected_version: int | None = None  # nothing selected yet: a counted failure then writes NULL (L-1)
+        recorded = ["attempts", "state", "next_attempt_at", "last_error", "sent_at"]
         try:
             with transaction.atomic():  # savepoint: a minted credential survives only if the email left
                 if template in DECISION_TEMPLATES and not _decision_is_current(row):
                     raise CredentialNotCurrent
-                message = render(row)
+                selection = templates.select(template)
+                selected_version = selection.version
+                message = templates.render_selection(row, selection)
                 EmailMessage(
                     message.subject, message.body, settings.DEFAULT_FROM_EMAIL, [row.recipient]
                 ).send(fail_silently=False)
@@ -172,13 +186,17 @@ def deliver(email_id: int, *, now=None) -> str | None:
                 row.state = EmailState.FAILED
             else:
                 row.next_attempt_at = now + timedelta(minutes=RETRY_BACKOFF_MINUTES[row.attempts - 1])
+            row.template_version = selected_version
+            recorded.append("template_version")
             logger.warning("Email %s attempt %s failed: %s", row.pk, row.attempts, row.last_error)
         else:
             row.attempts += 1
             row.state = EmailState.SENT
             row.sent_at = now
             row.last_error = ""
-        row.save(update_fields=["attempts", "state", "next_attempt_at", "last_error", "sent_at"])
+            row.template_version = selected_version
+            recorded.append("template_version")
+        row.save(update_fields=recorded)
         return row.state
 
 

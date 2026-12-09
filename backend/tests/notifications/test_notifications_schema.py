@@ -72,4 +72,7 @@ def test_the_log_has_no_column_that_could_hold_a_message_body():
         "correlation_id",
         "created_at",
         "sent_at",
+        # Deliberate change (4.7a plan §12.1, ET-14): the template version in effect at the last attempt.
+        # Still no body or subject column.
+        "template_version",
     }

@@ -18,6 +18,7 @@ export const SETTINGS_LINKS = [
   { to: '/settings/festival/days', label: 'Festival days', end: true },
   { to: '/settings/campuses', label: 'Campuses', end: true },
   { to: '/settings/categories', label: 'Event categories', end: true },
+  { to: '/settings/email-templates', label: 'Email templates', end: false },
 ] as const
 
 export function SettingsNav() {

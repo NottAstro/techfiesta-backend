@@ -8,6 +8,9 @@ import { AppShell } from './components/AppShell'
 import { StaffAccounts } from './pages/accounts/StaffAccounts'
 import { ExternalApprovals } from './pages/approvals/ExternalApprovals'
 import { AuditLog } from './pages/audit/AuditLog'
+import { EmailLog } from './pages/audit/EmailLog'
+import { EmailTemplateEditor } from './pages/settings/EmailTemplateEditor'
+import { EmailTemplates } from './pages/settings/EmailTemplates'
 import { ScanDemo } from './pages/dev/ScanDemo'
 import { EventDetails } from './pages/events/EventDetails'
 import { EventLifecycle } from './pages/events/EventLifecycle'
@@ -98,6 +101,9 @@ export function App() {
           <Route path="/settings/festival/days" element={<FestivalDays />} />
           <Route path="/settings/campuses" element={<Campuses />} />
           <Route path="/settings/categories" element={<EventCategories />} />
+          <Route path="/settings/email-templates" element={<EmailTemplates />} />
+          <Route path="/settings/email-templates/:key" element={<EmailTemplateEditor />} />
+          <Route path="/audit/emails" element={<EmailLog />} />
           {import.meta.env.DEV && <Route path="/dev/scan" element={<ScanDemo />} />}
           <Route path="*" element={<NotFound />} />
         </Route>

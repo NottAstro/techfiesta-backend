@@ -42,6 +42,9 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         # 4.15a (deliberate addition, plan RT-13): the retention jobs are built, but export, purge and the
         # Admin-configurable period are 4.15b (SD-94).
         "NFR-PRIV-3",
+        # 4.7a (deliberate addition, plan ET-19): five of FR-CNT-13's 18 trigger rows have templates; the rest
+        # arrive with their slices (`FR_CNT_13_TRIGGERS`).
+        "FR-CNT-13",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)

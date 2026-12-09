@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Live runtime walk (CP-Z gate Z-4b): the Phase 2 identity flows over real HTTP against a running backend,
 plus the slice 4.1 public festival payload (`/api/fest`) before and after an Admin sets the dates, and the
-slice 4.3 event flow (a Coordinator's schedule edit, the Admin's lifecycle moves to LIVE).
+slice 4.3 event flow (a Coordinator's schedule edit, the Admin's lifecycle moves to LIVE), and the slice 4.7a
+email templates (an Admin edits one; the next password change sends the edited text).
 
 Stdlib only. Started by `scripts/test-isolated.sh walk`, which runs the backend (development settings, console
 email) and a Celery worker against disposable PostgreSQL and Redis containers. OTPs and setup links are read
@@ -112,6 +113,23 @@ class Mailbox:
         found = pattern.search(text, start)
         return (found.group(1), start) if found else (None, after)
 
+    def size(self) -> int:
+        """How much of the log exists now (a position to read from later)."""
+        with open(self.path, encoding="utf-8", errors="replace") as handle:
+            return len(handle.read())
+
+    def has_text(self, address: str, needle: str, since: int, timeout: float = 45.0) -> bool:
+        """True once an email to `address` that contains `needle` was logged after position `since`."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with open(self.path, encoding="utf-8", errors="replace") as handle:
+                text = handle.read()[since:]
+            for header in re.finditer(r"To: " + re.escape(address) + r"\b", text, re.IGNORECASE):
+                if needle in text[header.end() :]:
+                    return True
+            time.sleep(0.5)
+        return False
+
     def wait(self, address: str, kind: str, after: int = 0, timeout: float = 45.0) -> tuple[str, int]:
         pattern = self.CODE if kind == "code" else self.TOKEN
         deadline = time.monotonic() + timeout
@@ -215,6 +233,46 @@ def main() -> int:
     expect("Admin signs in: 200", admin.call("POST", "/auth/login", {"id": args.admin_email, "password": admin_password}), 200)
     status, me = admin.call("GET", "/auth/me")
     check("GET /auth/me: 200 ADMIN", status == 200 and me.get("account", {}).get("role") == "ADMIN", status, me, "200 ADMIN")
+
+    print("== email templates: an Admin edits password_changed; the next password change sends the edited text (slice 4.7a)")
+    status, listing = admin.call("GET", "/admin/email-templates")
+    kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
+    check(
+        "GET /api/admin/email-templates: 200, the seven templates, password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 7 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        status,
+        listing,
+        "200, 7 templates, password_changed SECURITY",
+    )
+    status, detail = admin.call("GET", "/admin/email-templates/password_changed")
+    # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
+    # can hold one ("a12345").
+    marker = "Walk edit " + run.translate(str.maketrans("0123456789", "ghijklmnop"))
+    edited = expect(
+        "Admin edits password_changed: 200, version 1 (FR-CNT-15)",
+        admin.call(
+            "PUT",
+            "/admin/email-templates/password_changed",
+            {
+                "version": detail.get("template", {}).get("current", {}).get("version"),
+                "subject": f"Techfiesta '26: {marker}",
+                "body": marker + ": your password changed on {{ changed_at }}.",
+                "reason": "Runtime walk: template edit",
+            },
+        ),
+        200,
+    )
+    check("  the saved template is version 1, source ADMIN", edited.get("template", {}).get("current", {}).get("version") == 1 and edited.get("template", {}).get("current", {}).get("source") == "ADMIN", 200, edited, "version 1 ADMIN")
+    since = mail.size()
+    walk_password = f"Walk-{secrets.token_urlsafe(9)}"
+    expect("the participant changes the password: 200", fresh.call("POST", "/auth/password/change", {"current": new_password, "next": walk_password}), 200)
+    check(
+        "the password-changed email carries the edited text, sent with no code change (FR-CNT-15)",
+        mail.has_text(email, marker, since),
+        200,
+        {},
+        "the edited marker in the email to the participant",
+    )
 
     print("== festival calendar: the public payload before and after an Admin sets the dates (slice 4.1)")
     public = Client(args.base, "public")

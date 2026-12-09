@@ -692,6 +692,9 @@ KNOWN_CREATION_CALLS = {
     "events/slugs.py": {"EventSlugAlias.objects.bulk_create"},
     "events/staff.py": {"EventStaffAssignment.objects.create"},
     "notifications/service.py": {"EmailLog.objects.create"},
+    # Slice 4.7a (deliberate addition, plan §12.1, TD-38 pattern): the one writer of template versions. It
+    # creates a version row; no Account is made.
+    "notifications/template_versions.py": {"EmailTemplateVersion.objects.create"},
 }
 
 

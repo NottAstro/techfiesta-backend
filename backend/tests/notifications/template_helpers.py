@@ -1,0 +1,154 @@
+"""TEST-ONLY helpers for the 4.7a email template tests (plan §12).
+
+`ready_row(key)` builds, for every registered template, an account in the state its email needs to be
+current and queues one `PENDING` email: the registry-parametrised tests use it, so a template added by a later
+slice joins them once its builder is added here (the assertion at the end says so).
+"""
+
+from __future__ import annotations
+
+import itertools
+import uuid
+from datetime import timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from apps.accounts.models import (
+    Account,
+    AccountState,
+    OtpPurpose,
+    ParticipantType,
+    PendingProfileChange,
+    Role,
+    SecurityState,
+)
+from apps.notifications import service
+from apps.notifications.models import EmailLog
+from apps.notifications.service import queue_email
+from apps.notifications.templates import Template
+
+CID = uuid.UUID(int=4701)
+_ids = itertools.count(1)
+NEW_ADDRESS = "fresh.address@example.com"
+REJECTION_REASON = "The ID document was unreadable."
+
+
+def person(
+    *,
+    name: str = "Asha Student",
+    role: str = Role.PARTICIPANT,
+    state: str = AccountState.ACTIVE,
+    security: str = SecurityState.NONE,
+) -> Account:
+    n = next(_ids)
+    participant = role == Role.PARTICIPANT
+    return Account.objects.create_account(
+        f"tpl{n}@example.com",
+        password="correct horse battery staple",
+        full_name=name,
+        role=role,
+        participant_type=ParticipantType.EXTERNAL if participant else ParticipantType.STAFF,
+        state=state,
+        security_state=security,
+        unique_user_id=f"TF26-{7000 + n:08d}" if participant and state == AccountState.ACTIVE else None,
+    )
+
+
+def deliver(email_id: int):
+    """`service.deliver` one second after the process clock (a row is due from the database's `now()`)."""
+    return service.deliver(email_id, now=timezone.now() + timedelta(seconds=1))
+
+
+def queue(target, template, *, purpose: str = "", recipient: str | None = None) -> EmailLog:
+    with transaction.atomic():
+        return queue_email(
+            template,
+            account=target,
+            trigger="test.template",
+            correlation_id=CID,
+            purpose=purpose,
+            recipient=recipient,
+        )
+
+
+def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLog]:
+    """An account and a queued email for template `key` that the worker will send."""
+    template = Template(key) if key in Template._value2member_map_ else None
+    assert template is not None, (
+        f"add a builder for template {key!r} to tests/notifications/template_helpers.py"
+    )
+    if template == Template.SIGNUP_OTP:
+        target = person(name=name, state=AccountState.PENDING_OTP)
+        return target, queue(target, template, purpose=OtpPurpose.SIGNUP_VERIFICATION)
+    if template == Template.RESET_OTP:
+        target = person(name=name)
+        return target, queue(target, template, purpose=OtpPurpose.PASSWORD_RESET)
+    if template == Template.PROFILE_OTP:
+        target = person(name=name)
+        PendingProfileChange.objects.create(account=target, field="EMAIL", new_value=NEW_ADDRESS)
+        return target, queue(target, template, purpose=OtpPurpose.EMAIL_CHANGE, recipient=NEW_ADDRESS)
+    if template == Template.STAFF_SETUP_LINK:
+        target = person(
+            name=name,
+            role=Role.VOLUNTEER,
+            security=SecurityState.PENDING_PASSWORD_SETUP,
+        )
+        return target, queue(target, template)
+    if template == Template.EXTERNAL_REJECTED:
+        target = person(name=name, state=AccountState.REJECTED)
+        Account.objects.filter(pk=target.pk).update(approval_reason=REJECTION_REASON)
+        target.refresh_from_db()
+        return target, queue(target, template)
+    target = person(name=name)  # external_approved, password_changed
+    return target, queue(target, template)
+
+
+def admin() -> Account:
+    return person(name="Admin Person", role=Role.ADMIN)
+
+
+def save_version(
+    key: str, subject: str, body: str, *, actor: Account | None = None, reason: str = "Test edit"
+):
+    """Save the next version of a template through the real service; returns the new state."""
+    from apps.audit import service as audit
+    from apps.notifications import template_versions
+
+    actor = actor or admin()
+    current = template_versions.current_state(key).version
+    return template_versions.save(
+        key,
+        expected_version=current,
+        subject=subject,
+        body=body,
+        reason=reason,
+        actor_id=actor.pk,
+        correlation_id=audit.new_correlation_id(),
+    )
+
+
+# --- the API (requests go through the real middleware with CSRF; use pytest.mark.urls probe_urls) -----------
+
+TEMPLATES = "/api/admin/email-templates"
+EMAIL_LOG = "/api/admin/email-log"
+
+
+def template_url(key: str, suffix: str = "") -> str:
+    return f"{TEMPLATES}/{key}{suffix}"
+
+
+def current_version(client, key: str) -> int:
+    return client.get(template_url(key)).json()["template"]["current"]["version"]
+
+
+def put_template(client, key: str, subject: str, body: str, *, reason: str = "Wording", version=None):
+    from tests.festival.fest_helpers import send
+
+    version = current_version(client, key) if version is None else version
+    return send(
+        client,
+        "PUT",
+        template_url(key),
+        {"version": version, "subject": subject, "body": body, "reason": reason},
+    )

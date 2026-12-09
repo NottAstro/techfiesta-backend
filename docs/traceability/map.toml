@@ -1110,13 +1110,29 @@ perm = "Admin (§2.4 Publish announcements)"
 
 [section."13.4"]
 module = "Content (notifications)"
-entity = "PROPOSED: EmailTemplate, EmailLog (TB-12)"
+entity = "EmailTemplateVersion, EmailLog (TB-12)"
 api = "— (outbound email)"
 perm = "System"
 
+[req."FR-CNT-12"]
+entity = "EmailLog (email is the only channel: no SMS, push or WhatsApp component exists)"
+api = "— (outbound email)"
+perm = "System"
+
+[req."FR-CNT-13"]
+entity = "EmailLog; code registry apps.notifications.templates (TemplateSpec, FR_CNT_13_TRIGGERS)"
+api = "— (outbound email)"
+perm = "System"
+
+[req."FR-CNT-14"]
+entity = "EmailLog (recipient, template, template_version, trigger, state, timestamps)"
+api = "GET /api/admin/email-log"
+perm = "Admin (VIEW_FULL_AUDIT)"
+
 [req."FR-CNT-15"]
-api = "PROPOSED: email template CRUD (TB-36)"
-perm = "Admin"
+entity = "EmailTemplateVersion (append-only), code registry"
+api = "GET, PUT /api/admin/email-templates/:key; POST .../reset, .../preview; GET .../versions"
+perm = "Admin (CONFIGURE_PLATFORM)"
 
 [req."FR-CNT-16"]
 entity = "PROPOSED: NotificationPreference (TB-13)"

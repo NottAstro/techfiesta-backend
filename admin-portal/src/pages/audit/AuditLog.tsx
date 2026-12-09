@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { Link } from 'react-router'
 import { AUDIT_EXPORT_FILENAME, EXPORT_TOO_MANY, exportAudit, listAudit } from '../../api/audit'
 import type { AuditFilters, AuditRow } from '../../api/audit'
 import { saveBlob } from '../../api/blobs'
@@ -137,6 +138,9 @@ function AuditPage() {
   return (
     <>
       <PageHeading>Audit log</PageHeading>
+      <p>
+        <Link to="/audit/emails" className="tap-link">Email log</Link>
+      </p>
       <form ref={formRef} onSubmit={onApply} noValidate>
         <Field id="audit-actor" label="Actor" value={draft.actor} onChange={set('actor')} error={err('actor')} hint="An account id, SYSTEM or ANONYMOUS." />
         <Field id="audit-participant" label="Participant" value={draft.participant} onChange={set('participant')} error={err('participant')} hint="An account id." />

@@ -11,6 +11,10 @@ describe('touch targets', () => {
     expect(tableCss).toMatch(/\.table td a\s*\{[^}]*min-height:\s*var\(--tap-min\)/)
   })
 
+  it('gives disclosure toggles (summary) the 44px minimum height (slice 4.7a browser check)', () => {
+    expect(baseCss).toMatch(/(^|\n)summary\s*\{[^}]*min-height:\s*var\(--tap-min\)/)
+  })
+
   it('gives the inline section links the 44px minimum height', () => {
     expect(baseCss).toMatch(/\.inline-item a\s*\{[^}]*min-height:\s*var\(--tap-min\)/)
   })

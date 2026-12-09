@@ -2,7 +2,7 @@
 
 > **Proposed, not started.** Phase 0 (this analysis) is the only phase executed so far. **Each phase below starts only after its own plan has been written and approved by the Team B lead.** Coverage is stated as SRS sections, requirement prefixes and acceptance-test (AT) ranges. The traceability matrix is the authoritative per-requirement list.
 
-> **Status update (2026-12-09, late night):** Phase 2 closed (CP-Z signed, SD-101). Phase 3 accepted (SD-105). Phase 4 in progress on `phase-4/business-modules`: **slices 4.1 (festival configuration), 4.3 (event catalogue and lifecycle core) and 4.15a (retention jobs, 2026-12-10) implemented and verified** (isolated suites, live walk, real browser, independent and adversarial reviews, development-database migrations under SD-107; records in `docs/phase-4/`). Next in the TD-23 order: 4.7a (email template core), then 4.2a, 4.2b. The status lines below are kept as written earlier the same day.
+> **Status update (2026-12-09, late night):** Phase 2 closed (CP-Z signed, SD-101). Phase 3 accepted (SD-105). Phase 4 in progress on `phase-4/business-modules`: **slices 4.1 (festival configuration), 4.3 (event catalogue and lifecycle core), 4.15a (retention jobs) and 4.7a (email template core, 2026-12-10) implemented and verified** (isolated suites, live walk, real browser, independent and adversarial reviews, development-database migrations under SD-107; records in `docs/phase-4/`). Next in the TD-23 order: 4.2a, then 4.2b, 4.4. The status lines below are kept as written earlier the same day.
 >
 > *(Earlier the same night:)* Phase 4 in progress: slice 4.1 implemented and verified; slice 4.3 next.
 >

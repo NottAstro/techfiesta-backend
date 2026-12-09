@@ -396,11 +396,29 @@ A non-Admin caller can tell, from 404 versus 403, whether an account or grant ex
 ## 9b. Events (slice 4.3)
 The event endpoints are documented with the slice (plan `docs/phase-4/4.3-EVENTS-CP0-PLAN.md` section 6). One client rule is fixed here (owner decision SD-108 (2)): an event's `description` is **Markdown source**, never HTML, at most 10,000 characters. Clients render it with **raw HTML disabled** (and must not insert it into the page as HTML), so a description cannot carry script. It is stored and returned exactly as sent (line breaks and tabs kept; other control characters refused).
 
+## 9c. Email templates and the email log (slice 4.7a) — LIVE-PENDING (TD-46; SD-110, SD-111)
+Admin only (`CONFIGURE_PLATFORM` for templates, `VIEW_FULL_AUDIT` for the log); anonymous 401, every other role 403. Not part of Team A's contract. Plan `docs/phase-4/4.7a-EMAIL-TEMPLATES-CP0-PLAN.md` section 6.
+
+| Route | Notes |
+|---|---|
+| `GET /api/admin/email-templates` | Every registered template, in registry order: `key, label, trigger, kind (CREDENTIAL, SECURITY or NOTICE), version, source (BUILT_IN, ADMIN or RESET), valid, changed_at, changed_by` |
+| `GET /api/admin/email-templates/:key` | Placeholders, `rules` (text lines), `built_in {subject, body}`, and `current {version, source, subject, body, valid, problems, changed_at, changed_by, reason}`. `current` always carries the effective text; `problems` is `{field: message}` |
+| `PUT /api/admin/email-templates/:key` | `{version, subject, body, reason}`; a stale `version` or a lost race is `409 VALIDATION_FAILED` with `errors.version`; an unchanged text is `400` "The request changes nothing." |
+| `POST /api/admin/email-templates/:key/reset` | `{version, reason}`: back to the built-in text, as a new version. A template already on its built-in text refuses it as a no-op |
+| `POST /api/admin/email-templates/:key/preview` | `{subject, body}`: the same checks as a save (same `400` errors), rendered with fixed sample values. Writes nothing, sends nothing, mints nothing |
+| `GET /api/admin/email-templates/:key/versions` | The history, newest first; versions are never changed or deleted |
+| `GET /api/admin/email-log` | Every email, newest first. Filters: `template`, `state` (`PENDING`, `SENT`, `FAILED`), `trigger`, `recipient` (exact, ignoring case), `account`, `correlation_id`, `from`, `to` (as in 13a). Rows carry `template_version` (null: the built-in text, or never rendered). No body is ever stored |
+
+- **Template language.** `{{ name }}` only, one pass, from each template's placeholder list; nothing is evaluated, and HTML is sent as typed in a plain-text email (SD-110 (2)).
+- **Guards.** Credential templates (the three code emails and the staff setup link) need their code or link exactly once, in the body only; credential and security templates (the password-changed alert) refuse links, domain names, `@` signs and IP addresses; credential templates refuse runs of four or more digits. A stored name holding a link or such a digit run is left out of every email.
+- **Fallback.** If a stored text fails the running release's checks, the built-in text is sent and the template shows `valid: false`.
+
 ## 10. Emails — what users experience
 - **Only the latest** setup link or code works (SD-81, LIVE-PENDING). Requesting a new signup code, reset code or setup link, setting a password, changing security state, or suspending the account makes any earlier, still-unsent or already-sent credential for that purpose stop working. Clients should tell users to use the **newest** email and not to request repeatedly.
 - Codes and links are minted when the email is sent, not when requested, so an email may arrive a moment after the `200`. Two credential emails in quick succession may be delayed by up to one sweep interval (SD-86, operational).
 - A reset code is sent only to the registered address of an `ACTIVE` account that is not pending setup. A code issued before an account was suspended or moved to pending setup stops working.
 - A reset request is re-checked under the account lock before its code is queued, so a request that races a suspension sends nothing (OD-36 closed by committee decision C-10, 2026-12-09; LIVE-PENDING).
+- An Admin can change the wording of any email (FR-CNT-15). An edit applies at **send** time, so an email queued before the edit is sent with the new text; the email log records which version was used (4.7a ET-15).
 
 ## 11. Rate limits and availability — LIVE
 - Limits are Admin-configurable (7) and fixed-window; `Retry-After` is the seconds left. Scopes: login failures (per address and per account), signups (per address), signup/reset code requests (per account), reset requests (per address and per account), failed code/token checks (per address), wrong current password (per account; also on a profile email/SAP change, 6.7), profile code requests (per account, their own allowance), and a cooling-off lock after repeated wrong codes (per account and purpose; an unknown identifier is locked the same way, so a lock never reveals whether an account exists).

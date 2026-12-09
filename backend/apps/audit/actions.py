@@ -51,6 +51,7 @@ class AuditAction(StrEnum):
     EXHIBIT_CHANGED = "config.exhibit_changed"  # 4.3 (E-20)
     EVENT_CHANGED = "config.event_changed"
     EVENT_STATE_CHANGED = "config.event_state_changed"
+    EMAIL_TEMPLATE_CHANGED = "config.email_template_changed"  # 4.7a (ET-12): an Admin edit or reset
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -68,6 +69,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.ROLE_ASSIGNED,
         AuditAction.CONFIG_CHANGED,
         AuditAction.EVENT_STATE_CHANGED,  # 4.3, SD-106 (6): every lifecycle transition needs a reason
+        AuditAction.EMAIL_TEMPLATE_CHANGED,  # 4.7a, ET-12: every template edit or reset needs a reason
         AuditAction.CORRECTION,
     }
 )

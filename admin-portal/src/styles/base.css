@@ -154,6 +154,13 @@ a {
   align-items: center;
   min-height: var(--tap-min);
 }
+/* A disclosure toggle ("Details", "Show text") is a control too: 24px tall at 360px in the slice 4.7a browser
+   check. Line height, not flex, so the disclosure triangle (a list-item marker) stays. */
+summary {
+  min-height: var(--tap-min);
+  line-height: var(--tap-min);
+  cursor: pointer;
+}
 .inline-item a[aria-current='page'] {
   font-weight: 700;
 }
