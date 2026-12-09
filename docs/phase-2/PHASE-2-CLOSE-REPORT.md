@@ -5,6 +5,15 @@
 - **Decision record:** `docs/reviews/AUTONOMOUS-EXECUTION-STATUS.md`.
 - **Not done:** Phase 2 is **not** closed and nothing is committed. Closing it, ratifying the decisions and committing are the owner's acts.
 
+> **Corrections and current status (2026-12-09 evening; reconciliation TD-02).** The text below is kept as written at 06:49 IST. These corrections supersede it where they differ:
+> - **Commits:** Tasks 4–15, the audit remediation and the decision records are committed locally as `e399a3a`; the Admin Portal as `6a9174f`; CI as `47d15ae`; the test scripts as `d449664` (owner authorisation SD-100; nothing pushed). The Phase 2 fix batch of 2026-12-09 (TD-07 to TD-26) is committed after this correction.
+> - **Tests (§2):** superseded by isolated runs on disposable services (`scripts/test-isolated.sh`): main suite **1,779** then, after the fix batch, see the acceptance package §19; race suite 59, then 67+; 0 failed, 0 skipped, 0 xfail. Ruff format now covers 203 files.
+> - **Requirements (§3):** **78 Tested / 48 Partial / 526 Pending** after the AUD-08 and TD-24 holds (was 84 / 41 / 527). FR-TEAM-3 and FR-TEAM-9 are held Partial (conditional gender field; campus list OD-14); NFR-SEC-5 and AT-SEC-01 are held until the Phase 7 deployment check; FR-API-9 and FR-API-28 rest on infrastructure-scope evidence. Phase 2 full-scope acceptance tests: 61 of 65 (AT-ACC-01 and AT-ACC-10 need Phase 4.6; AT-RBAC-20 and AT-SEC-01 are held).
+> - **Security posture (§4):** "no critical, high or medium findings remain open" was true at 06:49 but not afterwards. The later audit found AUD-01 (HIGH) and AUD-02 to AUD-08 (MEDIUM): all fixed with tests executed. The P1 list (AUD-17, 20, 21, 28, 29, 30, 32, 42, 46, 47), B-01 (new) and SD-98 were fixed in the 2026-12-09 fix batch (TD-07 to TD-21). Still open: **OD-42 (MEDIUM, owner)**; AUD-07 (CI never run: no push authorised); the AUD-05/06 manual browser checks (Phase 3).
+> - **Ratification (§5):** rulings C-1 to **C-25** (not C-24). Under the owner's delegation (SD-99) the technical rulings are recorded as technically decided (TD-25); only the owner-authority items in the acceptance package §19 remain. SD-70 to SD-80 were owner-decided at Task 10 CP-0; SD-81 and SD-83 to SD-87 are accepted technically; SD-82 needs the owner.
+> - **Not CP-Z items:** OD-14 (→ slice 4.1) and OD-04 (→ Phase 5/7).
+> - **The authoritative CP-Z checklist is the acceptance package §19.**
+
 ## 1. Tasks
 
 | Task | Content | Status |
@@ -74,7 +83,7 @@ Every task in this run passed security review and code review, followed by a clo
 
 ## 4. Security posture at close
 
-- **Open findings:** no critical, high or medium findings remain open.
+- **Open findings:** no critical, high or medium findings remain open. *(True at 06:49 IST; superseded: see the corrections block at the top.)*
 - **Fixed during this run:**
   - The OD-36 reset race.
   - The reapplication password guess (now limited per account).

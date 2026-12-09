@@ -218,7 +218,7 @@ Reports stay synchronous unless measurement proves otherwise (NFR-SYS-3).
 - **Interim operational safeguard (R-3, 2026-12-09):**
   - The Redis serving the rate-limit and lockout store (`TF_CACHE_URL`) runs with `maxmemory-policy noeviction`, with memory alerting well before the limit.
   - Every lock key has a lifetime, so any other policy can evict OTP cooling-off locks. At the limit, writes fail and the limiters refuse with 503 (SD-40).
-  - This does not survive a restart without persistence. The durable fix is AUD-33. On 2026-12-09 the owner approved option P2 (a durable lock on the `EmailOtp` row) as the design direction (SD-98); it is not implemented and has no implementation authorisation yet. It must land before Phase 4 adds guessable codes.
+  - This does not survive a restart without persistence. The durable fix is AUD-33. On 2026-12-09 the owner approved option P2 (a durable lock on the `EmailOtp` row) as the design direction (SD-98) and delegated its design and implementation to the team (SD-99). **It is implemented (TD-07, migration `accounts/0004`)**: a lock survives a Redis restart or eviction. The `noeviction` policy stays recommended, because the address limits and the fast-path counters still live in Redis.
 - **Rollback and migrations:** a code rollback never needs ledger or audit deletion (FR-SYS-7). Irreversible migrations run outside registration and festival hours, after a verified backup (FR-SYS-8).
 - **No deployment, paid resource or infrastructure change** happens without the owner's explicit authorisation.
 

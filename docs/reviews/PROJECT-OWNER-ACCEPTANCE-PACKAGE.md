@@ -1848,3 +1848,148 @@ The counts are identical and there is no regression. Run times differ (main 206 
 - **Carried note:** an explicitly set `TF_CACHE_URL` is still used as given, by design. A run that loads `.env` through `--env-file`, with the `.env.example` cache line copied in, would therefore pass the development address through, although nothing connects to it. Option B avoids this.
 
 **CP-Z is not accepted.** We stop here and wait for your next authorisation.
+
+---
+
+## 19. CP-Z sign-off package (2026-12-09, evening)
+
+**This section is the single authoritative CP-Z record (TD-02).** It supersedes the CP-Z lists in §16.3 A, §17.8 and the close report §5. CP-Z is **not** accepted until you sign it.
+
+### 19.1 What happened since §18
+
+- **Governance.** You delegated all technical decisions to the engineering team (SD-99). The team's decisions are recorded as TD-01 to TD-26 in `docs/OPEN_DECISIONS.md` §F, separately from your decisions (SD-nn). You granted four authorisations (SD-100):
+  - standing isolated test runs;
+  - local commits only, never pushed;
+  - the gate Z-4 checks on the development database;
+  - the phase-gate rule: this one sign-off package, and no Phase 4 code before you sign.
+- **Commits** (local, authored per SD-11, no AI trailers):
+
+| Commit | Content |
+|---|---|
+| `f60a689` | Ignore rules |
+| `e399a3a` | Phase 2 Tasks 4–15, the audit remediation and the decision records |
+| `6a9174f` | The Admin Portal |
+| `47d15ae` | CI |
+| `d449664` | The isolated test and runtime-walk scripts |
+| `5b30bd1` | The fix batch below, with the owner-ruling items (recorded in the commit after it) |
+
+- **Fix batch** (TD-07 to TD-26). Each part was designed by the specialists, adjudicated or reviewed by Agent H, and verified on isolated services:
+  - SD-98's durable OTP lockout, together with the new finding B-01.
+  - AUD-17, AUD-20, AUD-21 (technical bounds), AUD-28, AUD-29, AUD-30, AUD-32.
+  - Your decisions SD-96 (implemented; still held for the deployment check) and SD-97 (server side).
+  - B-02 log redaction, OD-41, N-9, M-1, and the test fixes AUD-42, AUD-46, AUD-47 and E-2.
+  - Agent H's review findings H-1 to H-13 were fixed, except H-7 (Low: two raw-connection tests should move to the race suite) and H-11 (Nit, accepted).
+- **Correction to §17–§18 and commit `d449664`:** the runtime walk has **34** steps, not 33. Both walk runs passed 34 of 34. History is not rewritten; this note corrects it.
+
+### 19.2 Evidence (executed on disposable services with `scripts/test-isolated.sh`)
+
+| Check | Result |
+|---|---|
+| Main suite | **1,910 passed**, 0 failed, 0 skipped, 0 errors (217 s; final run 2026-12-09 19:02 IST). Up from 1,779: 131 new tests in the fix batch and the owner-ruling items |
+| Race suite | **67 passed**, 0 failed (16 s). Up from 59: 8 new races (AUD-28, AUD-32, the lockout). The 10 admin-set races built on self-suspension were redesigned for AUD-24 (TD-27) |
+| Static checks | Ruff and format clean (203 files); `manage.py check` clean; `check --deploy` shows only `security.W021` (OD-04); `srs_trace check` OK |
+| Runtime walk over real HTTP | **34 / 34** steps: health, CSRF refusal, signup and OTP, sign-in by email, SAP ID and Unique User ID, role refusal, reset with old-session and old-password refusal, first-Admin setup through the emailed link, staff setup, and a forced reset ending the live session and restricting the next one |
+| Z-4a, development database (authorised) | `migrate --plan`: no planned operations; 9 of 9 migrations applied; `check_db_privileges`: runtime role privileges OK. **Not yet applied there:** the new migration `accounts/0004` (it needs your authorisation; see 19.4 item 10) |
+| Requirements matrix | **79 Tested / 47 Partial / 526 Pending.** Down from 82 / 44 / 526: NFR-SEC-5, FR-API-9, FR-API-28 and FR-TEAM-9 are now Partial (TD-24), and FR-TEAM-50 is now Tested (its hold ended with SD-101) |
+
+### 19.3 Authoritative CP-Z checklist
+
+| # | Condition | Status | Closed by |
+|---|---|---|---|
+| Z-1 | P-7 decided; AUD-01 fixed | **Done** | — |
+| Z-2 | Statuses honest (AUD-08, TD-24) | **Done** | — |
+| Z-3 | Both suites green on isolated services | **Done** (19.2) | — |
+| Z-4a | Development-database checks | **Done** (19.2) | — |
+| Z-4b | Runtime walk over real HTTP | **Done**: 34/34 on an isolated live stack (TD-03; the development worker still runs older code) | — |
+| Z-5a | Technical rulings and SD acceptances recorded under the delegation | **Done** (TD-25) | — |
+| Z-5b / Z-6 / N-2 | Your rulings on the business items in 19.4 | **Done**: all nine approved as recommended (SD-101); item 8 (FR-TEAM-11 freeze) and item 9 (N-2 test) implemented and verified | — |
+| Z-7 | The P1 fixes | **Done**, not just scheduled (TD-07 to TD-21) | — |
+| Z-8 | Every later-phase gate recorded (19.5) | **Done** | — |
+| Z-9 | Carried acceptance tests recorded: AT-ACC-01, AT-ACC-10 (→ 4.6a), AT-ACC-13 (→ 4.6b), AT-ACC-17 (→ 4.4 / 4.6 / 4.12), AT-RBAC-10 (→ 4.8), AT-RBAC-20 (→ 4.3 / 4.8 scope), AT-SEC-01 (→ Phase 7 deployment check), AT-SEC-06 (→ 4.8), AT-SEC-08 (→ Phase 7) | **Done** (recorded) | — |
+| Z-10 | Stale documents corrected | **Done**: the close report correction block, the roadmap status lines and the revised Phase 4 plan, and this section | — |
+| Z-11 | The authentication contract ready for Team A (`docs/api/CONVENTIONS.md` v1), with the OD-04 parts marked provisional | **Ready**. You decide when to send it to Team A | You (sending) |
+| Z-12 | Commits under SD-11 | **Done** (local; no push authorised) | — |
+| Z-13 | **CP-Z sign-off** | **Signed** on the condition you set in SD-101: items 8 and 9 implemented and the isolated re-verification green (19.2). See 19.8 | — |
+
+### 19.4 Your rulings needed for CP-Z (each with the team's recommendation)
+
+These are business or SRS-deviation items. Under SD-99 they stay yours.
+
+| # | Item | Recommendation | Why |
+|---|---|---|---|
+| 1 | Ruling C-1 (OD-33): revoking a permission ends the holder's sessions; granting it or letting it expire does not | Ratify | Follows NFR-SEC-2 over FR-RBAC-16; add to the errata list (OD-24) |
+| 2 | Ruling C-2 (OD-34) with B-21: the permission catalogue; an Event Coordinator may grant PROCTOR to Volunteers only; no self-grant | Ratify and confirm B-21 | Who may grant to whom is a workflow rule |
+| 3 | Ruling C-9 (OD-35): issuing a temporary password supersedes a pending setup link | Ratify | Departs from FR-RBAC-14d's literal wording; errata list |
+| 4 | Ruling C-13 P-4: the current password is required to change email or SAP ID | Ratify | Adds a user step beyond FR-TEAM-50, and mitigates OD-42 |
+| 5 | SD-82: no forced reset while an account is `PENDING_PASSWORD_SETUP` | Confirm | Narrows FR-RBAC-14l's "any staff account" |
+| 6 | OD-38 P-2: email and SAP ID changes only for `ACTIVE` accounts with security state `NONE` | Option (a), as built | Pending applicants change identity through reapplication |
+| 7 | OD-38 P-3: institution and city are not self-editable | Option (a), as built | The Admin checked them against the ID document |
+| 8 | FR-TEAM-11: direct-field edits while `PENDING_APPROVAL` | **Freeze** them, so an approval covers exactly what the Admin saw | A small change, implemented and re-verified before sign-off |
+| 9 | N-2: an Admin credential issue clears `FORCE_PASSWORD_RESET`, which contradicts OD-30's wording | Amend OD-30: Admin credential issue is a second clearing path (the compromised password is replaced, so its holder gains nothing); add a test | The code is safe; the record must match it |
+| 10 | Authorise applying migration `accounts/0004` (one nullable column and one CHECK) to the **development** database as the owner role | Authorise | Without it the development stack cannot run the new lockout code |
+
+### 19.5 Carried to later gates (not CP-Z; recorded)
+
+- **Before Phase 3 acceptance:**
+  - AUD-24: the server also refuses self-suspension and self-demotion. Recommended **yes**; your ruling.
+  - Hide the self-actions in the portal using `is_self`.
+  - The manual Chrome and screen-reader checks.
+  - The seven-role demonstration.
+  - N-8: a minimal staff lookup for SideQuest Managers (technical).
+- **Before Phase 4 slices 4.1 and 4.3 start:** O-1 to O-3 (below) and OD-14 (the campus list).
+- **Before real participant data:**
+  - OD-42 (notice to the old address; recommended: a masked notice);
+  - N-4 (NMIMS email domain), N-5 (expiry of unverified accounts);
+  - the SD-90 and SD-92 readings, and SD-92's institutional requirements;
+  - SD-94's open items (recommended: keep `source_address` as documented security data);
+  - AUD-21 tier B: tighter business ranges for the security settings. Agent B's recommended ranges:
+    - OTP validity 1–60 min; OTP failures before cooling-off 3–10; cooling-off 5–1,440 min;
+    - reset token 5–60 min; setup link 1–168 h; temporary password 1–72 h;
+    - staff session 5–480 min; participant session 30–43,200 min;
+    - login failures per account 3–20; reset requests per account 1–10; per-address limits up to 10,000 (shared campus networks);
+    - ID document 1–10 MiB.
+- **Before real staff use:** N-7, and SD-97 (b), the institutional sole-Admin recovery process.
+- **Before slice 4.8:** N-6 (recommended: suspension revokes grants).
+- **Phase 7 / deployment:** OD-02, OD-03, OD-04, OD-22; NFR-SEC-5 and AT-SEC-01 at the deployment check; Redis `noeviction` at the provider; the first CI run (needs a push authorisation).
+- **Low and technical, scheduled:** H-7; database timeouts and a deadlock retry with slice 4.4 (TD-22).
+
+### 19.6 To start Phase 4 after CP-Z (asked now, so no extra round)
+
+| # | Question | Recommendation |
+|---|---|---|
+| O-1 | 4.1, DP-12: public festival pages for a signed-in pending or rejected applicant | Answer exactly as for an anonymous visitor; accounts in a security state stay refused (FR-RBAC-14p) |
+| O-2 | 4.3: what a scoped Event Coordinator may edit on their events | Schedule slots and venues only; state, windows, roster lock, fee, capacity, eligibility, coin rewards and slug stay Admin-only (§2.2.4) |
+| O-3 | 4.3: what moves an event through its lifecycle | Explicit Admin actions only, except result submission by the Event Coordinator (RESULTS_PENDING) and Admin finalisation; nothing moves on a timer; LIVE gates event check-in only, not SideQuest lab check-in |
+| OD-14 | The official NMIMS campus list | Supply it. Recommended: "Other" as a plain list entry with no free text |
+
+### 19.7 What signing CP-Z means
+
+You accept Phase 2 as complete with:
+- the rulings in 19.4;
+- the carried items in 19.5 recorded as later-phase gates;
+- the evidence in 19.2.
+
+The team then:
+- records your rulings as SD-nn;
+- implements item 8 (and item 9's test) and re-verifies;
+- commits;
+- creates the Phase 4 branch from the tip.
+
+Phase 4 starts with slices 4.1 and 4.3 (TD-23), and stops before Phase 5 as you require.
+
+### 19.8 Record of the CP-Z sign-off (2026-12-09)
+
+- **Your decision:** SD-101, at 18:46 IST: "Approve all, sign on green". The condition was items 8 and 9 implemented and the isolated re-verification green.
+- **Condition met** at about 19:06 IST:
+  - main suite 1,910 passed; race suite 67 passed; static checks clean; runtime walk 34/34 (19.2);
+  - migration `accounts/0004` applied to the development database under SD-102, then `migrate --plan` showed nothing pending and the privilege check passed.
+- **Phase 2 is accepted (CP-Z signed).** The remaining items are later-phase gates (19.5), not Phase 2 conditions.
+- **Also decided in the same round:** SD-102 (migration 0004 on the development database), SD-103 (O-1 to O-3, to start Phase 4), SD-104 (AUD-24).
+- **AUD-24 is implemented on the server.** Hiding the actions in the portal is Phase 3 work.
+- **Anomaly recorded:** in one intermediate run, a single test's setup stalled for 428 seconds. The same 90 tests re-ran in 5 seconds, and the final run had no stall. It is treated as an environmental pause; there is no evidence of a leaked lock.
+- **Next** (SD-100 (2), TD-06, TD-23):
+  - create the Phase 4 branch from the tip;
+  - finish Phase 3 (the items in 19.5);
+  - start Phase 4 with slices 4.1 and 4.3;
+  - stop before Phase 5.
+

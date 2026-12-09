@@ -2,6 +2,8 @@
 
 > **Proposed, not started.** Phase 0 (this analysis) is the only phase executed so far. **Each phase below starts only after its own plan has been written and approved by the Team B lead.** Coverage is stated as SRS sections, requirement prefixes and acceptance-test (AT) ranges. The traceability matrix is the authoritative per-requirement list.
 
+> **Status update (2026-12-09):** Phases 0–1 accepted. Phase 2 functionally complete, fix batch done, **CP-Z pending the owner's sign-off** (acceptance package §19). Phase 3 (Admin Portal, P3-A to P3-E) built and committed, exit checks pending. Phase 4 planned (revised slice plan below, TD-23); **no Phase 4 code before CP-Z** (SD-100 (4)). Technical decisions are delegated to the team (SD-99) and recorded as TD-nn in `OPEN_DECISIONS.md` §F.
+
 **Conventions for every phase**
 - A local feature branch per phase. Small commits. Tests green before every commit. No push, merge to `main`, deployment or paid resource without explicit approval.
 - **Definition of done for a requirement:** implemented, tested (a test named after its AT, or an engineering test where the matrix says `No SRS AT`), and visible as `Tested` in a freshly rendered matrix.
@@ -48,6 +50,7 @@
 > - **Still open, not blocking:** OD-14 (campus list, owner to supply), OD-02, OD-03, OD-04, OD-15.
 > - **Progress (2026-12-08):** Tasks 0–3 committed (`847fb22`, `cd4fb48`, `fa0910b`, `f8bd108`). Tasks 4–8 **accepted** at the consolidated milestone review (SD-45; record in `docs/phase-2/PROGRESS-LOG-TASKS-4-8.md`), not yet committed. Task 9 **accepted** at its final review (2026-12-08; SD-65 to SD-69, including the SD-62 fix; `docs/phase-2/TASK-9-IMPLEMENTATION-PLAN.md`), not yet committed. Task 10: CP-0 approved (D-1 to D-11, recorded as SD-70 to SD-80); T10-A to T10-E implemented, and the T10-D remediation (SD-81 to SD-87) implemented and reviewed, all uncommitted; Task 10 acceptance pending. Task 11 blocked by OD-33 and OD-34. Tasks 12–15 not started.
 > - **Progress (2026-12-09, autonomous run):** Tasks 10–15 done. Task 10 is committee-recommended; Tasks 11–14 are committee-accepted with conditions. The suite stands at 1690 passed plus 59 committed races. Phase 2 is **functionally complete; CP-Z owner sign-off pending** (`docs/phase-2/PHASE-2-CLOSE-REPORT.md`). Everything from Task 4 on is uncommitted.
+> - **Progress (2026-12-09, evening):** local commits `e399a3a` (Tasks 4–15 + remediation), `6a9174f` (Admin Portal), `47d15ae` (CI), `d449664` (isolated test and runtime-walk scripts), then the fix batch (TD-07 to TD-26: SD-98 durable OTP lockout with B-01, AUD-17/20/21/28/29/30/32, SD-96, SD-97 server side, B-02, OD-41, N-9, M-1, test fixes). Isolated runs: see the acceptance package §19. Gate Z-4: development database checks passed; runtime walk 34/34 on an isolated live stack (TD-03). Exit note: the full-scope ATs carried to Phase 4 (AT-ACC-01, 10, 13, 17; AT-RBAC-10, 20; AT-SEC-01, 06, 08) are listed in §19 of the package.
 
 - **Objective:** the complete identity and access layer, including the security-critical behaviours of SRS §2.5 and §6.2.3.
 - **Blocked by:** OD-11, OD-12, OD-14 (seed data only), OD-04 (cookie domain for Team A; dev unaffected), OD-02 and OD-03 (production only).
@@ -76,6 +79,7 @@
 - **Objective:** the React + TypeScript + Vite SPA shell that later modules plug into.
 - **Blocked by:** Phase 2.
 - **Progress (2026-12-09):** started under committee ruling C-22, bounded: frontend only, and Phase 2 stays formally open until CP-Z. Plan: `docs/phase-3/PHASE-3-IMPLEMENTATION-PLAN.md`. P3-A (scaffold, API client, auth) and P3-B (credential flows, shell, My activity) are committee-accepted; P3-C is in progress.
+- **Progress (2026-12-09, evening):** P3-A to P3-E committee-accepted and committed (`6a9174f`; vitest 470/470, build 304 kB). Remaining for the Phase 3 exit: the live seven-role demo on desktop and phone; manual Chrome and screen-reader checks (AUD-05/06/22); hiding self-actions on the Admin's own row using `is_self` (SD-97); reason helper text (SD-93); the in-authority staff lookup for SideQuest Managers (N-8).
 - **Deliverables:**
   - Login and the forced-password-change flow (driven by `/me`).
   - Role-aware navigation.
@@ -89,6 +93,8 @@
 - **Exit:** a staff member can sign in, complete setup and see only their role's modules, on desktop and phone.
 
 ## Phase 4 — Business modules (dependency order)
+
+> **Superseded ordering (2026-12-09, TD-23).** The table below is the original Phase 4 plan, kept for history. The adopted sequence is the **revised slice plan** at the end of this section: content 4.2 is split around events, 4.6 and 4.8 are split into reviewable sub-slices, email templates come before registration, the event lifecycle tail and the NFR-PRIV-3 retention and purge work have owning slices, and the expiry cut-off moves into the ledger core.
 
 Each slice delivers models, migrations, services, APIs, capabilities, portal screens and tests together. Each slice gets its own approved plan.
 
@@ -108,6 +114,38 @@ Each slice delivers models, migrations, services, APIs, capabilities, portal scr
 | 4.12 Redemption and vendors | Vendor QR, hold-and-code flow, inventory, settlement | 4.4 | §11 (FR-RDM-*) · AT-RDM-01–20; AT-RBAC-13; AT-API-01, 02 (redemption) |
 | 4.13 Accommodation | Settings, applications, capacity holds, payment, warden export | **OD-15, OD-19** | §12 (FR-ACM-*) · AT-ACM-01–18 |
 | 4.14 Analytics, reconciliation, exports | Dashboard, funnels, oversight, circulation, reconciliation, close-out, exports | all above | §14 (FR-ANL-*, NFR-ANL-1); FR-AUD-6; FR-SEC-2, 3 · AT-ANL-01–09; AT-AUD-01, 03, 05; AT-SEC-09 |
+
+**Revised slice plan (TD-23, adopted 2026-12-09; execution order).** Sizes are approximate (FR/AT). Owner-blocking items are business rules only; everything else is a technical decision (SD-99).
+
+| # | Slice (was) | Scope | Depends on | Owner-blocking | FR/AT |
+|---|---|---|---|---|---|
+| 1 | 4.1 Festival configuration (+FR-CNT-4/5) | §1.5, §4.5, §13.2; FR-SYS-4–6, FR-CFG-12–15, FR-API-16/17 | CP-Z | O-1 (pending sessions on public pages, DP-12); OD-14 data | 11/3 |
+| 2 | 4.3 Event catalogue and lifecycle core | §4.1–4.4, §4.6 to LIVE; FR-CFG-1–11, 16–17 (blocker registry), FR-RBAC-6, FR-RBAC-3c event scope | 4.1 | O-2 (Coordinator edit scope), O-3 (lifecycle triggers) | 18/4 |
+| 3 | 4.15a Retention jobs (new) | NFR-PRIV-3 part: SD-90 (30 days), SD-92 (90 days) | CP-Z | SD-90/92 readings | 1/0 |
+| 4 | 4.7a Email template core (from 4.7) | §13.4: FR-CNT-12–15 | CP-Z | — | 4/2 |
+| 5 | 4.2a Sponsors, speakers, FAQ, cache (from 4.2) | §13.1, 13.5–13.7; FR-CNT-1–3, 17–26; FR-API-10 | 4.1 | — | 15/2 |
+| 6 | 4.2b Event feed and schedule (from 4.2) | §15.3: FR-API-13, 14, 18, 19 (FR-API-15 completes in 4.6a) | 4.3, 4.2a | — | 6/4 |
+| 7 | 4.4 Ledger core (+ FR-TOP-17, 19–21 cut-off) | §3.3; FR-LDG-1–20; FR-DATA-5–8; TD-22 timeouts and retry | 4.1 | OD-05; O-5 (approval threshold) | 37/16 |
+| 8 | 4.5 Payments core | §3.1–3.2; FR-PAY-1–11; FR-API-6, 23, 24 | 4.1 | OD-01 (live keys only) | 14/6 |
+| 9 | 4.6a Checkout validation and capacity reservation | §5.1–5.2, 5.2a to AWAITING_PAYMENT, §5.4 | 4.3 | OD-18 (expiry half) | 35/21 |
+| 10 | 4.6b Payment confirmation, Base Coins, QR issue | §5.2a PAID/FAILED, §5.3, §5.5, §5.6 | 4.4, 4.5, 4.6a, 4.7a | OD-18 (retry half) | 21/9 |
+| 11 | 4.6c Teams, lookup, invitations | §6.4–6.6, 6.8, 6.9; FR-TEAM-20–39, 46–52 | 4.6b; SD-98 (done) | OD-13, OD-27 | 32/23 |
+| 12 | 4.6d Roster lock, VOID, Admin cancellation | §6.7, §5.8 | 4.6c | O-6 (roster intervention), O-7 (event cancellation) | 12/9 |
+| 13 | 4.6e Check-in and attendance | §5.7; FR-API-31a/31b | 4.6b, Phase 3 QR component | — | 11/2 |
+| 14 | 4.6f Results, finalisation, settlement | §5.9; RESULTS_PENDING→ADMIN_FINALIZED→SETTLED | 4.6d | O-8 (SETTLED trigger) | 8/1 |
+| 15 | 4.7b Announcements and preferences | §13.3; FR-CNT-6–11, 16 | 4.7a, 4.6b | — | 7/4 |
+| 16–20 | 4.8a–e SideQuest: lab operations; import and validation; flags, review, rewards; leaderboards and settlement; Mystery Quest | §7 | 4.6b, 4.4 | OD-16, OD-17, OD-20, OD-26 | 115/74 |
+| 21 | 4.9 Challenges | §8 | 4.8c, 4.8e | OD-09 | 40/24 |
+| 22 | 4.10 Predictions | §9 | 4.4, 4.3 | OD-07 | 22/17 |
+| 23 | 4.11a Top-up purchase | §10.1–10.3, 10.5 | 4.4, 4.5, 4.7a | (OD-05) | 21/15 |
+| 24 | 4.12 Redemption, inventory, vendors | §11 | 4.4; SD-98 (done) | — | 32/26 |
+| 25 | 4.11b Expiry sweep and stock guard | FR-TOP-6a–c, 18, 20 | 4.11a, 4.12 | OD-06, OD-08 | 6/6 |
+| 26 | 4.13 Accommodation | §12 | 4.5, 4.7a | OD-15, OD-19 | 30/18 |
+| 27 | 4.14a Dashboard, funnels, oversight, circulation | §14.1–14.4 | 4.6f, 4.8c, 4.12 | — | 18/8 |
+| 28 | 4.14b Reconciliation, close-out, exports | §14.5–14.6 | all above | — | 10/11 |
+| 29 | 4.15b Export and purge (new) | NFR-PRIV-3; SD-91, SD-94 | 4.14b | O-9 (SD-94 open items) | 1/0 |
+
+Lifecycle ownership: LIVE is built in 4.3 and consumed by check-in (4.6e); RESULTS_PENDING to SETTLED is built in 4.6f and consumed by close-out (4.14b); the FR-CFG-17 blocker registry is built in 4.3 and filled by 4.6c, 4.8c, 4.10 and 4.12. The FR-API-31 critical path (Team A items 1, 2, 3, 10) completes with 4.6c.
 
 **Exit for Phase 4:** every AT in each slice passes, and each slice's `No SRS AT` requirements have engineering tests.
 
