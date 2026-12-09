@@ -51,6 +51,11 @@ def effective_grants(account: Account, *, now: datetime | None = None) -> QueryS
     )
 
 
+def effective_grant_ids(account: Account, *, now: datetime) -> set[int]:
+    """The ids of the grants that count for `account` at `now`: `effective_grants`, no second rule (M-1)."""
+    return set(effective_grants(account, now=now).values_list("pk", flat=True))
+
+
 def has_permission(account: Account, permission: str, *, now: datetime | None = None) -> bool:
     return effective_grants(account, now=now).filter(permission=permission).exists()
 

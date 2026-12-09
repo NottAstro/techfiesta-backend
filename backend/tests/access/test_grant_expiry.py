@@ -96,8 +96,10 @@ def test_the_sweep_writes_exactly_one_audit_row_per_lapse_and_never_again():
 
     for grant, holder_account in ((one, holder), (two, other)):
         row = grant_audits(grant.pk, AuditAction.PERMISSION_EXPIRED).get()
-        assert (row.actor_id, row.actor_role, row.participant_id) == (None, "SYSTEM", holder_account.pk)
+        # N-9: a staff holder is not the audit participant; the holder is in metadata
+        assert (row.actor_id, row.actor_role, row.participant_id) == (None, "SYSTEM", None)
         assert row.metadata == {
+            "holder_account_id": holder_account.pk,
             "account_id": holder_account.pk,
             "permission": grant.permission,
             "expires_at": grant.expires_at.isoformat(),
@@ -122,7 +124,7 @@ def test_the_sweep_ignores_revoked_grants_and_skips_one_already_audited():
         actor=audit.SYSTEM,
         correlation_id=audit.new_correlation_id(),
         target=("permission_grant", str(audited.pk)),
-        participant=audited.account,
+        # N-9: no participant for a staff holder
     )
     assert services.record_expired_grants() == 1
     assert not grant_audits(revoked.pk).exists()

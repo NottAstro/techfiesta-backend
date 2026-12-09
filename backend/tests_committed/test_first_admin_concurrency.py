@@ -12,9 +12,10 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from django.db import transaction
 
+from apps.accounts import admin_set
 from apps.accounts.models import Account, AccountState, Role, SecurityState
-from apps.accounts.services import staff_accounts
 from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
 from tests_committed.race import command, committed, race
@@ -62,18 +63,31 @@ def _volunteer() -> int:
     )
 
 
+def _membership_change(pk: int, **fields):
+    """A membership change made under the active-Admin lock, the way every membership operation takes it.
+
+    While the only Admin is still awaiting password setup, no account can act through the API: a
+    `PENDING_PASSWORD_SETUP` account cannot hold a session, and since AUD-30 the staff services also refuse
+    such an actor after re-reading it (`services/actors.py`). The race these tests guard, that a setup-link
+    reissue waits on the lock and re-checks "exactly one Admin" afterwards, is therefore exercised with the
+    change applied directly under the same lock rather than through a service call by the pending Admin."""
+
+    def change():
+        with transaction.atomic():
+            admin_set.lock_admin_set()
+            Account.objects.filter(pk=pk).update(**fields)
+            return Account.objects.get(pk=pk)
+
+    return change
+
+
 def test_a_reissue_waiting_for_a_promotion_is_refused_because_two_admins_now_exist(monkeypatch, observer):
     admin = _pending_first_admin()
     volunteer = _volunteer()
+    change = _membership_change(volunteer, role=Role.ADMIN)
 
     def promote():
-        return staff_accounts.change_role(
-            volunteer,
-            role=Role.ADMIN,
-            reason="race",
-            actor=Account.objects.get(pk=admin.pk),
-            source_address=None,
-        ).role
+        return change().role
 
     results = race(monkeypatch, observer, promote, command(email=admin.email, reissue_setup_link=True))
     assert results["first"] == ("ok", Role.ADMIN)
@@ -87,15 +101,10 @@ def test_a_reissue_waiting_for_a_promotion_is_refused_because_two_admins_now_exi
 def test_a_promotion_waiting_for_a_reissue_proceeds_after_it(monkeypatch, observer):
     admin = _pending_first_admin()
     volunteer = _volunteer()
+    change = _membership_change(volunteer, role=Role.ADMIN)
 
     def promote():
-        return staff_accounts.change_role(
-            volunteer,
-            role=Role.ADMIN,
-            reason="race",
-            actor=Account.objects.get(pk=admin.pk),
-            source_address=None,
-        ).role
+        return change().role
 
     results = race(monkeypatch, observer, command(email=admin.email, reissue_setup_link=True), promote)
     assert results["first"][0] == "ok" and "A new setup link has been queued" in results["first"][1]
@@ -109,16 +118,13 @@ def test_a_promotion_waiting_for_a_reissue_proceeds_after_it(monkeypatch, observ
 def test_a_reissue_waiting_for_a_suspension_sees_the_suspended_admin_and_refuses(monkeypatch, observer):
     admin = _pending_first_admin()
 
+    change = _membership_change(admin.pk, state=AccountState.SUSPENDED)
+
     def suspend():
-        return staff_accounts.suspend(
-            admin.pk, reason="race", actor=Account.objects.get(pk=admin.pk), source_address=None
-        ).state
+        return change().state
 
     results = race(monkeypatch, observer, suspend, command(email=admin.email, reissue_setup_link=True))
-    assert results["first"] == (
-        "ok",
-        AccountState.SUSPENDED,
-    )  # a pending Admin is not active, so no guard (D-1)
+    assert results["first"] == ("ok", AccountState.SUSPENDED)
     assert results["second"] == (
         "refused",
         "The Admin account is not an active staff account; nothing was changed.",

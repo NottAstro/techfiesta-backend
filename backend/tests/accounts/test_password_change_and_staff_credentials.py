@@ -12,7 +12,6 @@ import threading
 import time
 from datetime import timedelta
 
-import psycopg
 import pytest
 from django.conf import settings
 from django.core import mail
@@ -33,6 +32,7 @@ from apps.accounts.services import password as password_service
 from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
 from tests.accounts.auth_api import PASSWORD, Api, account, refused
+from tests.db_guard import connect_guarded
 from tests.security.routes import walk
 
 pytestmark = pytest.mark.django_db
@@ -443,8 +443,8 @@ def _params() -> dict:
 
 def test_a_reset_token_consumed_concurrently_is_refused_to_the_second_caller_and_writes_nothing():
     token = "race-token-" + "x" * 40
-    observer = psycopg.connect(**_params(), autocommit=True)
-    holder = psycopg.connect(**_params())
+    observer = connect_guarded(**_params(), autocommit=True)
+    holder = connect_guarded(**_params())
     for conn in (observer, holder):
         conn.execute("SET lock_timeout = '10s'")
     holder.commit()

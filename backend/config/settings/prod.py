@@ -1,7 +1,7 @@
 """Production settings. Every secret is required from the environment; the process fails fast without it."""
 
 from .base import *  # noqa: F403
-from .base import MIDDLEWARE, env, parse_trusted_proxy_count
+from .base import MIDDLEWARE, env, parse_trusted_proxy_count, secure_proxy_ssl_header
 
 DEBUG = False
 
@@ -10,11 +10,13 @@ DEBUG = False
 MIDDLEWARE = ["apps.core.middleware.RejectInsecureRequestMiddleware", *MIDDLEWARE]
 SECURE_SSL_REDIRECT = True
 
-# TLS terminates at the platform load balancer, which sets X-Forwarded-Proto (ARCHITECTURE §14).
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 # The proxy topology must be stated, not assumed (OD-22): per-address rate limits and the audit source address
 # depend on it. 0 = no proxy in front (REMOTE_ADDR); N = N trusted proxies append to X-Forwarded-For.
 TRUSTED_PROXY_COUNT = parse_trusted_proxy_count(env("TF_TRUSTED_PROXY_COUNT"))
+# TLS terminates at the platform load balancer (ARCHITECTURE §14). SD-96: X-Forwarded-Proto is trusted only
+# when a trusted proxy is stated; that proxy must OVERWRITE the header and the app must be reachable only
+# through it.
+SECURE_PROXY_SSL_HEADER = secure_proxy_ssl_header(TRUSTED_PROXY_COUNT)
 # The rate-limit store is mandatory in production (SD-42): fail at startup, not at the first login.
 # base.py has already built the Redis entry from the same variable.
 CACHE_URL = env("TF_CACHE_URL")

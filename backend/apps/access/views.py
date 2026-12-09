@@ -67,7 +67,8 @@ class AccountGrantsView(APIView):
     their authority (C-6), so they can revoke a grant they did not make.
 
     `status` is computed from the grant row alone (revoked, expired or active). A grant held by a suspended or
-    otherwise ineligible holder can show ACTIVE here while `selectors.effective_grants` does not count it."""
+    otherwise ineligible holder can show ACTIVE here while `selectors.effective_grants` does not count it.
+    `effective` (M-1) says whether the grant counts now, taken from that same selector."""
 
     permission_classes = [IsAuthenticated, CanGrantProctor]
 
@@ -84,4 +85,7 @@ class AccountGrantsView(APIView):
         page = paginator.paginate_queryset(
             selectors.grants_of(target.pk, permissions=permissions, now=now), request, view=self
         )
-        return paginator.get_paginated_response([grant_payload(grant, now=now) for grant in page])
+        counting = selectors.effective_grant_ids(target, now=now)  # M-1: the one effective-grant rule
+        return paginator.get_paginated_response(
+            [grant_payload(grant, now=now, effective=grant.pk in counting) for grant in page]
+        )

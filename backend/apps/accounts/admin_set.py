@@ -13,10 +13,14 @@ token or other row lock, never after one) and holds it until commit or rollback:
 | Suspending, reinstating, changing a role | `services/staff_accounts` |
 | Initial password setup | `services/password.complete_setup` |
 | Setup link or temporary password issue | `services/staff_credentials.issue_credentials` |
+| Forced reset (AUD-30, AUD-32) | `services/staff_credentials.force_reset` |
 | `create_first_admin` (Task 10, T10-D) | management command |
 
-Forced reset, password change and reset completion never change membership (their account already counts,
-before and after), so they do not take it.
+Forced reset never changes membership either, but it takes the lock (AUD-32, AUD-30): it locks a staff row
+that membership operations lock and its audit insert takes KEY SHARE on the acting Admin (deadlock, AUD-32),
+and it reduces an Admin's authority, which the AUD-30 actor re-read relies on being serialised. Password
+change and reset completion never change membership (their account already counts, before and after), so they
+do not take it.
 
 **Guard (TB-69, D-7):** under the lock, an operation that would take an active Admin out of the set first
 counts the other active Admins; if there are none, it is refused 409 `VALIDATION_FAILED` and writes nothing.

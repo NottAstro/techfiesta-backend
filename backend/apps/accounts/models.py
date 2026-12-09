@@ -250,11 +250,18 @@ class EmailOtp(models.Model):
     expires_at = models.DateTimeField()
     consumed_at = models.DateTimeField(null=True, blank=True)
     attempt_count = models.IntegerField(default=0)
+    # SD-98: the durable copy of the failure run (survives the loss of the Redis counter). A failure continues
+    # the run while it is less than one cooldown after `last_failed_at`; NULL means no failure in the run.
+    last_failed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(db_default=Now())
     source_address = models.GenericIPAddressField(null=True, blank=True)
 
     class Meta:
         constraints = [
+            models.CheckConstraint(
+                condition=Q(last_failed_at__isnull=True) | Q(attempt_count__gte=1),
+                name="accounts_emailotp_failed_at_has_count",
+            ),
             models.CheckConstraint(
                 condition=Q(purpose__in=OtpPurpose.values), name="accounts_emailotp_purpose_valid"
             ),

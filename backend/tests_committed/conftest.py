@@ -14,12 +14,12 @@ pytest-django. The safeguards below refuse every way of running them against any
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
-import psycopg
 import pytest
 from django.db import connection
+
+from tests.db_guard import assert_throwaway_database, connect_guarded
 
 HERE = Path(__file__).resolve().parent
 
@@ -76,24 +76,11 @@ def raw_params() -> dict:
 @pytest.fixture
 def observer(db):
     """An autocommit connection outside the test's transaction: it sees what the workers commit."""
-    conn = psycopg.connect(**raw_params(), autocommit=True)
+    conn = connect_guarded(**raw_params(), autocommit=True)
     try:
         yield conn
     finally:
         conn.close()
-
-
-def assert_throwaway_database(conn) -> str:
-    """The connection must be to pytest-django's throwaway database, never the development one."""
-    name = conn.execute("SELECT current_database()").fetchone()[0]
-    development = os.environ.get("TF_DB_NAME")
-    if not name.startswith("test_") or name == development:
-        pytest.exit(
-            f"refusing raw writes: connected to {name!r}, which is not a throwaway test_* database "
-            f"distinct from the development database {development!r}",
-            returncode=3,
-        )
-    return name
 
 
 @pytest.fixture(autouse=True)

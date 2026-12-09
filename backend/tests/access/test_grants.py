@@ -307,15 +307,18 @@ def test_grant_and_revoke_are_audited_with_participant_metadata_and_reason():
     expiry = (timezone.now() + timedelta(hours=2)).replace(microsecond=0)
     grant_id = do_grant(api, holder, "SIDEQUEST_REVIEW", expires_at=expiry.isoformat()).json()["grant"]["id"]
     entry = grant_audits(grant_id, AuditAction.PERMISSION_GRANTED).get()
-    assert (entry.actor_id, entry.actor_role, entry.participant_id) == (admin.pk, "ADMIN", holder.pk)
+    # N-9: a staff holder is not the audit participant; the holder is in metadata
+    assert (entry.actor_id, entry.actor_role, entry.participant_id) == (admin.pk, "ADMIN", None)
     assert entry.metadata == {
+        "holder_account_id": holder.pk,
         "account_id": holder.pk,
         "permission": "SIDEQUEST_REVIEW",
         "expires_at": expiry.isoformat(),
     }
     do_revoke(api, grant_id, reason="Not needed")
     revoked = grant_audits(grant_id, AuditAction.PERMISSION_REVOKED).get()
-    assert (revoked.reason, revoked.participant_id, revoked.actor_id) == ("Not needed", holder.pk, admin.pk)
+    assert (revoked.reason, revoked.participant_id, revoked.actor_id) == ("Not needed", None, admin.pk)  # N-9
+    assert revoked.metadata["holder_account_id"] == holder.pk
     assert revoked.metadata["permission"] == "SIDEQUEST_REVIEW"
     assert grant_audits(grant_id).count() == 2
 
@@ -384,7 +387,7 @@ def test_AT_RBAC_20_admin_sees_every_grant_with_scope_expiry_and_status_live_fir
         lapsed.pk: "EXPIRED",
     }
     for entry in results:
-        assert set(entry) == GRANT_KEYS and entry["scope"] is None
+        assert set(entry) == GRANT_KEYS | {"effective"} and entry["scope"] is None  # M-1: additive
     assert next(r for r in results if r["id"] == review.pk)["expires_at"] is not None
 
 

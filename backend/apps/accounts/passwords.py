@@ -29,7 +29,7 @@ import uuid
 from collections.abc import Sequence
 from enum import StrEnum
 
-from django.contrib.auth.hashers import make_password
+from django.contrib.auth.hashers import check_password, make_password
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -65,6 +65,7 @@ RESTRICTIONS = frozenset(
 # A hash of a throwaway password, checked when there is no real hash to check, so a refusal costs the same
 # hashing work as a real attempt (login and reapplication enumeration timing).
 DUMMY_PASSWORD_HASH = make_password("techfiesta-dummy-password-for-equal-timing")
+NEW_EQUALS_TEMPORARY = "Choose a password different from your temporary password."
 # Pending emails that a new password or a new security state makes pointless (F1, R4).
 _PENDING_EMAILS_ENDED = (Template.STAFF_SETUP_LINK, Template.RESET_OTP)
 
@@ -100,8 +101,14 @@ def write_password(
     correlation_id: uuid.UUID,
     consume: Sequence[CredentialSetupToken | PasswordResetToken | EmailOtp] = (),
     source_address: str | None = None,
+    password_field: str = "password",  # noqa: S107  (the name of a request field)
 ) -> Account:
-    """Write a new password and clear any restriction, consuming `consume` in the same transaction."""
+    """Write a new password and clear any restriction, consuming `consume` in the same transaction.
+
+    AUD-29 (FR-RBAC-14i): while the account is `MUST_CHANGE_PASSWORD`, a new password equal to the current
+    (temporary) one is refused 400 `VALIDATION_FAILED` on `password_field` (the caller's name for the field),
+    before anything is written, so the transaction rolls back and a reset token or OTP stays usable. The
+    comparison is a hash check against the stored hash, without rehashing."""
     problems = password_problems(raw)
     if problems:
         raise ApiError(ErrorCode.VALIDATION_FAILED, problems[0], status=400, errors={"password": problems[0]})
@@ -112,6 +119,13 @@ def write_password(
         previous_state = locked.security_state
         if previous_state == SecurityState.PENDING_PASSWORD_SETUP and mechanism != Mechanism.SETUP:
             raise ValueError("An account awaiting password setup is released only by its setup link (14d).")
+        if previous_state == SecurityState.MUST_CHANGE_PASSWORD and check_password(raw, locked.password):
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                NEW_EQUALS_TEMPORARY,
+                status=400,
+                errors={password_field: NEW_EQUALS_TEMPORARY},
+            )
         cancel_pending_credential_emails(locked, templates=_PENDING_EMAILS_ENDED)
         locked.set_password(raw)
         locked.password_changed_at = now

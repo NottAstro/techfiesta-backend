@@ -12,6 +12,7 @@ import json
 
 import pytest
 from django.core import mail
+from django.core.cache import cache
 from django.db.models import Q
 
 from apps.accounts.models import Account, OtpPurpose
@@ -82,6 +83,10 @@ def test_no_old_or_new_personal_value_appears_anywhere_in_the_accounts_audit_row
     _ask(api, sent, sap=NEWER_SAP)  # a second SAP ID change, retired when the email changes (P-5)
     _ask(api, sent, email=NEW_EMAIL)  # a held email change, confirmed
     _confirm(api, OtpPurpose.EMAIL_CHANGE)
+    # Since DR-4 the OTP-request unit is reserved before the current-password check (no store call under the
+    # row lock), so with the three requests above spent a fourth answers 429 before 401. This step is about
+    # the wrong-current audit row, so start a fresh request window for it.
+    cache.clear()
     wrong = patch(api, {"current": "not the password", "name": "Not Applied", "email": NEWER_EMAIL})
     assert wrong.status_code == 401  # the wrong-current audit row carries no value either
     assert mail.outbox  # the worker ran: codes were sent, none of them recorded

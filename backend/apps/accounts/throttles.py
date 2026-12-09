@@ -17,6 +17,14 @@ The consuming endpoints are Tasks 6, 7 and 9; this module is their shared mechan
   There is no fallback to a per-process memory cache outside tests.
 - **The OTP lock is independent of OTP rows** (NFR-SEC-9): it is keyed by (account, purpose), so requesting a
   new OTP cannot reset the failure count or lift a lock.
+- **OTP failure window (SD-98, B-01):** the OTP failure counter is a *sliding* window, not a fixed one. A
+  failure continues the run if the previous failure was less than `otp_cooldown_minutes` ago, otherwise the
+  run restarts at one. In this store that is `touch(failure key, cooldown)` on every failure that does not set
+  the lock (`OtpLockout.fail`); refunds never touch. The same rule is applied to the durable copy kept on the
+  OTP row (`EmailOtp.attempt_count` / `last_failed_at`, see `credentials.verify_otp`), which survives the loss
+  of this store and answers `OTP_INVALID`, never 429: only this store produces a 429. Both stores must agree
+  on the attempt at which they lock, for known and unknown identifiers alike (SD-62). AUD-28 and B-01 are
+  handled in `credentials.py`.
 """
 
 from __future__ import annotations
@@ -338,32 +346,18 @@ class OtpLockout:
 
     def fail(self, reservation: Reservation) -> int | None:
         """The reserved attempt failed: its reservation stays counted; returns the lock's length in seconds
-        if this failure reached the limit and set the lock (as `record_failure` does)."""
+        if this failure reached the limit and set the lock."""
         reservation.settle()
         row = current_settings()
-        if reservation.count < row.otp_max_failed_verifications:
-            return None
         cooldown = row.otp_cooldown_minutes * 60
+        if reservation.count < row.otp_max_failed_verifications:
+            # SD-98 sliding window: every failure that does not set the lock renews the counter's lifetime, so
+            # the run continues while failures arrive less than one cooldown apart, exactly as the durable
+            # `EmailOtp.last_failed_at` rule does. A refund never touches (it is not a failure).
+            _store(self.cache.touch, self._failures_key, cooldown)
+            return None
         # The lock is set BEFORE the counter is deleted: a reservation that increments in between must find
         # the lock when it re-reads it (`reserve`, DR-1). The reverse order would leave a window with neither.
-        _store(self.cache.set, self._lock_key, self.clock() + cooldown, timeout=cooldown)
-        _store(self.cache.delete, self._failures_key)
-        return cooldown
-
-    def record_failure(self) -> int | None:
-        """Count a failed verification; returns the lock's length in seconds if this failure set it."""
-        row = current_settings()
-        cooldown = row.otp_cooldown_minutes * 60
-        _store(self.cache.add, self._failures_key, 0, timeout=cooldown)
-        try:
-            failures = _store(self.cache.incr, self._failures_key)
-        except RateLimitStoreUnavailable as exc:
-            if not isinstance(exc.__cause__, ValueError):
-                raise
-            _store(self.cache.set, self._failures_key, 1, timeout=cooldown)
-            failures = 1
-        if failures < row.otp_max_failed_verifications:
-            return None
         _store(self.cache.set, self._lock_key, self.clock() + cooldown, timeout=cooldown)
         _store(self.cache.delete, self._failures_key)
         return cooldown

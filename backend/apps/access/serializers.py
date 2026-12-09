@@ -48,9 +48,13 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
 
-def grant_payload(grant: PermissionGrant, *, now: datetime) -> dict:
-    """The `grant` object (plan §3). `scope` is null until the scope columns exist (FR-RBAC-3c, Partial)."""
-    return {
+def grant_payload(grant: PermissionGrant, *, now: datetime, effective: bool | None = None) -> dict:
+    """The `grant` object (plan §3). `scope` is null until the scope columns exist (FR-RBAC-3c, Partial).
+
+    `effective` (M-1, additive) is added only when the caller computed it from the effective-grant selector:
+    it says whether the grant counts now, which `status` (the row alone) does not (a suspended holder, a role
+    that may no longer hold the permission, an unfinished Volunteer setup)."""
+    payload = {
         "id": grant.pk,
         "account_id": grant.account_id,
         "permission": grant.permission,
@@ -62,3 +66,6 @@ def grant_payload(grant: PermissionGrant, *, now: datetime) -> dict:
         "revoked_at": _iso(grant.revoked_at),
         "status": grant_status(grant, now),
     }
+    if effective is not None:
+        payload["effective"] = effective
+    return payload

@@ -25,7 +25,7 @@ URL = "/api/admin/accounts"
 STAFF_ROLES = [r for r in Role.values if r != Role.PARTICIPANT]
 SUMMARY_KEYS = {
     "id", "name", "email", "phone", "role", "participant_type", "state", "security_state", "unique_user_id",
-    "created_at",
+    "created_at", "is_self",
 }  # fmt: skip
 
 

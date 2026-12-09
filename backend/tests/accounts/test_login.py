@@ -379,6 +379,16 @@ def test_a_password_the_user_chose_later_that_equals_an_old_temporary_value_sign
     staff = account(role=Role.VOLUNTEER)
     value, record = _temporary(staff)
     CredentialSetupToken.objects.filter(pk=record.pk).update(created_at=timezone.now() - timedelta(hours=2))
+    # The user first replaces the temporary password with one of their own (clearing MUST_CHANGE_PASSWORD;
+    # keeping the temporary value itself is refused since AUD-29, FR-RBAC-14i), and later, as their own
+    # choice, picks a value equal to the old temporary one.
+    passwords.write_password(
+        staff,
+        "an interim own password",
+        mechanism=passwords.Mechanism.CHANGE,
+        actor=staff,
+        correlation_id=uuid.uuid4(),
+    )
     passwords.write_password(
         staff, value, mechanism=passwords.Mechanism.CHANGE, actor=staff, correlation_id=uuid.uuid4()
     )  # the user's own, later choice

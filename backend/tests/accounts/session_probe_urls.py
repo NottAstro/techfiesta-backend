@@ -7,7 +7,6 @@ cookies: `sign-in` calls `django.contrib.auth.login()` exactly as the endpoint w
 
 from __future__ import annotations
 
-import psycopg
 from django.contrib.auth import login
 from django.db import connection
 from django.http import JsonResponse
@@ -18,6 +17,7 @@ from django.views.decorators.http import require_POST
 from apps.accounts.models import Account, AccountSession
 from apps.accounts.sessions import end_current_session
 from config.urls import handler400, handler404, handler500  # noqa: F401  (the real error handlers)
+from tests.db_guard import connect_guarded
 
 
 @csrf_exempt  # test-only probe; CSRF enforcement is Task 3 checkpoint T3-C
@@ -58,7 +58,7 @@ def invalidate_elsewhere_then_touch(request):
     """A second, independent connection invalidates this session while this request is using it."""
     touches = request.session.get("touches", 0)  # loaded by this request's own connection
     db = connection.settings_dict
-    with psycopg.connect(
+    with connect_guarded(
         host=db["HOST"],
         port=db["PORT"],
         dbname=db["NAME"],

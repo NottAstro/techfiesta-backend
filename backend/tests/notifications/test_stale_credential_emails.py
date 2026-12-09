@@ -17,7 +17,6 @@ import smtplib
 import uuid
 from datetime import timedelta
 
-import psycopg
 import pytest
 from django.core import mail
 from django.db import connection, transaction
@@ -44,6 +43,7 @@ from apps.notifications.service import queue_email
 from apps.notifications.tasks import retry_pending_emails
 from apps.notifications.templates import Template
 from tests.accounts.auth_api import PASSWORD, Api, account, refused
+from tests.db_guard import connect_guarded
 
 pytestmark = pytest.mark.django_db
 CID = uuid.UUID(int=21)
@@ -653,8 +653,8 @@ def test_an_account_locked_by_another_transaction_leaves_the_email_pending_witho
     _only_on_a_throwaway_database()
     with connection.cursor() as cursor:  # a regression fails after 10 s instead of hanging the suite
         cursor.execute("SET LOCAL lock_timeout = '10s'")
-    observer = psycopg.connect(**_params(), autocommit=True)
-    holder = psycopg.connect(**_params())
+    observer = connect_guarded(**_params(), autocommit=True)
+    holder = connect_guarded(**_params())
     for conn in (observer, holder):
         conn.execute("SET lock_timeout = '10s'")
     holder.commit()

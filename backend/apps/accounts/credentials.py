@@ -13,6 +13,11 @@ email worker), TB-54 (sizes).
 - **Consumption** of setup and reset tokens happens in `passwords.write_password`, in the transaction that
   writes the password hash (FR-RBAC-14b, FR-DATA-27); this module only finds and locks them.
 - **Failures are recorded before the refusal is raised**, outside any rollback, so a wrong OTP always counts.
+- **Durable lockout (SD-98):** `EmailOtp.attempt_count` / `last_failed_at` repeat the Redis failure run on the
+  row, with the same sliding window; at the maximum inside the cooldown `verify_otp` refuses without comparing
+  (`OTP_INVALID`, never 429) and `issue_otp` carries the run to the replacement row.
+- **B-01:** a wrong guess matching a live code of another purpose burns it (`OTP_PURPOSE_MISMATCH`).
+- **AUD-28:** `issue_reset_token` decides eligibility and the OTP's liveness under the locks.
 """
 
 from __future__ import annotations
@@ -37,6 +42,7 @@ from apps.notifications.service import CredentialNotCurrent
 from apps.notifications.templates import Template
 
 from .models import (
+    Account,
     AccountState,
     CredentialKind,
     CredentialSetupToken,
@@ -168,12 +174,31 @@ def new_otp_code() -> str:
 
 
 def issue_otp(account, purpose: str, *, source_address: str | None = None, now=None) -> tuple[str, int]:
-    """Mint an OTP for (account, purpose), superseding any live one (FR-DATA-26). Returns (code, minutes)."""
+    """Mint an OTP for (account, purpose), superseding any live one (FR-DATA-26). Returns (code, minutes).
+
+    Precondition: the caller holds the account row lock (the only caller, `mint_otp_for_email` via the
+    notifications `deliver`, does). Two concurrent calls without it could drop the carried count."""
     purpose = OtpPurpose(purpose)
     minutes = current_settings().otp_validity_minutes
     now = _now(now)
+    cooldown = timedelta(minutes=current_settings().otp_cooldown_minutes)
     code = new_otp_code()
     with transaction.atomic():
+        # SD-98: the failure run is carried to the new row, so a resend cannot reset the durable count. The
+        # newest row (live or burned/consumed) holds the latest run; it and the live row are locked so a
+        # concurrent failed verification that already holds the row is counted in the carry. Accepted
+        # residual: a failed verify whose locked SELECT waits behind this DELETE finds no row (READ
+        # COMMITTED) and is counted in Redis only, not in the durable run.
+        rows = EmailOtp.objects.filter(account_id=account.pk, purpose=purpose)
+        newest = rows.select_for_update().order_by("-pk").first()
+        rows.filter(consumed_at__isnull=True).select_for_update().first()
+        count, failed_at = 0, None
+        if (
+            newest is not None
+            and newest.last_failed_at is not None
+            and now - newest.last_failed_at < cooldown
+        ):
+            count, failed_at = newest.attempt_count, newest.last_failed_at
         EmailOtp.objects.filter(account_id=account.pk, purpose=purpose, consumed_at__isnull=True).delete()
         EmailOtp.objects.create(
             account_id=account.pk,
@@ -181,6 +206,8 @@ def issue_otp(account, purpose: str, *, source_address: str | None = None, now=N
             code_hash=otp_hash(account.pk, purpose, code),
             expires_at=now + timedelta(minutes=minutes),
             source_address=source_address,
+            attempt_count=count,
+            last_failed_at=failed_at,
         )
     return code, minutes
 
@@ -198,11 +225,14 @@ def verify_otp(account, purpose: str, code: str, *, consume: bool = True, now=No
     """
     purpose = OtpPurpose(purpose)
     now = _now(now)
+    settings_row = current_settings()
+    cooldown = timedelta(minutes=settings_row.otp_cooldown_minutes)
+    max_failed = settings_row.otp_max_failed_verifications
     lockout = OtpLockout(account.pk, purpose)
     reservation = (
         lockout.reserve()
     )  # AUD-04: refuses while locked; otherwise one failure is reserved atomically
-    mismatched = fail_attempted = False
+    mismatched = fail_attempted = durable_lock = False
     try:
         try:
             code = str(code or "").strip()
@@ -213,21 +243,40 @@ def verify_otp(account, purpose: str, code: str, *, consume: bool = True, now=No
                     .filter(account_id=account.pk, purpose=purpose, consumed_at__isnull=True)
                     .first()
                 )
-                matches = row is not None and hmac.compare_digest(
-                    otp_hash(account.pk, purpose, code), row.code_hash
-                )
-                if matches and row.expires_at > now:
-                    if consume:
-                        row.consumed_at = now
-                        row.save(update_fields=["consumed_at"])
-                    accepted = row
+                if (
+                    row is not None
+                    and row.last_failed_at is not None
+                    and row.attempt_count >= max_failed
+                    and now < row.last_failed_at + cooldown
+                ):
+                    # SD-98: the durable lock. No comparison, no row write, no cross-purpose check: counted
+                    # like an unknown identifier (`fail` below) and answered like any wrong code. The database
+                    # never produces a 429; only the Redis lock does.
+                    durable_lock = mismatched = True
+                    matches = False
+                    reservation.settle()
                 else:
-                    if not matches:
+                    matches = row is not None and hmac.compare_digest(
+                        otp_hash(account.pk, purpose, code), row.code_hash
+                    )
+                    if matches and row.expires_at > now:
+                        row.attempt_count, row.last_failed_at = 0, None  # a success ends the run
+                        if consume:
+                            row.consumed_at = now
+                            row.save(update_fields=["consumed_at", "attempt_count", "last_failed_at"])
+                        else:
+                            row.save(update_fields=["attempt_count", "last_failed_at"])
+                        accepted = row
+                    elif not matches:
                         mismatched = True
                         reservation.settle()  # SR-4: a failed comparison is counted whatever follows
-                    if row is not None and not matches:
-                        row.attempt_count += 1
-                        row.save(update_fields=["attempt_count"])
+                        if row is not None:
+                            # SD-98 window rule: continue the run if the last failure is under one cooldown
+                            # old, otherwise restart at one.
+                            continues = row.last_failed_at is not None and now - row.last_failed_at < cooldown
+                            row.attempt_count = row.attempt_count + 1 if continues else 1
+                            row.last_failed_at = now
+                            row.save(update_fields=["attempt_count", "last_failed_at"])
             if accepted is not None:
                 lockout.clear_failures(reservation)  # DR-4: after the commit, never under the row lock
                 return accepted
@@ -247,9 +296,11 @@ def verify_otp(account, purpose: str, code: str, *, consume: bool = True, now=No
             raise
     finally:
         reservation.refund()  # a no-op once settled (success or failure); otherwise gives the unit back
-    if _matches_another_purpose(account.pk, purpose, code, now):
+    if not durable_lock and _burn_other_purpose_matches(account.pk, purpose, code, now):
         raise CredentialError(
-            ErrorCode.OTP_PURPOSE_MISMATCH, "This code was issued for a different purpose.", field="otp"
+            ErrorCode.OTP_PURPOSE_MISMATCH,
+            "This code was issued for a different purpose. Request a new code.",
+            field="otp",
         )
     raise CredentialError(ErrorCode.OTP_INVALID, "The code is incorrect.", field="otp")
 
@@ -291,12 +342,29 @@ def check_otp(
         reservation.refund()  # a no-op once settled
 
 
-def _matches_another_purpose(account_id: int, purpose: str, code: str, now) -> bool:
-    """FR-TEAM-15j: a live code of another purpose is named as such, and never accepted."""
-    others = EmailOtp.objects.filter(
-        account_id=account_id, consumed_at__isnull=True, expires_at__gt=now
-    ).exclude(purpose=purpose)
-    return any(hmac.compare_digest(otp_hash(account_id, o.purpose, code), o.code_hash) for o in others)
+def _burn_other_purpose_matches(account_id: int, purpose: str, code: str, now) -> bool:
+    """FR-TEAM-15j, B-01: a live code of another purpose is never accepted, is named as such, and is burned.
+
+    The caller has already charged the guess to the requested purpose's lock. The other purposes' rows are
+    read without a lock and are not charged for the miss (a wrong guess must not lock the other purposes).
+    A matching row is consumed in autocommit, outside the verify transaction, by a conditional UPDATE that
+    only the winner of a race can satisfy; the refusal is `OTP_PURPOSE_MISMATCH` only if a row was burned
+    here, so a code that was consumed or expired meanwhile answers `OTP_INVALID`. Burning removes the oracle
+    that let a guess be tested against every purpose's live code at once."""
+    others = list(
+        EmailOtp.objects.filter(account_id=account_id, consumed_at__isnull=True, expires_at__gt=now).exclude(
+            purpose=purpose
+        )
+    )
+    burned = False
+    for other in others:
+        if hmac.compare_digest(otp_hash(account_id, other.purpose, code), other.code_hash):
+            burned |= bool(
+                EmailOtp.objects.filter(pk=other.pk, consumed_at__isnull=True, expires_at__gt=now).update(
+                    consumed_at=now
+                )
+            )
+    return burned
 
 
 # --- Setup links and temporary-password records (FR-RBAC-14a–14i) -------------------------------------------
@@ -430,16 +498,53 @@ def temporary_password_refused(account, raw: str, *, now=None) -> bool:
 # --- Password reset tokens (FR-DATA-27; OD-32) --------------------------------------------------------------
 
 
-def issue_reset_token(account, *, now=None) -> tuple[str, datetime]:
-    """Issue (or replace) the account's reset token. The reset OTP is not consumed here (OD-32)."""
+class ResetNotIssued(Exception):  # noqa: N818  (a refusal signal, not an error condition)
+    """AUD-28: no reset token was issued because, under the locks, the account is not eligible or the verified
+    OTP is no longer live. `reason` is the audit outcome."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def issue_reset_token(account, otp_id: int | None = None, *, now=None) -> tuple[str, datetime]:
+    """Issue (or replace) the account's reset token. The reset OTP is not consumed here (OD-32).
+
+    AUD-28: with `otp_id` (the OTP `verify_reset` just verified), everything is decided in ONE transaction
+    under the locks `complete_reset` takes, in the same order: the account row, then that OTP row, then the
+    token rows. (`write_password` takes account, token, OTP instead; the two cannot deadlock because every
+    path takes the account row first and that lock serialises them.) A reset that completed, a suspension,
+    a setup link or a burn that committed meanwhile is seen here, and `ResetNotIssued` is raised with no
+    token left behind. `account` may be the account or its id.
+
+    Without `otp_id` there is no OTP to lock and no eligibility check: that form is for tests and fixtures
+    that need a token directly; the service never uses it."""
+    account_id = getattr(account, "pk", account)
     minutes = current_settings().reset_token_validity_minutes
     now = _now(now)
     token = secrets.token_urlsafe(TOKEN_BYTES)
     expires_at = now + timedelta(minutes=minutes)
     with transaction.atomic():
-        PasswordResetToken.objects.filter(account_id=account.pk, consumed_at__isnull=True).delete()
+        if otp_id is not None:
+            locked = Account.objects.select_for_update().get(pk=account_id)
+            if not reset_eligible(locked):
+                raise ResetNotIssued("not_eligible")
+            live_otp = (
+                EmailOtp.objects.select_for_update()
+                .filter(
+                    pk=otp_id,
+                    account_id=account_id,
+                    purpose=OtpPurpose.PASSWORD_RESET,
+                    consumed_at__isnull=True,
+                    expires_at__gt=now,
+                )
+                .first()
+            )
+            if live_otp is None:
+                raise ResetNotIssued(str(ErrorCode.OTP_INVALID))
+        PasswordResetToken.objects.filter(account_id=account_id, consumed_at__isnull=True).delete()
         PasswordResetToken.objects.create(
-            account_id=account.pk, token_hash=token_hash("reset", token), expires_at=expires_at
+            account_id=account_id, token_hash=token_hash("reset", token), expires_at=expires_at
         )
     return token, expires_at
 

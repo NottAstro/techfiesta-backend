@@ -124,5 +124,9 @@ CREDENTIAL_TEMPLATES = frozenset(
 )
 
 
+# Templates rendered from the live account's decision data: sent only while current (AUD-20).
+DECISION_TEMPLATES = frozenset({Template.EXTERNAL_APPROVED, Template.EXTERNAL_REJECTED})
+
+
 def render(row) -> Rendered:
     return RENDERERS[Template(row.template)](row)

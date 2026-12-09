@@ -200,11 +200,13 @@ def record_correction(
     original = AuditLog.objects.filter(audit_id=original_audit_id).first()
     if original is None:
         raise AuditError("There is no audit record with that audit_id.")
+    subject = original.participant if original.participant_id else None
     return record(
         AuditAction.CORRECTION,
         actor=actor,
         correlation_id=correlation_id,
-        participant=original.participant,
+        # N-9: only a participant subject is copied; a staff-subject original has a null participant.
+        participant=subject if subject is not None and subject.role == Role.PARTICIPANT else None,
         target=("audit", str(original.audit_id)),
         reason=reason,
         metadata={"correction": dict(correction)},

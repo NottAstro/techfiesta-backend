@@ -5,6 +5,8 @@
 - Verification checks the OTP (purpose `SIGNUP_VERIFICATION` only, FR-TEAM-15j) and activates: an NMIMS
   account becomes `ACTIVE` with its Unique User ID (FR-TEAM-4, FR-TEAM-17); an external account moves to
   `PENDING_APPROVAL` and joins the Admin queue (FR-TEAM-8a, Task 8).
+- **Sessions on activation** (OD-41): activating an NMIMS account deletes every session of the account, so no
+  session opened while it was pending (a restricted session) survives; the user signs in again.
 - A resend answers identically whether or not the email belongs to an account awaiting verification, and is
   limited per account (NFR-SEC-9, FR-TEAM-6).
 """
@@ -27,6 +29,7 @@ from ..identifiers import issue_unique_user_id
 from ..integrity import violated_fields
 from ..models import Account, AccountState, EmailOtp, OtpPurpose, ParticipantType, Role
 from ..serializers import EMAIL_TAKEN, SAP_TAKEN
+from ..sessions import invalidate_account_sessions
 
 # The version of the data-collection notice the applicant consented to (TB-64). Raise it whenever the notice
 # shown by the signup form changes, so each account records which text it agreed to.
@@ -129,6 +132,7 @@ def verify_signup_otp(email: str, code: str, *, source_address: str | None) -> A
         else:
             issue_unique_user_id(locked)  # FR-TEAM-17, before the state that requires it (SD-17)
             new_state = AccountState.ACTIVE
+            invalidate_account_sessions(locked)  # OD-41: pending-state sessions end at activation
         locked.state = new_state
         locked.save(update_fields=["state", "updated_at"])
         audit.record(

@@ -41,7 +41,6 @@ RESET_REQUEST_MIN_SECONDS = 0.5  # TB-46: the floor on every reset-request respo
 RESET_REQUEST_MESSAGE = "If an account matches, a code has been sent to its registered email address."
 WRONG_CURRENT = "That isn't your current password."
 MISMATCH = "The passwords do not match."
-NEW_EQUALS_TEMPORARY = "Choose a password different from your temporary password."
 
 
 def _account_key(account: Account | None, identifier: str) -> str:
@@ -81,13 +80,8 @@ def change_password(account: Account, current: str, new: str, *, source_address:
                     status=403,
                 )
             if locked.check_password(current):
-                if locked.security_state == SecurityState.MUST_CHANGE_PASSWORD and new == current:  # 14i
-                    raise ApiError(
-                        ErrorCode.VALIDATION_FAILED,
-                        NEW_EQUALS_TEMPORARY,
-                        status=400,
-                        errors={"next": NEW_EQUALS_TEMPORARY},
-                    )
+                # FR-RBAC-14i: a new password equal to the temporary one is refused inside `write_password`
+                # (AUD-29), on the field named here.
                 return write_password(
                     locked,
                     new,
@@ -95,6 +89,7 @@ def change_password(account: Account, current: str, new: str, *, source_address:
                     actor=locked,
                     correlation_id=audit.new_correlation_id(),
                     source_address=source_address,
+                    password_field="next",  # noqa: S106
                 )
             reservation.settle()  # SR-4: a wrong `current` is a counted failure whatever happens next
     finally:
@@ -195,17 +190,22 @@ def verify_reset(identifier: str, code: str, *, source_address: str | None):
         )
 
     try:
-        credentials.check_otp(account, identifier, RESET, code, source_address=source_address, consume=False)
+        otp = credentials.check_otp(
+            account, identifier, RESET, code, source_address=source_address, consume=False
+        )
     except CredentialError as refused:
         attempt(str(refused.code))
         raise
     except Throttled:
         attempt("rate_limited")
         raise
-    if not reset_eligible(account):  # e.g. a reset OTP issued before the Admin issued a setup link (IMP-20)
-        attempt("not_eligible")
-        raise CredentialError(ErrorCode.OTP_INVALID, "The code is incorrect.", field="otp")
-    token, expires_at = credentials.issue_reset_token(account)
+    try:
+        # AUD-28: eligibility (e.g. a reset OTP issued before the Admin issued a setup link, IMP-20) and the
+        # OTP's liveness are decided under the account and OTP locks, in the same transaction as the token.
+        token, expires_at = credentials.issue_reset_token(account.pk, otp.pk)
+    except credentials.ResetNotIssued as refused:
+        attempt(refused.reason)
+        raise CredentialError(ErrorCode.OTP_INVALID, "The code is incorrect.", field="otp") from None
     attempt("success")
     return token, expires_at
 
@@ -262,6 +262,7 @@ def complete_reset(token: str, new: str, confirm: str, *, source_address: str | 
                 consume=[row],  # with it, the live reset OTP is consumed (OD-32 a)
                 correlation_id=audit.new_correlation_id(),
                 source_address=source_address,
+                password_field="new_password",  # noqa: S106
             )
 
     return _counted(source_address, consume)

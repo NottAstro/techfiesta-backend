@@ -25,7 +25,8 @@ from typing import Any
 from django.db import transaction
 from django.db.models.functions import Now
 
-from apps.accounts.models import Account
+from apps.accounts.models import Account, Role
+from apps.accounts.services.actors import current_actor
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 
@@ -34,6 +35,37 @@ from .models import SETTING_FIELDS, PlatformSettings, PlatformSettingsHistory
 # The PostgreSQL `integer` range of the settings columns: a storage limit, not a business rule. A larger value
 # is refused as invalid instead of failing in the database.
 MAX_STORABLE = 2_147_483_647
+
+# AUD-21 guardrails: a technical upper bound per setting, by unit, so a setting can neither overflow datetime
+# arithmetic (`now + timedelta(hours=n)`) nor disable a control in effect. Not business rules and not DB
+# constraints; the service is the single gate. Lower bound for every field is greater than zero.
+MAX_MINUTES = 525_600  # one year
+MAX_HOURS = 8_760  # one year
+MAX_COUNT = 100_000
+MAX_OTP_FAILED_VERIFICATIONS = 20
+MAX_ID_DOCUMENT_BYTES = 50 * 1024 * 1024  # 52_428_800
+BOUNDS: dict[str, int] = {
+    "otp_validity_minutes": MAX_MINUTES,
+    "otp_max_failed_verifications": MAX_OTP_FAILED_VERIFICATIONS,
+    "otp_cooldown_minutes": MAX_MINUTES,
+    "otp_requests_per_window": MAX_COUNT,
+    "otp_request_window_minutes": MAX_MINUTES,
+    "setup_link_validity_hours": MAX_HOURS,
+    "temporary_password_validity_hours": MAX_HOURS,
+    "reset_token_validity_minutes": MAX_MINUTES,
+    "session_inactivity_staff_minutes": MAX_MINUTES,
+    "session_inactivity_participant_minutes": MAX_MINUTES,
+    "login_failures_per_account": MAX_COUNT,
+    "login_failures_per_ip": MAX_COUNT,
+    "login_failure_window_minutes": MAX_MINUTES,
+    "reset_requests_per_account": MAX_COUNT,
+    "reset_requests_per_ip": MAX_COUNT,
+    "reset_request_window_minutes": MAX_MINUTES,
+    "signups_per_ip": MAX_COUNT,
+    "signup_window_minutes": MAX_MINUTES,
+    "id_document_max_bytes": MAX_ID_DOCUMENT_BYTES,
+}
+# Every setting is classified: test_config_bounds.py asserts set(BOUNDS) == set(SETTING_FIELDS).
 STAFF_TIMEOUT = "session_inactivity_staff_minutes"
 PARTICIPANT_TIMEOUT = "session_inactivity_participant_minutes"
 AUDIT_TARGET = ("platform_settings", "1")
@@ -88,8 +120,8 @@ def _validate_request(changes: Mapping[str, Any], reason: str, actor: object) ->
             errors[field] = "Must be a whole number."
         elif value <= 0:
             errors[field] = "Must be greater than zero."
-        elif value > MAX_STORABLE:
-            errors[field] = f"Must be at most {MAX_STORABLE}."
+        elif value > BOUNDS[field]:
+            errors[field] = f"Must be at most {BOUNDS[field]}."
     if not isinstance(reason, str) or not reason.strip():
         errors["reason"] = "A reason is required."
     if errors:
@@ -111,6 +143,9 @@ def update_settings(
     _validate_request(changes, reason, actor)
     with transaction.atomic():
         current = PlatformSettings.objects.select_for_update().get(pk=1)
+        # AUD-30: judge the actor as stored now, after the settings row lock was granted. A plain re-read
+        # (no account row lock) so no account-then-settings lock order is introduced here.
+        actor = current_actor(actor.pk, roles={Role.ADMIN})
         if current.version != expected_version:
             raise StaleSettingsVersion(expected_version, current.version)
         before = _snapshot(current)

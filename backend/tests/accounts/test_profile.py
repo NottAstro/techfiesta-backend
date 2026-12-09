@@ -246,7 +246,7 @@ def test_the_gate_still_refuses_a_restricted_security_state_and_a_suspended_acco
     ("state", "code"),
     [
         (AccountState.PENDING_OTP, "ACCOUNT_NOT_ACTIVE"),
-        (AccountState.PENDING_APPROVAL, "APPROVAL_PENDING"),
+        # PENDING_APPROVAL is frozen entirely (FR-TEAM-11, SD-101): see test_owner_rulings_cpz.py
         (AccountState.REJECTED, "APPROVAL_REJECTED"),
     ],
 )

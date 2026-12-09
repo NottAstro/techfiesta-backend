@@ -81,6 +81,15 @@ def parse_trusted_proxy_count(raw: str) -> int:
     return int(value)
 
 
+def secure_proxy_ssl_header(count: int) -> tuple[str, str] | None:
+    """Trust X-Forwarded-Proto only when at least one trusted proxy is stated (SD-96, NFR-SEC-5).
+
+    With no proxy the header is client-controlled, so honouring it would let plain HTTP pose as HTTPS. With a
+    proxy, the proxy must OVERWRITE the header and the app must be reachable only through it.
+    """
+    return ("HTTP_X_FORWARDED_PROTO", "https") if count >= 1 else None
+
+
 # --- Client address behind proxies (FR-RBAC-15, NFR-SEC-8, FR-AUD-2; OD-22) -------------------------------
 # How many trusted proxies append to X-Forwarded-For. 0 (default here) uses REMOTE_ADDR only; prod.py requires
 # the value to be stated explicitly. See apps.audit.service.client_address.
@@ -197,4 +206,9 @@ LOGGING = {
         }
     },
     "root": {"handlers": ["console"], "level": "INFO"},
+    # Django's own loggers would otherwise keep their default handlers (unfiltered console and mail_admins in
+    # DEFAULT_LOGGING), which print tracebacks without redaction (B-02). Only the filtered handler.
+    "loggers": {"django": {"handlers": ["console"], "level": "INFO", "propagate": False}},
 }
+# Do not let the Celery worker strip the root logger's handlers: that would drop the redaction filter (B-02).
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False

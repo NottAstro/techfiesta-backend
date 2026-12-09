@@ -37,7 +37,8 @@ def assert_error_envelope(response, status: int, code: str) -> dict:
 # --- FR-API-28 / FR-API-5: the catalogue -----------------------------------------------------------------
 
 
-@pytest.mark.srs("FR-API-28", "FR-API-5")
+# TD-24: the catalogue equals SRS §15.5, but most codes are not yet emitted by any endpoint (Phase 4).
+@pytest.mark.srs("FR-API-28", "FR-API-5", scope="infrastructure")
 def test_error_catalogue_is_exactly_srs_15_5_plus_the_approved_tb37_codes(srs_doc):
     srs_codes = {entry["code"] for entry in srs_doc.error_codes}
     assert len(srs_codes) == 47
@@ -137,9 +138,12 @@ def test_unhandled_error_in_an_api_view_returns_server_error_without_internals(c
     body = assert_error_envelope(response, 500, "SERVER_ERROR")
     assert "internal detail" not in response.content.decode()
     assert "RuntimeError" not in body["message"]
-    # Logged for operators (with the exception attached), never shown to the client.
+    # Logged for operators (with the traceback), never shown to the client. Since B-02 the redaction filter
+    # may have replaced `exc_info` by its redacted rendering in `exc_text`, depending on handler order.
     assert any(
-        r.levelno == logging.ERROR and r.exc_info and r.exc_info[0] is RuntimeError for r in caplog.records
+        r.levelno == logging.ERROR
+        and ((r.exc_info and r.exc_info[0] is RuntimeError) or "RuntimeError" in (r.exc_text or ""))
+        for r in caplog.records
     )
 
 
@@ -189,7 +193,8 @@ def test_timestamps_are_iso_8601_with_the_ist_offset(client):
 # --- FR-API-9 / FR-DATA-19: money and coins are integers --------------------------------------------------
 
 
-@pytest.mark.srs("FR-API-9")
+# TD-24: the field classes are proven, but no money or coin endpoint exists until Phase 4.4 / 4.5.
+@pytest.mark.srs("FR-API-9", scope="infrastructure")
 @pytest.mark.srs("FR-DATA-19", scope="infrastructure")
 @pytest.mark.parametrize("field_class", [PaiseField, CoinField])
 @pytest.mark.parametrize("bad", [12.5, 12.0, "12", Decimal("12"), True, None, -1])
@@ -207,8 +212,8 @@ def test_money_and_coin_fields_accept_integers(field_class):
 # --- NFR-SEC-5 / AT-SEC-01: plaintext HTTP is rejected, not redirected ------------------------------------
 
 
-@pytest.mark.srs("NFR-SEC-5")
-def test_AT_SEC_01_plain_http_request_is_rejected():
+@pytest.mark.srs("NFR-SEC-5", scope="infrastructure")
+def test_plain_http_request_is_rejected():
     middleware = RejectInsecureRequestMiddleware(lambda request: pytest.fail("must not reach the view"))
     response = middleware(RequestFactory().post("/api/anything", {"password": "x"}))
     assert response.status_code == 403

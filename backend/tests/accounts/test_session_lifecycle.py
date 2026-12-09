@@ -17,7 +17,6 @@ import time
 import uuid
 from datetime import timedelta
 
-import psycopg
 import pytest
 from django.conf import settings
 from django.contrib.auth import BACKEND_SESSION_KEY, HASH_SESSION_KEY, SESSION_KEY
@@ -32,6 +31,7 @@ from apps.accounts.session_store import SessionStore, inactivity_timeout
 from apps.accounts.sessions import invalidate_account_sessions, kind_for, record_activity
 from apps.audit.models import AuditLog
 from apps.festival.models import PlatformSettings
+from tests.db_guard import connect_guarded
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.accounts.session_probe_urls")]
 
@@ -558,7 +558,7 @@ def _session_row(setup, key: str):
 
 @pytest.mark.srs("NFR-SEC-2a", scope="infrastructure")
 def test_a_session_invalidated_by_another_connection_mid_request_is_not_revived():
-    with psycopg.connect(**_connection_params(), autocommit=True) as setup:
+    with connect_guarded(**_connection_params(), autocommit=True) as setup:
         setup.execute("SET lock_timeout = '5s'")
         account_id, key = _committed_staff_session(setup)
         try:
@@ -580,7 +580,7 @@ def test_concurrent_activity_completing_out_of_order_never_moves_backwards():
     timeout = timedelta(minutes=30)
     newer = timezone.now()
     older = newer - timedelta(seconds=5)  # arrived first, reaches the row last
-    with psycopg.connect(**_connection_params(), autocommit=True) as setup:
+    with connect_guarded(**_connection_params(), autocommit=True) as setup:
         account_id, key = _committed_staff_session(setup)
         # Pin the starting activity before both requests (the insert used the database clock).
         start = newer - timedelta(minutes=10)
@@ -605,7 +605,7 @@ def test_concurrent_activity_completing_out_of_order_never_moves_backwards():
 @pytest.mark.srs("NFR-SEC-2", "NFR-SEC-2a", scope="infrastructure")
 def test_invalidation_racing_with_activity_never_restores_the_session():
     timeout = timedelta(minutes=30)
-    with psycopg.connect(**_connection_params(), autocommit=True) as setup:
+    with connect_guarded(**_connection_params(), autocommit=True) as setup:
         account_id, key = _committed_staff_session(setup)
         try:
             holding, release, pid = threading.Event(), threading.Event(), {}
@@ -634,7 +634,7 @@ def test_expiry_racing_with_activity_never_restores_the_expired_session():
     # request that arrived just before it but reaches the row afterwards cannot bring it back (SD-32).
     timeout = timedelta(minutes=30)
     deadline = timezone.now()
-    with psycopg.connect(**_connection_params(), autocommit=True) as setup:
+    with connect_guarded(**_connection_params(), autocommit=True) as setup:
         account_id, key = _committed_staff_session(setup)
         # Idle for exactly the timeout at `deadline`; the recorded expiry is later (a just-shortened timeout).
         setup.execute(SET_ACTIVITY, [deadline - timeout, deadline + timedelta(minutes=5), key])
@@ -664,11 +664,11 @@ def test_expiry_racing_with_activity_never_restores_the_expired_session():
 
 
 def test_activity_after_another_connection_invalidated_the_session_does_not_revive_it():
-    with psycopg.connect(**_connection_params(), autocommit=True) as setup:
+    with connect_guarded(**_connection_params(), autocommit=True) as setup:
         setup.execute("SET lock_timeout = '5s'")
         account_id, key = _committed_staff_session(setup)
         try:
-            with psycopg.connect(**_connection_params(), autocommit=True) as other:
+            with connect_guarded(**_connection_params(), autocommit=True) as other:
                 other.execute("DELETE FROM accounts_accountsession WHERE session_key = %s", [key])
             assert record_activity(key, now=timezone.now(), timeout=timedelta(minutes=30)) is False
             remaining = setup.execute(

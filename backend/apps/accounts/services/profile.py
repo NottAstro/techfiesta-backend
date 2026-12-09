@@ -1,5 +1,7 @@
 """Participant profile editing and OTP re-verification (FR-TEAM-50, FR-TEAM-52; OD-28; Phase 2 Task 12).
 
+- **Frozen while under review** (FR-TEAM-11; owner ruling 2026-12-09, SD-101, amending OD-38 P-2 interim): an
+  account in `PENDING_APPROVAL` changes no profile field at all (403 `APPROVAL_PENDING`); see `_refuse_state`.
 - **Direct fields** (`name`, `phone`, `program`, `year`, and `campus` for NMIMS students) apply at once and
   are audited as one `identity.profile_changed` record naming the changed fields and carrying no personal
   value, old or new (FR-TEAM-52, NFR-PRIV-3; P-7 as decided by the owner after the audit, AUD-01).
@@ -28,6 +30,11 @@
   `confirm_change` = account (lock) -> PendingProfileChange (lock) -> EmailOtp (consume) -> account (value) ->
   PendingProfileChange (confirm or retire) -> audit -> for an email change: EmailLog (cancel), reset token,
   EmailOtp, PendingProfileChange (retire). The email worker takes the account row first, too (SKIP LOCKED).
+- **DR-4:** no rate-limiter (store) call runs while the account row is locked. `update_profile` reserves one
+  OTP-request unit (`profile:<id>`) per held field **before** its transaction; a unit is settled (counted)
+  exactly where it was consumed before (P-8: after the same-value refusal, before the uniqueness check) and
+  every unit not settled is refunded in the `finally`, so a wrong password, a same-value refusal or an error
+  spends none. An over-limit request is refused 429 before anything is written.
 - No advisory lock: a profile change never alters active-Admin membership, and only participants edit here.
 """
 
@@ -80,13 +87,21 @@ def _invalid(message: str) -> CredentialError:
 
 def _refuse_state(account: Account, *, held: bool) -> None:
     """Re-check, under the account lock, what the gate checked on the unlocked row. Email and SAP changes need
-    an `ACTIVE` account (P-2 interim): the other states get the refusal the gate gives them elsewhere."""
+    an `ACTIVE` account (P-2 interim): the other states get the refusal the gate gives them elsewhere.
+
+    FR-TEAM-11, owner ruling 2026-12-09 (SD-101): an account `PENDING_APPROVAL` (an external applicant under
+    Admin review) may change **nothing**, direct fields included, so an approval covers exactly what the Admin
+    saw. It is refused `APPROVAL_PENDING` here, before any write, audit record or OTP-request unit (the units
+    reserved by `update_profile` are refunded). `PENDING_OTP` and `REJECTED` keep the P-2 interim rule."""
     from ..middleware import ACCOUNT_STATE_REFUSALS  # lazy: the middleware imports the session machinery
 
     if account.security_state != SecurityState.NONE:
         raise ApiError(ErrorCode.PASSWORD_CHANGE_REQUIRED, "Change your password to continue.", status=403)
     if account.state == AccountState.SUSPENDED:
         raise ApiError(ErrorCode.ACCOUNT_NOT_ACTIVE, "This account is not active.", status=403)
+    if account.state == AccountState.PENDING_APPROVAL:  # FR-TEAM-11 freeze, held or direct
+        code, message = ACCOUNT_STATE_REFUSALS[account.state]
+        raise ApiError(code, message, status=403)
     if held and account.state != AccountState.ACTIVE:
         code, message = ACCOUNT_STATE_REFUSALS[account.state]
         raise ApiError(code, message, status=403)
@@ -143,12 +158,22 @@ def update_profile(account: Account, data: dict, *, source_address: str | None) 
     held = [name for name in PROFILE_HELD_FIELDS if name in data]
     key, where = f"account:{account.pk}", source_address or "unknown"
     reservations = throttles.Reservations()  # AUD-04: reserved before the password check, kept only if wrong
+    otp_units = (
+        throttles.Reservations()
+    )  # DR-4: one OTP-request unit per held field, reserved before the lock
+    unit_of: dict[str, throttles.Reservation] = {}
     try:
         if held:
             reservations.reserve(
                 throttles.AttemptLimiter(throttles.PASSWORD_CHANGE_FAILURES_PER_ACCOUNT), key
             )
             reservations.reserve(throttles.AttemptLimiter(throttles.CREDENTIAL_FAILURES_PER_ADDRESS), where)
+            for (
+                name
+            ) in held:  # P-8: a key of its own, never the password-reset allowance (security review L1)
+                unit_of[name] = otp_units.reserve(
+                    throttles.AttemptLimiter(throttles.OTP_REQUESTS_PER_ACCOUNT), f"profile:{account.pk}"
+                )
         correlation_id = audit.new_correlation_id()
         wrong_current = False
         with transaction.atomic():
@@ -170,11 +195,12 @@ def update_profile(account: Account, data: dict, *, source_address: str | None) 
                         metadata={"fields": fields},
                     )
                 for name in held:
-                    _request_change(locked, name, data[name], correlation_id, source_address)
+                    _request_change(locked, name, data[name], correlation_id, source_address, unit_of[name])
                 if not fields and not held:
                     raise ApiError(ErrorCode.VALIDATION_FAILED, NOTHING_TO_CHANGE, status=400)
     finally:
         reservations.refund()  # everything else: success, other refusals, errors
+        otp_units.refund()  # every OTP-request unit not settled by `_request_change`
     if wrong_current:  # audited outside the lock's transaction, so the record always commits
         audit.record(
             AuditAction.LOGIN_FAILED,
@@ -211,9 +237,15 @@ def _apply_direct(locked: Account, data: dict) -> list[str]:
 
 
 def _request_change(
-    locked: Account, name: str, value: str, correlation_id: uuid.UUID, source_address: str | None
+    locked: Account,
+    name: str,
+    value: str,
+    correlation_id: uuid.UUID,
+    source_address: str | None,
+    unit: throttles.Reservation,
 ) -> None:
-    """Hold `value` as the account's pending `name` change and queue its OTP (OD-28)."""
+    """Hold `value` as the account's pending `name` change and queue its OTP (OD-28). `unit` is the
+    OTP-request unit reserved before the transaction (DR-4); it is settled here, where it is counted (P-8)."""
     field = ProfileField.EMAIL if name == "email" else ProfileField.SAP
     purpose = PURPOSE_OF_FIELD[field]
     current = locked.email.casefold() if field == ProfileField.EMAIL else locked.sap_id
@@ -226,7 +258,7 @@ def _request_change(
         )
     # P-8: the request is counted before the uniqueness check, so probing taken values spends the allowance.
     # A key of its own: these requests must not spend the password-reset allowance (security review L1).
-    throttles.AttemptLimiter(throttles.OTP_REQUESTS_PER_ACCOUNT).consume(f"profile:{locked.pk}").enforce()
+    unit.settle()  # no store call under the row lock (DR-4): the unit was reserved before the transaction
     if _is_taken(locked, field, value):
         raise taken_error({name})
     now = timezone.now()

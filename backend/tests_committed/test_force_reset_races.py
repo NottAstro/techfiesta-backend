@@ -1,12 +1,14 @@
 # ruff: noqa: S101, S105  (test assertions and test values, as for tests/** in pyproject.toml)
 """A forced reset against setup-link issue and setup completion, on two connections (Milestone A, F2).
 
-`force_reset` refuses an account still `PENDING_PASSWORD_SETUP` (400, `errors.account`), and takes no advisory
-lock: the account row lock alone serialises it against `issue_credentials(SETUP_LINK)` and `complete_setup`,
-whichever commits first. Each test runs both real services on their own connections, both committing, pauses
-`first` while it holds the account row, and asserts the exact end state in both orders, including the
-active-Admin count (a forced reset never moves an account into or out of the active set). Audit queries are
-scoped by `target_type` and `target_id`. Run as its own session: `pytest tests_committed`.
+`force_reset` refuses an account still `PENDING_PASSWORD_SETUP` (400, `errors.account`). It takes the
+active-Admin advisory lock first (AUD-32: it locks a staff row that membership operations lock, and its audit
+insert takes KEY SHARE on the acting Admin), so it is serialised against `issue_credentials(SETUP_LINK)` and
+`complete_setup` by that lock and the account row lock, whichever commits first. Each test runs both real
+services on their own connections, both committing, pauses `first` while it holds the account row, and
+asserts the exact end state in both orders, including the active-Admin count (a forced reset never moves an
+account into or out of the active set). Audit queries are scoped by `target_type` and `target_id`. Run as its
+own session: `pytest tests_committed`.
 """
 
 from __future__ import annotations

@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import re
-import statistics
 import time
 from datetime import timedelta
 
@@ -86,20 +85,42 @@ def test_AT_ACC_21_the_otp_goes_to_the_registered_email_not_one_in_the_request(s
 
 
 @pytest.mark.srs("FR-TEAM-15i", "AT-ACC-22")
-def test_AT_ACC_22_an_unknown_identifier_gets_the_identical_response_in_comparable_time(sent, monkeypatch):
+def test_AT_ACC_22_an_unknown_identifier_gets_the_identical_response_and_the_same_floor_wait(
+    sent, monkeypatch
+):
+    """Full evidence, deterministic: the view's `time` is replaced by a fake clock with a fixed elapsed time,
+    so a registered and an unknown identifier are shown to return the identical (status, body) and to sleep
+    exactly `floor - elapsed`; no wall-clock comparison can be flaky. That the floor is measured with
+    `perf_counter` follows from the fake exposing only that clock and `sleep`."""
+    from types import SimpleNamespace
+
+    from apps.accounts import views
+
+    monkeypatch.setattr(password_service, "RESET_REQUEST_MIN_SECONDS", 0.5)
+    person = account()
+    elapsed = 0.2
+    results, sleeps = {}, {}
+    for label, identifier in [("registered", person.email), ("unknown", "nobody@example.com")]:
+        readings, slept = iter([100.0, 100.0 + elapsed]), []
+        monkeypatch.setattr(
+            views, "time", SimpleNamespace(perf_counter=lambda r=readings: next(r), sleep=slept.append)
+        )
+        response = _requested(Api(), sent, identifier)
+        results[label] = (response.status_code, json.dumps(response.json(), sort_keys=True))
+        sleeps[label] = slept
+    assert results["registered"] == results["unknown"] and results["registered"][0] == 200
+    assert sleeps["registered"] == [pytest.approx(0.5 - elapsed)]
+    assert sleeps["unknown"] == [pytest.approx(0.5 - elapsed)]
+
+
+@pytest.mark.srs("FR-TEAM-15i", "AT-ACC-22", scope="infrastructure")
+def test_the_real_clock_floor_holds_for_a_registered_and_an_unknown_identifier(sent, monkeypatch):
     monkeypatch.setattr(password_service, "RESET_REQUEST_MIN_SECONDS", 0.5)  # the real floor
     person = account()
-    timings: dict[str, list[float]] = {"registered": [], "unknown": []}
-    bodies = set()
-    for _ in range(3):
-        for label, identifier in [("registered", person.email), ("unknown", "nobody@example.com")]:
-            started = time.perf_counter()
-            response = _requested(Api(), sent, identifier)
-            timings[label].append(time.perf_counter() - started)
-            bodies.add((response.status_code, json.dumps(response.json(), sort_keys=True)))
-    assert len(bodies) == 1 and next(iter(bodies))[0] == 200
-    assert min(timings["registered"] + timings["unknown"]) >= 0.5  # TB-46 floor
-    assert abs(statistics.median(timings["registered"]) - statistics.median(timings["unknown"])) < 0.25
+    for identifier in (person.email, "nobody@example.com"):
+        started = time.perf_counter()
+        _requested(Api(), sent, identifier)
+        assert time.perf_counter() - started >= 0.5 - 0.05  # TB-46 floor, with clock tolerance
 
 
 def test_the_floor_also_covers_refusals(monkeypatch):
@@ -126,17 +147,6 @@ def test_the_floor_sleeps_for_what_remains_of_it_measured_with_perf_counter(monk
             assert slept == []  # already slower than the floor: no extra wait
         else:
             assert slept == [pytest.approx(expected)]  # floor minus elapsed
-
-
-def test_the_view_measures_the_floor_with_perf_counter_not_a_coarse_clock():
-    import inspect
-
-    from apps.accounts import views
-
-    source = inspect.getsource(views.ResetRequestView)
-    assert (
-        "time.perf_counter()" in source and "time.monotonic()" not in source and "time.time()" not in source
-    )
 
 
 @pytest.mark.srs("FR-TEAM-15n", "AT-ACC-31")

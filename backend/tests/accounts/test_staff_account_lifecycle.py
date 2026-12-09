@@ -181,7 +181,9 @@ def test_every_membership_changing_operation_takes_the_lock_and_the_others_do_no
         api.post(f"/api/admin/accounts/{volunteer.pk}/force-password-reset", {"reason": "x"}).status_code
         == 200
     )
-    expected.append(("forced reset", False, len(lock_calls) > before))
+    # AUD-32: a forced reset changes no membership but takes the lock first (deadlock avoidance and the AUD-30
+    # actor re-read; see the operations table in apps/accounts/admin_set.py).
+    expected.append(("forced reset", True, len(lock_calls) > before))
     other = account()
     before = len(lock_calls)
     assert (
@@ -476,7 +478,9 @@ def test_a_role_change_revokes_every_live_grant_the_new_role_may_not_hold_under_
     assert revoked.count() == 2
     for row in revoked:
         assert row.correlation_id == role_row.correlation_id
-        assert (row.actor_id, row.participant_id, row.reason) == (admin.pk, staff.pk, "Moved to the floor")
+        # N-9: staff holder is not the audit participant
+        assert (row.actor_id, row.participant_id, row.reason) == (admin.pk, None, "Moved to the floor")
+        assert row.metadata["holder_account_id"] == staff.pk
         assert row.metadata["cause"] == "role_change"
     assert not AuditLog.objects.filter(
         action=AuditAction.PERMISSION_REVOKED, target_type="permission_grant", target_id=str(proctor.pk)
@@ -541,13 +545,15 @@ def test_the_last_active_admin_cannot_be_suspended_demoted_or_moved_to_setup():
         "security_state": admin.security_state,
         "password": admin.password,
     }
-    for response in [
-        _suspend(api, admin),
-        _role(api, admin, Role.VOLUNTEER),
+    # AUD-24 (owner ruling 2026-12-09): self-suspension and self-demotion are refused 403 before the guard.
+    refused(_suspend(api, admin), 403, "FORBIDDEN")
+    refused(_role(api, admin, Role.VOLUNTEER), 403, "FORBIDDEN")
+    body = refused(
         api.post(f"/api/admin/accounts/{admin.pk}/credential-setup", {"mechanism": "SETUP_LINK"}),
-    ]:
-        body = refused(response, 409, "VALIDATION_FAILED")
-        assert body["errors"] == {"account": "This is the last active Admin."}
+        409,
+        "VALIDATION_FAILED",
+    )
+    assert body["errors"] == {"account": "This is the last active Admin."}
     _unchanged(admin, before)
     assert api.get("/api/auth/me").status_code == 200  # the session survives a refusal
 
@@ -570,21 +576,27 @@ def test_a_forced_reset_of_the_last_active_admin_is_still_allowed_and_audited():
     ],
 )
 def test_another_admin_permits_the_change_only_if_it_counts_as_active(other, allowed):
-    admin, api = _admin()
+    # AUD-24: an Admin may no longer demote themselves through the API, so the counting rule is checked on the
+    # guard itself, which is what every membership-changing operation calls.
+    admin = account(role=Role.ADMIN)
     account(role=Role.ADMIN, **other)
-    expected = (200, None) if allowed else (409, "VALIDATION_FAILED")
-    response = _role(api, admin, Role.COIN_MANAGER)
-    assert (response.status_code, response.json().get("code")) == expected
+    if allowed:
+        admin_set.guard_last_active_admin(admin)
+    else:
+        with pytest.raises(admin_set.LastActiveAdmin):
+            admin_set.guard_last_active_admin(admin)
 
 
-def test_a_temporary_password_for_the_last_active_admin_keeps_it_counted():
-    admin, api = _admin()
+def test_a_temporary_password_for_another_admin_keeps_it_counted():
+    # R-7 / SD-97: nobody may issue themselves a temporary password, so the target is another Admin.
+    _, api = _admin()
+    other = account(role=Role.ADMIN)
     response = api.post(
-        f"/api/admin/accounts/{admin.pk}/credential-setup", {"mechanism": "TEMPORARY_PASSWORD"}
+        f"/api/admin/accounts/{other.pk}/credential-setup", {"mechanism": "TEMPORARY_PASSWORD"}
     )
     assert response.status_code == 200  # MUST_CHANGE_PASSWORD still counts (D-1)
-    admin.refresh_from_db()
-    assert admin_set.is_active_admin(admin)
+    other.refresh_from_db()
+    assert admin_set.is_active_admin(other) and admin_set.count_active_admins() == 2
 
 
 def test_an_admin_completing_setup_joins_the_active_set_and_then_another_may_be_suspended(sent):
@@ -594,7 +606,7 @@ def test_an_admin_completing_setup_joins_the_active_set_and_then_another_may_be_
             "/api/admin/accounts", {"name": "Second Admin", "email": "second@x.test", "role": "ADMIN"}
         )
     ).json()["account"]  # noqa: E501
-    refused(_suspend(api, admin), 409, "VALIDATION_FAILED")  # the newcomer is still pending setup
+    assert admin_set.count_active_admins() == 1  # the newcomer is still pending setup: not counted yet
     token = re.search(r"\?token=([A-Za-z0-9_-]+)", mail.outbox[-1].body).group(1)
     assert (
         Api()
@@ -606,7 +618,9 @@ def test_an_admin_completing_setup_joins_the_active_set_and_then_another_may_be_
         == 200
     )  # noqa: E501
     assert admin_set.count_active_admins() == 2
-    assert _suspend(api, admin, "Leaving the team").status_code == 200
+    # AUD-24: no self-suspension, so the newcomer (now an active Admin) suspends the first Admin.
+    newcomer_api = _signed_in(Account.objects.get(pk=newcomer["id"]), NEW)
+    assert _suspend(newcomer_api, admin, "Leaving the team").status_code == 200
     assert Account.objects.get(pk=newcomer["id"]).role == Role.ADMIN
 
 
@@ -614,7 +628,8 @@ def test_suspending_one_of_two_admins_is_allowed_then_the_other_is_protected():
     admin, api = _admin()
     second = account(role=Role.ADMIN)
     assert _suspend(api, second).status_code == 200
-    refused(_suspend(api, admin), 409, "VALIDATION_FAILED")
+    with pytest.raises(admin_set.LastActiveAdmin):  # AUD-24: the API refuses self-suspension, so the guard
+        admin_set.guard_last_active_admin(admin)
 
 
 def test_the_revocation_helper_reports_kinds_and_never_values():

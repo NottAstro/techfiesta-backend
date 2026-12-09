@@ -17,9 +17,10 @@ import threading
 import time
 import uuid
 
-import psycopg
 import pytest
 from django.db import IntegrityError, connection, connections, transaction
+from psycopg import sql
+from psycopg.types.json import Jsonb
 
 from apps.accounts.models import Account, AccountState, ParticipantType, Role
 from apps.audit import service as audit
@@ -34,6 +35,7 @@ from apps.festival.service import (
     current_settings,
     update_settings,
 )
+from tests.db_guard import connect_guarded
 
 pytestmark = pytest.mark.django_db
 
@@ -258,9 +260,9 @@ def test_invalid_values_and_unknown_fields_are_refused_per_field_and_write_nothi
     assert _state() == before
 
 
-def test_the_largest_storable_value_is_accepted(admin):
-    _update(admin, {"id_document_max_bytes": INT_MAX})
-    assert current_settings().id_document_max_bytes == INT_MAX
+def test_the_largest_permitted_value_is_accepted(admin):
+    _update(admin, {"id_document_max_bytes": 52_428_800})  # AUD-21: the per-field bound, below INT_MAX
+    assert current_settings().id_document_max_bytes == 52_428_800
 
 
 @pytest.mark.srs("NFR-SEC-3", scope="infrastructure")
@@ -429,12 +431,44 @@ def _committed_admin(observer) -> int:
 
 
 def _connections():
-    observer = psycopg.connect(**_params(), autocommit=True)
-    holder = psycopg.connect(**_params())
+    observer = connect_guarded(**_params(), autocommit=True)
+    holder = connect_guarded(**_params())
     for conn in (observer, holder):
         conn.execute("SET lock_timeout = '10s'")  # fail fast rather than hang
     holder.commit()
     return observer, holder
+
+
+def _snapshot_settings(observer) -> dict:
+    """Every column of the settings row plus the history high-water mark, so the probe can restore exactly.
+
+    The history table has no trigger (only the runtime role lacks UPDATE/DELETE); the test connects as the
+    owner, so it may delete the history rows the probe added. Audit rows cannot be deleted; none are touched.
+    """
+    cursor = observer.execute("SELECT * FROM festival_platformsettings WHERE id = 1")
+    columns = [column.name for column in cursor.description]
+    row = cursor.fetchone()
+    history = observer.execute(
+        "SELECT coalesce(max(version), 0), count(*) FROM festival_platformsettingshistory"
+    ).fetchone()
+    return {"columns": columns, "row": row, "history_max": history[0], "history_count": history[1]}
+
+
+def _restore_settings(observer, snapshot: dict) -> None:
+    values = [Jsonb(v) if isinstance(v, dict | list) else v for v in snapshot["row"]]
+    assignments = sql.SQL(", ").join(
+        sql.SQL("{} = %s").format(sql.Identifier(c)) for c in snapshot["columns"]
+    )
+    observer.execute(
+        sql.SQL("UPDATE festival_platformsettings SET {} WHERE id = 1").format(assignments), values
+    )
+    observer.execute(
+        "DELETE FROM festival_platformsettingshistory WHERE version > %s", [snapshot["history_max"]]
+    )
+    now = observer.execute(
+        "SELECT coalesce(max(version), 0), count(*) FROM festival_platformsettingshistory"
+    ).fetchone()
+    assert now == (snapshot["history_max"], snapshot["history_count"])
 
 
 @pytest.mark.srs("FR-DATA-18", scope="infrastructure")
@@ -443,6 +477,7 @@ def test_an_update_waits_for_the_row_lock_and_then_refuses_the_version_that_move
     # its expected version is stale and writes nothing.
     observer, holder = _connections()
     admin_id = _committed_admin(observer)
+    snapshot = _snapshot_settings(observer)
     try:
         holder.execute("SELECT version FROM festival_platformsettings WHERE id = 1 FOR UPDATE")
         thread, outcome = _in_thread(
@@ -463,7 +498,7 @@ def test_an_update_waits_for_the_row_lock_and_then_refuses_the_version_that_move
         assert history == (1, 1) and audits == (0,)  # the refused update wrote nothing
     finally:
         holder.rollback()
-        observer.execute("UPDATE festival_platformsettings SET version = 1 WHERE id = 1")
+        _restore_settings(observer, snapshot)  # the exact row and history as found
         observer.execute("DELETE FROM accounts_account WHERE id = %s", [admin_id])
         holder.close()
         observer.close()

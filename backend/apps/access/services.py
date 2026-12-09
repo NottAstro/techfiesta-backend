@@ -39,6 +39,7 @@ from django.db.models.functions import Cast
 from django.utils import timezone
 
 from apps.accounts.models import Account, AccountState, Role, SecurityState
+from apps.accounts.passwords import participant_of
 from apps.accounts.sessions import invalidate_account_sessions
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
@@ -127,11 +128,14 @@ def _require_eligible(target: Account, permission: str) -> None:
 
 
 def _subject(grant: PermissionGrant) -> dict:
-    return {"participant": grant.account, "target": (GRANT_TARGET_TYPE, str(grant.pk))}
+    # N-9: the audit `participant` column names participant accounts only; a staff holder is on the grant
+    # target and in metadata["holder_account_id"].
+    return {"participant": participant_of(grant.account), "target": (GRANT_TARGET_TYPE, str(grant.pk))}
 
 
 def _metadata(grant: PermissionGrant, **extra) -> dict:
     return {
+        "holder_account_id": grant.account_id,
         "account_id": grant.account_id,
         "permission": grant.permission,
         "expires_at": grant.expires_at.isoformat() if grant.expires_at else None,

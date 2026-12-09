@@ -14,7 +14,6 @@ from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
-import psycopg
 import pytest
 from django.conf import settings
 from django.core import mail
@@ -35,6 +34,7 @@ from apps.notifications.models import EmailLog, EmailState
 from apps.notifications.service import MAX_ATTEMPTS, NotInTransaction, queue_email
 from apps.notifications.tasks import retry_pending_emails
 from apps.notifications.templates import Template
+from tests.db_guard import connect_guarded
 
 pytestmark = pytest.mark.django_db
 CID = uuid.UUID(int=7)
@@ -269,8 +269,8 @@ def _params() -> dict:
 
 
 def test_a_row_claimed_by_another_worker_is_skipped_not_sent_twice():
-    observer = psycopg.connect(**_params(), autocommit=True)
-    holder = psycopg.connect(**_params())
+    observer = connect_guarded(**_params(), autocommit=True)
+    holder = connect_guarded(**_params())
     for conn in (observer, holder):
         conn.execute("SET lock_timeout = '10s'")
     holder.commit()

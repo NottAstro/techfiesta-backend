@@ -9,6 +9,8 @@ import pytest
 from django.db import connection
 from psycopg import sql
 
+from tests.db_guard import connect_guarded
+
 
 @pytest.mark.django_db
 @pytest.mark.srs("NFR-SYS-1", scope="infrastructure")
@@ -27,12 +29,12 @@ def test_row_level_lock_blocks_a_concurrent_transaction():
     table = sql.Identifier(f"lock_probe_{uuid.uuid4().hex[:12]}")
     select_for_update_nowait = sql.SQL("SELECT id FROM {} WHERE id = 1 FOR UPDATE NOWAIT").format(table)
 
-    with psycopg.connect(**params, autocommit=True) as setup:
+    with connect_guarded(**params, autocommit=True) as setup:
         setup.execute("SET lock_timeout = '5s'")  # cleanup can never hang on a stray lock
         setup.execute(sql.SQL("CREATE TABLE {} (id int PRIMARY KEY)").format(table))
         try:
             setup.execute(sql.SQL("INSERT INTO {} VALUES (1)").format(table))
-            with psycopg.connect(**params) as holder, psycopg.connect(**params) as contender:
+            with connect_guarded(**params) as holder, connect_guarded(**params) as contender:
                 # The holder's open transaction takes the row lock and keeps it.
                 assert holder.execute(
                     sql.SQL("SELECT id FROM {} WHERE id = 1 FOR UPDATE").format(table)

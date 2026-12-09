@@ -317,10 +317,14 @@ SUMMARY_FIELDS = (
 )  # fmt: skip
 
 
-def account_summary(account: Account) -> dict:
+def account_summary(account: Account, *, viewer: Account | None = None) -> dict:
     """The strict allowlist of D-5: never a password or credential hash, a temporary credential, an ID
-    document, consent data or private security metadata (who set a state, and when)."""
+    document, consent data or private security metadata (who set a state, and when).
+
+    `is_self` (R-7 / SD-97) is computed on the server: true only when `viewer` is this very account, so the
+    portal can hide self-actions without ever being given the signed-in account's internal id elsewhere."""
     return {
+        "is_self": viewer is not None and viewer.pk == account.pk,
         "id": account.pk,
         "name": account.full_name,
         "email": account.email,

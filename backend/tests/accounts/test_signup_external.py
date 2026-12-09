@@ -10,7 +10,6 @@ import re
 import threading
 import time
 
-import psycopg
 import pytest
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -23,6 +22,7 @@ from apps.audit.models import AuditLog
 from apps.core.errors import ApiError
 from apps.festival.models import PlatformSettings
 from tests.accounts.auth_api import PASSWORD, Api, account, last_code, refused
+from tests.db_guard import connect_guarded
 
 pytestmark = pytest.mark.django_db
 SIGNUP_URL, QUEUE_URL = "/api/auth/signup/external", "/api/admin/accounts/external"
@@ -427,8 +427,8 @@ def _params() -> dict:
 def test_a_decision_waits_for_a_concurrent_one_and_then_refuses_the_application_it_no_longer_finds_pending():
     from apps.accounts.services import approval
 
-    observer = psycopg.connect(**_params(), autocommit=True)
-    holder = psycopg.connect(**_params())
+    observer = connect_guarded(**_params(), autocommit=True)
+    holder = connect_guarded(**_params())
     for conn in (observer, holder):
         conn.execute("SET lock_timeout = '10s'")
     holder.commit()

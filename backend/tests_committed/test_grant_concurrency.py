@@ -412,7 +412,7 @@ def test_a_lapse_audited_by_a_sweep_that_committed_after_the_candidate_scan_is_n
                         AuditAction.PERMISSION_EXPIRED,
                         actor=audit.SYSTEM,
                         correlation_id=audit.new_correlation_id(),
-                        participant=_as(holder),
+                        # N-9: no participant for a staff holder
                         target=("permission_grant", str(grant_id)),
                     )
 

@@ -16,10 +16,13 @@ T10-A: creation and listing. T10-B: suspension, reinstatement, role change, the 
 - **Role change** (TB-32, D-8): Admin only, staff accounts and staff roles only, with a reason; the same role
   is refused without writing anything; every session ends, so the new role applies from the next sign-in.
   Task 11 (C-3): every live permission grant the new role may not hold is revoked in the same transaction.
+- **No self-suspension, no self-role-change** (AUD-24, owner ruling 2026-12-09): refused 403 `FORBIDDEN`.
+  A self force-reset and a self setup link stay allowed.
 - **Last-Admin guard** (TB-69, D-1, D-2, D-7): every operation here that can change the active-Admin set takes
   `lock_admin_set()` first, then the target row; suspending or demoting the last active Admin is refused 409.
-Scope is decided here, on the server, from the signed-in account loaded for this request; the request never
-names the actor, and its `role` is only a requested value that this module checks.
+Scope is decided here, on the server, from the acting account **re-read under the lock** (AUD-30: a demoted,
+suspended or restricted actor whose request queued is refused 403, and the audit `actor_role` is the re-read
+role); the request never names the actor, and its `role` is only a requested value that this module checks.
 """
 
 from __future__ import annotations
@@ -41,8 +44,12 @@ from ..integrity import violated_fields
 from ..models import Account, AccountState, ParticipantType, Role, SecurityState
 from ..serializers import EMAIL_TAKEN
 from ..sessions import invalidate_account_sessions
+from .actors import current_actor
 
 COORDINATOR_ROLES = frozenset({Role.VOLUNTEER})  # OD-11: the only role an Event Coordinator may manage
+MANAGER_ROLES = frozenset({Role.ADMIN, Role.EVENT_COORDINATOR})  # who may suspend or reinstate (AUD-30)
+SELF_SUSPEND_MESSAGE = "You cannot suspend your own account."  # AUD-24
+SELF_ROLE_MESSAGE = "You cannot change your own role."  # AUD-24
 
 
 def _forbidden(message: str) -> ApiError:
@@ -96,6 +103,13 @@ def create_staff_account(data: dict, *, actor: Account, source_address: str | No
         with transaction.atomic():
             if role == Role.ADMIN:
                 lock_admin_set()  # D-2: the first lock (a new Admin is pending, so not yet counted)
+                allowed = {Role.ADMIN}
+            else:
+                allowed = MANAGER_ROLES
+            # AUD-30: the actor as stored now, after the first lock; scope and audit use this instance.
+            actor = current_actor(actor.pk, roles=allowed)
+            if role not in creatable_roles(actor):
+                raise _forbidden("You may not create an account with this role.")
             account = create_account_with_setup_link(
                 data["email"],
                 data["name"],
@@ -140,15 +154,19 @@ def _invalid(field: str, message: str) -> ApiError:
     return ApiError(ErrorCode.VALIDATION_FAILED, message, status=400, errors={field: message})
 
 
-def _locked_target(account_id: int, *, actor: Account) -> Account:
-    """The active-Admin lock, then the target row, then the Coordinator scope on the stored row (D-4)."""
+def _locked_target(account_id: int, *, actor: Account, roles: frozenset[str]) -> tuple[Account, Account]:
+    """The active-Admin lock, then the acting account re-read as stored now (AUD-30: it must still be active,
+    unrestricted and hold one of `roles`), then the target row, then the Coordinator scope on the stored rows
+    (D-4). Returns `(actor, target)`: the caller uses the re-read actor for scope and audit, never the
+    request-start instance."""
     lock_admin_set()
+    actor = current_actor(actor.pk, roles=roles)
     target = Account.objects.select_for_update().filter(pk=account_id).first()
     if target is None:
         raise ApiError(ErrorCode.NOT_FOUND, "There is no such account.", status=404)
     if actor.role != Role.ADMIN and target.role not in COORDINATOR_ROLES:
         raise _forbidden("You may manage Volunteer accounts only.")
-    return target
+    return actor, target
 
 
 def _subject(target: Account) -> dict:
@@ -156,9 +174,14 @@ def _subject(target: Account) -> dict:
 
 
 def suspend(account_id: int, *, reason: str, actor: Account, source_address: str | None) -> Account:
+    """Suspend `account_id` (D-3, D-11). AUD-24, owner ruling 2026-12-09: nobody may suspend their own
+    account; refused 403 before any lock, write, session change or audit record (a refusal is not audited
+    here, like every other refusal in this module)."""
+    if account_id == actor.pk:
+        raise _forbidden(SELF_SUSPEND_MESSAGE)
     now = timezone.now()
     with transaction.atomic():
-        target = _locked_target(account_id, actor=actor)
+        actor, target = _locked_target(account_id, actor=actor, roles=MANAGER_ROLES)
         if target.state != AccountState.ACTIVE:  # §6.1: only ACTIVE → SUSPENDED
             raise _invalid("account", "Only an active account can be suspended.")
         guard_last_active_admin(target)  # TB-69
@@ -182,7 +205,7 @@ def suspend(account_id: int, *, reason: str, actor: Account, source_address: str
 
 def reinstate(account_id: int, *, reason: str, actor: Account, source_address: str | None) -> Account:
     with transaction.atomic():
-        target = _locked_target(account_id, actor=actor)
+        actor, target = _locked_target(account_id, actor=actor, roles=MANAGER_ROLES)
         if target.state != AccountState.SUSPENDED:
             raise _invalid("account", "Only a suspended account can be reinstated.")
         target.state = AccountState.ACTIVE  # the state only: security state and credentials untouched
@@ -203,12 +226,16 @@ def reinstate(account_id: int, *, reason: str, actor: Account, source_address: s
 def change_role(
     account_id: int, *, role: str, reason: str, actor: Account, source_address: str | None
 ) -> Account:
+    """Change a staff role (TB-32, D-8). AUD-24, owner ruling 2026-12-09: nobody may change their own role;
+    refused 403 before any lock, write, session change or audit record."""
     if actor.role != Role.ADMIN:  # the view admits Admins only; checked again here (OD-11)
         raise _forbidden("Only an Admin may change a role.")
+    if account_id == actor.pk:
+        raise _forbidden(SELF_ROLE_MESSAGE)
     if role == Role.PARTICIPANT:
         raise _invalid("role", "Only staff roles can be assigned.")
     with transaction.atomic():
-        target = _locked_target(account_id, actor=actor)
+        actor, target = _locked_target(account_id, actor=actor, roles=frozenset({Role.ADMIN}))
         if target.participant_type != ParticipantType.STAFF:
             raise _invalid("account", "Only staff accounts have staff roles.")
         if target.role == role:  # D-8: nothing written, no audit, sessions kept

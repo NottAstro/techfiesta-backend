@@ -7,6 +7,7 @@ and `field` besides the standard envelope (FR-API-11, TB-38).
 
 from __future__ import annotations
 
+import logging
 import time
 
 from django.http import FileResponse
@@ -64,6 +65,8 @@ _ADMIN_OR_COORDINATOR = "Only an Admin or an Event Coordinator may do this."
 CanApproveExternal = requires(Capability.APPROVE_EXTERNAL, _ADMIN_ONLY)
 CanManageVolunteers = requires(Capability.MANAGE_VOLUNTEERS, _ADMIN_OR_COORDINATOR)
 CanIssueCredentials = requires(Capability.ISSUE_CREDENTIALS, _ADMIN_OR_COORDINATOR)
+
+logger = logging.getLogger(__name__)
 
 PROFILE_PURPOSES = (OtpPurpose.EMAIL_CHANGE, OtpPurpose.SAP_CHANGE)
 RESEND_MESSAGE = "If this email is awaiting verification, a new code has been sent."
@@ -205,8 +208,13 @@ class IdDocumentView(APIView):
         if account is None or not account.id_document_ref:
             raise NotFound("There is no ID document for this account.")
         name = account.id_document_ref
+        try:
+            document = storage.open_id_document(name)
+        except FileNotFoundError:  # AUD-17: a stored reference whose file is gone is a 404, not a 500
+            logger.warning("ID document file is missing for account %s", account.pk)  # never name or content
+            raise NotFound("There is no ID document for this account.") from None
         response = FileResponse(
-            storage.open_id_document(name),
+            document,
             as_attachment=True,
             filename=f"id-document-{account.pk}.{name.rsplit('.', 1)[-1]}",
             content_type=storage.content_type_of(name),
@@ -363,7 +371,9 @@ class AccountsView(APIView):
         accounts = staff_accounts.list_accounts(filters.validated_data, actor=request.user)
         paginator = EnvelopePageNumberPagination()
         page = paginator.paginate_queryset(accounts, request, view=self)
-        return paginator.get_paginated_response([account_summary(account) for account in page])
+        return paginator.get_paginated_response(
+            [account_summary(account, viewer=request.user) for account in page]
+        )
 
     def post(self, request):
         data = _valid(StaffAccountCreateSerializer, request)
@@ -384,7 +394,7 @@ class AccountSuspendView(APIView):
         account = staff_accounts.suspend(
             account_id, reason=data["reason"], actor=request.user, source_address=client_address(request)
         )
-        return ok({"account": account_summary(account)})
+        return ok({"account": account_summary(account, viewer=request.user)})
 
 
 class AccountReinstateView(APIView):
@@ -397,7 +407,7 @@ class AccountReinstateView(APIView):
         account = staff_accounts.reinstate(
             account_id, reason=data["reason"], actor=request.user, source_address=client_address(request)
         )
-        return ok({"account": account_summary(account)})
+        return ok({"account": account_summary(account, viewer=request.user)})
 
 
 class AccountRoleView(APIView):
@@ -414,4 +424,4 @@ class AccountRoleView(APIView):
             actor=request.user,
             source_address=client_address(request),
         )
-        return ok({"account": account_summary(account)})
+        return ok({"account": account_summary(account, viewer=request.user)})

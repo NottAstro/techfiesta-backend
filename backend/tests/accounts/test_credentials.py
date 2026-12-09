@@ -177,7 +177,8 @@ def test_an_otp_of_another_purpose_is_refused_as_a_purpose_mismatch(issued, offe
     with pytest.raises(CredentialError) as refused:
         credentials.verify_otp(account, offered, code)
     assert _code(refused) == "OTP_PURPOSE_MISMATCH"
-    assert EmailOtp.objects.get().consumed_at is None  # never accepted for the wrong purpose
+    # B-01: never accepted for the wrong purpose, and burned so the guess cannot be re-tested elsewhere.
+    assert EmailOtp.objects.get().consumed_at is not None
 
 
 @pytest.mark.srs("NFR-SEC-9", "FR-TEAM-15k", scope="infrastructure")

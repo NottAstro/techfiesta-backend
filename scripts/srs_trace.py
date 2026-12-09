@@ -568,16 +568,19 @@ def collect_test_citations(doc: Doc, roots: list[Path] | None = None) -> Citatio
 # FR-RBAC-14m was held until Phase 2 Task 10 (T10-E) proved it in full. Task 11 review added NFR-SEC-2 and
 # FR-RBAC-3d, each released when its reason no longer holds. NFR-SEC-2 was released at Task 14 (committee
 # ruling C-18) when the full-scope trigger walk (tests/security/test_session_trigger_walk.py) passed.
+_SEC5_HOLD = (
+    "SD-96/R-1 implemented (header trusted only with TF_TRUSTED_PROXY_COUNT >= 1), but production terminates "
+    "TLS at a proxy: rejection of plain HTTP reaching the app directly, and a proxy that overwrites "
+    "X-Forwarded-Proto, depend on deployment topology; held until the Phase 7 deployment check."
+)
+
 HELD_PARTIAL: dict[str, str] = {
+    "NFR-SEC-5": _SEC5_HOLD,
     "FR-RBAC-3d": (
         "Task 11 review: a grant's scope is always null until the FR-RBAC-3c scope columns arrive in Phase "
         "4.3 / 4.8, and no production route yet confers a denied matrix cell through a named permission."
     ),
-    "FR-TEAM-50": (
-        "Task 12 (committee, 2026-12-09): built on interim choices for OD-38 P-2 and P-3, which narrow 'edit "
-        "their own profile' (institution and city are not self-editable; pending states change direct fields "
-        "only). Held until the owner decides."
-    ),
+    # FR-TEAM-50's hold ended 2026-12-09: the owner decided OD-38 P-2/P-3 and the FR-TEAM-11 freeze (SD-101).
     "NFR-SEC-8": (
         "rate-limited endpoints beyond auth/OTP/profile (QR scanning, redemption, top-up, result upload, "
         "public content) arrive in Phase 4"
@@ -586,6 +589,11 @@ HELD_PARTIAL: dict[str, str] = {
         "AUD-08: its only acceptance test (AT-ACC-08) proves the SAP ID digit count. The campus must come "
         "'from the Admin-maintained campus list', and no Admin campus management exists until Phase 4.1 "
         "(OD-14); the conditional gender field is untested."
+    ),
+    "FR-TEAM-9": (
+        "TD-24: the external signup tests prove the required fields, but the SRS makes the gender field "
+        "conditional (required only for accommodation, SRS L1440), which is untested until Phase 4.13 "
+        "(OD-15); held with FR-TEAM-3, which has the same clause."
     ),
     "FR-TEAM-18": (
         "AUD-08: the SRS gives it no acceptance test. The only full-scope evidence (the AT-ACC-15 test in "
@@ -603,6 +611,7 @@ HELD_PARTIAL: dict[str, str] = {
 # stays Partial through AT-SEC-06 and the other upload paths. Every upload path added later (Phase 4) must
 # cite AT-SEC-07 in its own test, or AT-SEC-07 is added here.
 HELD_PARTIAL_ATS: dict[str, str] = {
+    "AT-SEC-01": _SEC5_HOLD,
     "AT-RBAC-20": (
         "AUD-08: the SRS result is 'every permission held, with scope and expiry'; scope does not exist until "
         "the FR-RBAC-3c scope columns arrive in Phase 4.3 / 4.8, so the test can only assert scope is null."

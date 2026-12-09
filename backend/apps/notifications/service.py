@@ -22,6 +22,10 @@ supersedes pending credential emails marks them `FAILED` / `cancelled` with
 `cancel_pending_credential_emails`. An account whose row is locked by someone else leaves the email
 `PENDING` for the sweep, without using an attempt. Both markers cannot collide with an exception class name,
 which is what a delivery failure records.
+
+Stale decision emails (AUD-20): an approval or rejection email is rendered from the live account, so it takes
+the same account lock and is refused the same way (`FAILED` / `not-current`) unless no newer decision email
+exists for the account and the account is still `ACTIVE` (approved) or `REJECTED` (rejected).
 """
 
 from __future__ import annotations
@@ -37,7 +41,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from .models import EmailLog, EmailState
-from .templates import CREDENTIAL_TEMPLATES, Template, render
+from .templates import CREDENTIAL_TEMPLATES, DECISION_TEMPLATES, Template, render
 
 logger = logging.getLogger("apps.notifications")
 
@@ -104,6 +108,22 @@ def cancel_pending_credential_emails(account, *, templates=CREDENTIAL_TEMPLATES)
     ).update(state=EmailState.FAILED, last_error=CANCELLED)
 
 
+def _decision_is_current(row) -> bool:
+    """An approval or rejection email is sent only while it still describes the account (AUD-20).
+
+    The body is rendered from the live account at send time, so it is current only if no newer decision email
+    exists for the account (a reject, reapply, then decide again) and the account is still in the state the
+    decision put it in: ACTIVE after an approval, REJECTED after a rejection (not suspended or reapplied)."""
+    from apps.accounts.models import AccountState
+
+    wanted = AccountState.ACTIVE if row.template == Template.EXTERNAL_APPROVED else AccountState.REJECTED
+    if row.account is None or row.account.state != wanted:
+        return False
+    return not EmailLog.objects.filter(
+        account_id=row.account_id, template__in=[str(t) for t in DECISION_TEMPLATES], pk__gt=row.pk
+    ).exists()
+
+
 def deliver(email_id: int, *, now=None) -> str | None:
     """Send one due `PENDING` email; return its new state, or None if not due, held by another worker, or
     (credential templates) its account is locked by another transaction. A stale credential email ends
@@ -115,7 +135,7 @@ def deliver(email_id: int, *, now=None) -> str | None:
             return None
         template, account_id = head
         account = None
-        if template in CREDENTIAL_TEMPLATES:
+        if template in CREDENTIAL_TEMPLATES or template in DECISION_TEMPLATES:
             account = (
                 get_user_model()
                 .objects.select_for_update(no_key=True, skip_locked=True)
@@ -136,6 +156,8 @@ def deliver(email_id: int, *, now=None) -> str | None:
             row.account = account
         try:
             with transaction.atomic():  # savepoint: a minted credential survives only if the email left
+                if template in DECISION_TEMPLATES and not _decision_is_current(row):
+                    raise CredentialNotCurrent
                 message = render(row)
                 EmailMessage(
                     message.subject, message.body, settings.DEFAULT_FROM_EMAIL, [row.recipient]

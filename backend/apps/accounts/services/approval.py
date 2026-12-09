@@ -10,6 +10,12 @@
   locked and must still be `PENDING_APPROVAL`, so concurrent decisions cannot both apply. Approval issues the
   Unique User ID and activates; rejection sets `REJECTED`. Each is audited with the acting Admin, decision,
   reason and time (FR-TEAM-14), and the applicant is emailed (FR-TEAM-12, FR-TEAM-13).
+  AUD-30: the actor and target rows are locked in ascending primary-key order (actor FOR SHARE), then the
+  acting Admin is re-read: one demoted, suspended or restricted while the request queued is refused 403, and
+  the audit record carries the re-read role.
+- **Sessions on activation** (OD-41): approval deletes every session of the applicant, so no session opened
+  while the account was pending (a restricted session) survives into the active account; the applicant signs
+  in again.
 """
 
 from __future__ import annotations
@@ -29,6 +35,8 @@ from ..identifiers import issue_unique_user_id
 from ..integrity import violated_fields
 from ..models import Account, AccountState, ParticipantType, Role
 from ..passwords import DUMMY_PASSWORD_HASH, participant_of
+from ..sessions import invalidate_account_sessions
+from .actors import current_actor, lock_actor_and_target
 from .signup import CONSENT_NOTICE_VERSION, otp_request_key, queue_signup_otp, taken_error
 
 
@@ -193,6 +201,8 @@ def decide(
     """Approve or reject a `PENDING_APPROVAL` external applicant (FR-TEAM-11–14)."""
     correlation_id = audit.new_correlation_id()
     with transaction.atomic():
+        lock_actor_and_target(admin.pk, account_id)  # AUD-30: ascending pk order, actor FOR SHARE
+        admin = current_actor(admin.pk, roles=frozenset({Role.ADMIN}))
         account = Account.objects.select_for_update().filter(pk=account_id).first()
         if account is None or account.participant_type != ParticipantType.EXTERNAL:
             raise ApiError(ErrorCode.NOT_FOUND, "There is no such external application.", status=404)
@@ -208,6 +218,7 @@ def decide(
             account.state = AccountState.ACTIVE
             account.approved_by = admin
             account.approved_at = timezone.now()
+            invalidate_account_sessions(account)  # OD-41: no pending-state session survives activation
             action, template = AuditAction.APPROVED, Template.EXTERNAL_APPROVED
         else:
             account.state = AccountState.REJECTED

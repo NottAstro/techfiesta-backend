@@ -17,7 +17,6 @@ import threading
 import time
 import uuid
 
-import psycopg
 import pytest
 from django.contrib.auth.hashers import check_password, make_password
 from django.db import connection, connections, transaction
@@ -27,6 +26,7 @@ from apps.accounts.services import password as password_service
 from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
 from apps.core.errors import ApiError
+from tests.db_guard import connect_guarded
 
 pytestmark = pytest.mark.django_db
 OLD, RESET_BY_OWNER, NEW = "old password value", "owner reset value", "attacker new value"
@@ -99,8 +99,8 @@ def _change_and_roll_back(account_id: int, current: str, outcome: dict) -> None:
 @pytest.fixture
 def probe():
     """A committed account with two committed sessions; removed afterwards."""
-    observer = psycopg.connect(**_params(), autocommit=True)
-    holder = psycopg.connect(**_params())
+    observer = connect_guarded(**_params(), autocommit=True)
+    holder = connect_guarded(**_params())
     for conn in (observer, holder):
         conn.execute("SET lock_timeout = '10s'")
     holder.commit()

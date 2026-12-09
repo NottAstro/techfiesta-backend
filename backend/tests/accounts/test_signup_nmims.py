@@ -217,7 +217,7 @@ def test_AT_ACC_28_a_reset_otp_offered_to_the_signup_verification_endpoint_is_a_
     code, _ = credentials.issue_otp(active, OtpPurpose.PASSWORD_RESET)
     body = refused(Api().post(VERIFY_URL, {"email": active.email, "otp": code}), 400, "OTP_PURPOSE_MISMATCH")
     assert body["field"] == "otp"
-    assert EmailOtp.objects.get().consumed_at is None
+    assert EmailOtp.objects.get().consumed_at is not None  # B-01: the mismatched code is burned
 
 
 def test_a_wrong_code_or_an_unknown_email_gets_the_same_refusal(sent):
@@ -267,11 +267,29 @@ def test_AT_ACC_16_unique_user_ids_are_neither_sequential_nor_enumerable(sent):
         body = _signed_up(api, sent)
         api.post(VERIFY_URL, {"email": body["email"], "otp": last_code()})
         ids.append(Account.objects.get(email=body["email"]).unique_user_id)
+    # Uniqueness and the pattern, end to end through signup and verification. Non-enumerability itself is
+    # proved by the `secrets.choice` source test and the seeded-RNG test below (no flaky statistical check).
     assert len(set(ids)) == 6 and all(identifiers.UID_PATTERN.fullmatch(uid) for uid in ids)
-    values = [int("".join(str(identifiers.CROCKFORD.index(c)).zfill(2) for c in uid[5:])) for uid in ids]
+
+
+@pytest.mark.srs("FR-TEAM-19", "AT-ACC-16")
+def test_AT_ACC_16_issued_ids_follow_the_rng_and_are_not_an_arithmetic_progression(monkeypatch):
+    """Deterministic: with the RNG stubbed by a seeded generator, the IDs are exactly what it draws (so they
+    carry no counter), and they are not an arithmetic progression."""
+    import random
+
+    rng = random.Random(20260)  # noqa: S311  (deterministic test double)
+    monkeypatch.setattr(identifiers.secrets, "choice", rng.choice)
+    ids = [identifiers.new_unique_user_id() for _ in range(8)]
+    expected_rng = random.Random(20260)  # noqa: S311  (deterministic test double)
+    assert ids == [
+        identifiers.UID_PREFIX + "".join(expected_rng.choice(identifiers.CROCKFORD) for _ in range(8))
+        for _ in range(8)
+    ]
+    assert len(set(ids)) == 8 and all(identifiers.UID_PATTERN.fullmatch(uid) for uid in ids)
+    values = [int("".join(f"{identifiers.CROCKFORD.index(c):02d}" for c in uid[5:])) for uid in ids]
     steps = {b - a for a, b in zip(values, values[1:], strict=False)}
-    assert len(steps) > 1  # no constant increment
-    assert sorted(values) != values or sorted(values, reverse=True) != values  # not monotonic
+    assert len(steps) > 1
 
 
 def test_the_unique_user_id_comes_from_the_secrets_module_and_never_changes(monkeypatch):

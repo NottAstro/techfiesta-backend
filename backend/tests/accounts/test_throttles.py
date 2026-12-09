@@ -177,7 +177,7 @@ def test_keys_hold_only_hashes_of_identifiers_and_addresses():
     raw = ["Student.Name@Example.com", "70012345678", "TF26-7K3M9QX2", "203.0.113.9"]
     for identifier in raw:
         _limiter(LOGIN_FAILURES_PER_ACCOUNT, store=store).hit(identifier)
-    OtpLockout(4242, "PASSWORD_RESET", cache=store).record_failure()
+    _fail(OtpLockout(4242, "PASSWORD_RESET", cache=store))
     keys = " ".join(store._cache)
     for identifier in [*raw, "4242", "student.name"]:
         assert identifier.casefold() not in keys.casefold()
@@ -304,6 +304,11 @@ def test_production_settings_refuse_to_start_without_tf_cache_url():
     assert "TF_CACHE_URL" in result.stderr
 
 
+def _fail(lockout: OtpLockout) -> int | None:
+    """One counted failed verification, as production does it: reserve, then fail."""
+    return lockout.fail(lockout.reserve())
+
+
 # --- The OTP cooling-off lock (NFR-SEC-9) -------------------------------------------------------------------
 
 
@@ -312,9 +317,9 @@ def test_repeated_failed_verifications_lock_for_the_cooling_off_period():
     clock = Clock()
     lockout = OtpLockout(7, "SIGNUP_VERIFICATION", clock=clock)
     for _ in range(4):
-        assert lockout.record_failure() is None
+        assert _fail(lockout) is None
         assert lockout.locked_for() is None
-    assert lockout.record_failure() == 15 * 60  # the fifth failure (TB-54)
+    assert _fail(lockout) == 15 * 60  # the fifth failure (TB-54)
     assert lockout.locked_for() == 15 * 60
     with pytest.raises(Throttled) as refused:
         lockout.enforce()
@@ -332,9 +337,9 @@ def test_requesting_a_new_otp_neither_clears_failures_nor_lifts_the_lock():
     lockout = OtpLockout(7, "PASSWORD_RESET", clock=clock)
     requests = _limiter(OTP_REQUESTS_PER_ACCOUNT, clock)
     for _ in range(4):
-        lockout.record_failure()
+        _fail(lockout)
     requests.consume(7)  # a resend: counted against request frequency, nothing else
-    assert OtpLockout(7, "PASSWORD_RESET", clock=clock).record_failure() == 900  # still the fifth failure
+    assert _fail(OtpLockout(7, "PASSWORD_RESET", clock=clock)) == 900  # still the fifth failure
     requests.consume(7)
     assert OtpLockout(7, "PASSWORD_RESET", clock=clock).locked_for() == 900
 
@@ -342,7 +347,7 @@ def test_requesting_a_new_otp_neither_clears_failures_nor_lifts_the_lock():
 def test_locks_are_per_account_and_per_purpose():
     clock = Clock()
     for _ in range(5):
-        OtpLockout(7, "PASSWORD_RESET", clock=clock).record_failure()
+        _fail(OtpLockout(7, "PASSWORD_RESET", clock=clock))
     assert OtpLockout(7, "PASSWORD_RESET", clock=clock).locked_for() == 900
     assert OtpLockout(7, "SIGNUP_VERIFICATION", clock=clock).locked_for() is None
     assert OtpLockout(8, "PASSWORD_RESET", clock=clock).locked_for() is None
@@ -351,17 +356,17 @@ def test_locks_are_per_account_and_per_purpose():
 def test_a_success_restarts_the_failure_count():
     lockout = OtpLockout(7, "EMAIL_CHANGE", clock=Clock())
     for _ in range(4):
-        lockout.record_failure()
+        _fail(lockout)
     lockout.clear_failures()
     for _ in range(4):
-        assert lockout.record_failure() is None
+        assert _fail(lockout) is None
 
 
 def test_the_lockout_reads_its_limits_from_the_current_settings():
     PlatformSettings.objects.filter(pk=1).update(otp_max_failed_verifications=2, otp_cooldown_minutes=1)
     lockout = OtpLockout(7, "SAP_CHANGE", clock=Clock())
-    assert lockout.record_failure() is None
-    assert lockout.record_failure() == 60
+    assert _fail(lockout) is None
+    assert _fail(lockout) == 60
 
 
 # --- The default clock (Milestone A: controlled time for rate-limit tests) ---------------------------------

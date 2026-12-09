@@ -28,9 +28,11 @@ from apps.notifications.templates import Template
 from .. import credentials, passwords
 from ..admin_set import guard_last_active_admin, lock_admin_set
 from ..models import Account, AccountState, ParticipantType, Role, SecurityState
+from .actors import current_actor
 
 SETUP_LINK = "SETUP_LINK"
 TEMPORARY_PASSWORD = "TEMPORARY_PASSWORD"  # noqa: S105  (a mechanism name)
+SELF_TEMPORARY_MESSAGE = "You may not issue yourself a temporary password."
 PENDING_SETUP_MESSAGE = "This account has not set up its password yet. Reissue its setup link instead."
 
 
@@ -49,14 +51,27 @@ def _staff_target(account_id: int, *, allow_suspended: bool = False, actor: Acco
     return account
 
 
-def issue_credentials(account_id: int, mechanism: str, *, actor: Account, source_address: str | None) -> dict:
-    """Admin: either mechanism for an `ACTIVE` staff account (Task 9). Event Coordinator: `SETUP_LINK` only,
-    for Volunteers only (Task 10 D-10, OD-11); anything else is refused 403 before anything is written."""
+def _refuse_mechanism(actor: Account, mechanism: str) -> None:
     if actor.role != Role.ADMIN and (actor.role != Role.EVENT_COORDINATOR or mechanism != SETUP_LINK):
         raise ApiError(ErrorCode.FORBIDDEN, "An Event Coordinator may issue setup links only.", status=403)
+
+
+def issue_credentials(account_id: int, mechanism: str, *, actor: Account, source_address: str | None) -> dict:
+    """Admin: either mechanism for an `ACTIVE` staff account (Task 9). Event Coordinator: `SETUP_LINK` only,
+    for Volunteers only (Task 10 D-10, OD-11); anything else is refused 403 before anything is written.
+
+    R-7 / SD-97: nobody may issue **themselves** a `TEMPORARY_PASSWORD` (403, before any state change: no
+    credential, state, password, session or audit change); a setup link to oneself and a temporary password
+    to another Admin are unaffected. AUD-30: after the lock, the actor is re-read and the mechanism and role
+    rule applied again to the stored actor."""
+    _refuse_mechanism(actor, mechanism)
+    if mechanism == TEMPORARY_PASSWORD and account_id == actor.pk:
+        raise ApiError(ErrorCode.FORBIDDEN, SELF_TEMPORARY_MESSAGE, status=403)
     correlation_id = audit.new_correlation_id()
     with transaction.atomic():
         lock_admin_set()  # Task 10 D-2: may move an Admin into or out of the active set; first lock
+        actor = current_actor(actor.pk, roles=frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}))  # AUD-30
+        _refuse_mechanism(actor, mechanism)
         target = _staff_target(account_id, actor=actor)
         if mechanism == SETUP_LINK:
             # → PENDING_PASSWORD_SETUP, which no longer counts as an active Admin (D-1): never the last one.
@@ -97,8 +112,15 @@ def force_reset(account_id: int, *, reason: str, admin: Account, source_address:
     the security state changes; a suspended account stays suspended, so login still refuses it
     (`ACCOUNT_NOT_ACTIVE`) and a reset is still refused (FR-TEAM-15n). An account still
     `PENDING_PASSWORD_SETUP` is refused (F2): its setup link is reissued instead, and a forced reset therefore
-    never moves an account into or out of the active-Admin set."""
+    never moves an account into or out of the active-Admin set.
+
+    AUD-32: takes the active-Admin lock first, like every operation that locks a staff row which membership
+    operations also lock (its audit insert takes KEY SHARE on the acting Admin: unordered, that deadlocks with
+    a suspension of that Admin). AUD-30: the acting Admin is re-read under the lock and must still be an
+    active, unrestricted Admin; its stored role is what the audit record carries."""
     with transaction.atomic():
+        lock_admin_set()
+        admin = current_actor(admin.pk, roles=frozenset({Role.ADMIN}))
         target = _staff_target(account_id, allow_suspended=True)
         if target.security_state == SecurityState.PENDING_PASSWORD_SETUP:  # F2 (owner decision 2026-12-08)
             raise ApiError(

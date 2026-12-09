@@ -14,6 +14,8 @@ import psycopg
 import pytest
 from django.db import connection
 
+from tests.db_guard import connect_guarded
+
 pytestmark = pytest.mark.django_db
 
 INSERT_LIVE_OTP = (
@@ -35,7 +37,7 @@ def _params() -> dict:
 
 @pytest.mark.srs("FR-DATA-26")
 def test_two_concurrent_connections_cannot_both_create_a_live_otp_for_the_same_purpose():
-    with psycopg.connect(**_params(), autocommit=True) as setup:
+    with connect_guarded(**_params(), autocommit=True) as setup:
         setup.execute("SET lock_timeout = '5s'")
         account_id = setup.execute(
             "INSERT INTO accounts_account (password, role, participant_type, state, full_name, email, mobile,"
@@ -46,7 +48,7 @@ def test_two_concurrent_connections_cannot_both_create_a_live_otp_for_the_same_p
             [f"race-{uuid.uuid4().hex[:12]}@example.com"],
         ).fetchone()[0]
         try:
-            with psycopg.connect(**_params()) as first, psycopg.connect(**_params()) as second:
+            with connect_guarded(**_params()) as first, connect_guarded(**_params()) as second:
                 first.execute(INSERT_LIVE_OTP, [account_id, "a" * 64])  # uncommitted: holds the unique slot
                 outcome: dict[str, str] = {}
 

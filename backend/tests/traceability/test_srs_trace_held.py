@@ -26,16 +26,24 @@ def test_the_default_table_is_the_one_in_force_when_an_entry_is_added(srs_trace,
 
 def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(srs_trace, srs_doc):
     """FR-RBAC-14m's hold ended with T10-E (SD-69); NFR-SEC-2's ended with the Task 14 trigger walk (C-18);
-    FR-RBAC-3d (the scope columns, Phase 4.3 / 4.8) and FR-TEAM-50 (OD-38 P-2 / P-3 interim) are held;
+    FR-RBAC-3d (the scope columns, Phase 4.3 / 4.8) is held; FR-TEAM-50's ended with SD-101 (OD-38 decided);
     NFR-SEC-8 is held until the Phase 4 rate-limited endpoints exist."""
-    assert set(srs_trace.HELD_PARTIAL) == {"FR-RBAC-3d", "FR-TEAM-3", "FR-TEAM-18", "FR-TEAM-50", "NFR-SEC-8"}
+    assert set(srs_trace.HELD_PARTIAL) == {
+        "FR-RBAC-3d",
+        "FR-TEAM-3",
+        "FR-TEAM-9",  # conditional gender field (TD-24), with FR-TEAM-3
+        "FR-TEAM-18",
+        "NFR-SEC-5",  # held until the Phase 7 deployment check (SD-96 / R-1)
+        "NFR-SEC-8",
+    }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)
 
 
 def test_the_held_acceptance_test_table_is_the_aud_08_list_and_names_only_defined_tests(srs_trace, srs_doc):
-    """AUD-08: AT-RBAC-20 needs scope (Phase 4.3 / 4.8); AT-SEC-07 is not held."""
-    assert set(srs_trace.HELD_PARTIAL_ATS) == {"AT-RBAC-20"}
+    """AUD-08: AT-RBAC-20 needs scope (Phase 4.3 / 4.8); AT-SEC-07 is not held. AT-SEC-01 is held until the
+    Phase 7 deployment check (SD-96 / R-1)."""
+    assert set(srs_trace.HELD_PARTIAL_ATS) == {"AT-RBAC-20", "AT-SEC-01"}
     assert all(srs_trace.HELD_PARTIAL_ATS.values())
     assert set(srs_trace.HELD_PARTIAL_ATS) <= set(srs_doc.ats)
 
