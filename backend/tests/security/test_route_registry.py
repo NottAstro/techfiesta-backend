@@ -90,6 +90,20 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     # Deliberate change (4.4a plan §12.2, §7): +2 participant routes (GET only), non-public. 74 -> 76 entries.
     "coins-balance": frozenset({"GET"}),
     "coins-history": frozenset({"GET"}),
+    # Deliberate change (4.4b plan section 11.3, 6.1): +12 staff coin routes (13 name-method pairs), all
+    # non-public. 76 -> 88 entries.
+    "admin-coins-adjust": frozenset({"POST"}),
+    "admin-coins-adjustments": frozenset({"GET"}),
+    "admin-coins-adjustment-approve": frozenset({"POST"}),
+    "admin-coins-adjustment-reject": frozenset({"POST"}),
+    "admin-coins-adjustment-cancel": frozenset({"POST"}),
+    "admin-coins-reversals": frozenset({"GET", "POST"}),
+    "admin-coins-reversal-approve": frozenset({"POST"}),
+    "admin-coins-reversal-reject": frozenset({"POST"}),
+    "admin-coins-reversal-cancel": frozenset({"POST"}),
+    "admin-coins-participant": frozenset({"GET"}),
+    "admin-coins-participant-history": frozenset({"GET"}),
+    "admin-coins-entry": frozenset({"GET"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),

@@ -36,9 +36,11 @@ export type Settings = Record<SettingKey, number>
 
 /** Slice 4.4a (plan 4.4 LG-13, section 7): the one non-integer setting, in its own tuple on the backend
  *  (COIN_SETTING_FIELDS). ISO 8601 with an offset, or null for "no expiry". */
-export const COIN_SETTING_KEYS = ['coin_expiry_at'] as const
+export const COIN_SETTING_KEYS = ['coin_expiry_at', 'manual_adjustment_approval_threshold'] as const
 export interface CoinSettings {
   coin_expiry_at: string | null
+  /** Slice 4.4b (plan 3.4, AJ-15): whole coins 0 to 1,000,000,000, or null (every Coin Manager adjustment waits). */
+  manual_adjustment_approval_threshold: number | null
 }
 export type ConfigValues = Settings & CoinSettings
 

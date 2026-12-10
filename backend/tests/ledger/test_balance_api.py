@@ -32,6 +32,9 @@ HISTORY_KEYS = {
     "shortfall",
     "linked_transaction_id",
     "source_type",
+    # Deliberate change (4.4b plan SD-116, OQ-B1 (a)): the additive `reason`, the entry's own staff reason on
+    # a correction entry and null on every other row.
+    "reason",
     "created_at",
 }
 

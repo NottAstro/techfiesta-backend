@@ -63,6 +63,17 @@ class AuditAction(StrEnum):
     # Coins (FR-AUD-1 "Coins: every ledger entry"; 4.4a LG-20): one row per new entry, never on a replay.
     # The reason is the entry's own, required by type in the engine, not through REASON_REQUIRED.
     COINS_ENTRY_WRITTEN = "coins.entry_written"
+    # 4.4b (AJ-17; FR-RBAC-4, FR-LDG-16): a manual adjustment or a reversal is requested, approved,
+    # rejected or cancelled. Every request is audited, including one applied at once. Reasons are required
+    # where the request or the decision states one (REASON_REQUIRED below).
+    COINS_ADJUSTMENT_REQUESTED = "coins.adjustment_requested"
+    COINS_ADJUSTMENT_APPROVED = "coins.adjustment_approved"
+    COINS_ADJUSTMENT_REJECTED = "coins.adjustment_rejected"
+    COINS_ADJUSTMENT_CANCELLED = "coins.adjustment_cancelled"
+    COINS_REVERSAL_REQUESTED = "coins.reversal_requested"
+    COINS_REVERSAL_APPROVED = "coins.reversal_approved"
+    COINS_REVERSAL_REJECTED = "coins.reversal_rejected"
+    COINS_REVERSAL_CANCELLED = "coins.reversal_cancelled"
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -82,5 +93,13 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.EVENT_STATE_CHANGED,  # 4.3, SD-106 (6): every lifecycle transition needs a reason
         AuditAction.EMAIL_TEMPLATE_CHANGED,  # 4.7a, ET-12: every template edit or reset needs a reason
         AuditAction.CORRECTION,
+        # 4.4b (AJ-17): the requester's reason, and the reason of a rejection or a cancellation. An approval
+        # note is optional.
+        AuditAction.COINS_ADJUSTMENT_REQUESTED,
+        AuditAction.COINS_ADJUSTMENT_REJECTED,
+        AuditAction.COINS_ADJUSTMENT_CANCELLED,
+        AuditAction.COINS_REVERSAL_REQUESTED,
+        AuditAction.COINS_REVERSAL_REJECTED,
+        AuditAction.COINS_REVERSAL_CANCELLED,
     }
 )

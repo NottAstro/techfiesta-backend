@@ -57,7 +57,15 @@ def test_AT_RBAC_14_even_the_owner_role_cannot_update_delete_or_truncate_an_entr
         assert cursor.fetchone()[0] == 1
         cursor.execute("ALTER TABLE ledger_hold DISABLE TRIGGER ledger_hold_no_truncate")
         cursor.execute("ALTER TABLE ledger_balance DISABLE TRIGGER ledger_balance_no_truncate")
-    assert sqlstate("TRUNCATE ledger_ledgerentry, ledger_hold, ledger_balance") == RESTRICT_VIOLATION
+        # Deliberate change (4.4b): the two request tables reference entries, so they join the group and their
+        # statement triggers are disabled too.
+        cursor.execute("ALTER TABLE ledger_adjustmentrequest DISABLE TRIGGER ledger_request_no_truncate")
+        cursor.execute("ALTER TABLE ledger_reversalrequest DISABLE TRIGGER ledger_request_no_truncate")
+    group = (
+        "TRUNCATE ledger_ledgerentry, ledger_hold, ledger_balance,"
+        " ledger_adjustmentrequest, ledger_reversalrequest"
+    )
+    assert sqlstate(group) == RESTRICT_VIOLATION
 
 
 @pytest.mark.srs("AT-RBAC-14", "FR-RBAC-13")

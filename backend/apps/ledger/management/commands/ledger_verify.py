@@ -23,7 +23,7 @@ class Command(BaseCommand):
             with connection.cursor() as cursor:
                 cursor.execute("SELECT count(*) FROM ledger_ledgerentry")
                 entries = cursor.fetchone()[0]
-            found = verify.problems()
+            found = verify.problems(strict_corrections=True)
         self.stdout.write(f"ledger entries checked: {entries}")
         for problem in found:
             self.stdout.write(problem)

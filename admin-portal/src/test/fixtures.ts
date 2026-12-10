@@ -52,6 +52,8 @@ export function fakeConfig(overrides: Record<string, number | string | null> = {
     public_read_window_minutes: 1,
     redemption_hold_expiry_minutes: 10,
     coin_expiry_at: null as string | null,
+    // Slice 4.4b (plan 11.3): the approval threshold, null by default.
+    manual_adjustment_approval_threshold: null as number | null,
     ...overrides,
   }
 }

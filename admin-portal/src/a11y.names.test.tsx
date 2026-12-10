@@ -177,7 +177,8 @@ describe('signed-in pages', () => {
     await screen.findByLabelText('Reason')
     expectAllNamed()
     // 23 integer settings + the coin expiry date-time + its "No expiry" checkbox + the reason (slice 4.4a: was 22 + 1)
-    expect(document.querySelectorAll(CONTROLS).length).toBe(26)
+    // Slice 4.4b (plan section 12): + the approval threshold input and its "No threshold" checkbox, 26 -> 28.
+    expect(document.querySelectorAll(CONTROLS).length).toBe(28)
   })
 
   it('the scan-or-enter demo', async () => {

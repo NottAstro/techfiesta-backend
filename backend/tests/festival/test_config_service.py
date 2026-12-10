@@ -83,6 +83,9 @@ DEFAULT_FESTIVAL_SNAPSHOT = {
     "social_links": [],
     # Deliberate change (4.4a plan review M-3): the snapshot gains the coin expiry, unset by default.
     "coin_expiry_at": None,
+    # Deliberate change (4.4b plan section 11.3, AJ-15): the snapshot gains the manual-adjustment approval
+    # threshold, unset by default (null: every Coin Manager adjustment waits for an Admin).
+    "manual_adjustment_approval_threshold": None,
     "day_labels": [],
 }
 # The range of the PostgreSQL `integer` columns: a storage limit, not a business rule.

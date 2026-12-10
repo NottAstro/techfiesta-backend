@@ -652,6 +652,25 @@ HELD_PARTIAL: dict[str, str] = {
         "4.4a review M-7: unset means spendable and the configuration shows null (proven at the API), but the "
         "'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read."
     ),
+    "FR-LDG-18": (
+        "4.4b plan section 1 (TD-24): the shortfall of a clamped reversal is recorded on the entry and shown to "
+        "staff; 'surfaced in reconciliation (section 14.5)' is FR-ANL-19, slice 4.14."
+    ),
+    "FR-RBAC-4": (
+        "4.4b plan section 1 (TD-24): every 4.4b Coin Manager action is audited with the five facts; the pool "
+        "(4.9), top-up exception (4.11a) and inventory (4.12) actions are still to come and must each re-prove it."
+    ),
+    "FR-RBAC-5": (
+        "4.4b review M-3: both halves are proven for the manual credit, debit, adjustment and reversal paths, "
+        "and an AST guard plus the ledger_verify converse check confine correction postings to the approval "
+        "workflow; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that "
+        "must each go through it before the requirement is Tested."
+    ),
+    "FR-LDG-17": (
+        "4.4b review M-3: a Coin Manager's reversal is held for an Admin and a direct reversal is refused "
+        "(AT-PAY-16), proven for the 4.4b paths; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up "
+        "reversals) add reversal paths that must each re-prove it."
+    ),
 }
 
 # Acceptance tests the owner holds at Partial even when a full-scope test cites them, because the test's

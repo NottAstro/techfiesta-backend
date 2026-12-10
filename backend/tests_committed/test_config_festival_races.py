@@ -86,7 +86,10 @@ def _update(admin_pk: int, changes: dict, version: int):
 
 def _baseline(admin_pk: int, observer) -> int:
     """Four labelled days committed through the service, and a test-only slot table over day numbers."""
-    version = committed(_update(admin_pk, {**FOUR, "day_labels": ["A", "B", "C", "D"]}, 1))[1]
+    # Deliberate change (4.4b review M-1): the settings may be past version 1 (the coin-correction races
+    # change the threshold through `update_settings`), so the baseline starts from the stored version.
+    current = observer.execute("SELECT version FROM festival_platformsettings WHERE id = 1").fetchone()[0]
+    version = committed(_update(admin_pk, {**FOUR, "day_labels": ["A", "B", "C", "D"]}, current))[1]
     observer.execute(
         sql.SQL(
             "CREATE TABLE {} (id integer PRIMARY KEY,"

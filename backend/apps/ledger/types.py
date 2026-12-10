@@ -57,6 +57,23 @@ class Direction(StrEnum):
     DEBIT = "DEBIT"
 
 
+class RequestState(StrEnum):
+    """4.4b AJ-3: the states of a manual adjustment or reversal request (FR-LDG-16)."""
+
+    PENDING_APPROVAL = "PENDING_APPROVAL"
+    APPLIED = "APPLIED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+
+
+class AdjustmentKind(StrEnum):
+    """4.4b AJ-2: the kinds an `AdjustmentRequest` can carry (a reversal has its own table)."""
+
+    MANUAL_CREDIT = "MANUAL_CREDIT"
+    MANUAL_DEBIT = "MANUAL_DEBIT"
+    ADJUSTMENT = "ADJUSTMENT"
+
+
 class Mode(StrEnum):
     CREDIT = "CREDIT"
     DEBIT = "DEBIT"

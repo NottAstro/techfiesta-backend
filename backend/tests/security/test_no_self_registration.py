@@ -695,6 +695,9 @@ KNOWN_CREATION_CALLS = {
     # entries and holds (FR-LDG-1). No Account is made. The balance row's raw `INSERT ... ON CONFLICT` in
     # `ledger/locks.py` is not a creation-shaped call (it is SQL text for `ledger_balance`).
     "ledger/engine.py": {"LedgerEntry.objects.create", "Hold.objects.create"},
+    # Slice 4.4b (deliberate addition, plan section 11.3, TD-38 pattern): the correction workflow's one writer
+    # of the two request tables. No Account is made.
+    "ledger/corrections.py": {"AdjustmentRequest.objects.create", "ReversalRequest.objects.create"},
     "notifications/service.py": {"EmailLog.objects.create"},
     # Slice 4.7a (deliberate addition, plan §12.1, TD-38 pattern): the one writer of template versions. It
     # creates a version row; no Account is made.

@@ -26,6 +26,14 @@ def _runtime_privileges(table: str) -> dict[str, bool]:
         return dict(zip(PRIVILEGES, cursor.fetchone(), strict=True))
 
 
+def _restore_leaf(executor: MigrationExecutor) -> None:
+    """Deliberate change (4.4b plan section 11.3): the tests used to restore `0002_composite_keys` by name;
+    with `0003` and `0004` present that would leave the schema behind, so they restore the `ledger` leaf
+    node."""
+    executor.loader.build_graph()
+    executor.migrate(executor.loader.graph.leaf_nodes("ledger"))
+
+
 def _exists(table: str) -> bool:
     with connection.cursor() as cursor:
         cursor.execute("SELECT to_regclass(%s) IS NOT NULL", [f"public.{table}"])
@@ -53,8 +61,7 @@ def test_0001_alone_commits_without_runtime_update_delete_or_truncate_on_entries
             _runtime_privileges("ledger_hold")["UPDATE"] and _runtime_privileges("ledger_balance")["DELETE"]
         )
     finally:
-        executor.loader.build_graph()
-        executor.migrate([("ledger", "0002_composite_keys")])
+        _restore_leaf(executor)
     assert _exists("ledger_balance")
 
 
@@ -78,6 +85,7 @@ def test_0002_unapplies_and_reapplies_its_composite_keys():
             f"SELECT count(*), bool_and(NOT condeferrable) FROM pg_constraint WHERE conname IN {names}"
         )
         assert cursor.fetchone() == (6, True)  # all six exist, none deferrable (TD-41 (a))
+    _restore_leaf(executor)  # 0003 and 0004 were unapplied with it
 
 
 @pytest.mark.srs("FR-LDG-12", scope="infrastructure")
@@ -91,8 +99,7 @@ def test_the_reverse_refuses_while_any_ledger_row_exists():
         with pytest.raises(RuntimeError, match="holds rows"):
             executor.migrate([("ledger", None)])
     finally:
-        executor.loader.build_graph()
-        executor.migrate([("ledger", "0002_composite_keys")])
+        _restore_leaf(executor)
     assert _exists("ledger_ledgerentry")
     with connection.cursor() as cursor:
         cursor.execute("SELECT count(*) FROM ledger_ledgerentry")

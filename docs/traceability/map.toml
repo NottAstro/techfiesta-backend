@@ -313,13 +313,13 @@ entity = "LedgerEntry (append-only)"
 perm = "No role may update or delete"
 
 [req."FR-LDG-13"]
-api = "POST /api/admin/coins/adjust"
+api = "POST /api/admin/coins/adjust; POST /api/admin/coins/reversals (4.4b)"
 perm = "Coin Mgr (A), Admin"
 
 [section."3.3.6"]
-entity = "LedgerEntry; PROPOSED: AdjustmentRequest, ReversalRequest (TB-15)"
-api = "POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:id/approve"
-perm = "Coin Mgr (A above threshold), Admin; reversals need Admin authorisation"
+entity = "LedgerEntry; AdjustmentRequest, ReversalRequest (TB-15; built as ledger_adjustmentrequest and ledger_reversalrequest, 4.4b)"
+api = "POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:ref/approve (and reject, cancel); POST /api/admin/coins/reversals and .../reversals/:ref/approve (and reject, cancel); GET /api/admin/coins/adjustments, /reversals, /participants/:unique_user_id (and /history), /entries/:transaction_id (4.4b)"
+perm = "Coin Mgr (A above threshold), Admin; reversals need Admin authorisation (capabilities VIEW_COIN_LEDGER, ADJUST_COINS, APPROVE_COIN_ADJUSTMENTS)"
 
 [section."3.3.7"]
 entity = "Hold, LedgerEntry"

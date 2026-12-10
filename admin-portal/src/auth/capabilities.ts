@@ -23,6 +23,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Content', to: '/content', capability: 'MANAGE_CONTENT' },
   { label: 'Staff accounts', to: '/accounts', capability: 'MANAGE_VOLUNTEERS' },
   { label: 'External approvals', to: '/approvals', capability: 'APPROVE_EXTERNAL' },
+  // Slice 4.4b (plan section 12): the Coins screens, for Admin and Coin Manager only.
+  { label: 'Coins', to: '/coins', capability: 'VIEW_COIN_LEDGER' },
+  { label: 'Coin requests', to: '/coins/requests', capability: 'ADJUST_COINS' },
   {
     label: 'Permissions',
     to: '/permissions',

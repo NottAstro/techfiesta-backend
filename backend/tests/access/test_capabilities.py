@@ -41,6 +41,11 @@ SRS_2_4 = {
     Capability.MANAGE_CONTENT: {ADMIN},
     # Deliberate change (4.4a plan §12.2, §8): §2.4 "View any participant's coin history: Participant, own".
     Capability.VIEW_OWN_COINS: {PART},
+    # Deliberate change (4.4b plan section 11.3, 7): the §2.4 Coins rows for the Coin Manager and the Admin.
+    # An Admin alone approves (FR-LDG-17); no named permission confers any of them (FR-RBAC-3a).
+    Capability.VIEW_COIN_LEDGER: {ADMIN, COIN},  # "View any participant's coin history"
+    Capability.ADJUST_COINS: {ADMIN, COIN},  # "Manual credit", "Manual debit", the request half of `A`
+    Capability.APPROVE_COIN_ADJUSTMENTS: {ADMIN},  # the approval half of the two `A` rows
 }
 
 

@@ -54,7 +54,10 @@ SETTING_FIELDS: tuple[str, ...] = (
 
 # 4.4a LG-13: the coin settings that are not positive integers. `coin_expiry_at` is nullable (null means no
 # coin expiry, FR-TOP-19b), so it stays out of SETTING_FIELDS, whose `> 0` CHECK would pass it as NULL.
-COIN_SETTING_FIELDS: tuple[str, ...] = ("coin_expiry_at",)
+# 4.4b AJ-15 (SD-114 (3)): `manual_adjustment_approval_threshold` is also nullable (null means unset: every
+# Coin Manager adjustment waits for Admin approval; 0 makes every one wait too).
+COIN_SETTING_FIELDS: tuple[str, ...] = ("coin_expiry_at", "manual_adjustment_approval_threshold")
+MAX_ADJUSTMENT_THRESHOLD = 1_000_000_000  # TD-14: the same ceiling as one coin amount (ledger MAX_AMOUNT)
 
 # 4.1 S-1: the calendar, info and social-link columns. NOT part of SETTING_FIELDS, which generates
 # the `> 0` CHECK `festival_ps_values_positive` and must stay exactly the integer columns (19 in Phase 2,
@@ -137,6 +140,9 @@ class PlatformSettings(models.Model):
     redemption_hold_expiry_minutes = models.IntegerField(db_default=10)
     # 4.4a LG-13 (FR-TOP-17, 19b, 20): the instant after which participant coin spending closes; null = none.
     coin_expiry_at = models.DateTimeField(null=True, blank=True)
+    # 4.4b AJ-15 (SD-114 (3), FR-CFG-12): a Coin Manager adjustment of more than this many coins (strictly,
+    # per request) waits for an Admin; null = unset = every one waits. 0 to 10^9.
+    manual_adjustment_approval_threshold = models.BigIntegerField(null=True, blank=True)
 
     # 4.1 (S-1): calendar, info and social links. Json-native snapshots are built in service.py (S-2).
     festival_start_date = models.DateField(null=True, blank=True)  # FR-SYS-4; plain dates (DP-8)
@@ -210,6 +216,14 @@ class PlatformSettings(models.Model):
                     coin_expiry_at__lt=datetime(2100, 1, 1, tzinfo=UTC),
                 ),
                 name="festival_ps_coin_expiry_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(manual_adjustment_approval_threshold__isnull=True)
+                | Q(
+                    manual_adjustment_approval_threshold__gte=0,
+                    manual_adjustment_approval_threshold__lte=MAX_ADJUSTMENT_THRESHOLD,
+                ),
+                name="festival_ps_adjust_threshold_range",
             ),
             models.CheckConstraint(
                 condition=Q(

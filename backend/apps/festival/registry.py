@@ -23,7 +23,13 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.utils import timezone
 
-from .models import COIN_SETTING_FIELDS, FESTIVAL_SETTING_FIELDS, MAX_FESTIVAL_DAYS, SETTING_FIELDS
+from .models import (
+    COIN_SETTING_FIELDS,
+    FESTIVAL_SETTING_FIELDS,
+    MAX_ADJUSTMENT_THRESHOLD,
+    MAX_FESTIVAL_DAYS,
+    SETTING_FIELDS,
+)
 
 DAY_LABELS = "day_labels"  # a pseudo-setting: one label per derived day (FestivalDay rows)
 EDITABLE: tuple[str, ...] = (*SETTING_FIELDS, *FESTIVAL_SETTING_FIELDS, *COIN_SETTING_FIELDS, DAY_LABELS)
@@ -261,6 +267,18 @@ def _coin_expiry_json(value: datetime | None) -> str | None:
     return None if value is None else timezone.localtime(value).isoformat()
 
 
+def _parse_adjustment_threshold(name: str, raw: Any) -> int | None:
+    """4.4b AJ-15 (SD-114 (3)): whole coins from 0 to 10^9, or null (unset: every Coin Manager adjustment
+    waits for an Admin). A JSON integer only: a boolean, a float and a string are refused, not coerced."""
+    if raw is None:
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise ValueProblems({name: "Must be a whole number of coins, or null."})
+    if not 0 <= raw <= MAX_ADJUSTMENT_THRESHOLD:
+        raise ValueProblems({name: f"Must be from 0 to {MAX_ADJUSTMENT_THRESHOLD}, or null."})
+    return raw
+
+
 SPECS: dict[str, FieldSpec] = {
     **{name: FieldSpec("integer", None) for name in SETTING_FIELDS},
     "festival_start_date": FieldSpec("date", _parse_date, _date_json),
@@ -270,6 +288,7 @@ SPECS: dict[str, FieldSpec] = {
     "contact_email": FieldSpec("email", _parse_email),
     "social_links": FieldSpec("links", _parse_social_links),
     "coin_expiry_at": FieldSpec("datetime", _parse_coin_expiry, _coin_expiry_json),
+    "manual_adjustment_approval_threshold": FieldSpec("integer", _parse_adjustment_threshold),
     DAY_LABELS: FieldSpec("labels", _parse_day_labels),
 }
 assert set(SPECS) == set(EDITABLE)  # noqa: S101  (a registry gap is a programming error, caught at import)

@@ -91,6 +91,24 @@ describe('CSRF handling', () => {
   })
 })
 
+describe('extra headers (slice 4.4b plan 12)', () => {
+  it('sends an Idempotency-Key next to the CSRF token, and never overrides the CSRF header', async () => {
+    setCsrfCookie('tok-idem')
+    const { calls } = installFetch({ 'POST /api/x': {} })
+    await api.post('/x', { a: 1 }, { 'Idempotency-Key': 'key-12345678', 'X-CSRFToken': 'forged' })
+    expect(calls[0]?.headers.get('Idempotency-Key')).toBe('key-12345678')
+    expect(calls[0]?.headers.get('X-CSRFToken')).toBe('tok-idem')
+    expect(calls[0]?.body).toEqual({ a: 1 })
+  })
+
+  it('existing calls carry no extra header', async () => {
+    setCsrfCookie('tok-plain')
+    const { calls } = installFetch({ 'POST /api/x': {} })
+    await api.post('/x', {})
+    expect(calls[0]?.headers.get('Idempotency-Key')).toBeNull()
+  })
+})
+
 describe('CSRF failure text', () => {
   it('only the exact backend text counts as a CSRF failure', async () => {
     setCsrfCookie('tok')

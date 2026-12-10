@@ -9,6 +9,8 @@ import { StaffAccounts } from './pages/accounts/StaffAccounts'
 import { ExternalApprovals } from './pages/approvals/ExternalApprovals'
 import { AuditLog } from './pages/audit/AuditLog'
 import { EmailLog } from './pages/audit/EmailLog'
+import { CoinRequests } from './pages/coins/CoinRequests'
+import { Coins } from './pages/coins/Coins'
 import { Content } from './pages/content/Content'
 import { FaqEditor, FaqList } from './pages/content/Faq'
 import { SpeakerEditor, SpeakerList } from './pages/content/Speakers'
@@ -107,6 +109,8 @@ export function App() {
           <Route path="/content/faq/:id" element={<FaqEditor />} />
           <Route path="/accounts" element={<StaffAccounts />} />
           <Route path="/approvals" element={<ExternalApprovals />} />
+          <Route path="/coins" element={<Coins />} />
+          <Route path="/coins/requests" element={<CoinRequests />} />
           <Route path="/permissions" element={<PermissionsPage />} />
           <Route path="/audit" element={<AuditLog />} />
           <Route path="/settings" element={<Settings />} />

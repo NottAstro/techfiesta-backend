@@ -422,6 +422,65 @@ def main() -> int:
     )
     status, balance = coin_user.call("GET", "/coins/balance")
     check("GET /api/coins/balance: spending_closed false again, expiry null", status == 200 and balance.get("spending_closed") is False and balance.get("coin_expiry_at") is None, status, balance, "200, spending_closed false")
+
+    print("== coin corrections: the threshold, a Coin Manager's two credits, the Admin's approval and a rejected reversal (slice 4.4b)")
+    status, config = admin.call("GET", "/admin/config")
+    check("the manual-adjustment threshold is unset by default (SD-114 (3))", status == 200 and config.get("config", {}).get("manual_adjustment_approval_threshold") is None, status, config, "200, threshold null")
+    expect(
+        "Admin sets the approval threshold to 100 coins: 200 (FR-CFG-12)",
+        admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: approval threshold", "manual_adjustment_approval_threshold": 100}),
+        200,
+    )
+    cm_email = f"walk-coinmanager-{run}@example.test"
+    body = expect("Admin creates a Coin Manager: 201", admin.call("POST", "/admin/accounts", {"name": "Walk Coin Manager", "email": cm_email, "role": "COIN_MANAGER"}), 201)
+    cm_token, _ = mail.wait(cm_email, "token")
+    cm_password = f"Walk-{secrets.token_urlsafe(9)}"
+    cm_setup = Client(args.base, "coinmanager-setup")
+    cm_setup.bootstrap()
+    cm_setup.call("POST", "/auth/password/setup", {"setup_token": cm_token, "new_password": cm_password, "new_password_confirm": cm_password})
+    coin_manager = Client(args.base, "coinmanager")
+    coin_manager.bootstrap()
+    expect("the Coin Manager signs in: 200", coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}), 200)
+    small = {"unique_user_id": uid, "kind": "MANUAL_CREDIT", "amount": 50, "reason": "Runtime walk: goodwill credit"}
+    key_small, key_large, key_reversal = (f"walk-{name}-{run}" for name in ("small", "large", "reversal"))
+    status, small_body, _ = coin_manager.call_full("POST", "/admin/coins/adjust", small, headers={"Idempotency-Key": key_small})
+    check("Coin Manager credits 50 (within the threshold): 201 APPLIED (AT-PAY-15)", status == 201 and small_body.get("request", {}).get("state") == "APPLIED", status, small_body, "201 APPLIED")
+    status, again, _ = coin_manager.call_full("POST", "/admin/coins/adjust", small, headers={"Idempotency-Key": key_small})
+    check("the same key and body replays the stored request: 201, replayed true (FR-API-6)", status == 201 and again.get("replayed") is True and again.get("request", {}).get("id") == small_body.get("request", {}).get("id"), status, again, "201 replayed")
+    large = {**small, "amount": 150, "reason": "Runtime walk: large credit"}
+    status, large_body, _ = coin_manager.call_full("POST", "/admin/coins/adjust", large, headers={"Idempotency-Key": key_large})
+    waiting = large_body.get("request", {})
+    check("Coin Manager credits 150 (above the threshold): 202 PENDING_APPROVAL (AT-PAY-15)", status == 202 and waiting.get("state") == "PENDING_APPROVAL" and waiting.get("approval_required") is True, status, large_body, "202 PENDING_APPROVAL")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the waiting credit moved nothing: the balance is 50", status == 200 and balance.get("confirmed_balance") == 50 and balance.get("available_balance") == 50, status, balance, "200, balance 50")
+    expect("the Coin Manager cannot approve: 403 FORBIDDEN (AT-PAY-16)", coin_manager.call("POST", f"/admin/coins/adjustments/{waiting.get('id')}/approve", {}), 403, "FORBIDDEN")
+    approved = expect("Admin approves the 150: 200", admin.call("POST", f"/admin/coins/adjustments/{waiting.get('id')}/approve", {"note": "Runtime walk"}), 200)
+    check("  the request is APPLIED with a transaction id", approved.get("request", {}).get("state") == "APPLIED" and str(approved.get("request", {}).get("transaction_id", "")).startswith("TX-"), 200, approved, "APPLIED TX-")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the balance reads 200 after the approval", status == 200 and balance.get("confirmed_balance") == 200, status, balance, "200, balance 200")
+    entry_ref = small_body.get("request", {}).get("transaction_id")
+    status, reversal_body, _ = coin_manager.call_full("POST", "/admin/coins/reversals", {"transaction_id": entry_ref, "reason": "Runtime walk: entered twice"}, headers={"Idempotency-Key": key_reversal})
+    pending_reversal = reversal_body.get("request", {})
+    check("Coin Manager reverses the 50-coin entry: 202 PENDING_APPROVAL, whatever the amount (AT-PAY-16)", status == 202 and pending_reversal.get("state") == "PENDING_APPROVAL", status, reversal_body, "202 PENDING_APPROVAL")
+    rejected = expect("Admin rejects the reversal with a reason: 200", admin.call("POST", f"/admin/coins/reversals/{pending_reversal.get('id')}/reject", {"reason": "Runtime walk: the credit was right"}), 200)
+    check("  the reversal is REJECTED and moved nothing", rejected.get("request", {}).get("state") == "REJECTED" and rejected.get("request", {}).get("transaction_id") is None, 200, rejected, "REJECTED")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the balance still reads 200 after the rejection", status == 200 and balance.get("confirmed_balance") == 200, status, balance, "200, balance 200")
+    status, staff_history = admin.call("GET", f"/admin/coins/participants/{uid}/history")
+    rows = staff_history.get("results", [])
+    check(
+        "the staff history shows both credits, newest first, with public references only (AJ-14, review L-2)",
+        status == 200 and [r.get("amount") for r in rows] == [150, 50] and all(r.get("type") == "MANUAL_CREDIT" for r in rows) and "idempotency" not in json.dumps(staff_history),
+        status,
+        staff_history,
+        "200, two MANUAL_CREDIT rows 150 then 50",
+    )
+    status, history = coin_user.call("GET", "/coins/history")
+    shown = {r.get("reason") for r in history.get("results", [])}
+    check("the participant's history shows each credit's own staff reason and no rejection note (SD-116)", status == 200 and shown == {"Runtime walk: goodwill credit", "Runtime walk: large credit"} and "the credit was right" not in json.dumps(history), status, history, "200, the two reasons")
+    status, config = admin.call("GET", "/admin/config")
+    expect("Admin clears the threshold again: 200", admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: threshold cleared", "manual_adjustment_approval_threshold": None}), 200)
+    coin_manager.call("POST", "/auth/logout")
     coin_user.call("POST", "/auth/logout")
 
     print("== events: a Coordinator edits the schedule; the Admin takes the event live (slice 4.3)")

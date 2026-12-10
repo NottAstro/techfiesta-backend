@@ -57,7 +57,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-async function send<T>(method: HttpMethod, path: string, body?: unknown): Promise<T> {
+async function send<T>(method: HttpMethod, path: string, body?: unknown, extraHeaders?: Readonly<Record<string, string>>): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (UNSAFE_METHODS.has(method)) {
     let token = readCsrfToken()
@@ -80,6 +80,8 @@ async function send<T>(method: HttpMethod, path: string, body?: unknown): Promis
     headers['Content-Type'] = 'application/json'
     payload = JSON.stringify(body)
   }
+  // Slice 4.4b (plan 12): an optional per-call header (Idempotency-Key). It never overrides the CSRF or content headers.
+  for (const [name, value] of Object.entries(extraHeaders ?? {})) if (!(name in headers)) headers[name] = value
 
   let response: Response
   try {
@@ -179,9 +181,9 @@ export async function download(path: string): Promise<Download> {
 
 /** Perform a request. Unsafe methods carry X-CSRFToken. Unsafe requests are never retried (A-11: a CSRF
  *  failure refreshes the cookie once through /me and surfaces the error so the user can try again). */
-export async function request<T>(method: HttpMethod, path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: HttpMethod, path: string, body?: unknown, headers?: Readonly<Record<string, string>>): Promise<T> {
   try {
-    return await send<T>(method, path, body)
+    return await send<T>(method, path, body, headers)
   } catch (error) {
     if (error instanceof ApiError) {
       if (error.csrfFailure) {
@@ -199,7 +201,7 @@ export async function request<T>(method: HttpMethod, path: string, body?: unknow
 
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
-  post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  post: <T>(path: string, body?: unknown, headers?: Readonly<Record<string, string>>) => request<T>('POST', path, body, headers),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   /** DELETE with a JSON body (version and reason): Admin traffic never passes a CDN (slice 4.2a plan 6.1). */

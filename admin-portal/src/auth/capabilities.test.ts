@@ -31,7 +31,8 @@ describe('capabilities mirror', () => {
     expect(text, 'backend capabilities.py must be readable').toBeTypeOf('string')
     const backend = parseBackend(text as string)
     // Slice 4.4a (deliberate change, plan section 12.2): VIEW_OWN_COINS, a participant's own balance and history.
-    expect(Object.keys(backend).length).toBe(15)
+    // Slice 4.4b (deliberate change, plan section 7 and 11.3): + VIEW_COIN_LEDGER, ADJUST_COINS, APPROVE_COIN_ADJUSTMENTS (15 -> 18).
+    expect(Object.keys(backend).length).toBe(18)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )
@@ -43,10 +44,12 @@ describe('capabilities mirror', () => {
 describe('navItemsFor', () => {
   const home = ['Home', 'My activity']
   const cases: Array<[Role, string[]]> = [
-    ['ADMIN', [...home, 'Events', 'Content', 'Staff accounts', 'External approvals', 'Permissions', 'Audit log', 'Settings']],
+    // Slice 4.4b (deliberate change, plan 4.4b section 11.3): Admin gains 'Coins' and 'Coin requests' after 'External approvals'.
+    ['ADMIN', [...home, 'Events', 'Content', 'Staff accounts', 'External approvals', 'Coins', 'Coin requests', 'Permissions', 'Audit log', 'Settings']],
     ['EVENT_COORDINATOR', [...home, 'Events', 'Staff accounts', 'Permissions']],
     ['SIDEQUEST_MANAGER', [...home, 'Permissions']],
-    ['COIN_MANAGER', home],
+    // Slice 4.4b (deliberate change, plan 4.4b section 11.3): the Coin Manager gains the two Coins links.
+    ['COIN_MANAGER', [...home, 'Coins', 'Coin requests']],
     ['VOLUNTEER', home],
     ['VENDOR', home],
   ]

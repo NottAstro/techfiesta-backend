@@ -51,7 +51,8 @@ describe('loading', () => {
     await open()
     // Slice 4.4a: redemption_hold_expiry_minutes joins the integers, 22 -> 23 (plan 4.4 LG-13). The coin expiry is a
     // date-time input and a checkbox, neither of which is a textbox, so the count is 23 settings + the reason.
-    expect(screen.getAllByRole('textbox').length).toBe(24)
+    // Slice 4.4b (plan section 12): the approval threshold is one more (disabled while unset) textbox, 24 -> 25.
+    expect(screen.getAllByRole('textbox').length).toBe(25)
     expect(screen.getByLabelText(OTP)).toHaveValue('10')
     expect(screen.getByLabelText('ID document size limit (bytes)')).toHaveValue('5242880')
     expect(screen.getByText(/Version 3\./)).toBeInTheDocument()

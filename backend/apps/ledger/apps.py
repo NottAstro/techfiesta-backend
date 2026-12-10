@@ -13,3 +13,10 @@ class LedgerConfig(AppConfig):
         # FR-LDG-12 / FR-DATA-6: the runtime role keeps only INSERT and SELECT on ledger entries. ledger.0001
         # revokes the rest in its own transaction; reconciliation after every migrate asserts it again.
         register_append_only("ledger_ledgerentry")
+
+        from . import sources
+
+        # 4.4b AJ-4: a manual credit, a manual debit or an adjustment names the request that caused it; its
+        # key is `<TYPE>:coin_adjustment:<AJ ref>:<participant>`. A reversal is keyed by its target entry
+        # (source type `entry`).
+        sources.register("coin_adjustment", "A manual coin adjustment request (4.4b)")

@@ -10,7 +10,15 @@ to check is the cache and the holds against the entries:
 * each hold's state matches its single resolution entry, and the kinds match (the database does not tie a
   settlement or release to a hold entry of the matching kind, so this is where it is proved; Lows, LG-4);
 * each hold entry has exactly one hold row;
-* each reversal goes the opposite way to the entry it reverses.
+* each reversal goes the opposite way to the entry it reverses;
+* 4.4b (AJ-20, review M-2, M-3): each APPLIED adjustment request has exactly one entry under its
+  source, of its type, amount and (for an ADJUSTMENT) direction and link; each APPLIED reversal request's
+  entry is a REVERSAL of its target; no other request has an entry under its source; and each request's
+  `threshold_seen` equals the threshold in the `after` snapshot of its `settings_version` history row (a
+  missing key reads as null). With `strict_corrections` (the `ledger_verify` command), also the converse:
+  every MANUAL_CREDIT, MANUAL_DEBIT, ADJUSTMENT and REVERSAL entry is the applied entry of exactly one
+  APPLIED request, so a correction posted by any path that skips the approval workflow is found (FR-RBAC-5,
+  FR-LDG-17).
 
 It runs in one snapshot (`read_snapshot`), 500 participants per batch, and returns messages that name internal
 ids only (no reference, key or personal value).
@@ -18,13 +26,23 @@ ids only (no reference, key or personal value).
 
 from __future__ import annotations
 
+import json
 from collections.abc import Collection, Iterator
 
 from django.db import connection
 
 from apps.core.db.snapshot import read_snapshot
 
-from .types import HOLD_TYPE, RELEASE_TYPE, SETTLE_TYPE, EntryType, HoldKind, HoldState
+from .types import (
+    HOLD_TYPE,
+    RELEASE_TYPE,
+    SETTLE_TYPE,
+    AdjustmentKind,
+    EntryType,
+    HoldKind,
+    HoldState,
+    RequestState,
+)
 
 BATCH_SIZE = 500
 
@@ -37,13 +55,21 @@ def _batches(ids: list[int]) -> Iterator[list[int]]:
 def _all_participants(cursor) -> list[int]:
     cursor.execute(
         "SELECT participant_id FROM ledger_balance UNION SELECT participant_id FROM ledger_ledgerentry "
-        "UNION SELECT participant_id FROM ledger_hold ORDER BY 1"
+        "UNION SELECT participant_id FROM ledger_hold "
+        "UNION SELECT participant_id FROM ledger_adjustmentrequest "
+        "UNION SELECT participant_id FROM ledger_reversalrequest ORDER BY 1"
     )
     return [row[0] for row in cursor.fetchall()]
 
 
-def problems(participant_ids: Collection[int] | None = None) -> list[str]:
-    """Every way the stored ledger differs from its own entries. Empty means consistent."""
+def problems(
+    participant_ids: Collection[int] | None = None, *, strict_corrections: bool = False
+) -> list[str]:
+    """Every way the stored ledger differs from its own entries. Empty means consistent.
+
+    `strict_corrections` adds the converse check of review M-3 (see the module docstring). The engine's own
+    tests post correction entries directly, with no request row, so the library default leaves it off; the
+    `ledger_verify` command, the operator's check, turns it on."""
     found: list[str] = []
     with read_snapshot(), connection.cursor() as cursor:
         ids = _all_participants(cursor) if participant_ids is None else sorted(set(participant_ids))
@@ -51,6 +77,10 @@ def problems(participant_ids: Collection[int] | None = None) -> list[str]:
             found.extend(_balances(cursor, batch))
             found.extend(_holds(cursor, batch))
             found.extend(_reversals(cursor, batch))
+            found.extend(_adjustment_requests(cursor, batch))
+            found.extend(_reversal_requests(cursor, batch))
+            if strict_corrections:
+                found.extend(_unrequested_corrections(cursor, batch))
     return found
 
 
@@ -188,3 +218,168 @@ def _reversals(cursor, ids: list[int]) -> list[str]:
         elif target_type != "TOPUP_CREDIT":
             out.append(f"{where}: a top-up reversal of something other than a top-up credit")
     return out
+
+
+THRESHOLD_KEY = "manual_adjustment_approval_threshold"
+SOURCE_TYPE = "coin_adjustment"  # corrections.SOURCE_TYPE; not imported, so `verify` trusts no workflow code
+CORRECTION_TYPES = (
+    EntryType.MANUAL_CREDIT.value,
+    EntryType.MANUAL_DEBIT.value,
+    EntryType.ADJUSTMENT.value,
+    EntryType.REVERSAL.value,
+)
+
+
+def _adjustment_requests(cursor, ids: list[int]) -> list[str]:
+    """AJ-20 and review M-2 for the adjustment table."""
+    cursor.execute(
+        """
+        SELECT r.id, r.participant_id, r.ref, r.kind, r.direction, r.amount, r.state, r.linked_entry_id,
+               r.applied_entry_id, r.threshold_seen, h.version IS NOT NULL, h.after -> %s::text,
+               (SELECT count(*) FROM ledger_ledgerentry e
+                 WHERE e.source_type = %s AND e.source_id = r.ref),
+               a.type, a.direction, a.amount, a.linked_entry_id, a.source_type, a.source_id,
+               r.approval_required, r.requested_by_id, r.decided_by_id, a.actor_id
+          FROM ledger_adjustmentrequest r
+          LEFT JOIN festival_platformsettingshistory h ON h.version = r.settings_version
+          LEFT JOIN ledger_ledgerentry a ON a.id = r.applied_entry_id
+         WHERE r.participant_id = ANY(%s)
+        """,
+        [THRESHOLD_KEY, SOURCE_TYPE, ids],
+    )
+    out: list[str] = []
+    for (
+        rid,
+        pid,
+        ref,
+        kind,
+        direction,
+        amount,
+        state,
+        linked,
+        applied,
+        seen,
+        has_history,
+        snapshot,
+        under_source,
+        a_type,
+        a_direction,
+        a_amount,
+        a_linked,
+        a_source_type,
+        a_source_id,
+        needed_approval,
+        requester,
+        decider,
+        a_actor,
+    ) in cursor.fetchall():
+        where = f"adjustment request {rid} (participant {pid})"
+        # Django loads jsonb as text (its JSONField decodes it), so decode the snapshot value here.
+        snapshot = json.loads(snapshot) if isinstance(snapshot, str) else snapshot
+        out.extend(_threshold_problems(where, seen, has_history, snapshot))
+        if state != RequestState.APPLIED.value:
+            if under_source:
+                out.append(f"{where}: {state} but {under_source} entries exist under its source")
+            continue
+        if under_source != 1:
+            out.append(f"{where}: APPLIED but {under_source} entries exist under its source, not 1")
+        if applied is None or a_type is None:
+            out.append(f"{where}: APPLIED with no applied entry")
+            continue
+        if a_type != kind:
+            out.append(f"{where}: the applied entry is {a_type}, not {kind}")
+        if (a_source_type, a_source_id) != (SOURCE_TYPE, ref):
+            out.append(f"{where}: the applied entry does not name the request as its source")
+        if a_amount != amount:
+            out.append(f"{where}: the applied entry's amount differs from the request's")
+        out.extend(_actor_problems(where, needed_approval, requester, decider, a_actor))
+        if kind == AdjustmentKind.ADJUSTMENT.value:
+            if a_direction != direction or a_linked != linked:
+                out.append(f"{where}: the applied entry's direction or link differs from the request's")
+        elif a_linked is not None or direction is not None or linked is not None:
+            out.append(f"{where}: a manual credit or debit carries a direction or a link")
+    return out
+
+
+def _actor_problems(where: str, needed_approval: bool, requester, decider, entry_actor) -> list[str]:
+    """AJ-9: the entry's actor is the staff member whose authority wrote it: the approving Admin for an
+    approved request, the requester for one applied at once."""
+    wanted = decider if needed_approval else requester
+    if entry_actor != wanted:
+        return [f"{where}: the applied entry's actor is not the staff member who held the authority (AJ-9)"]
+    return []
+
+
+def _threshold_problems(where: str, seen, has_history: bool, snapshot) -> list[str]:
+    """Review M-2: `threshold_seen` must be the threshold of the settings version the request is stamped with.
+    The CHECK only proves that the stored fields agree with each other; this proves they agree with the
+    configuration that was in force. A missing key, or a JSON null, reads as null (unset)."""
+    if not has_history:
+        return [f"{where}: its settings version has no history row"]
+    if snapshot is not None and (isinstance(snapshot, bool) or not isinstance(snapshot, int)):
+        return [f"{where}: the settings snapshot holds a threshold that is not a whole number"]
+    if snapshot != seen:
+        return [f"{where}: threshold_seen differs from the threshold in its settings version"]
+    return []
+
+
+def _reversal_requests(cursor, ids: list[int]) -> list[str]:
+    """AJ-20 for the reversal table: an APPLIED request's entry is a REVERSAL linked to its target."""
+    cursor.execute(
+        """
+        SELECT r.id, r.participant_id, r.state, r.target_entry_id, r.applied_entry_id, a.type,
+               a.linked_entry_id, r.approval_required, r.requested_by_id, r.decided_by_id, a.actor_id
+          FROM ledger_reversalrequest r
+          LEFT JOIN ledger_ledgerentry a ON a.id = r.applied_entry_id
+         WHERE r.participant_id = ANY(%s)
+        """,
+        [ids],
+    )
+    out: list[str] = []
+    for (
+        rid,
+        pid,
+        state,
+        target,
+        applied,
+        a_type,
+        a_linked,
+        needed_approval,
+        requester,
+        decider,
+        a_actor,
+    ) in cursor.fetchall():
+        where = f"reversal request {rid} (participant {pid})"
+        if state != RequestState.APPLIED.value:
+            if applied is not None:
+                out.append(f"{where}: {state} but it names an applied entry")
+            continue
+        if applied is None or a_type is None:
+            out.append(f"{where}: APPLIED with no applied entry")
+        elif a_type != EntryType.REVERSAL.value or a_linked != target:
+            out.append(f"{where}: the applied entry is not a reversal of its target")
+        else:
+            out.extend(_actor_problems(where, needed_approval, requester, decider, a_actor))
+    return out
+
+
+def _unrequested_corrections(cursor, ids: list[int]) -> list[str]:
+    """The converse (review M-3): each correction entry belongs to exactly one APPLIED request."""
+    cursor.execute(
+        """
+        SELECT e.id, e.participant_id, e.type,
+               (SELECT count(*) FROM ledger_adjustmentrequest r
+                 WHERE r.applied_entry_id = e.id AND r.state = 'APPLIED')
+             + (SELECT count(*) FROM ledger_reversalrequest r
+                 WHERE r.applied_entry_id = e.id AND r.state = 'APPLIED')
+          FROM ledger_ledgerentry e
+         WHERE e.participant_id = ANY(%s) AND e.type = ANY(%s)
+        """,
+        [ids, list(CORRECTION_TYPES)],
+    )
+    return [
+        f"entry {entry_id} (participant {pid}): a {entry_type} that is the applied entry of {count} "
+        "APPLIED requests, not 1"
+        for entry_id, pid, entry_type, count in cursor.fetchall()
+        if count != 1
+    ]

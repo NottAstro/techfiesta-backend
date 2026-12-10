@@ -39,6 +39,12 @@ class Capability(StrEnum):
     # Slice 4.4a (LG-21): §2.4 "View any participant's coin history: Participant, own". The Coin Manager's
     # rows are 4.4b's.
     VIEW_OWN_COINS = "VIEW_OWN_COINS"
+    # Slice 4.4b (AJ-16, plan section 7): §2.4 Coins rows. A Coin Manager (and an Admin) looks up any
+    # participant's coin history, requests a manual credit or debit, an adjustment or a reversal, and
+    # cancels their own pending request; only an Admin approves or rejects a request (FR-LDG-16, 17).
+    VIEW_COIN_LEDGER = "VIEW_COIN_LEDGER"  # "View any participant's coin history"
+    ADJUST_COINS = "ADJUST_COINS"  # "Manual credit", "Manual debit", and the request half of the two `A` rows
+    APPROVE_COIN_ADJUSTMENTS = "APPROVE_COIN_ADJUSTMENTS"  # the approval half of the two `A` rows
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -60,6 +66,10 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.ASSIGN_EVENT_STAFF: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
     Capability.MANAGE_CONTENT: _ADMIN,
     Capability.VIEW_OWN_COINS: frozenset({Role.PARTICIPANT}),
+    # Slice 4.4b (AJ-16; SRS §2.4 Coins rows). No named permission confers any of them (FR-RBAC-3a).
+    Capability.VIEW_COIN_LEDGER: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
+    Capability.ADJUST_COINS: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
+    Capability.APPROVE_COIN_ADJUSTMENTS: _ADMIN,
 }
 
 

@@ -133,6 +133,108 @@ class Hold(models.Model):
         return self.ref
 
 
+class _RequestBase(models.Model):
+    """The columns a manual adjustment and a reversal request share (4.4b plan section 3; AJ-2, AJ-3).
+
+    Not append-only: a request changes once, from PENDING_APPROVAL to a terminal state, under the trigger
+    `ledger_request_guard` for every role (migration `0003`). Like `ledger_hold`, the runtime role keeps DML.
+    Every CHECK is SQL in `0003` and every composite foreign key is SQL in `0004` (TD-41 (a)); the models
+    declare the columns, the named unique constraints and the indexes."""
+
+    ref = models.CharField(max_length=11)  # AJ-XXXXXXXX or RV-XXXXXXXX: the public reference
+    participant = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    amount = models.BigIntegerField()
+    reason = models.TextField()  # the staff reason; the participant sees it on the entry (SD-116)
+    state = models.CharField(max_length=16)
+    approval_required = models.BooleanField()
+    settings_version = models.ForeignKey(
+        "festival.PlatformSettingsHistory",
+        to_field="version",
+        db_column="settings_version",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    requested_by = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    requested_role = models.CharField(max_length=16)  # ADMIN or COIN_MANAGER, read under G1 (AUD-30)
+    request_key = models.CharField(max_length=64)  # the Idempotency-Key (AJ-12)
+    request_hash = models.CharField(max_length=64)  # SHA-256 of the canonical validated body
+    correlation_id = models.UUIDField()
+    created_at = models.DateTimeField(db_default=Now())
+    decided_by = models.ForeignKey(Account, null=True, on_delete=models.PROTECT, related_name="+")
+    decided_at = models.DateTimeField(null=True)
+    decision_reason = models.TextField()  # '' until decided; never shown to a participant (SD-116)
+    applied_entry = models.ForeignKey(LedgerEntry, null=True, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        abstract = True
+
+    def __str__(self) -> str:
+        return self.ref
+
+
+class AdjustmentRequest(_RequestBase):
+    """MANUAL_CREDIT, MANUAL_DEBIT or a linked ADJUSTMENT (FR-LDG-13, 16; AJ-2)."""
+
+    kind = models.CharField(max_length=13)
+    direction = models.CharField(max_length=6, null=True)  # noqa: DJ001  (ADJUSTMENT only; NULL = n/a)
+    linked_entry = models.ForeignKey(LedgerEntry, null=True, on_delete=models.PROTECT, related_name="+")
+    threshold_seen = models.BigIntegerField(null=True)  # NULL = the setting was unset (AJ-6)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="ledger_adjreq_ref_key"),
+            models.UniqueConstraint(fields=["requested_by", "request_key"], name="ledger_adjreq_request_key"),
+            # M-1 (review round 1): partial, so setting the column is a non-key update (FOR NO KEY UPDATE).
+            models.UniqueConstraint(
+                fields=["applied_entry"],
+                condition=Q(applied_entry__isnull=False),
+                name="ledger_adjreq_applied_key",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["created_at", "id"],
+                condition=Q(state="PENDING_APPROVAL"),
+                name="ledger_adjreq_pending_idx",
+            ),
+            models.Index(fields=["requested_by", "created_at", "id"], name="ledger_adjreq_requester_idx"),
+            models.Index(fields=["participant", "created_at"], name="ledger_adjreq_participant_idx"),
+        ]
+
+
+class ReversalRequest(_RequestBase):
+    """A reversal of one entry (FR-LDG-14, 17; AJ-2). `amount` is the target's absolute effect, which the
+    composite foreign key `ledger_revreq_magnitude_fk` proves."""
+
+    target_entry = models.ForeignKey(LedgerEntry, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="ledger_revreq_ref_key"),
+            models.UniqueConstraint(fields=["requested_by", "request_key"], name="ledger_revreq_request_key"),
+            models.UniqueConstraint(
+                fields=["applied_entry"],
+                condition=Q(applied_entry__isnull=False),
+                name="ledger_revreq_applied_key",
+            ),
+            # AJ-11: at most one open or applied request per target entry.
+            models.UniqueConstraint(
+                fields=["target_entry"],
+                condition=Q(state__in=["APPLIED", "PENDING_APPROVAL"]),
+                name="ledger_revreq_one_open",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["created_at", "id"],
+                condition=Q(state="PENDING_APPROVAL"),
+                name="ledger_revreq_pending_idx",
+            ),
+            models.Index(fields=["requested_by", "created_at", "id"], name="ledger_revreq_requester_idx"),
+            models.Index(fields=["participant", "created_at"], name="ledger_revreq_participant_idx"),
+        ]
+
+
 class Balance(models.Model):
     participant = models.OneToOneField(Account, primary_key=True, on_delete=models.PROTECT, related_name="+")
     balance = models.BigIntegerField()

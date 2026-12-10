@@ -223,6 +223,29 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "reason": FREE,
     },
     "ledger.Hold": {"ref": FIXED, "kind": FIXED, "state": FIXED, "source_type": FIXED, "source_id": FIXED},
+    # 4.4b (deliberate addition, plan section 11.3): the two request tables. References, kinds, directions,
+    # states, the role at request, the Idempotency-Key and its hash are fixed-vocabulary or format-checked
+    # values (CHECK constraints); the staff reason and the decision reason are free text.
+    "ledger.AdjustmentRequest": {
+        "ref": FIXED,
+        "kind": FIXED,
+        "direction": FIXED,
+        "state": FIXED,
+        "requested_role": FIXED,
+        "request_key": FIXED,
+        "request_hash": FIXED,
+        "reason": FREE,
+        "decision_reason": FREE,
+    },
+    "ledger.ReversalRequest": {
+        "ref": FIXED,
+        "state": FIXED,
+        "requested_role": FIXED,
+        "request_key": FIXED,
+        "request_hash": FIXED,
+        "reason": FREE,
+        "decision_reason": FREE,
+    },
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".
 # 4.4a (plan §12.2): so does "ledger".

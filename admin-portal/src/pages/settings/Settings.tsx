@@ -19,7 +19,7 @@ import { ConflictNotice, SettingsNav } from './festivalShared'
 
 // Owner-accepted contract (Task 4, SD-35..SD-46). Admin only (CONFIGURE_PLATFORM).
 
-const LABELS: Record<SettingKey | 'coin_expiry_at', string> = {
+const LABELS: Record<SettingKey | 'coin_expiry_at' | 'manual_adjustment_approval_threshold', string> = {
   otp_validity_minutes: 'One-time code validity (minutes)',
   otp_max_failed_verifications: 'Failed code checks before a lock',
   otp_cooldown_minutes: 'Code lock cooling-off (minutes)',
@@ -44,6 +44,7 @@ const LABELS: Record<SettingKey | 'coin_expiry_at', string> = {
   public_read_window_minutes: 'Public read window (minutes)',
   redemption_hold_expiry_minutes: 'Redemption hold expiry (minutes)',
   coin_expiry_at: 'Coin expiry',
+  manual_adjustment_approval_threshold: 'Approval threshold (coins)',
 }
 
 // The "Coins" group (slice 4.4a, plan 4.4 section 13) is rendered by hand below: it also holds the coin expiry.
@@ -78,6 +79,14 @@ function toIstInput(iso: string | null): string {
 }
 const toCoinInput = (iso: string | null): CoinInput => ({ none: iso === null, at: toIstInput(iso) })
 const fromCoinInput = (c: CoinInput): string | null => (c.none ? null : `${c.at}:00${IST_OFFSET}`)
+
+// Slice 4.4b (plan 3.4, 12): the Coin Manager approval threshold, an integer from 0 to 1,000,000,000 or none (null).
+interface ThresholdInput {
+  none: boolean
+  value: string
+}
+const toThreshold = (n: number | null | undefined): ThresholdInput => ({ none: n === null || n === undefined, value: n === null || n === undefined ? '' : String(n) })
+const NO_THRESHOLD_WARNING = 'No approval threshold is set: every Coin Manager adjustment waits for Admin approval.'
 const isPast = (iso: string | null) => iso !== null && Date.parse(iso) < Date.now()
 
 type Loaded = { values: ConfigValues; version: number }
@@ -127,12 +136,13 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
   const [loaded, setLoaded] = useState(initial)
   const [text, setText] = useState(() => toText(initial.values))
   const [coin, setCoin] = useState(() => toCoinInput(initial.values.coin_expiry_at))
+  const [thr, setThr] = useState(() => toThreshold(initial.values.manual_adjustment_approval_threshold))
   const [reason, setReason] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<{ n: number; keys: string[] } | null>(null)
   const [confirming, setConfirming] = useState<Partial<ConfigValues> | null>(null)
   const [toast, setToast] = useState('')
-  const form = useApiForm([...SETTING_KEYS, 'coin_expiry_at', 'reason', 'version'])
+  const form = useApiForm([...SETTING_KEYS, 'coin_expiry_at', 'manual_adjustment_approval_threshold', 'reason', 'version'])
   const sent = useRef(0)
 
   /** Parse the inputs and return only the keys that differ from what was loaded. */
@@ -152,6 +162,9 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
       const base = toCoinInput(loaded.values.coin_expiry_at)
       if (coin.none !== base.none || (!coin.none && coin.at !== base.at)) changes.coin_expiry_at = fromCoinInput(coin)
     }
+    const thrBase = toThreshold(loaded.values.manual_adjustment_approval_threshold)
+    if (!thr.none && !(/^\d{1,10}$/.test(thr.value.trim()) && Number(thr.value) <= 1_000_000_000)) errors.manual_adjustment_approval_threshold = 'Enter a whole number from 0 to 1,000,000,000, or choose No threshold.'
+    else if (thr.none !== thrBase.none || (!thr.none && Number(thr.value) !== Number(thrBase.value))) changes.manual_adjustment_approval_threshold = thr.none ? null : Number(thr.value)
     return { changes, errors }
   }
 
@@ -172,6 +185,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
             // Fields the user did not edit adopt the fresh values; edited ones are kept.
             setText((cur) => rebaseText(cur, toText(loaded.values), toText(fresh.config)))
             setCoin((cur) => rebaseCoin(cur, toCoinInput(loaded.values.coin_expiry_at), toCoinInput(fresh.config.coin_expiry_at)))
+            setThr((cur) => (cur.none === toThreshold(loaded.values.manual_adjustment_approval_threshold).none && cur.value === toThreshold(loaded.values.manual_adjustment_approval_threshold).value ? toThreshold(fresh.config.manual_adjustment_approval_threshold) : cur))
           } catch {
             /* the 409 message below still shows */
           }
@@ -184,6 +198,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
       setLoaded(next)
       setText(toText(next.values))
       setCoin(toCoinInput(next.values.coin_expiry_at))
+      setThr(toThreshold(next.values.manual_adjustment_approval_threshold))
       setReason('')
       setToast('')
       window.setTimeout(() => setToast(`Settings saved. Now at version ${next.version}.`), 50)
@@ -253,6 +268,23 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
             {closed && <p className="form-error">Coin spending is closed</p>}
             {draftPast && <p className="hint">This time has already passed: saving it closes spending immediately.</p>}
           </div>
+          <Field
+            id="setting-manual_adjustment_approval_threshold"
+            label={LABELS.manual_adjustment_approval_threshold}
+            value={thr.value}
+            onChange={(v) => setThr((t) => ({ ...t, value: v }))}
+            error={errorOf('manual_adjustment_approval_threshold')}
+            disabled={thr.none}
+            autoComplete="off"
+            inputMode="numeric"
+            hint="A Coin Manager adjustment above this many coins waits for Admin approval; at or below it applies at once. 0 makes every one wait. Reversals always wait."
+          />
+          <div className="field">
+            <label htmlFor="setting-threshold_none">
+              <input id="setting-threshold_none" type="checkbox" checked={thr.none} onChange={(e) => setThr((t) => ({ ...t, none: e.target.checked }))} /> No threshold
+            </label>
+          </div>
+          <div role="status">{thr.none && <p className="form-error">{NO_THRESHOLD_WARNING}</p>}</div>
           {COIN_GROUP_KEYS.map((key) => (
             <Field key={key} id={`setting-${key}`} label={LABELS[key]} value={text[key]} onChange={(v) => setText((t) => ({ ...t, [key]: v }))} error={errorOf(key)} autoComplete="off" inputMode="numeric" />
           ))}
@@ -294,7 +326,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
 
 /** The settings whose values differ between two loads (shown after a 409). */
 function differingKeys(a: ConfigValues, b: ConfigValues): string[] {
-  return [...SETTING_KEYS, 'coin_expiry_at' as const].filter((k) => a[k] !== b[k])
+  return [...SETTING_KEYS, 'coin_expiry_at' as const, 'manual_adjustment_approval_threshold' as const].filter((k) => (a[k] ?? null) !== (b[k] ?? null))
 }
 
 function rebaseText(cur: Record<SettingKey, string>, old: Record<SettingKey, string>, fresh: Record<SettingKey, string>) {

@@ -58,6 +58,13 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-LDG-8",
         "FR-TOP-17",
         "FR-TOP-19b",
+        # Deliberate addition (4.4b plan section 1 and review M-3): FR-LDG-18 and FR-RBAC-4 (their text
+        # reaches past what 4.4b builds), and FR-RBAC-5 and FR-LDG-17 (slices 4.8 and 4.11a add reversal
+        # paths). 15 -> 19 holds.
+        "FR-LDG-18",
+        "FR-RBAC-4",
+        "FR-RBAC-5",
+        "FR-LDG-17",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)
