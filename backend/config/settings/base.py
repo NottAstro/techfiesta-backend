@@ -1,0 +1,244 @@
+"""Settings shared by every environment.
+
+Requirement references are to docs/TECHFIESTA26-ADMIN-PORTAL-SRS.md (v1.4). Nothing here is hardcoded
+business configuration (FR-CFG-1); secrets and deployment values come from the environment (NFR-SEC-4).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+from config.env import env, env_list
+
+BASE_DIR = Path(__file__).resolve().parent.parent.parent  # backend/
+
+SECRET_KEY = env("DJANGO_SECRET_KEY")
+DEBUG = False
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
+
+INSTALLED_APPS = [
+    "django.contrib.contenttypes",
+    "django.contrib.auth",
+    "rest_framework",
+    "apps.core",
+    "apps.accounts",
+    "apps.audit",
+    "apps.festival",
+    "apps.ledger",
+    "apps.events",
+    "apps.content",
+    "apps.access",
+    "apps.notifications",
+]
+# django.contrib.admin is deliberately not installed (Phase 1 assumption A5): §16.2 Account defines no
+# is_staff / is_superuser fields, and the Admin Portal is the only administrative UI (FR-SYS-2).
+# django.contrib.sessions is not needed: the account-bound engine brings its own model (Phase 2 Task 3).
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    # 4.2a M-2: above SessionMiddleware, so it sees the final response (a flushed idle session, a re-minted
+    # CSRF token) and keeps any cookie-setting response out of shared caches.
+    "apps.core.middleware.PrivateCookieResponseMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",  # Phase 2 Task 3: server-side sessions
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",  # NFR-SEC-7
+    "django.contrib.auth.middleware.AuthenticationMiddleware",  # the account, read fresh on every request
+    "apps.accounts.middleware.SessionActivityMiddleware",  # inactivity expiry per session kind (NFR-SEC-2/3)
+    "apps.accounts.middleware.SecurityStateGateMiddleware",  # the single gate (FR-RBAC-14o; OD-12)
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+# --- Database: one primary PostgreSQL database (FR-SYS-3), two roles (FR-DATA-6/16, TB-50) ---------------
+DB_OWNER_ROLE = env("TF_DB_OWNER_USER", "techfiesta_owner")
+DB_RUNTIME_ROLE = env("TF_DB_APP_USER", "techfiesta_app")
+DB_CONNECT_AS = env("TF_DB_ROLE", "runtime")
+
+
+# TD-22 (4.4a plan section 6, LG-15): per-connection limits for the runtime role only.
+# - lock_timeout 15 s covers one stalled SMTP operation (EMAIL_TIMEOUT, SD-86).
+# - statement_timeout 30 s sits above it, so a lock wait is reported as 55P03 rather than 57014.
+# - idle_in_transaction_session_timeout 180 s exceeds the worst SMTP send made while an account lock is held
+#   (about 10 operations x EMAIL_TIMEOUT, plus margin) and the 4.15a file step.
+# The owner role (migrations, tests) sets none.
+DB_RUNTIME_TIMEOUTS = {
+    "lock_timeout": "15s",
+    "statement_timeout": "30s",
+    "idle_in_transaction_session_timeout": "180s",
+}
+
+
+def database_settings(connect_as: str) -> dict:
+    """Connection settings for the runtime role (default) or the migration-owner role."""
+    if connect_as not in ("runtime", "owner"):
+        raise ImproperlyConfigured("TF_DB_ROLE must be 'runtime' or 'owner'.")
+    prefix = "TF_DB_APP" if connect_as == "runtime" else "TF_DB_OWNER"
+    options = {}
+    if connect_as == "runtime":  # libpq `options`: applied to every connection the application opens
+        options = {"options": " ".join(f"-c {name}={value}" for name, value in DB_RUNTIME_TIMEOUTS.items())}
+    databases = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "HOST": env("TF_DB_HOST"),
+            "PORT": env("TF_DB_PORT"),
+            "NAME": env("TF_DB_NAME"),
+            "USER": env(f"{prefix}_USER"),
+            "PASSWORD": env(f"{prefix}_PASSWORD"),
+            "CONN_MAX_AGE": 60,
+            "CONN_HEALTH_CHECKS": True,
+        }
+    }
+    if options:
+        databases["default"]["OPTIONS"] = options
+    return databases
+
+
+def parse_trusted_proxy_count(raw: str) -> int:
+    """The number of trusted reverse proxies in front of the app: a non-negative integer (0 = none)."""
+    value = raw.strip()
+    if not (value.isascii() and value.isdigit()):
+        raise ImproperlyConfigured("TF_TRUSTED_PROXY_COUNT must be a non-negative integer (0 = no proxy).")
+    return int(value)
+
+
+def secure_proxy_ssl_header(count: int) -> tuple[str, str] | None:
+    """Trust X-Forwarded-Proto only when at least one trusted proxy is stated (SD-96, NFR-SEC-5).
+
+    With no proxy the header is client-controlled, so honouring it would let plain HTTP pose as HTTPS. With a
+    proxy, the proxy must OVERWRITE the header and the app must be reachable only through it.
+    """
+    return ("HTTP_X_FORWARDED_PROTO", "https") if count >= 1 else None
+
+
+# --- Client address behind proxies (FR-RBAC-15, NFR-SEC-8, FR-AUD-2; OD-22) -------------------------------
+# How many trusted proxies append to X-Forwarded-For. 0 (default here) uses REMOTE_ADDR only; prod.py requires
+# the value to be stated explicitly. See apps.audit.service.client_address.
+TRUSTED_PROXY_COUNT = parse_trusted_proxy_count(env("TF_TRUSTED_PROXY_COUNT", "0"))
+
+DATABASES = database_settings(DB_CONNECT_AS)
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# --- Identity ------------------------------------------------------------------------------------------
+AUTH_USER_MODEL = "accounts.Account"  # must exist before the first migration (SRS_ANALYSIS §7 item 1)
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",  # NFR-SEC-1: purpose-built, salted, work factor
+]
+
+# --- Credentials (FR-DATA-25, FR-DATA-29; TB-47; Phase 2 Task 6) ----------------------------------------
+# OTPs, setup tokens, reset tokens and temporary passwords are stored only as HMAC-SHA256 under this key, so a
+# database read reveals no live credential. Required in production (prod.py); unset elsewhere, issuing or
+# checking a credential fails (closed) rather than run with a weak or default key (NFR-SEC-4).
+CREDENTIAL_HMAC_KEY = env("TF_CREDENTIAL_HMAC_KEY", "")
+# Where a staff setup link points (the Admin Portal's password-setup page; its origin is decided with OD-04).
+SETUP_LINK_BASE_URL = env("TF_SETUP_LINK_BASE_URL", "http://127.0.0.1:5173/setup-password")
+
+# --- Private uploads (FR-SEC-1, FR-DATA-23; OD-03 decides production storage; Phase 2 Task 8) --------------
+# ID documents are stored outside any web root under system-generated names and are never URL-served: they
+# leave only through the Admin download endpoint, as attachments. `var/` is git-ignored.
+PRIVATE_MEDIA_ROOT = env("TF_PRIVATE_MEDIA_ROOT", str(BASE_DIR / "var" / "private-media"))
+
+# --- Audit export (FR-AUD-4; Task 13, C-14) ---------------------------------------------------------------
+# The CSV export is built in memory, so it refuses a request that matches more rows than this (400, no audit
+# row); the Admin narrows the date range and exports in chunks. Revisit streaming before Phase 4.4 volumes.
+AUDIT_EXPORT_MAX_ROWS = int(env("TF_AUDIT_EXPORT_MAX_ROWS", "50000"))
+
+# --- Sessions (NFR-SEC-2, NFR-SEC-2a, NFR-SEC-3; TB-10, TB-51; SD-16, SD-23, SD-24) ----------------------
+# Server-side, account-bound database sessions. Expiry slides from the account kind's inactivity timeout in
+# PlatformSettings (SD-23); the browser cookie keeps Django's default lifetime, and the server row decides.
+SESSION_ENGINE = "apps.accounts.session_store"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"  # production value depends on OD-04
+# The CSRF token lives in its own cookie, so it never needs a stored session (SD-24).
+CSRF_USE_SESSIONS = False
+
+# --- Time (FR-API-8, FR-DATA-20) -------------------------------------------------------------------------
+LANGUAGE_CODE = "en-in"
+TIME_ZONE = "Asia/Kolkata"
+USE_I18N = True
+USE_TZ = True
+
+# --- API conventions (FR-API-1) --------------------------------------------------------------------------
+REST_FRAMEWORK = {
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    # The account-bound session, with CSRF on every unsafe request, anonymous included (Phase 2 Task 3;
+    # NFR-SEC-7, I-3). Every view is closed unless it opts out (FR-RBAC-3, FR-API-3).
+    "DEFAULT_AUTHENTICATION_CLASSES": ["apps.accounts.authentication.CsrfEnforcingSessionAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # Every error leaves as {"ok": false, "message", "code", "errors"} (FR-API-4, FR-API-5).
+    "EXCEPTION_HANDLER": "apps.core.exception_handler.handle_exception",
+    # Lists carry a stable total count (FR-API-7).
+    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.EnvelopePageNumberPagination",
+    "PAGE_SIZE": 50,
+}
+
+# CSRF failures keep the JSON envelope (NFR-SEC-7, FR-API-5).
+CSRF_FAILURE_VIEW = "apps.core.views.csrf_failure"
+
+# --- Cache: the rate-limit and OTP-lockout store (Phase 2 Task 4; SD-39, SD-40, SD-42) --------------------
+# Redis database 1 (Celery uses database 0). Production requires TF_CACHE_URL (prod.py). Unset elsewhere, the
+# store refuses every operation, so rate-limited endpoints fail closed with 503 rather than fall back to a
+# per-process memory cache (SD-40). Short socket timeouts make an outage fail fast.
+CACHE_URL = env("TF_CACHE_URL", "")
+CACHES = {
+    "default": (
+        {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": CACHE_URL,
+            "KEY_PREFIX": "tf",
+            "OPTIONS": {"socket_connect_timeout": 2, "socket_timeout": 2},
+        }
+        if CACHE_URL
+        else {"BACKEND": "apps.core.cache.UnavailableCache"}
+    )
+}
+
+# --- Celery (A-78, NFR-SYS-1) -----------------------------------------------------------------------------
+CELERY_BROKER_URL = env("TF_REDIS_URL")
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_IGNORE_RESULT = True
+# Scheduled jobs (TB-68: local Compose "beat" service; production scheduling is decided in Phase 7).
+CELERY_BEAT_SCHEDULE = {
+    "retry-pending-emails": {"task": "notifications.retry_pending_emails", "schedule": 60.0},
+    "purge-expired-sessions": {"task": "accounts.purge_expired_sessions", "schedule": 3600.0},
+    "record-expired-grants": {"task": "access.record_expired_grants", "schedule": 60.0},  # Task 11, C-7
+    # 4.15a (NFR-PRIV-3): hourly; the jobs act one day before the 30 and 90 day maxima (RT-3)
+    "retention-pending-changes": {"task": "accounts.delete_due_pending_changes", "schedule": 3600.0},
+    "retention-id-documents": {"task": "accounts.delete_due_id_documents", "schedule": 3600.0},
+    # 4.4a LG-18 (FR-LDG-19): release the redemption holds whose expiry has passed; never waits (SKIP LOCKED)
+    "release-expired-holds": {"task": "ledger.release_expired_holds", "schedule": 60.0},
+}
+
+# --- Email: the only outbound channel (FR-CNT-12) ---------------------------------------------------------
+# Development prints email to the console (the worker's log); tests use Django's in-memory outbox. The
+# production provider is open (OD-02): prod.py reads SMTP settings from the environment.
+EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# Bounds the SMTP wait while the worker holds an account row lock (SD-64(1) extension); prod sets the same.
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = env("TF_EMAIL_FROM", "Techfiesta '26 <no-reply@techfiesta.invalid>")
+
+# --- Logging: secrets never reach log output (NFR-SEC-4, FR-RBAC-14h) -------------------------------------
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {"redact_secrets": {"()": "apps.core.logging.RedactSecretsFilter"}},
+    "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "plain",
+            "filters": ["redact_secrets"],
+        }
+    },
+    "root": {"handlers": ["console"], "level": "INFO"},
+    # Django's own loggers would otherwise keep their default handlers (unfiltered console and mail_admins in
+    # DEFAULT_LOGGING), which print tracebacks without redaction (B-02). Only the filtered handler.
+    "loggers": {"django": {"handlers": ["console"], "level": "INFO", "propagate": False}},
+}
+# Do not let the Celery worker strip the root logger's handlers: that would drop the redaction filter (B-02).
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False

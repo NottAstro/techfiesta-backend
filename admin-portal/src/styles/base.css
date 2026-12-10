@@ -1,0 +1,226 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  color: var(--color-text);
+  background: var(--color-bg);
+  line-height: 1.5;
+}
+main {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-3);
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: var(--space-1);
+}
+input {
+  width: 100%;
+  min-height: var(--tap-min);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font: inherit;
+}
+input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+button {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius);
+  background: var(--color-accent);
+  color: var(--color-accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.field {
+  margin-bottom: var(--space-3);
+}
+.field-error,
+.form-error {
+  color: var(--color-danger);
+  margin: var(--space-1) 0 0;
+}
+textarea,
+select {
+  width: 100%;
+  min-height: var(--tap-min);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font: inherit;
+}
+textarea[aria-invalid='true'],
+select[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+dialog {
+  max-width: 32rem;
+  width: calc(100% - 2rem);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.hint {
+  color: var(--color-muted);
+  margin: var(--space-1) 0 0;
+}
+.secret {
+  font-family: ui-monospace, monospace;
+  font-size: 1.25rem;
+  padding: var(--space-2);
+  background: var(--color-surface);
+  word-break: break-all;
+}
+.button-secondary {
+  background: transparent;
+  color: var(--color-accent);
+}
+.id-document {
+  max-width: 100%;
+  height: auto;
+}
+/* Slice 4.2a: a stored logo or photo, shown through <img> (never wider than the screen). */
+.content-preview {
+  max-width: 100%;
+  max-height: 12rem;
+  height: auto;
+}
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-2);
+}
+.chip-list li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+pre {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.scanner-video {
+  width: 100%;
+  max-height: 60vh;
+  background: var(--color-text);
+  border-radius: var(--radius);
+}
+input[type='radio'],
+input[type='checkbox'] {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  margin: 0;
+  flex: none;
+}
+label:has(> input[type='radio']),
+label:has(> input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  font-weight: 400;
+}
+td button {
+  margin: 0 var(--space-1) var(--space-1) 0;
+}
+a {
+  color: var(--color-accent);
+}
+.inactive-row {
+  color: var(--color-muted);
+  font-style: italic;
+}
+.inline-list {
+  list-style: none;
+  padding: 0;
+}
+.inline-item {
+  display: inline-block;
+  margin-right: var(--space-3);
+}
+.inline-item a {
+  /* A 44px touch target, as every other control (found at 360px in the slice 4.1 browser check). */
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+}
+/* A standalone link (not inside running text) gets the 44px touch target too (slice 4.3 browser check). */
+.tap-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+}
+/* A disclosure toggle ("Details", "Show text") is a control too: 24px tall at 360px in the slice 4.7a browser
+   check. Line height, not flex, so the disclosure triangle (a list-item marker) stays. */
+summary {
+  min-height: var(--tap-min);
+  line-height: var(--tap-min);
+  cursor: pointer;
+}
+.inline-item a[aria-current='page'] {
+  font-weight: 700;
+}
+.field-group {
+  margin: var(--space-2) 0;
+}
+.badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.badge-warn {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+/* The lifecycle stepper wraps on a phone: no horizontal scrolling (slice 4.3 portal). */
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-3) 0;
+}
+.stepper li {
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.stepper li[aria-current='step'] {
+  border-color: var(--color-accent);
+  border-width: 2px;
+  font-weight: 700;
+}
+fieldset {
+  min-width: 0;
+  max-width: 100%;
+}

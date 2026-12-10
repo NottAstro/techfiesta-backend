@@ -1,0 +1,287 @@
+"""The route registry: every route, its methods, and the exact set an anonymous caller may reach (Task 14).
+
+FR-API-2 ("endpoints fall into three access classes"; SRS section 15.1) is evidenced here at infrastructure
+scope: the registry pins what exists today, so that a route added later (or one made public by a slip) fails
+a test and has to be added deliberately, with its access class reviewed.
+
+- (a) the inventory: the exact (URL name, methods) pairs of every route in `config.urls`;
+- (b) the public set (committee ruling C-17): the views an anonymous caller can reach, read from each
+  view's own permission classes, must be exactly the approved list. It pins existing behaviour, not a rule;
+- (c) the behaviour: an anonymous caller who holds a valid CSRF token sends every method to every route and
+  gets 401 AUTHENTICATION_REQUIRED, except on the public set (never refused for authentication) and the /api
+  catch-all (404).
+
+Requests go through the real middleware with CSRF enforced; the walk reads the resolver, so a new route is
+tried automatically and fails the exact-set assertions until it is added below.
+"""
+
+from __future__ import annotations
+
+import pytest
+from django.contrib.auth.models import AnonymousUser
+from django.http import HttpRequest
+from django.urls import resolve
+from rest_framework.request import Request
+
+from apps.accounts.models import AccountSession
+from apps.accounts.services import password as password_service
+from tests.accounts.auth_api import Api
+from tests.security.routes import ALL_METHODS, walk
+
+pytestmark = pytest.mark.django_db
+URLCONF = "config.urls"
+CATCH_ALL = "api-not-found"
+DRF_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+
+# Every route in config.urls, with the HTTP methods its view handles (HEAD and OPTIONS come with the view).
+# The catch-all is a plain Django view that answers every method with 404.
+EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
+    "health": frozenset({"GET"}),
+    "admin-config": frozenset({"GET", "PATCH"}),
+    # Deliberate change (4.1 plan 10.2): +1 public route and +4 admin routes.
+    "public-fest": frozenset({"GET"}),
+    "admin-campuses": frozenset({"GET", "POST"}),
+    "admin-campus": frozenset({"PATCH"}),
+    "admin-event-categories": frozenset({"GET", "POST"}),
+    "admin-event-category": frozenset({"PATCH"}),
+    # Deliberate change (4.3 plan §12.1, §6.1): +13 admin routes (4 exhibit, 9 event), all non-public.
+    "admin-exhibits": frozenset({"GET", "POST"}),
+    "admin-exhibit": frozenset({"GET", "PATCH"}),
+    "admin-exhibit-archive": frozenset({"POST"}),
+    "admin-exhibit-restore": frozenset({"POST"}),
+    "admin-events": frozenset({"GET", "POST"}),
+    "admin-event": frozenset({"GET", "PATCH"}),
+    "admin-event-schedule": frozenset({"PUT"}),
+    "admin-event-transition": frozenset({"POST"}),
+    "admin-event-archive": frozenset({"POST"}),
+    "admin-event-restore": frozenset({"POST"}),
+    "admin-event-blockers": frozenset({"GET"}),
+    "admin-event-staff": frozenset({"GET", "POST"}),
+    "admin-event-staff-remove": frozenset({"POST"}),
+    # Deliberate change (4.7a plan §12.1, §6): +6 admin routes (5 template, 1 email log), all non-public.
+    "admin-email-templates": frozenset({"GET"}),
+    "admin-email-template": frozenset({"GET", "PUT"}),
+    "admin-email-template-reset": frozenset({"POST"}),
+    "admin-email-template-preview": frozenset({"POST"}),
+    "admin-email-template-versions": frozenset({"GET"}),
+    "admin-email-log": frozenset({"GET"}),
+    # Deliberate change (4.2a plan §12.1, §6): +15 routes. Four are public (GET only: the three content
+    # lists and the image route) and eleven are Admin routes (MANAGE_CONTENT).
+    "public-sponsors": frozenset({"GET"}),
+    "public-speakers": frozenset({"GET"}),
+    "public-faq": frozenset({"GET"}),
+    "public-content-image": frozenset({"GET"}),
+    # Deliberate change (4.2b plan §10.1, EF-1): +3 public routes (GET only): the event list, the event
+    # detail and the schedule. 71 -> 74 entries.
+    "public-events": frozenset({"GET"}),
+    "public-event": frozenset({"GET"}),
+    "public-schedule": frozenset({"GET"}),
+    "admin-sponsor-tiers": frozenset({"GET", "POST"}),
+    "admin-sponsor-tier": frozenset({"GET", "PATCH", "DELETE"}),
+    "admin-sponsors": frozenset({"GET", "POST"}),
+    "admin-sponsor": frozenset({"GET", "PATCH", "DELETE"}),
+    "admin-sponsor-logo": frozenset({"PUT", "DELETE"}),
+    "admin-speakers": frozenset({"GET", "POST"}),
+    "admin-speaker": frozenset({"GET", "PATCH", "DELETE"}),
+    "admin-speaker-photo": frozenset({"PUT", "DELETE"}),
+    "admin-faq-entries": frozenset({"GET", "POST"}),
+    "admin-faq-entry": frozenset({"GET", "PATCH", "DELETE"}),
+    "admin-content-image": frozenset({"GET"}),
+    # Deliberate change (4.4a plan §12.2, §7): +2 participant routes (GET only), non-public. 74 -> 76 entries.
+    "coins-balance": frozenset({"GET"}),
+    "coins-history": frozenset({"GET"}),
+    # Deliberate change (4.4b plan section 11.3, 6.1): +12 staff coin routes (13 name-method pairs), all
+    # non-public. 76 -> 88 entries.
+    "admin-coins-adjust": frozenset({"POST"}),
+    "admin-coins-adjustments": frozenset({"GET"}),
+    "admin-coins-adjustment-approve": frozenset({"POST"}),
+    "admin-coins-adjustment-reject": frozenset({"POST"}),
+    "admin-coins-adjustment-cancel": frozenset({"POST"}),
+    "admin-coins-reversals": frozenset({"GET", "POST"}),
+    "admin-coins-reversal-approve": frozenset({"POST"}),
+    "admin-coins-reversal-reject": frozenset({"POST"}),
+    "admin-coins-reversal-cancel": frozenset({"POST"}),
+    "admin-coins-participant": frozenset({"GET"}),
+    "admin-coins-participant-history": frozenset({"GET"}),
+    "admin-coins-entry": frozenset({"GET"}),
+    "auth-me": frozenset({"GET"}),
+    "auth-profile": frozenset({"PATCH"}),
+    "auth-login": frozenset({"POST"}),
+    "auth-logout": frozenset({"POST"}),
+    "auth-signup-nmims": frozenset({"POST"}),
+    "auth-otp-verify": frozenset({"POST"}),
+    "auth-otp-resend": frozenset({"POST"}),
+    "auth-signup-external": frozenset({"POST"}),
+    "auth-password-change": frozenset({"POST"}),
+    "auth-password-reset-request": frozenset({"POST"}),
+    "auth-password-reset-verify": frozenset({"POST"}),
+    "auth-password-reset-complete": frozenset({"POST"}),
+    "auth-password-setup": frozenset({"POST"}),
+    "admin-accounts": frozenset({"GET", "POST"}),
+    "admin-account-lookup": frozenset({"GET"}),
+    "admin-account-suspend": frozenset({"POST"}),
+    "admin-account-reinstate": frozenset({"POST"}),
+    "admin-account-role": frozenset({"POST"}),
+    "admin-external-queue": frozenset({"GET"}),
+    "admin-external-decision": frozenset({"POST"}),
+    "admin-credential-setup": frozenset({"POST"}),
+    "admin-force-password-reset": frozenset({"POST"}),
+    "admin-id-document": frozenset({"GET"}),
+    "admin-permission-grant": frozenset({"POST"}),
+    "admin-permission-revoke": frozenset({"POST"}),
+    "admin-account-grants": frozenset({"GET"}),
+    "audit-mine": frozenset({"GET"}),
+    "admin-audit": frozenset({"GET"}),
+    "admin-audit-export": frozenset({"GET"}),
+    CATCH_ALL: frozenset({"ANY"}),
+}
+
+# Committee ruling C-17: SRS section 15.2 "Public" access plus the Phase 1 health check.
+PUBLIC_VIEWS = frozenset(
+    {
+        "auth-me",
+        "auth-login",
+        "auth-signup-nmims",
+        "auth-signup-external",
+        "auth-otp-verify",
+        "auth-otp-resend",
+        "auth-password-reset-request",
+        "auth-password-reset-verify",
+        "auth-password-reset-complete",
+        "auth-password-setup",
+        "health",
+        "public-fest",  # 4.1: SRS 15.2 "Public" festival content (GET /api/fest)
+        # Deliberate change (4.2a plan §12.1): the public content lists and the image route (SRS 15.3).
+        "public-sponsors",
+        "public-speakers",
+        "public-faq",
+        "public-content-image",
+        # Deliberate change (4.2b plan §10.1, EF-1): the public event list, detail and schedule (SRS 15.3).
+        "public-events",
+        "public-event",
+        "public-schedule",
+    }
+)
+# `GET /api/auth/me` is public so that an anonymous caller can obtain the CSRF cookie (I-3); it then answers
+# 401 itself, by design, because there is no account to describe. No other public route answers 401.
+ME_ANONYMOUS_401 = {("auth-me", "GET"), ("auth-me", "HEAD")}
+
+
+def _methods(route) -> frozenset[str]:
+    if route.drf_view is None:
+        return frozenset({"ANY"})
+    return frozenset(m for m in DRF_METHODS if route.accepts(m))
+
+
+def _name(route) -> str:
+    return resolve(route.url, urlconf=URLCONF).view_name
+
+
+def _admits_anonymous(route) -> bool:
+    """Whether every permission class of the view lets an anonymous caller through (the view's own rule)."""
+    view = route.drf_view
+    if view is None:
+        return True  # a plain Django view has no permission class: only the catch-all, which changes nothing
+    request = Request(HttpRequest())
+    request.user = AnonymousUser()
+    return all(permission().has_permission(request, view()) for permission in view.permission_classes)
+
+
+@pytest.fixture(autouse=True)
+def _no_reset_floor(monkeypatch):
+    monkeypatch.setattr(password_service, "RESET_REQUEST_MIN_SECONDS", 0)  # the 500 ms floor (TB-46)
+
+
+# --- (a) The inventory ------------------------------------------------------------------------------------
+
+
+@pytest.mark.srs("FR-API-2", scope="infrastructure")
+def test_the_route_inventory_is_exactly_the_approved_one():
+    routes = walk(URLCONF)
+    names = [_name(route) for route in routes]
+    assert len(names) == len(set(names)), "two routes share a URL name (an allowlisted name must be unique)"
+    actual = {name: _methods(route) for name, route in zip(names, routes, strict=True)}
+    assert set(actual) - set(EXPECTED_INVENTORY) == set(), "a route was added: register it in this test"
+    assert set(EXPECTED_INVENTORY) - set(actual) == set(), "a route was removed: update this test"
+    assert actual == EXPECTED_INVENTORY  # same routes, and each answers exactly the approved methods
+
+
+@pytest.mark.srs("FR-API-2", scope="infrastructure")
+def test_the_catch_all_is_the_last_route_and_the_only_plain_django_view():
+    routes = walk(URLCONF)
+    assert _name(routes[-1]) == CATCH_ALL  # anything routed after it would never be reached
+    assert [_name(route) for route in routes if route.drf_view is None] == [CATCH_ALL]
+
+
+# --- (b) The public set (C-17) ----------------------------------------------------------------------------
+
+
+@pytest.mark.srs("FR-API-2", scope="infrastructure")
+def test_C_17_the_views_an_anonymous_caller_may_reach_are_exactly_the_approved_public_set():
+    public = {
+        _name(route) for route in walk(URLCONF) if route.drf_view is not None and _admits_anonymous(route)
+    }
+    assert public == PUBLIC_VIEWS
+    # Every public view is a real route with a handler (the list names no ghost).
+    assert PUBLIC_VIEWS <= set(EXPECTED_INVENTORY)
+
+
+@pytest.mark.srs("FR-API-2", scope="infrastructure")
+def test_the_public_set_excludes_every_view_that_changes_or_reads_account_data():
+    protected = set(EXPECTED_INVENTORY) - PUBLIC_VIEWS - {CATCH_ALL}
+    assert protected  # the walk really covers authenticated routes
+    for name in ("auth-profile", "auth-logout", "auth-password-change", "audit-mine", "admin-config"):
+        assert name in protected, name
+
+
+# --- (c) The behaviour of an anonymous caller who holds a valid CSRF token --------------------------------
+
+
+@pytest.mark.srs("FR-API-2", scope="infrastructure")
+def test_an_anonymous_caller_with_a_valid_csrf_token_is_refused_401_on_every_route_but_the_public_set():
+    routes = walk(URLCONF)
+    reached: dict[str, set[int]] = {}
+    for route in routes:
+        name = _name(route)
+        for method in ALL_METHODS:
+            api = Api()  # a fresh anonymous client, holding the CSRF cookie that GET /api/auth/me issued
+            response = api.client.generic(
+                method, route.url, "{}", content_type="application/json", HTTP_X_CSRFTOKEN=api.token
+            )
+            reached.setdefault(name, set()).add(response.status_code)
+            where = f"{method} {route.url} ({name})"
+            if name == CATCH_ALL:
+                assert response.status_code == 404, where
+            elif name in PUBLIC_VIEWS:
+                if (name, method) in ME_ANONYMOUS_401:
+                    assert response.status_code == 401, where
+                else:
+                    assert response.status_code != 401, f"{where} refused a public caller for authentication"
+                    assert response.status_code != 403, where  # CSRF passed: the token was valid
+            else:
+                assert response.status_code == 401, where
+                if method != "HEAD":
+                    body = response.json()
+                    assert body["ok"] is False and body["code"] == "AUTHENTICATION_REQUIRED", where
+                assert response["WWW-Authenticate"] == "Session", where
+    # Only the public views and the catch-all ever ran for a caller with no account.
+    never_401 = {name for name, codes in reached.items() if 401 not in codes}
+    assert never_401 == (PUBLIC_VIEWS - {"auth-me"}) | {CATCH_ALL}
+    assert not AccountSession.objects.exists()  # nothing signed anyone in
+
+
+@pytest.mark.srs("FR-API-2", scope="infrastructure")
+def test_the_behavioural_public_set_agrees_with_the_static_one():
+    """A view that answers an anonymous caller with anything but 401 (404 of the catch-all excepted) is public
+    by behaviour; that set must equal the one read from the permission classes."""
+    behavioural: set[str] = set()
+    for route in walk(URLCONF):
+        name = _name(route)
+        for method in ("POST", "PUT", "PATCH", "DELETE"):
+            api = Api()
+            response = api.client.generic(
+                method, route.url, "{}", content_type="application/json", HTTP_X_CSRFTOKEN=api.token
+            )
+            if response.status_code != 401:
+                behavioural.add(name)
+    assert behavioural == PUBLIC_VIEWS | {CATCH_ALL}  # (405 for an unsupported method counts: the view ran)

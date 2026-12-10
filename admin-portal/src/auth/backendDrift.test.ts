@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import { EXPORT_TOO_MANY } from '../api/audit'
+import { COIN_SETTING_KEYS, SETTING_KEYS } from '../api/config'
+import { grantableBy, HOLDER_ROLES, inAuthority } from './grantRules'
+import type { Role } from '../api/types'
+
+// A-8: the backend is read as text; nothing is imported from it. Each glob names one file, and the same
+// directory is allowed in vite.config.ts (DRIFT_TEST_DIRS, test mode only).
+const read = (files: Record<string, string>, what: string): string => {
+  const text = Object.values(files)[0]
+  expect(text, `${what} must be readable`).toBeTypeOf('string')
+  return (text as string).replace(/\r\n/g, '\n')
+}
+const capabilities = read(
+  import.meta.glob('../../../backend/apps/access/capabilities.py', { query: '?raw', import: 'default', eager: true }) as Record<string, string>,
+  'capabilities.py',
+)
+const models = read(
+  import.meta.glob('../../../backend/apps/festival/models.py', { query: '?raw', import: 'default', eager: true }) as Record<string, string>,
+  'festival/models.py',
+)
+const exportPy = read(
+  import.meta.glob('../../../backend/apps/audit/export.py', { query: '?raw', import: 'default', eager: true }) as Record<string, string>,
+  'audit/export.py',
+)
+
+/** The HOLDER_ROLES block of capabilities.py as {PERMISSION: [ROLE, ...]}. */
+export function parseHolderRoles(text: string): Record<string, string[]> {
+  const block = text.split('HOLDER_ROLES:')[1]?.split('\n}\n')[0] ?? ''
+  const result: Record<string, string[]> = {}
+  for (const line of block.split('\n')) {
+    const match = /GrantablePermission\.(\w+):\s*frozenset\(\{([^}]*)\}\)/.exec(line.split('#')[0] ?? '')
+    if (match) result[match[1] as string] = [...(match[2] as string).matchAll(/Role\.(\w+)/g)].map((m) => m[1] as string).sort()
+  }
+  return result
+}
+
+describe('HOLDER_ROLES drift (capabilities.py)', () => {
+  it('the frontend copy equals the backend table', () => {
+    const backend = parseHolderRoles(capabilities)
+    expect(Object.keys(backend).length).toBe(3)
+    const frontend = Object.fromEntries(Object.entries(HOLDER_ROLES).map(([k, v]) => [k, [...v].sort()]))
+    expect(frontend).toEqual(backend)
+  })
+
+  it('in_authority still limits an Event Coordinator to Volunteers', () => {
+    const inAuthorityBody = capabilities.split('def in_authority')[1]?.split('\ndef ')[0] ?? ''
+    expect(inAuthorityBody).toContain('target_role == Role.VOLUNTEER')
+    expect(inAuthority('EVENT_COORDINATOR', 'VOLUNTEER')).toBe(true)
+    for (const role of ['ADMIN', 'COIN_MANAGER', 'SIDEQUEST_MANAGER', 'EVENT_COORDINATOR', 'VENDOR'] as Role[]) {
+      expect(inAuthority('EVENT_COORDINATOR', role)).toBe(false)
+    }
+  })
+
+  it('grantableBy follows the capability table: GRANT_ANY all, GRANT_PROCTOR Proctor, others none', () => {
+    expect(grantableBy('ADMIN')).toEqual(['PROCTOR', 'SIDEQUEST_MANAGE', 'SIDEQUEST_REVIEW'])
+    expect(grantableBy('EVENT_COORDINATOR')).toEqual(['PROCTOR'])
+    expect(grantableBy('SIDEQUEST_MANAGER')).toEqual(['PROCTOR'])
+    for (const role of ['COIN_MANAGER', 'VOLUNTEER', 'VENDOR', 'PARTICIPANT'] as Role[]) expect(grantableBy(role)).toEqual([])
+  })
+})
+
+describe('SETTING_KEYS drift (festival/models.py)', () => {
+  it('lists exactly the backend SETTING_FIELDS, in order', () => {
+    const block = models.split('SETTING_FIELDS: tuple[str, ...] = (')[1]?.split('\n)\n')[0] ?? ''
+    const backend = [...block.matchAll(/"(\w+)"/g)].map((m) => m[1])
+    // Slice 4.4a: redemption_hold_expiry_minutes joins SETTING_FIELDS, 22 -> 23 (plan 4.4 LG-13).
+    expect(backend.length).toBe(23)
+    expect([...SETTING_KEYS]).toEqual(backend)
+  })
+
+  it('lists exactly the backend COIN_SETTING_FIELDS (slice 4.4a)', () => {
+    const block = models.split('COIN_SETTING_FIELDS: tuple[str, ...] = (')[1]?.split(')')[0] ?? ''
+    expect([...block.matchAll(/"(\w+)"/g)].map((m) => m[1])).toEqual([...COIN_SETTING_KEYS])
+  })
+})
+
+describe('export cap text drift (audit/export.py)', () => {
+  it('EXPORT_TOO_MANY equals TOO_MANY', () => {
+    const match = /^TOO_MANY = "(.*)"$/m.exec(exportPy)
+    expect(match?.[1]).toBe(EXPORT_TOO_MANY)
+  })
+})

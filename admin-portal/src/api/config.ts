@@ -1,0 +1,57 @@
+import { api } from './client'
+
+// Owner-accepted contract (Task 4, SD-35..SD-46). Source: backend/apps/festival/{serializers,views}.py and
+// docs/api/CONVENTIONS.md 7.
+
+export const SETTING_KEYS = [
+  'otp_validity_minutes',
+  'otp_max_failed_verifications',
+  'otp_cooldown_minutes',
+  'otp_requests_per_window',
+  'otp_request_window_minutes',
+  'setup_link_validity_hours',
+  'temporary_password_validity_hours',
+  'reset_token_validity_minutes',
+  'session_inactivity_staff_minutes',
+  'session_inactivity_participant_minutes',
+  'login_failures_per_account',
+  'login_failures_per_ip',
+  'login_failure_window_minutes',
+  'reset_requests_per_account',
+  'reset_requests_per_ip',
+  'reset_request_window_minutes',
+  'signups_per_ip',
+  'signup_window_minutes',
+  'id_document_max_bytes',
+  // Slice 4.2a (CS-9, review M-4): the public-site read limits.
+  'public_reads_per_ip',
+  'public_image_reads_per_ip',
+  'public_read_window_minutes',
+  // Slice 4.4a (plan 4.4 LG-13): the redemption hold expiry joins SETTING_FIELDS (22 -> 23).
+  'redemption_hold_expiry_minutes',
+] as const
+
+export type SettingKey = (typeof SETTING_KEYS)[number]
+export type Settings = Record<SettingKey, number>
+
+/** Slice 4.4a (plan 4.4 LG-13, section 7): the one non-integer setting, in its own tuple on the backend
+ *  (COIN_SETTING_FIELDS). ISO 8601 with an offset, or null for "no expiry". */
+export const COIN_SETTING_KEYS = ['coin_expiry_at', 'manual_adjustment_approval_threshold'] as const
+export interface CoinSettings {
+  coin_expiry_at: string | null
+  /** Slice 4.4b (plan 3.4, AJ-15): whole coins 0 to 1,000,000,000, or null (every Coin Manager adjustment waits). */
+  manual_adjustment_approval_threshold: number | null
+}
+export type ConfigValues = Settings & CoinSettings
+
+export interface ConfigResponse {
+  ok: true
+  config: ConfigValues
+  version: number
+}
+
+export const getConfig = () => api.get<ConfigResponse>('/admin/config')
+
+/** `version` is the one that was loaded; `changes` holds only the keys that differ. */
+export const patchConfig = (version: number, reason: string, changes: Partial<ConfigValues>) =>
+  api.patch<ConfigResponse>('/admin/config', { version, reason, ...changes })

@@ -1,0 +1,820 @@
+#!/usr/bin/env python3
+"""Live runtime walk (CP-Z gate Z-4b): the Phase 2 identity flows over real HTTP against a running backend,
+plus the slice 4.1 public festival payload (`/api/fest`) before and after an Admin sets the dates, and the
+slice 4.3 event flow (a Coordinator's schedule edit, the Admin's lifecycle moves to LIVE), the slice 4.7a
+email templates (an Admin edits one; the next password change sends the edited text), and the slice 4.2a public
+content (a sponsor with an uploaded logo, an FAQ entry, strong ETags and 304s, the image headers).
+
+Stdlib only. Started by `scripts/test-isolated.sh walk`, which runs the backend (development settings, console
+email) and a Celery worker against disposable PostgreSQL and Redis containers. OTPs and setup links are read
+from the worker's console-email log, exactly as a developer would read them. Nothing secret is printed: codes,
+tokens and passwords are used but never echoed.
+
+Every step prints PASS or FAIL with the HTTP status and error code; the script exits 1 if any step fails.
+"""
+
+from __future__ import annotations
+
+import argparse
+import http.cookiejar
+import json
+import re
+import secrets
+import struct
+import sys
+import time
+import urllib.error
+import urllib.request
+import zlib
+from datetime import datetime, timedelta, timezone
+
+FAILURES: list[str] = []
+
+
+class Client:
+    """One browser-like client: its own cookie jar, the CSRF token read fresh from the cookie for every write."""
+
+    def __init__(self, base: str, label: str):
+        self.base = base.rstrip("/")
+        self.label = label
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def cookie(self, name: str) -> str | None:
+        return next((c.value for c in self.jar if c.name == name), None)
+
+    def call(self, method: str, path: str, body: dict | None = None, *, csrf: bool = True) -> tuple[int, dict]:
+        status, payload, _ = self.call_full(method, path, body, csrf=csrf)
+        return status, payload
+
+    def call_full(
+        self, method: str, path: str, body: dict | None = None, *, csrf: bool = True, headers: dict | None = None
+    ) -> tuple[int, dict, dict[str, str]]:
+        """Like call(), with extra request headers, and the response headers returned with lower-case names."""
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(f"{self.base}/api{path}", data=data, method=method)
+        request.add_header("Accept", "application/json")
+        if data is not None:
+            request.add_header("Content-Type", "application/json")
+        token = self.cookie("csrftoken")
+        if csrf and method not in ("GET", "HEAD") and token:
+            request.add_header("X-CSRFToken", token)
+        for name, value in (headers or {}).items():
+            request.add_header(name, value)
+        try:
+            with self.opener.open(request, timeout=30) as response:
+                return response.status, _json(response.read()), {k.lower(): v for k, v in response.headers.items()}
+        except urllib.error.HTTPError as error:  # urllib raises for every non-2xx status, 304 included
+            return error.code, _json(error.read()), {k.lower(): v for k, v in error.headers.items()}
+
+    def bootstrap(self) -> int:
+        """GET /api/auth/me: 401 for an anonymous caller, and it sets the CSRF cookie (I-3)."""
+        status, _ = self.call("GET", "/auth/me")
+        return status
+
+
+def _json(raw: bytes) -> dict:
+    try:
+        return json.loads(raw or b"{}")
+    except ValueError:
+        return {"non_json_body": True}
+
+
+def tiny_png() -> bytes:
+    """A 1 x 1 PNG built with the standard library (the server never decodes an image: structure only)."""
+
+    def chunk(kind: bytes, body: bytes = b"") -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00")) + chunk(b"IEND")
+
+
+def upload_file(
+    client: Client, path: str, field: str, content: bytes, fields: dict[str, str]
+) -> tuple[int, dict]:
+    """PUT a multipart form (one file and a few text fields) through the client's cookie jar and CSRF token."""
+    boundary = "----walk" + secrets.token_hex(8)
+    parts = [
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+        for name, value in fields.items()
+    ]
+    parts.append(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="walk.png"\r\n'
+        "Content-Type: image/png\r\n\r\n".encode() + content + b"\r\n"
+    )
+    body = b"".join(parts) + f"--{boundary}--\r\n".encode()
+    request = urllib.request.Request(f"{client.base}/api{path}", data=body, method="PUT")
+    request.add_header("Accept", "application/json")
+    request.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
+    request.add_header("X-CSRFToken", client.cookie("csrftoken") or "")
+    try:
+        with client.opener.open(request, timeout=30) as response:
+            return response.status, _json(response.read())
+    except urllib.error.HTTPError as error:
+        return error.code, _json(error.read())
+
+
+def raw_get(client: Client, path: str, headers: dict | None = None) -> tuple[int, bytes, dict[str, str]]:
+    """GET a binary body (an image) with the response headers returned with lower-case names."""
+    request = urllib.request.Request(f"{client.base}/api{path}", method="GET")
+    for name, value in (headers or {}).items():
+        request.add_header(name, value)
+    try:
+        with client.opener.open(request, timeout=30) as response:
+            return response.status, response.read(), {k.lower(): v for k, v in response.headers.items()}
+    except urllib.error.HTTPError as error:
+        return error.code, error.read(), {k.lower(): v for k, v in error.headers.items()}
+
+
+def check(step: str, ok: bool, status: int, payload: dict, expect: str) -> None:
+    code = payload.get("code", "")
+    result = "PASS" if ok else "FAIL"
+    print(f"{result}  {step}  [HTTP {status}{' ' + code if code else ''}; expected {expect}]")
+    if not ok:
+        FAILURES.append(step)
+
+
+def expect(step: str, response: tuple[int, dict], status: int, code: str | None = None) -> dict:
+    got_status, payload = response
+    ok = got_status == status and (code is None or payload.get("code") == code)
+    check(step, ok, got_status, payload, f"{status}{' ' + code if code else ''}")
+    return payload
+
+
+class Mailbox:
+    """The worker's console-email log. Celery may prefix each printed line, so matching is position-based:
+    the newest code or link that appears after the newest 'To: <address>' header for that recipient."""
+
+    CODE = re.compile(r"code is: (\d{6})")
+    TOKEN = re.compile(r"\?token=([A-Za-z0-9_\-]+)")
+
+    def __init__(self, path: str):
+        self.path = path
+
+    def _latest(self, address: str, pattern: re.Pattern, after: int) -> tuple[str | None, int]:
+        with open(self.path, encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+        headers = [m.end() for m in re.finditer(r"To: " + re.escape(address) + r"\b", text, re.IGNORECASE)]
+        headers = [h for h in headers if h > after]
+        if not headers:
+            return None, after
+        start = headers[-1]
+        found = pattern.search(text, start)
+        return (found.group(1), start) if found else (None, after)
+
+    def size(self) -> int:
+        """How much of the log exists now (a position to read from later)."""
+        with open(self.path, encoding="utf-8", errors="replace") as handle:
+            return len(handle.read())
+
+    def has_text(self, address: str, needle: str, since: int, timeout: float = 45.0) -> bool:
+        """True once an email to `address` that contains `needle` was logged after position `since`."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with open(self.path, encoding="utf-8", errors="replace") as handle:
+                text = handle.read()[since:]
+            for header in re.finditer(r"To: " + re.escape(address) + r"\b", text, re.IGNORECASE):
+                if needle in text[header.end() :]:
+                    return True
+            time.sleep(0.5)
+        return False
+
+    def wait(self, address: str, kind: str, after: int = 0, timeout: float = 45.0) -> tuple[str, int]:
+        pattern = self.CODE if kind == "code" else self.TOKEN
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            value, position = self._latest(address, pattern, after)
+            if value:
+                return value, position
+            time.sleep(0.5)
+        raise SystemExit(f"FAIL  no {kind} email for {address} within {timeout:.0f}s (is the worker running?)")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base", required=True)
+    parser.add_argument("--mail-log", required=True)
+    parser.add_argument("--campus", required=True)
+    parser.add_argument("--admin-email", required=True)
+    args = parser.parse_args()
+    run = secrets.token_hex(3)
+    mail = Mailbox(args.mail_log)
+
+    print("== health and CSRF")
+    anon = Client(args.base, "anonymous")
+    expect("GET /api/health answers 200 (database and broker reachable)", anon.call("GET", "/health"), 200)
+    no_cookie = Client(args.base, "no-csrf")
+    expect(
+        "an unsafe request without a CSRF token is refused (NFR-SEC-7, I-3)",
+        no_cookie.call("POST", "/auth/login", {"id": "x@example.test", "password": "x"}, csrf=False),
+        403,
+    )
+    check("GET /api/auth/me anonymous: 401, CSRF cookie issued", anon.bootstrap() == 401 and bool(anon.cookie("csrftoken")), 401, {}, "401 + csrftoken")
+
+    print("== NMIMS signup, OTP, sign-in by email, SAP ID and Unique User ID")
+    email = f"walk-participant-{run}@example.test"
+    sap = "".join(secrets.choice("0123456789") for _ in range(11))
+    password = f"Walk-{secrets.token_urlsafe(9)}"
+    signup = {
+        "name": "Walk Participant",
+        "email": email,
+        "sap": sap,
+        "phone": "9" + "".join(secrets.choice("0123456789") for _ in range(9)),
+        "campus": args.campus,
+        "program": "B.Tech",
+        "year": "2",
+        "password": password,
+        "consent": True,
+    }
+    body = expect("POST /auth/signup/nmims: 201 PENDING_OTP", anon.call("POST", "/auth/signup/nmims", signup), 201)
+    check("  account state is PENDING_OTP", body.get("account", {}).get("state") == "PENDING_OTP", 201, body, "PENDING_OTP")
+    code, mark = mail.wait(email, "code")
+    body = expect("POST /auth/otp/verify with the emailed code: 200", anon.call("POST", "/auth/otp/verify", {"email": email, "otp": code}), 200)
+    check("  account is ACTIVE after verification", body.get("account", {}).get("state") == "ACTIVE", 200, body, "ACTIVE")
+
+    participant = Client(args.base, "participant")
+    participant.bootstrap()
+    expect("wrong password: 401 INVALID_CREDENTIALS", participant.call("POST", "/auth/login", {"id": email, "password": password + "x"}), 401, "INVALID_CREDENTIALS")
+    expect("POST /auth/login by email: 200", participant.call("POST", "/auth/login", {"id": email, "password": password}), 200)
+    status, me = participant.call("GET", "/auth/me")
+    uid = me.get("account", {}).get("unique_user_id") or ""
+    check("GET /auth/me: 200 PARTICIPANT with a Unique User ID", status == 200 and me.get("account", {}).get("role") == "PARTICIPANT" and re.fullmatch(r"TF26-[0-9A-HJKMNP-TV-Z]{8}", uid) is not None, status, me, "200 PARTICIPANT TF26-...")
+    expect("participant calling an Admin route: 403 FORBIDDEN", participant.call("GET", "/admin/accounts"), 403, "FORBIDDEN")
+    expect("POST /auth/logout: 200", participant.call("POST", "/auth/logout"), 200)
+    expect("GET /auth/me after logout: 401", participant.call("GET", "/auth/me"), 401, "AUTHENTICATION_REQUIRED")
+    for label, identifier in (("SAP ID", sap), ("Unique User ID", uid)):
+        participant.bootstrap()
+        expect(f"POST /auth/login by {label}: 200", participant.call("POST", "/auth/login", {"id": identifier, "password": password}), 200)
+        participant.call("POST", "/auth/logout")
+
+    print("== password reset; the old session and the old password stop working")
+    participant.bootstrap()
+    expect("sign in before the reset: 200", participant.call("POST", "/auth/login", {"id": email, "password": password}), 200)
+    resetter = Client(args.base, "reset")
+    resetter.bootstrap()
+    expect("POST /auth/password/reset/request: 200", resetter.call("POST", "/auth/password/reset/request", {"id": email}), 200)
+    code, mark = mail.wait(email, "code", after=mark)
+    body = expect("POST /auth/password/reset/verify with the emailed code: 200", resetter.call("POST", "/auth/password/reset/verify", {"id": email, "otp": code}), 200)
+    new_password = f"Walk-{secrets.token_urlsafe(9)}"
+    expect(
+        "POST /auth/password/reset/complete: 200",
+        resetter.call("POST", "/auth/password/reset/complete", {"reset_token": body.get("reset_token", ""), "new_password": new_password, "new_password_confirm": new_password}),
+        200,
+    )
+    expect("the session from before the reset is refused (NFR-SEC-2): 401", participant.call("GET", "/auth/me"), 401, "AUTHENTICATION_REQUIRED")
+    fresh = Client(args.base, "after-reset")
+    fresh.bootstrap()
+    expect("the old password is refused: 401", fresh.call("POST", "/auth/login", {"id": email, "password": password}), 401, "INVALID_CREDENTIALS")
+    expect("the new password works: 200", fresh.call("POST", "/auth/login", {"id": email, "password": new_password}), 200)
+
+    print("== first Admin: setup link, password setup, sign-in")
+    admin_token, _ = mail.wait(args.admin_email, "token")
+    admin_password = f"Walk-{secrets.token_urlsafe(9)}"
+    setup = Client(args.base, "setup")
+    setup.bootstrap()
+    expect(
+        "POST /auth/password/setup with the emailed link token: 200",
+        setup.call("POST", "/auth/password/setup", {"setup_token": admin_token, "new_password": admin_password, "new_password_confirm": admin_password}),
+        200,
+    )
+    admin = Client(args.base, "admin")
+    admin.bootstrap()
+    expect("Admin signs in: 200", admin.call("POST", "/auth/login", {"id": args.admin_email, "password": admin_password}), 200)
+    status, me = admin.call("GET", "/auth/me")
+    check("GET /auth/me: 200 ADMIN", status == 200 and me.get("account", {}).get("role") == "ADMIN", status, me, "200 ADMIN")
+
+    print("== email templates: an Admin edits password_changed; the next password change sends the edited text (slice 4.7a)")
+    status, listing = admin.call("GET", "/admin/email-templates")
+    kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
+    check(
+        "GET /api/admin/email-templates: 200, the seven templates, password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 7 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        status,
+        listing,
+        "200, 7 templates, password_changed SECURITY",
+    )
+    status, detail = admin.call("GET", "/admin/email-templates/password_changed")
+    # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
+    # can hold one ("a12345").
+    marker = "Walk edit " + run.translate(str.maketrans("0123456789", "ghijklmnop"))
+    edited = expect(
+        "Admin edits password_changed: 200, version 1 (FR-CNT-15)",
+        admin.call(
+            "PUT",
+            "/admin/email-templates/password_changed",
+            {
+                "version": detail.get("template", {}).get("current", {}).get("version"),
+                "subject": f"Techfiesta '26: {marker}",
+                "body": marker + ": your password changed on {{ changed_at }}.",
+                "reason": "Runtime walk: template edit",
+            },
+        ),
+        200,
+    )
+    check("  the saved template is version 1, source ADMIN", edited.get("template", {}).get("current", {}).get("version") == 1 and edited.get("template", {}).get("current", {}).get("source") == "ADMIN", 200, edited, "version 1 ADMIN")
+    since = mail.size()
+    walk_password = f"Walk-{secrets.token_urlsafe(9)}"
+    expect("the participant changes the password: 200", fresh.call("POST", "/auth/password/change", {"current": new_password, "next": walk_password}), 200)
+    check(
+        "the password-changed email carries the edited text, sent with no code change (FR-CNT-15)",
+        mail.has_text(email, marker, since),
+        200,
+        {},
+        "the edited marker in the email to the participant",
+    )
+
+    print("== festival calendar: the public payload before and after an Admin sets the dates (slice 4.1)")
+    public = Client(args.base, "public")
+    status, fest, headers = public.call_full("GET", "/fest")
+    payload = fest.get("fest", {})
+    check(
+        "GET /api/fest anonymous, dates unset: 200, no days, campus as {id, name}, no cookie set (AT-CFG-03, S-11, SD-24)",
+        status == 200
+        and payload.get("start") is None
+        and payload.get("day_count") is None
+        and payload.get("days") == []
+        and any(c.get("name") == args.campus and isinstance(c.get("id"), int) for c in payload.get("campuses", []))
+        and "set-cookie" not in headers,
+        status,
+        fest,
+        "200, start null, days [], walk campus listed, no Set-Cookie",
+    )
+    status, config = admin.call("GET", "/admin/config")
+    labels = ["Walk opening", None, None, "Walk finale"]
+    expect(
+        "Admin sets a four-day festival with day labels: 200",
+        admin.call(
+            "PATCH",
+            "/admin/config",
+            {
+                "version": config.get("version"),
+                "reason": "Runtime walk: festival calendar check",
+                "festival_start_date": "2027-02-18",
+                "festival_end_date": "2027-02-21",
+                "day_labels": labels,
+            },
+        ),
+        200,
+    )
+    status, fest, headers = public.call_full("GET", "/fest")
+    days = fest.get("fest", {}).get("days", [])
+    check(
+        "GET /api/fest: four days with derived dates and the labels, a strong ETag, no-cache (AT-CFG-02, S-7)",
+        status == 200
+        and fest.get("fest", {}).get("day_count") == 4
+        and [d.get("day") for d in days] == [1, 2, 3, 4]
+        and [d.get("date") for d in days] == ["2027-02-18", "2027-02-19", "2027-02-20", "2027-02-21"]
+        and [d.get("label") for d in days] == labels
+        and re.fullmatch(r'"[0-9a-f]{32}"', headers.get("etag", "")) is not None
+        and "no-cache" in headers.get("cache-control", ""),
+        status,
+        fest,
+        "200, day_count 4, days 1-4, ETag, Cache-Control no-cache",
+    )
+    status, _, again = public.call_full("GET", "/fest", headers={"If-None-Match": headers.get("etag", "")})
+    check(
+        "GET /api/fest with the matching If-None-Match: 304 with the same ETag",
+        status == 304 and again.get("etag") == headers.get("etag"),
+        status,
+        {},
+        "304",
+    )
+
+    print("== coins: a participant's zero balance and empty history; the Admin's coin expiry flips spending_closed (slice 4.4a)")
+    coin_user = Client(args.base, "coins")
+    coin_user.bootstrap()
+    expect("the participant signs in for the coin routes: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check(
+        "GET /api/coins/balance: 200, zero balance, zero holds, no coin expiry, spending open (FR-API-25, FR-TOP-19b)",
+        status == 200
+        and (balance.get("confirmed_balance"), balance.get("active_holds"), balance.get("available_balance")) == (0, 0, 0)
+        and balance.get("coin_expiry_at") is None
+        and balance.get("spending_closed") is False,
+        status,
+        balance,
+        "200, 0/0/0, coin_expiry_at null, spending_closed false",
+    )
+    status, history = coin_user.call("GET", "/coins/history")
+    check("GET /api/coins/history: 200, an empty page (FR-API-7)", status == 200 and history.get("count") == 0 and history.get("results") == [], status, history, "200, count 0")
+    expect("an Admin calling the participant coin route: 403 FORBIDDEN", admin.call("GET", "/coins/balance"), 403, "FORBIDDEN")
+    status, config = admin.call("GET", "/admin/config")
+    past = (datetime.now(timezone.utc) - timedelta(hours=1)).replace(microsecond=0).isoformat()
+    expect(
+        "Admin sets a coin expiry one hour ago: 200 (FR-TOP-20, FR-TOP-20b)",
+        admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: coin expiry", "coin_expiry_at": past}),
+        200,
+    )
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check(
+        "GET /api/coins/balance: the expiry is shown with an offset and spending_closed is true (FR-TOP-21, FR-TOP-19c)",
+        status == 200 and balance.get("spending_closed") is True and str(balance.get("coin_expiry_at", "")).endswith("+05:30"),
+        status,
+        balance,
+        "200, spending_closed true, expiry with +05:30",
+    )
+    status, config = admin.call("GET", "/admin/config")
+    expect(
+        "Admin clears the coin expiry: 200 (no expiry means spendable, FR-TOP-19b)",
+        admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: coin expiry cleared", "coin_expiry_at": None}),
+        200,
+    )
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("GET /api/coins/balance: spending_closed false again, expiry null", status == 200 and balance.get("spending_closed") is False and balance.get("coin_expiry_at") is None, status, balance, "200, spending_closed false")
+
+    print("== coin corrections: the threshold, a Coin Manager's two credits, the Admin's approval and a rejected reversal (slice 4.4b)")
+    status, config = admin.call("GET", "/admin/config")
+    check("the manual-adjustment threshold is unset by default (SD-114 (3))", status == 200 and config.get("config", {}).get("manual_adjustment_approval_threshold") is None, status, config, "200, threshold null")
+    expect(
+        "Admin sets the approval threshold to 100 coins: 200 (FR-CFG-12)",
+        admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: approval threshold", "manual_adjustment_approval_threshold": 100}),
+        200,
+    )
+    cm_email = f"walk-coinmanager-{run}@example.test"
+    body = expect("Admin creates a Coin Manager: 201", admin.call("POST", "/admin/accounts", {"name": "Walk Coin Manager", "email": cm_email, "role": "COIN_MANAGER"}), 201)
+    cm_token, _ = mail.wait(cm_email, "token")
+    cm_password = f"Walk-{secrets.token_urlsafe(9)}"
+    cm_setup = Client(args.base, "coinmanager-setup")
+    cm_setup.bootstrap()
+    cm_setup.call("POST", "/auth/password/setup", {"setup_token": cm_token, "new_password": cm_password, "new_password_confirm": cm_password})
+    coin_manager = Client(args.base, "coinmanager")
+    coin_manager.bootstrap()
+    expect("the Coin Manager signs in: 200", coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}), 200)
+    small = {"unique_user_id": uid, "kind": "MANUAL_CREDIT", "amount": 50, "reason": "Runtime walk: goodwill credit"}
+    key_small, key_large, key_reversal = (f"walk-{name}-{run}" for name in ("small", "large", "reversal"))
+    status, small_body, _ = coin_manager.call_full("POST", "/admin/coins/adjust", small, headers={"Idempotency-Key": key_small})
+    check("Coin Manager credits 50 (within the threshold): 201 APPLIED (AT-PAY-15)", status == 201 and small_body.get("request", {}).get("state") == "APPLIED", status, small_body, "201 APPLIED")
+    status, again, _ = coin_manager.call_full("POST", "/admin/coins/adjust", small, headers={"Idempotency-Key": key_small})
+    check("the same key and body replays the stored request: 201, replayed true (FR-API-6)", status == 201 and again.get("replayed") is True and again.get("request", {}).get("id") == small_body.get("request", {}).get("id"), status, again, "201 replayed")
+    large = {**small, "amount": 150, "reason": "Runtime walk: large credit"}
+    status, large_body, _ = coin_manager.call_full("POST", "/admin/coins/adjust", large, headers={"Idempotency-Key": key_large})
+    waiting = large_body.get("request", {})
+    check("Coin Manager credits 150 (above the threshold): 202 PENDING_APPROVAL (AT-PAY-15)", status == 202 and waiting.get("state") == "PENDING_APPROVAL" and waiting.get("approval_required") is True, status, large_body, "202 PENDING_APPROVAL")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the waiting credit moved nothing: the balance is 50", status == 200 and balance.get("confirmed_balance") == 50 and balance.get("available_balance") == 50, status, balance, "200, balance 50")
+    expect("the Coin Manager cannot approve: 403 FORBIDDEN (AT-PAY-16)", coin_manager.call("POST", f"/admin/coins/adjustments/{waiting.get('id')}/approve", {}), 403, "FORBIDDEN")
+    approved = expect("Admin approves the 150: 200", admin.call("POST", f"/admin/coins/adjustments/{waiting.get('id')}/approve", {"note": "Runtime walk"}), 200)
+    check("  the request is APPLIED with a transaction id", approved.get("request", {}).get("state") == "APPLIED" and str(approved.get("request", {}).get("transaction_id", "")).startswith("TX-"), 200, approved, "APPLIED TX-")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the balance reads 200 after the approval", status == 200 and balance.get("confirmed_balance") == 200, status, balance, "200, balance 200")
+    entry_ref = small_body.get("request", {}).get("transaction_id")
+    status, reversal_body, _ = coin_manager.call_full("POST", "/admin/coins/reversals", {"transaction_id": entry_ref, "reason": "Runtime walk: entered twice"}, headers={"Idempotency-Key": key_reversal})
+    pending_reversal = reversal_body.get("request", {})
+    check("Coin Manager reverses the 50-coin entry: 202 PENDING_APPROVAL, whatever the amount (AT-PAY-16)", status == 202 and pending_reversal.get("state") == "PENDING_APPROVAL", status, reversal_body, "202 PENDING_APPROVAL")
+    rejected = expect("Admin rejects the reversal with a reason: 200", admin.call("POST", f"/admin/coins/reversals/{pending_reversal.get('id')}/reject", {"reason": "Runtime walk: the credit was right"}), 200)
+    check("  the reversal is REJECTED and moved nothing", rejected.get("request", {}).get("state") == "REJECTED" and rejected.get("request", {}).get("transaction_id") is None, 200, rejected, "REJECTED")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the balance still reads 200 after the rejection", status == 200 and balance.get("confirmed_balance") == 200, status, balance, "200, balance 200")
+    status, staff_history = admin.call("GET", f"/admin/coins/participants/{uid}/history")
+    rows = staff_history.get("results", [])
+    check(
+        "the staff history shows both credits, newest first, with public references only (AJ-14, review L-2)",
+        status == 200 and [r.get("amount") for r in rows] == [150, 50] and all(r.get("type") == "MANUAL_CREDIT" for r in rows) and "idempotency" not in json.dumps(staff_history),
+        status,
+        staff_history,
+        "200, two MANUAL_CREDIT rows 150 then 50",
+    )
+    status, history = coin_user.call("GET", "/coins/history")
+    shown = {r.get("reason") for r in history.get("results", [])}
+    check("the participant's history shows each credit's own staff reason and no rejection note (SD-116)", status == 200 and shown == {"Runtime walk: goodwill credit", "Runtime walk: large credit"} and "the credit was right" not in json.dumps(history), status, history, "200, the two reasons")
+    status, config = admin.call("GET", "/admin/config")
+    expect("Admin clears the threshold again: 200", admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: threshold cleared", "manual_adjustment_approval_threshold": None}), 200)
+    coin_manager.call("POST", "/auth/logout")
+    coin_user.call("POST", "/auth/logout")
+
+    print("== events: a Coordinator edits the schedule; the Admin takes the event live (slice 4.3)")
+    later = lambda days: (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()  # noqa: E731
+    body = expect(
+        "Admin adds an event category: 201",
+        admin.call("POST", "/admin/event-categories", {"name": f"Walk Category {run}", "reason": "Runtime walk"}),
+        201,
+    )
+    category_id = body.get("category", {}).get("id")
+    event_body = {
+        "title": "Walk Event",
+        "slug": f"walk-event-{run}",
+        "category_id": category_id,
+        "registration_opens_at": later(1),
+        "registration_closes_at": later(10),
+    }
+    body = expect("Admin creates an event: 201", admin.call("POST", "/admin/events", event_body), 201)
+    event = body.get("event", {})
+    check(
+        "  the event is a DRAFT with an immutable EV- reference (E-5)",
+        event.get("state") == "DRAFT" and re.fullmatch(r"EV-[0-9A-HJKMNP-TV-Z]{8}", event.get("ref") or "") is not None,
+        201,
+        body,
+        "DRAFT EV-...",
+    )
+    other = admin.call("POST", "/admin/events", {"title": "Walk Other", "slug": f"walk-other-{run}"})[1].get("event", {})
+
+    coord_email = f"walk-coordinator-{run}@example.test"
+    body = expect(
+        "Admin creates an Event Coordinator: 201",
+        admin.call("POST", "/admin/accounts", {"name": "Walk Coordinator", "email": coord_email, "role": "EVENT_COORDINATOR"}),
+        201,
+    )
+    coord_id = body.get("account", {}).get("id")
+    coord_token, _ = mail.wait(coord_email, "token")
+    coord_password = f"Walk-{secrets.token_urlsafe(9)}"
+    setup = Client(args.base, "coordinator-setup")
+    setup.bootstrap()
+    setup.call("POST", "/auth/password/setup", {"setup_token": coord_token, "new_password": coord_password, "new_password_confirm": coord_password})
+    coordinator = Client(args.base, "coordinator")
+    coordinator.bootstrap()
+    expect("Coordinator signs in: 200", coordinator.call("POST", "/auth/login", {"id": coord_email, "password": coord_password}), 200)
+    expect(
+        "Admin assigns the Coordinator to the event: 201",
+        admin.call("POST", f"/admin/events/{event.get('id')}/staff", {"account_id": coord_id}),
+        201,
+    )
+    status, current = coordinator.call("GET", f"/admin/events/{event.get('id')}")
+    slot = {"day": 1, "start": "10:00", "end": None, "venue": "Walk Hall", "note": None}
+    status, body = coordinator.call(
+        "PUT",
+        f"/admin/events/{event.get('id')}/schedule",
+        {"version": current.get("event", {}).get("version"), "slots": [slot]},
+    )
+    slots = body.get("event", {}).get("slots", [])
+    check(
+        "Coordinator saves an open-ended slot on day 1: 200, end null, date derived (AT-CFG-08, O-2)",
+        status == 200 and len(slots) == 1 and slots[0].get("end") is None and slots[0].get("date") == "2027-02-18",
+        status,
+        body,
+        "200, end null, date 2027-02-18",
+    )
+    # Slice 4.2b: the public feed. A DRAFT event is absent from the list, and its detail is the unknown-slug 404.
+    event_slug = event_body["slug"]
+    status, listed = public.call("GET", "/events")
+    check(
+        "anonymous GET /api/events: 200, the DRAFT event is not listed (4.2b EF-2)",
+        status == 200 and not any(e.get("slug") == event_slug for e in listed.get("results", [])),
+        status,
+        listed,
+        "200 without the draft",
+    )
+    expect(
+        "anonymous GET /api/events/<draft slug>: 404 NOT_FOUND, as for an unknown slug (4.2b EF-9)",
+        public.call("GET", f"/events/{event_slug}"),
+        404,
+        "NOT_FOUND",
+    )
+    expect(
+        "Coordinator opens an event they are not assigned to: 403 FORBIDDEN (FR-RBAC-6)",
+        coordinator.call("GET", f"/admin/events/{other.get('id')}"),
+        403,
+        "FORBIDDEN",
+    )
+    event = body.get("event", event)
+    for target in ("PUBLISHED", "REGISTRATION_OPEN", "REGISTRATION_CLOSED", "LIVE"):
+        body = expect(
+            f"Admin moves the event to {target}: 200",
+            admin.call(
+                "POST",
+                f"/admin/events/{event.get('id')}/transition",
+                {"to": target, "expected_state": event.get("state"), "reason": f"Runtime walk: to {target}"},
+            ),
+            200,
+        )
+        event = body.get("event", event)
+        if target == "PUBLISHED":
+            status, listed = public.call("GET", "/events")
+            status_detail, detail, detail_headers = public.call_full("GET", f"/events/{event_slug}")
+            row = next((e for e in listed.get("results", []) if e.get("slug") == event_slug), {})
+            shown = detail.get("event", {})
+            check(
+                "published: GET /api/events lists it and GET /api/events/<slug> returns it, with its EV- reference as id and no database id (4.2b EF-3)",
+                status == 200
+                and status_detail == 200
+                and row == shown
+                and re.fullmatch(r"EV-[0-9A-HJKMNP-TV-Z]{8}", shown.get("id") or "") is not None
+                and shown.get("slots", [{}])[0].get("end") is None
+                and shown.get("slots", [{}])[0].get("ends_at") is None,
+                status_detail,
+                detail,
+                "200, row equals detail, id is the ref, open-ended slot",
+            )
+            status, _, again = public.call_full(
+                "GET", f"/events/{event_slug}", headers={"If-None-Match": detail_headers.get("etag", "")}
+            )
+            check(
+                "conditional GET of the event detail with its ETag: 304 (FR-API-10)",
+                status == 304 and again.get("etag") == detail_headers.get("etag"),
+                status,
+                {},
+                "304",
+            )
+        if target == "REGISTRATION_OPEN":
+            status, before, before_headers = public.call_full("GET", "/schedule")
+            body = expect(
+                "Coordinator changes the venue while registration is open: 200 (AT-CNT-10, SD-106 (4))",
+                coordinator.call(
+                    "PUT",
+                    f"/admin/events/{event.get('id')}/schedule",
+                    {"version": event.get("version"), "slots": [{**slot, "venue": "Walk Hall 0"}]},
+                ),
+                200,
+            )
+            event = body.get("event", event)
+            status, after, _ = public.call_full(
+                "GET", "/schedule", headers={"If-None-Match": before_headers.get("etag", "")}
+            )
+            venues = [
+                s_.get("venue")
+                for d in after.get("days", [])
+                for s_ in d.get("slots", [])
+                if s_.get("event", {}).get("slug") == event_slug
+            ]
+            check(
+                "the venue change is live at once: GET /api/schedule with the old ETag answers 200 with the new venue (AT-CNT-10, NFR-API-1)",
+                status == 200 and venues == ["Walk Hall 0"],
+                status,
+                after,
+                "200 with venue Walk Hall 0",
+            )
+    # A real change (another venue), so a "nothing changed" refusal cannot pass for the rule under test.
+    status, body = coordinator.call(
+        "PUT",
+        f"/admin/events/{event.get('id')}/schedule",
+        {"version": event.get("version"), "slots": [{**slot, "venue": "Walk Hall 2"}]},
+    )
+    check(
+        "Coordinator changes the schedule once the event is LIVE: 400 on slots, Admin only (SD-106 (4), plan 6.1)",
+        status == 400 and "Only an Admin" in str(body.get("errors", {}).get("slots", "")),
+        status,
+        body,
+        "400 errors.slots 'Only an Admin ...'",
+    )
+
+    # Slice 4.2b: an archived event leaves the public feed (a PUBLISHED event may be archived; a LIVE one may not).
+    gone_slug = f"walk-archived-{run}"
+    status, created = admin.call("POST", "/admin/events", {**event_body, "title": "Walk Archived", "slug": gone_slug})
+    gone = created.get("event", {})
+    status, moved = admin.call(
+        "POST",
+        f"/admin/events/{gone.get('id')}/transition",
+        {"to": "PUBLISHED", "expected_state": gone.get("state"), "reason": "Runtime walk: to PUBLISHED"},
+    )
+    gone = moved.get("event", gone)
+    body = expect(
+        "Admin archives a published event: 200 (4.3)",
+        admin.call(
+            "POST",
+            f"/admin/events/{gone.get('id')}/archive",
+            {"version": gone.get("version"), "reason": "Runtime walk: archive check"},
+        ),
+        200,
+    )
+    status, listed = public.call("GET", "/events")
+    status_detail, detail = public.call("GET", f"/events/{gone_slug}")
+    check(
+        "the archived event is gone from the public feed: detail 404, not in the list (4.2b EF-2)",
+        status == 200 and status_detail == 404 and not any(e.get("slug") == gone_slug for e in listed.get("results", [])),
+        status_detail,
+        detail,
+        "list without it, detail 404",
+    )
+
+    print("== content: sponsors, logo, FAQ and public caching (slice 4.2a)")
+    anonymous = Client(args.base, "public")
+    body = expect("Admin creates a sponsor tier: 201", admin.call("POST", "/admin/sponsor-tiers", {"name": f"Walk Tier {run}"}), 201)
+    tier = body.get("tier", {})
+    body = expect(
+        "Admin creates a sponsor (a draft): 201",
+        admin.call("POST", "/admin/sponsors", {"name": f"Walk Sponsor {run}", "tier_id": tier.get("id"), "website_url": "HTTPS://Walk.Example/Sponsor"}),
+        201,
+    )
+    sponsor = body.get("sponsor", {})
+    check(
+        "  the sponsor is a draft and its website is stored with a lower-case scheme and host (review M-3)",
+        sponsor.get("is_active") is False and sponsor.get("website_url") == "https://walk.example/Sponsor",
+        201,
+        body,
+        "is_active false, https://walk.example/Sponsor",
+    )
+    status, body = upload_file(admin, f"/admin/sponsors/{sponsor.get('id')}/logo", "logo", tiny_png(), {"version": str(sponsor.get("version"))})
+    sponsor = body.get("sponsor", {})
+    logo = sponsor.get("logo") or {}
+    check(
+        "Admin uploads a logo (multipart): 200, a generated name, version bumped",
+        status == 200 and re.fullmatch(r"[0-9a-f]{32}\.png", logo.get("name") or "") is not None and sponsor.get("version") == 2,
+        status,
+        body,
+        "200, generated .png name, version 2",
+    )
+    status, body = anonymous.call("GET", "/sponsors")
+    check(
+        "a draft sponsor is not public: GET /api/sponsors lists none of this run's sponsors",
+        status == 200 and f"Walk Sponsor {run}" not in json.dumps(body),
+        status,
+        body,
+        "200 without the draft",
+    )
+    status, _, _ = raw_get(anonymous, f"/content/images/{logo.get('name')}")
+    check("the draft's logo is not public: 404", status == 404, status, {}, "404")
+    status, data, headers = raw_get(admin, f"/admin/content/images/{logo.get('name')}")
+    check(
+        "Admin previews the draft logo: 200, image/png, private, no-store",
+        status == 200 and headers.get("content-type") == "image/png" and headers.get("cache-control") == "private, no-store" and data.startswith(b"\x89PNG"),
+        status,
+        {},
+        "200 image/png private, no-store",
+    )
+    expect(
+        "Admin activates the sponsor: 200",
+        admin.call("PATCH", f"/admin/sponsors/{sponsor.get('id')}", {"version": sponsor.get("version"), "is_active": True}),
+        200,
+    )
+    status, body, headers = anonymous.call_full("GET", "/sponsors")
+    etag = headers.get("etag", "")
+    names = [s_.get("name") for t in body.get("tiers", []) for s_ in t.get("sponsors", [])]
+    check(
+        "anonymous GET /api/sponsors: 200, the sponsor under its tier, a strong ETag, Cache-Control no-cache, no cookie",
+        status == 200 and f"Walk Sponsor {run}" in names and re.fullmatch(r'"[0-9a-f]{32}"', etag) is not None and headers.get("cache-control") == "no-cache" and "set-cookie" not in headers,
+        status,
+        body,
+        "200, strong ETag, no-cache",
+    )
+    status, _, headers_304 = anonymous.call_full("GET", "/sponsors", headers={"If-None-Match": etag})
+    check("conditional GET with the ETag: 304 (FR-API-10)", status == 304 and headers_304.get("etag") == etag, status, {}, "304")
+    status, data, headers = raw_get(anonymous, f"/content/images/{logo.get('name')}")
+    check(
+        "the public logo: 200 image/png, nosniff, sandbox CSP, cross-origin, public max-age=3600",
+        status == 200
+        and headers.get("content-type") == "image/png"
+        and headers.get("x-content-type-options") == "nosniff"
+        and headers.get("content-security-policy") == "default-src 'none'; sandbox"
+        and headers.get("cross-origin-resource-policy") == "cross-origin"
+        and headers.get("cache-control") == "public, max-age=3600"
+        and "set-cookie" not in headers
+        and data.startswith(b"\x89PNG"),
+        status,
+        {},
+        "200 with the CS-4 headers",
+    )
+    status, _, _ = raw_get(anonymous, f"/content/images/{logo.get('name')}", {"If-None-Match": headers.get("etag", "")})
+    check("conditional GET of the logo with its ETag: 304", status == 304, status, {}, "304")
+    body = expect(
+        "Admin creates an FAQ entry (a draft) with keywords: 201",
+        admin.call("POST", "/admin/faq", {"question": f"Walk question {run}?", "answer": "See [the map](https://walk.example/map).", "keywords": ["parking", "map"]}),
+        201,
+    )
+    entry = body.get("entry", {})
+    status, body = anonymous.call("GET", "/faq")
+    check("the draft entry is not public: GET /api/faq", status == 200 and not any(f"Walk question {run}?" == r.get("question") for r in body.get("results", [])), status, body, "200 without the draft")
+    expect(
+        "Admin publishes the entry: 200",
+        admin.call("PATCH", f"/admin/faq/{entry.get('id')}", {"version": entry.get("version"), "is_published": True}),
+        200,
+    )
+    status, body = anonymous.call("GET", "/faq")
+    rows = [r for r in body.get("results", []) if r.get("question") == f"Walk question {run}?"]
+    check(
+        "anonymous GET /api/faq returns the answer and the keywords in stored order (AT-CNT-09)",
+        status == 200 and len(rows) == 1 and rows[0].get("keywords") == ["parking", "map"] and "map" in rows[0].get("answer", ""),
+        status,
+        body,
+        "200 with answer and keywords",
+    )
+
+    print("== staff account; forced reset ends the staff session")
+    staff_email = f"walk-volunteer-{run}@example.test"
+    body = expect("Admin creates a Volunteer: 201", admin.call("POST", "/admin/accounts", {"name": "Walk Volunteer", "email": staff_email, "role": "VOLUNTEER"}), 201)
+    staff_id = body.get("account", {}).get("id")
+    check("  new staff account awaits password setup", body.get("account", {}).get("security_state") == "PENDING_PASSWORD_SETUP", 201, body, "PENDING_PASSWORD_SETUP")
+    staff_token, _ = mail.wait(staff_email, "token")
+    staff_password = f"Walk-{secrets.token_urlsafe(9)}"
+    setup = Client(args.base, "staff-setup")
+    setup.bootstrap()
+    expect(
+        "Volunteer completes password setup: 200",
+        setup.call("POST", "/auth/password/setup", {"setup_token": staff_token, "new_password": staff_password, "new_password_confirm": staff_password}),
+        200,
+    )
+    staff = Client(args.base, "staff")
+    staff.bootstrap()
+    expect("Volunteer signs in: 200", staff.call("POST", "/auth/login", {"id": staff_email, "password": staff_password}), 200)
+    expect("Volunteer session works: GET /auth/me 200", staff.call("GET", "/auth/me"), 200)
+    expect(
+        "Admin forces a password reset on the Volunteer: 200",
+        admin.call("POST", f"/admin/accounts/{staff_id}/force-password-reset", {"reason": "Runtime walk: forced-reset check"}),
+        200,
+    )
+    expect("the Volunteer's existing session cookie is refused: 401", staff.call("GET", "/auth/me"), 401, "AUTHENTICATION_REQUIRED")
+    restricted = Client(args.base, "restricted")
+    restricted.bootstrap()
+    expect("Volunteer can still sign in (restricted session): 200", restricted.call("POST", "/auth/login", {"id": staff_email, "password": staff_password}), 200)
+    expect(
+        "a restricted session is refused outside the allowlist: 403 PASSWORD_CHANGE_REQUIRED",
+        restricted.call("GET", "/audit/mine"),
+        403,
+        "PASSWORD_CHANGE_REQUIRED",
+    )
+
+    print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
+    return 1 if FAILURES else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

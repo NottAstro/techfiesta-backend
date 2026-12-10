@@ -1,0 +1,304 @@
+"""Platform configuration: SRS §4.5 (FR-CFG-12–15), §16.2 "Configuration" (FR-DATA-18).
+
+* `Campus` (TB-01): the Admin-maintained campus list (FR-TEAM-3, FR-CFG-12). Ships empty; content comes only
+  from the owner's authoritative list (OD-14, SD-13).
+* `PlatformSettings` (TB-02, Phase 2 subset): a versioned singleton holding the TB-54 security values that the
+  SRS makes Admin-configurable. Later phases add their own fields.
+* `PlatformSettingsHistory`: one append-only row per settings version (FR-CFG-15, FR-DATA-18). Protected by
+  privilege removal only (SD-14).
+* Phase 4.1 (festival configuration): the calendar, info and social-link columns on `PlatformSettings`
+  (`FESTIVAL_SETTING_FIELDS`), `FestivalDay` (a row per derived day, FR-SYS-5, FR-DATA-24) and `EventCategory`
+  (the Admin-maintained category list, FR-CFG-5).
+"""
+
+# ruff: noqa: DJ001  (4.1: the info columns are NULL until an Admin sets them, with a not-blank CHECK)
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from django.conf import settings
+from django.db import models
+from django.db.models import F, Func, Q, Value
+from django.db.models.functions import Lower, Now
+from django.db.models.lookups import Exact, LessThanOrEqual
+
+# The editable TB-54 values (decision 1.12), as stored on PlatformSettings. Code constants are not columns.
+SETTING_FIELDS: tuple[str, ...] = (
+    "otp_validity_minutes",
+    "otp_max_failed_verifications",
+    "otp_cooldown_minutes",
+    "otp_requests_per_window",
+    "otp_request_window_minutes",
+    "setup_link_validity_hours",
+    "temporary_password_validity_hours",
+    "reset_token_validity_minutes",
+    "session_inactivity_staff_minutes",
+    "session_inactivity_participant_minutes",
+    "login_failures_per_account",
+    "login_failures_per_ip",
+    "login_failure_window_minutes",
+    "reset_requests_per_account",
+    "reset_requests_per_ip",
+    "reset_request_window_minutes",
+    "signups_per_ip",
+    "signup_window_minutes",
+    "id_document_max_bytes",
+    # 4.2a CS-9 (SD-112, M-4): the anonymous public-content limits (NFR-SEC-8); festival.0003.
+    "public_reads_per_ip",
+    "public_image_reads_per_ip",
+    "public_read_window_minutes",
+    # 4.4a LG-13 (plan section 3.3): how long a redemption hold lasts before the expiry job releases it
+    # (FR-LDG-19, FR-TOP-20); festival.0004.
+    "redemption_hold_expiry_minutes",
+)
+
+# 4.4a LG-13: the coin settings that are not positive integers. `coin_expiry_at` is nullable (null means no
+# coin expiry, FR-TOP-19b), so it stays out of SETTING_FIELDS, whose `> 0` CHECK would pass it as NULL.
+# 4.4b AJ-15 (SD-114 (3)): `manual_adjustment_approval_threshold` is also nullable (null means unset: every
+# Coin Manager adjustment waits for Admin approval; 0 makes every one wait too).
+COIN_SETTING_FIELDS: tuple[str, ...] = ("coin_expiry_at", "manual_adjustment_approval_threshold")
+MAX_ADJUSTMENT_THRESHOLD = 1_000_000_000  # TD-14: the same ceiling as one coin amount (ledger MAX_AMOUNT)
+
+# 4.1 S-1: the calendar, info and social-link columns. NOT part of SETTING_FIELDS, which generates
+# the `> 0` CHECK `festival_ps_values_positive` and must stay exactly the integer columns (19 in Phase 2,
+# 22 since 4.2a CS-9).
+FESTIVAL_SETTING_FIELDS: tuple[str, ...] = (
+    "festival_start_date",
+    "festival_end_date",
+    "provisional_timings",
+    "festival_name",
+    "edition",
+    "theme",
+    "tagline",
+    "former_name",
+    "host",
+    "city",
+    "contact_email",
+    "social_links",
+)
+INFO_TEXT_FIELDS: tuple[str, ...] = (
+    "festival_name",
+    "edition",
+    "theme",
+    "tagline",
+    "former_name",
+    "host",
+    "city",
+    "contact_email",
+)
+MAX_FESTIVAL_DAYS = 31  # DP-4: a technical guard (TD-14 precedent), also the CHECK `festival_ps_span_cap`
+
+
+class Campus(models.Model):
+    name = models.CharField(max_length=100)
+    display_order = models.IntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(db_default=Now())
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "campuses"
+        constraints = [
+            models.UniqueConstraint(Lower("name"), name="festival_campus_name_ci_unique"),
+            models.CheckConstraint(condition=~Q(name=""), name="festival_campus_name_not_empty"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class PlatformSettings(models.Model):
+    """The single settings row (id = 1). Every change bumps `version` and writes a history row (Task 4)."""
+
+    id = models.BigIntegerField(primary_key=True, default=1)
+    version = models.IntegerField(default=1)
+
+    otp_validity_minutes = models.IntegerField(db_default=10)  # SRS §4.5
+    otp_max_failed_verifications = models.IntegerField(db_default=5)
+    otp_cooldown_minutes = models.IntegerField(db_default=15)
+    otp_requests_per_window = models.IntegerField(db_default=3)
+    otp_request_window_minutes = models.IntegerField(db_default=15)
+    setup_link_validity_hours = models.IntegerField(db_default=24)  # FR-RBAC-14b recommendation
+    temporary_password_validity_hours = models.IntegerField(db_default=24)
+    reset_token_validity_minutes = models.IntegerField(db_default=10)
+    session_inactivity_staff_minutes = models.IntegerField(db_default=30)
+    session_inactivity_participant_minutes = models.IntegerField(db_default=1440)
+    login_failures_per_account = models.IntegerField(db_default=5)
+    login_failures_per_ip = models.IntegerField(db_default=100)
+    login_failure_window_minutes = models.IntegerField(db_default=15)
+    reset_requests_per_account = models.IntegerField(db_default=3)
+    reset_requests_per_ip = models.IntegerField(db_default=30)
+    reset_request_window_minutes = models.IntegerField(db_default=15)
+    signups_per_ip = models.IntegerField(db_default=50)
+    signup_window_minutes = models.IntegerField(db_default=60)
+    id_document_max_bytes = models.IntegerField(db_default=5_242_880)
+    # 4.2a CS-9 (M-4): the public-content read limits per address; one window setting is shared.
+    public_reads_per_ip = models.IntegerField(db_default=6000)
+    public_image_reads_per_ip = models.IntegerField(db_default=20000)
+    public_read_window_minutes = models.IntegerField(db_default=1)
+    # 4.4a LG-13: the default of 10 minutes follows the TB-54 precedent (FR-LDG-19 leaves it Admin-defined).
+    redemption_hold_expiry_minutes = models.IntegerField(db_default=10)
+    # 4.4a LG-13 (FR-TOP-17, 19b, 20): the instant after which participant coin spending closes; null = none.
+    coin_expiry_at = models.DateTimeField(null=True, blank=True)
+    # 4.4b AJ-15 (SD-114 (3), FR-CFG-12): a Coin Manager adjustment of more than this many coins (strictly,
+    # per request) waits for an Admin; null = unset = every one waits. 0 to 10^9.
+    manual_adjustment_approval_threshold = models.BigIntegerField(null=True, blank=True)
+
+    # 4.1 (S-1): calendar, info and social links. Json-native snapshots are built in service.py (S-2).
+    festival_start_date = models.DateField(null=True, blank=True)  # FR-SYS-4; plain dates (DP-8)
+    festival_end_date = models.DateField(null=True, blank=True)
+    provisional_timings = models.BooleanField(db_default=True)  # FR-SYS-4, FR-CFG-12 (C 4.1-1)
+    festival_name = models.CharField(max_length=100, null=True, blank=True)
+    edition = models.CharField(max_length=40, null=True, blank=True)
+    theme = models.CharField(max_length=200, null=True, blank=True)
+    tagline = models.CharField(max_length=200, null=True, blank=True)
+    former_name = models.CharField(max_length=100, null=True, blank=True)
+    host = models.CharField(max_length=200, null=True, blank=True)
+    city = models.CharField(max_length=100, null=True, blank=True)
+    contact_email = models.CharField(max_length=254, null=True, blank=True)
+    social_links = models.JSONField(db_default=Value([], output_field=models.JSONField()))  # [{label, url}]
+
+    updated_at = models.DateTimeField(db_default=Now())
+    updated_by = models.ForeignKey(  # NULL = SYSTEM
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        verbose_name_plural = "platform settings"
+        constraints = [
+            models.CheckConstraint(condition=Q(id=1), name="festival_ps_singleton"),
+            models.CheckConstraint(condition=Q(version__gte=1), name="festival_ps_version_positive"),
+            models.CheckConstraint(
+                condition=Q(**{f"{field}__gt": 0 for field in SETTING_FIELDS}),
+                name="festival_ps_values_positive",
+            ),
+            # NFR-SEC-3: staff sessions time out sooner than participant sessions.
+            models.CheckConstraint(
+                condition=Q(session_inactivity_staff_minutes__lt=F("session_inactivity_participant_minutes")),
+                name="festival_ps_staff_timeout_shorter",
+            ),
+            # 4.1 (DP-2, DP-3, DP-4, S-1): the calendar rules, backed by the database.
+            models.CheckConstraint(
+                condition=Q(festival_end_date__isnull=True) | Q(festival_start_date__isnull=False),
+                name="festival_ps_end_needs_start",
+            ),
+            models.CheckConstraint(
+                condition=Q(festival_end_date__isnull=True)
+                | Q(festival_end_date__gte=F("festival_start_date")),
+                name="festival_ps_end_not_before_start",
+            ),
+            models.CheckConstraint(  # date - date is a whole number of days; 30 means 31 festival days
+                condition=Q(festival_end_date__isnull=True)
+                | Q(
+                    LessThanOrEqual(
+                        Func(
+                            F("festival_end_date"),
+                            F("festival_start_date"),
+                            arg_joiner=" - ",
+                            output_field=models.IntegerField(),
+                            template="(%(expressions)s)",
+                        ),
+                        MAX_FESTIVAL_DAYS - 1,
+                    )
+                ),
+                name="festival_ps_span_cap",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    *[Q(**{f"{f}__isnull": True}) | ~Q(**{f: ""}) for f in INFO_TEXT_FIELDS],
+                ),
+                name="festival_ps_info_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=Q(coin_expiry_at__isnull=True)
+                | Q(
+                    coin_expiry_at__gte=datetime(2000, 1, 1, tzinfo=UTC),
+                    coin_expiry_at__lt=datetime(2100, 1, 1, tzinfo=UTC),
+                ),
+                name="festival_ps_coin_expiry_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(manual_adjustment_approval_threshold__isnull=True)
+                | Q(
+                    manual_adjustment_approval_threshold__gte=0,
+                    manual_adjustment_approval_threshold__lte=MAX_ADJUSTMENT_THRESHOLD,
+                ),
+                name="festival_ps_adjust_threshold_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    Exact(
+                        Func(F("social_links"), function="jsonb_typeof", output_field=models.CharField()),
+                        "array",
+                    )
+                ),
+                name="festival_ps_social_links_array",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"PlatformSettings v{self.version}"
+
+
+class PlatformSettingsHistory(models.Model):
+    version = models.IntegerField(unique=True)
+    changed_at = models.DateTimeField(db_default=Now(), db_index=True)
+    changed_by = models.ForeignKey(  # NULL = SYSTEM
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    reason = models.TextField()
+    before = models.JSONField(null=True, blank=True)
+    after = models.JSONField()
+
+    class Meta:
+        verbose_name_plural = "platform settings history"
+        constraints = [
+            models.CheckConstraint(condition=Q(version__gte=1), name="festival_psh_version_positive"),
+            models.CheckConstraint(condition=~Q(reason=""), name="festival_psh_reason_not_empty"),
+        ]
+
+    def __str__(self) -> str:
+        return f"PlatformSettingsHistory v{self.version}"
+
+
+class FestivalDay(models.Model):
+    """One row per festival day (S-3, TB-03 narrowed). The date is derived (start + day_number - 1), never
+    stored, so moving the festival rewrites no row. Written only by the settings service, under the settings
+    row lock; 4.3 slots and 4.8 windows reference `day_number` (FR-DATA-24)."""
+
+    day_number = models.IntegerField(unique=True)
+    label = models.CharField(max_length=40, null=True, blank=True)
+    created_at = models.DateTimeField(db_default=Now())
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(day_number__gte=1), name="festival_fd_day_positive"),
+            models.CheckConstraint(
+                condition=Q(label__isnull=True) | ~Q(label=""), name="festival_fd_label_not_blank"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Day {self.day_number}"
+
+
+class EventCategory(models.Model):
+    """The Admin-maintained event-category list (TB-04, FR-CFG-5). Mirrors `Campus`: deactivate, never delete
+    (DP-16)."""
+
+    name = models.CharField(max_length=100)
+    display_order = models.IntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(db_default=Now())
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "event categories"
+        constraints = [
+            models.UniqueConstraint(Lower("name"), name="festival_eventcategory_name_ci_unique"),
+            models.CheckConstraint(condition=~Q(name=""), name="festival_eventcategory_name_not_empty"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name

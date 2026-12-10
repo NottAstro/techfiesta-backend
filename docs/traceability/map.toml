@@ -1,0 +1,1586 @@
+# Traceability mapping consumed by scripts/srs_trace.py.
+#
+# Resolution order for each requirement column (module, entity, api, perm):
+#   [req."<ID>"] override  ->  most specific [section."<n>"]  ->  parent sections  ->  top-level section.
+#
+# Vocabulary
+#   entity : an SRS §16 entity name, or "PROPOSED: <Name> (TB-xx)" for anything the SRS does not define.
+#   api    : an SRS §15 endpoint, "PROPOSED: <method path> (TB-xx)" for anything §15 does not list,
+#            or "None (...)" where the SRS requires that no such path exists.
+#   perm   : a §2.4 matrix role/cell or §2.1.1 named permission; "System" = no human actor; "Public" = unauthenticated.
+# Every TB-xx used here must be registered in docs/OPEN_DECISIONS.md (checked by `srs_trace.py check`).
+
+[meta]
+srs_sha256 = "4647b82694aec0b9712951711b60cbb397491d37de37a331dd07a7d7d8d6520e"
+
+# --------------------------------------------------------------------------- top-level module defaults (SRS §1.7)
+
+[section."1"]
+module = "Platform (cross-cutting)"
+entity = "—"
+api = "—"
+perm = "—"
+
+[section."2"]
+module = "Access Control"
+
+[section."3"]
+module = "Payments / Coin Ledger / Audit"
+
+[section."4"]
+module = "Configuration"
+
+[section."5"]
+module = "Registration"
+
+[section."6"]
+module = "Identity & Accounts"
+
+[section."7"]
+module = "SideQuest"
+
+[section."8"]
+module = "Challenges"
+
+[section."9"]
+module = "Predictions"
+
+[section."10"]
+module = "Top-ups"
+
+[section."11"]
+module = "Redemption"
+
+[section."12"]
+module = "Accommodation"
+
+[section."13"]
+module = "Content"
+
+[section."14"]
+module = "Analytics"
+entity = "Read models over operational entities"
+api = "GET /api/admin/reports/*"
+perm = "Admin; other roles scoped (§2.4 View analytics dashboard)"
+
+[section."15"]
+module = "API (cross-cutting)"
+entity = "—"
+perm = "—"
+
+[section."16"]
+module = "Data (cross-cutting)"
+api = "—"
+perm = "—"
+
+[section."18"]
+module = "Platform (deployment)"
+entity = "LedgerEntry, AuditLog"
+api = "—"
+perm = "—"
+
+# --------------------------------------------------------------------------- §1 system
+
+[section."1.2"]
+api = "All participant-facing endpoints (§15.3–§15.4)"
+perm = "—"
+
+[section."1.3"]
+entity = "All entities (single primary database)"
+
+[section."1.5"]
+module = "Configuration"
+entity = "PROPOSED: PlatformSettings, FestivalDay (TB-02, TB-03)"
+api = "GET /api/fest; PATCH /api/admin/config"
+perm = "Admin (§2.4 Configure festival calendar)"
+
+[section."1.8.1"]
+api = "Public content endpoints (§15.3); registration and payment endpoints; staff endpoints (§15.4a)"
+
+[section."1.8.2"]
+entity = "—"
+api = "Staff endpoints (§15.4a)"
+perm = "Staff"
+
+[req."FR-SYS-10"]
+entity = "AttendanceRecord (§16.1 diagram only; fields PROPOSED TB-08), Attempt; PROPOSED: Attempt.entry_mode (TB-62)"
+api = "POST /api/staff/checkin/manual; POST /api/staff/sidequest/attempts"
+
+[req."FR-SYS-11"]
+module = "SideQuest"
+entity = "Attempt; PROPOSED: Attempt.entry_mode field (TB-62)"
+api = "POST /api/staff/sidequest/attempts; GET /api/admin/reports/*"
+perm = "SQ Mgr (enters); reviewer approves"
+
+# --------------------------------------------------------------------------- §2 access control
+
+[section."2.1"]
+entity = "Account (role)"
+api = "PROPOSED: staff account endpoints (TB-32)"
+perm = "Admin (§2.4 Create staff accounts)"
+
+[section."2.1.1"]
+entity = "PermissionGrant"
+api = "POST /api/admin/permissions/grant · /revoke; PROPOSED: GET /api/admin/accounts/:id/grants (TB-42)"
+perm = "Admin; SQ Mgr and Event Coord for PROCTOR (§2.4 Grant / revoke Proctor permission)"
+
+[section."2.2"]
+entity = "Account, PermissionGrant"
+api = "—"
+perm = "Per §2.4"
+
+[section."2.2.2"]
+module = "Coin Ledger"
+entity = "LedgerEntry; PROPOSED: AdjustmentRequest, ReversalRequest (TB-15)"
+api = "POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:id/approve"
+perm = "Coin Mgr (A above threshold), Admin (§2.4 Manual credit / Large adjustment / Reverse)"
+
+[section."2.2.4"]
+entity = "RegisterableEvent (assigned Event Coordinators); PROPOSED: EventStaffAssignment (TB-07)"
+api = "Event-scoped staff endpoints (§15.4a)"
+perm = "Admin assigns scope; Event Coord within scope (S)"
+
+[section."2.2.6"]
+module = "Redemption"
+entity = "Account (role VENDOR), Vendor"
+api = "PROPOSED: staff account endpoints (TB-32); None (no vendor self-signup)"
+perm = "Admin only"
+
+[section."2.3"]
+entity = "PermissionGrant (PROCTOR)"
+api = "POST /api/admin/permissions/grant · /revoke"
+perm = "Admin; SQ Mgr; Event Coord (to Volunteers)"
+
+[section."2.4"]
+entity = "LedgerEntry, AuditLog (database privileges)"
+api = "None (no update/delete path)"
+perm = "No role, including Admin"
+
+[section."2.5"]
+module = "Identity & Accounts"
+entity = "Account"
+api = "POST /api/auth/login"
+perm = "Public (unauthenticated)"
+
+[section."2.5.1"]
+module = "Identity & Accounts"
+entity = "Account (security_state), CredentialSetupToken"
+api = "POST /api/admin/accounts/:id/credential-setup; POST /api/auth/password/setup"
+perm = "Admin"
+
+[section."2.5.2"]
+module = "Access Control"
+entity = "Account (security_state); PROPOSED: AccountSession (TB-10)"
+api = "All authenticated endpoints; allowlist: GET /api/auth/me, POST /api/auth/password/change, POST /api/auth/password/reset/*, POST /api/auth/logout"
+perm = "Single server-side enforcement layer (deny-by-default)"
+
+[req."FR-RBAC-3"]
+entity = "—"
+api = "All endpoints"
+perm = "Enforced server-side on every request"
+
+[req."FR-RBAC-4"]
+entity = "AuditLog, LedgerEntry"
+
+[req."FR-RBAC-10"]
+entity = "AuditLog"
+api = "Proctor endpoints (§15.4a)"
+perm = "PROCTOR"
+
+[req."FR-RBAC-11"]
+entity = "ProctorFlag (append-only), AuditLog"
+api = "POST /api/staff/sidequest/attempts/:id/flag"
+perm = "PROCTOR (additive only)"
+
+[req."FR-RBAC-12"]
+module = "SideQuest"
+entity = "Attempt, ProctorFlag"
+api = "POST /api/staff/sidequest/attempts/:id/review"
+perm = "SQ Mgr; Event Coord with SIDEQUEST_REVIEW"
+
+[req."FR-RBAC-14a"]
+api = "PROPOSED: POST /api/admin/accounts (TB-32); POST /api/admin/accounts/:id/credential-setup; POST /api/auth/password/setup"
+
+[req."FR-RBAC-14j"]
+api = "POST /api/auth/password/setup; POST /api/auth/password/change"
+perm = "Staff (self)"
+
+[req."FR-RBAC-14k"]
+entity = "EmailOtp, PasswordResetToken"
+api = "POST /api/auth/password/reset/request · /verify · /complete"
+perm = "Staff (self)"
+
+[req."FR-RBAC-14l"]
+entity = "Account (security_state); PROPOSED: AccountSession (TB-10)"
+api = "POST /api/admin/accounts/:id/force-password-reset"
+
+[req."FR-RBAC-14m"]
+entity = "AuditLog"
+api = "—"
+perm = "System"
+
+[req."NFR-SEC-1"]
+module = "Identity & Accounts"
+entity = "Account (password_hash, password_salt)"
+api = "—"
+perm = "—"
+
+[req."NFR-SEC-2"]
+entity = "PROPOSED: AccountSession (TB-10)"
+api = "POST /api/auth/logout; all authenticated endpoints"
+perm = "System"
+
+[req."NFR-SEC-2a"]
+entity = "PROPOSED: AccountSession (TB-10)"
+api = "All authenticated endpoints"
+perm = "System"
+
+[req."NFR-SEC-3"]
+entity = "PROPOSED: AccountSession (TB-10); PROPOSED: PlatformSettings (TB-02)"
+api = "POST /api/auth/logout"
+perm = "Staff"
+
+[req."FR-RBAC-15"]
+module = "Identity & Accounts"
+entity = "AuditLog"
+api = "POST /api/auth/login"
+perm = "Public"
+
+[req."FR-RBAC-16"]
+entity = "Account, PermissionGrant"
+api = "All authenticated endpoints"
+perm = "System"
+
+# --------------------------------------------------------------------------- §3 payments, ledger, audit, security
+
+[section."3.1"]
+module = "Payments"
+entity = "Payment"
+api = "POST /api/payments/initiate"
+perm = "Participant (own)"
+
+[section."3.1.1"]
+module = "Payments"
+entity = "RegistrationOrder, OrderLineItem, Payment"
+api = "POST /api/registrations; POST /api/payments/initiate"
+perm = "Participant (own)"
+
+[section."3.2"]
+module = "Payments"
+entity = "Payment"
+api = "POST /api/webhooks/payment"
+perm = "Gateway (signature-verified)"
+
+[req."FR-PAY-4"]
+api = "POST /api/payments/initiate"
+perm = "Participant (own)"
+
+[req."FR-PAY-10"]
+api = "GET /api/admin/reports/* (reconciliation)"
+perm = "Admin"
+
+[req."FR-PAY-11"]
+api = "— (scheduled job)"
+perm = "System"
+
+[req."NFR-SEC-4"]
+module = "Security (cross-cutting)"
+entity = "—"
+api = "All endpoints and logs"
+perm = "—"
+
+[section."3.3"]
+module = "Coin Ledger"
+entity = "LedgerEntry"
+api = "—"
+perm = "System (ledger service)"
+
+[section."3.3.1"]
+api = "GET /api/coins/balance; GET /api/coins/history"
+
+[req."FR-LDG-2"]
+entity = "LedgerEntry; PROPOSED: ParticipantBalance cache (TB-16; built as ledger_balance, 4.4a)"
+
+[section."3.3.3"]
+entity = "LedgerEntry (idempotency_key, unique)"
+
+[section."3.3.4"]
+entity = "LedgerEntry, Hold; PROPOSED: ParticipantBalance lock row (TB-16)"
+api = "All coin-moving endpoints"
+
+[section."3.3.5"]
+entity = "LedgerEntry (append-only)"
+perm = "No role may update or delete"
+
+[req."FR-LDG-13"]
+api = "POST /api/admin/coins/adjust; POST /api/admin/coins/reversals (4.4b)"
+perm = "Coin Mgr (A), Admin"
+
+[section."3.3.6"]
+entity = "LedgerEntry; AdjustmentRequest, ReversalRequest (TB-15; built as ledger_adjustmentrequest and ledger_reversalrequest, 4.4b)"
+api = "POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:ref/approve (and reject, cancel); POST /api/admin/coins/reversals and .../reversals/:ref/approve (and reject, cancel); GET /api/admin/coins/adjustments, /reversals, /participants/:unique_user_id (and /history), /entries/:transaction_id (4.4b)"
+perm = "Coin Mgr (A above threshold), Admin; reversals need Admin authorisation (capabilities VIEW_COIN_LEDGER, ADJUST_COINS, APPROVE_COIN_ADJUSTMENTS)"
+
+[section."3.3.7"]
+entity = "Hold, LedgerEntry"
+api = "— (hold-expiry job ledger.release_expired_holds, 4.4a)"
+perm = "System (scheduled release of redemption holds)"
+
+[req."FR-LDG-19a"]
+module = "Predictions"
+entity = "PredictionMarket, Hold"
+api = "GET /api/admin/reports/*; PROPOSED: market void action (TB-36)"
+perm = "Admin"
+
+[req."FR-LDG-20"]
+api = "GET /api/admin/reports/* (active holds)"
+perm = "Admin"
+
+[section."3.4"]
+module = "Audit"
+entity = "AuditLog"
+api = "—"
+perm = "System"
+
+[req."FR-AUD-3"]
+perm = "No role, including Admin (database privileges)"
+
+[req."FR-AUD-4"]
+api = "GET /api/admin/audit; GET /api/admin/audit/export"
+perm = "Admin (§2.4 View full audit log)"
+
+[req."FR-AUD-5"]
+api = "GET /api/audit/mine"
+perm = "Every role (§2.4 View own action history)"
+
+[req."FR-AUD-6"]
+module = "Analytics"
+api = "GET /api/admin/reports/*"
+perm = "Admin"
+
+[section."3.5"]
+module = "Security (cross-cutting)"
+entity = "—"
+api = "All endpoints"
+perm = "—"
+
+[req."NFR-SEC-8"]
+# 4.2a: public content is limited per address (public_reads_per_ip, public_image_reads_per_ip).
+api = "Auth, OTP, QR scan, redemption, top-up, result upload and public content endpoints"
+
+[req."NFR-SEC-9"]
+module = "Identity & Accounts"
+entity = "EmailOtp"
+api = "POST /api/auth/otp/verify; POST /api/auth/otp/resend; POST /api/auth/password/reset/*"
+perm = "Public"
+
+[req."FR-SEC-1"]
+entity = "PROPOSED: StoredFile (TB-11); *_ref fields"
+api = "Upload endpoints (signup/external, results/import, evidence, sponsor logos, speaker photos)"
+
+[req."FR-SEC-2"]
+entity = "PROPOSED: ReviewFlag (TB-24)"
+api = "GET /api/admin/reports/*"
+perm = "Admin"
+
+[req."FR-SEC-3"]
+entity = "PROPOSED: ReviewFlag (TB-24)"
+api = "GET /api/admin/reports/*"
+perm = "Admin (human decision)"
+
+[req."NFR-PRIV-1"]
+entity = "Account (personal fields)"
+api = "Every response that returns personal data"
+perm = "Scoped per §2.4"
+
+[req."NFR-PRIV-2"]
+entity = "PROPOSED: consent fields on Account and AccommodationApplication (TB-64)"
+api = "POST /api/auth/signup/nmims; POST /api/auth/signup/external; POST /api/accommodation/applications"
+perm = "Participant"
+
+[req."NFR-PRIV-3"]
+entity = "Account (pseudonymisation); LedgerEntry and AuditLog retained"
+api = "GET /api/admin/exports/*; PROPOSED: purge action (TB-36); scheduled jobs accounts.delete_due_pending_changes (SD-90), accounts.delete_due_id_documents (SD-92)"
+perm = "Admin"
+note = "4.15a: retention jobs SD-90/SD-92 built; export, purge and the Admin-configurable period are 4.15b (SD-94)."
+
+# --------------------------------------------------------------------------- §4 configuration
+
+[section."4.1"]
+entity = "RegisterableEvent, ParentExhibit; PROPOSED: PlatformSettings (TB-02)"
+api = "PROPOSED: admin configuration CRUD (TB-36); PATCH /api/admin/config"
+perm = "Admin"
+
+[section."4.2"]
+entity = "ParentExhibit, RegisterableEvent; PROPOSED: ParentExhibit fields (TB-30)"
+api = "PROPOSED: event and exhibit CRUD (TB-36); GET /api/events"
+perm = "Admin (§2.4 Create / delete events)"
+
+[section."4.3"]
+entity = "RegisterableEvent; PROPOSED: ScheduleSlot, EventCategory (TB-04, TB-05)"
+api = "PROPOSED: event CRUD (TB-36); GET /api/events; GET /api/events/:slug; GET /api/schedule"
+perm = "Admin; Event Coord within scope (§2.4 Edit event parameters: S)"
+
+[req."FR-CFG-8"]
+api = "GET /api/events (editorial fields excluded)"
+perm = "—"
+
+[section."4.4"]
+entity = "RegisterableEvent; PROPOSED: EligibilityRule (TB-06)"
+api = "POST /api/registrations/validate; POST /api/registrations"
+perm = "Admin configures; System evaluates"
+
+[section."4.5"]
+entity = "Configuration — PROPOSED: PlatformSettings + history (TB-02)"
+api = "GET /api/admin/config; PATCH /api/admin/config"
+perm = "Admin"
+
+[req."FR-CFG-13"]
+entity = "AuditLog; PROPOSED: PlatformSettings history (TB-02)"
+
+[req."FR-CFG-14"]
+entity = "config_version on Registration, RegistrationOrder, Attempt, ChallengeAssignment; rate on PROPOSED TopUp (TB-14)"
+api = "—"
+perm = "System"
+
+[req."FR-CFG-15"]
+entity = "config_version on LedgerEntry, Attempt, ChallengeAssignment, Registration"
+api = "—"
+perm = "System"
+
+[section."4.6"]
+entity = "RegisterableEvent (state)"
+api = "PROPOSED: event state-transition actions (TB-36); POST /api/admin/events/:id/finalize"
+perm = "Admin"
+
+[req."FR-CFG-18"]
+api = "POST /api/registrations; POST /api/registrations/validate"
+perm = "System"
+
+# --------------------------------------------------------------------------- §5 registration
+
+[section."5.1"]
+entity = "Account (state), Registration"
+api = "POST /api/registrations"
+perm = "Participant (ACTIVE)"
+
+[section."5.2"]
+entity = "Registration, RegistrationOrder"
+api = "POST /api/registrations"
+perm = "Participant (own)"
+
+[section."5.2.1"]
+entity = "RegistrationOrder, CapacityReservation, RegisterableEvent"
+api = "POST /api/registrations/validate; POST /api/registrations"
+perm = "System"
+
+[req."FR-REG-6"]
+entity = "Registration"
+api = "GET /api/orders/:id"
+
+[section."5.2a"]
+entity = "RegistrationOrder, Registration, CapacityReservation"
+api = "POST /api/webhooks/payment"
+perm = "Gateway → System"
+
+[req."FR-REG-6e"]
+entity = "Registration (qr_token)"
+api = "GET /api/registrations"
+
+[section."5.3"]
+entity = "Registration, Team, TeamMember / Invitation"
+api = "POST /api/invitations/:id/accept"
+perm = "System"
+
+[section."5.4"]
+entity = "CapacityReservation, RegisterableEvent"
+api = "POST /api/registrations; GET /api/events (places_remaining)"
+perm = "System"
+
+[req."FR-REG-11"]
+perm = "System; Admin may raise the cap"
+
+[section."5.5"]
+entity = "LedgerEntry (REGISTRATION_REWARD), Registration (base_coins_awarded)"
+api = "—"
+perm = "System"
+
+[section."5.6"]
+entity = "Registration (qr_token, qr_invalidated_at)"
+api = "GET /api/registrations; GET /api/registrations/:id; confirmation email"
+perm = "Participant (own)"
+
+[section."5.7"]
+entity = "Registration; PROPOSED: AttendanceRecord fields (TB-08)"
+api = "POST /api/staff/checkin/scan; POST /api/staff/checkin/manual"
+perm = "Admin; Event Coord (S); Volunteer (S) (§2.4 Scan QR for check-in)"
+
+[req."FR-REG-31"]
+module = "Analytics"
+api = "GET /api/admin/reports/*"
+perm = "Admin; Event Coord (S)"
+
+[section."5.8"]
+entity = "Registration, LedgerEntry (REVERSAL)"
+api = "POST /api/admin/registrations/:id/cancel"
+perm = "Admin only (§2.4 Cancel a registration)"
+
+[req."FR-REG-33"]
+api = "None (no participant cancellation endpoint)"
+perm = "—"
+
+[req."FR-REG-34"]
+api = "None (no refund endpoint)"
+perm = "—"
+
+[section."5.9"]
+entity = "LedgerEntry (WINNER_REWARD); PROPOSED: EventResult fields (TB-09)"
+api = "POST /api/admin/events/:id/results; POST /api/admin/events/:id/finalize"
+perm = "Event Coord (S) submits; Admin finalises (§2.4)"
+
+[section."5.10"]
+entity = "—"
+api = "None (no clash detection)"
+perm = "—"
+
+# --------------------------------------------------------------------------- §6 identity, teams
+
+[section."6.1"]
+entity = "Account (state)"
+api = "GET /api/auth/me"
+perm = "System"
+
+[section."6.2.1"]
+entity = "Account, EmailOtp"
+api = "POST /api/auth/signup/nmims; POST /api/auth/otp/verify; POST /api/auth/otp/resend"
+perm = "Public"
+
+[req."FR-TEAM-3"]
+entity = "Account; PROPOSED: Campus (TB-01)"
+
+[section."6.2.2"]
+entity = "Account, EmailOtp; PROPOSED: StoredFile (TB-11)"
+api = "POST /api/auth/signup/external; POST /api/auth/otp/verify"
+perm = "Public"
+
+[req."FR-TEAM-11"]
+api = "PROPOSED: GET /api/admin/accounts/external (TB-34); POST /api/admin/accounts/external/:id/decision"
+perm = "Admin (§2.4 Approve external participants)"
+
+[req."FR-TEAM-12"]
+api = "POST /api/admin/accounts/external/:id/decision"
+perm = "Admin"
+
+[req."FR-TEAM-13"]
+api = "POST /api/admin/accounts/external/:id/decision"
+perm = "Admin"
+
+[req."FR-TEAM-14"]
+entity = "AuditLog, Account (approved_by, approved_at, approval_reason)"
+api = "POST /api/admin/accounts/external/:id/decision"
+perm = "Admin"
+
+[req."FR-TEAM-15"]
+module = "Payments"
+entity = "Account (state), Payment"
+api = "POST /api/payments/initiate (refused before approval)"
+perm = "Participant (ACTIVE only)"
+
+[req."FR-TEAM-16"]
+entity = "Account (unique_user_id)"
+api = "GET /api/teams/lookup; staff lookup endpoints (§15.4a)"
+perm = "—"
+
+[section."6.2.3"]
+entity = "EmailOtp (PASSWORD_RESET), PasswordResetToken, Account"
+api = "POST /api/auth/password/reset/request · /verify · /complete"
+perm = "Public"
+
+[req."FR-TEAM-15h"]
+entity = "PROPOSED: EmailLog (TB-12)"
+
+[req."FR-TEAM-15m"]
+entity = "AuditLog"
+
+[req."FR-TEAM-15o"]
+perm = "Staff (self)"
+
+[section."6.3"]
+entity = "Account (unique_user_id)"
+api = "GET /api/auth/me"
+perm = "System"
+
+[section."6.4"]
+module = "Teams"
+entity = "Team, TeamMember / Invitation"
+api = "POST /api/registrations; POST /api/teams/:id/members; GET /api/teams/lookup"
+perm = "Participant (team leader)"
+
+[req."FR-TEAM-25"]
+api = "GET /api/teams/lookup"
+
+[req."NFR-SEC-10"]
+api = "GET /api/teams/lookup"
+
+[section."6.5"]
+module = "Teams"
+entity = "TeamMember / Invitation"
+api = "GET /api/invitations; POST /api/invitations/:id/accept; POST /api/invitations/:id/decline"
+perm = "Participant (invitee)"
+
+[req."FR-TEAM-26"]
+api = "POST /api/teams/:id/members"
+perm = "Participant (team leader)"
+
+[section."6.6"]
+module = "Teams"
+entity = "Team, TeamMember / Invitation"
+api = "POST /api/teams/:id/members; DELETE /api/teams/:id/members/:memberId"
+perm = "Participant (team leader)"
+
+[req."FR-TEAM-36"]
+api = "None (no leave-team endpoint)"
+
+[section."6.7"]
+module = "Teams"
+entity = "Team (locked_at), Registration (VOID), RegisterableEvent (roster lock)"
+api = "— (scheduled roster-lock job); DELETE /api/teams/:id/members/:memberId refused after lock"
+perm = "System; Admin may intervene with a reason"
+
+[req."FR-TEAM-40"]
+api = "PROPOSED: event CRUD (TB-36)"
+perm = "Admin"
+
+[req."FR-TEAM-45"]
+module = "Analytics"
+api = "GET /api/admin/reports/*"
+perm = "Admin; Event Coord (S)"
+
+[section."6.8"]
+module = "Teams"
+entity = "RegistrationOrder (payer_account_id), Payment"
+api = "POST /api/payments/initiate"
+perm = "Participant (team leader)"
+
+[section."6.9"]
+entity = "Account, EmailOtp (EMAIL_CHANGE); PROPOSED: PendingProfileChange (TB-29)"
+api = "PATCH /api/auth/profile"
+perm = "Participant (own)"
+
+[req."FR-TEAM-51"]
+entity = "Registration; PROPOSED: ReviewFlag (TB-24)"
+perm = "System flags; Admin reviews"
+
+# --------------------------------------------------------------------------- §7 SideQuest
+
+[section."7.1"]
+entity = "Attempt, ResultFile"
+api = "POST /api/staff/sidequest/results/import"
+perm = "Staff"
+
+[req."FR-SQ-2"]
+entity = "RegisterableEvent (requires SideQuest linkage), Registration"
+api = "POST /api/registrations"
+perm = "Participant (registration); Admin (configuration)"
+
+[section."7.2"]
+entity = "PROPOSED: FestivalDay operating window (TB-03)"
+api = "PROPOSED: SideQuest configuration endpoints (TB-36); POST /api/staff/sidequest/attempts"
+perm = "Admin; SQ Mgr (§2.4 Configure operating window)"
+
+[section."7.3"]
+entity = "Attempt; PROPOSED: AttemptLimitRule (TB-21)"
+api = "POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts"
+perm = "Admin; SQ Mgr (A) (§2.4 Configure attempt limits)"
+
+[req."FR-SQ-10"]
+perm = "Admin or SQ Mgr, with mandatory reason"
+
+[req."FR-SQ-12"]
+entity = "Attempt (festival_day)"
+perm = "System"
+
+[section."7.4"]
+entity = "Attempt, Registration, AuditLog"
+api = "POST /api/staff/sidequest/checkin"
+perm = "PROCTOR, SQ Mgr, Event Coord"
+
+[section."7.5"]
+entity = "Attempt; PROPOSED: Terminal, LabSession (TB-18, TB-19)"
+api = "POST /api/staff/sidequest/attempts"
+perm = "Admin, SQ Mgr, PROCTOR (§2.4 Start an attempt / Assign a terminal)"
+
+[req."FR-SQ-19"]
+api = "PROPOSED: terminal CRUD (TB-36)"
+perm = "Admin, SQ Mgr"
+
+[section."7.6"]
+entity = "Attempt (difficulty_tier); PROPOSED: QuestTier (TB-22)"
+api = "PROPOSED: SideQuest configuration endpoints (TB-36)"
+perm = "Admin, SQ Mgr (§2.4 Configure SideQuest activities)"
+
+[section."7.7"]
+entity = "ResultFile, Attempt"
+api = "POST /api/staff/sidequest/results/import"
+perm = "SQ Mgr, Event Coord (S), PROCTOR (§2.4 Upload results); never Participant"
+
+[req."FR-SQ-28c"]
+entity = "Attempt; PROPOSED: LeaderboardStanding (TB-23)"
+api = "POST /api/staff/sidequest/results/import; GET /api/sidequest/leaderboard?day="
+
+[section."7.7.1"]
+entity = "Attempt; PROPOSED: ExternalHandleMapping (TB-20)"
+api = "POST /api/staff/sidequest/attempts; POST /api/staff/sidequest/results/import"
+perm = "PROCTOR, SQ Mgr"
+
+[req."FR-SQ-35c"]
+api = "PROPOSED: handle mapping endpoints (TB-36)"
+perm = "Admin, SQ Mgr"
+
+[req."FR-SQ-35d"]
+api = "PROPOSED: manual bind action (TB-36)"
+perm = "SQ Mgr, with mandatory reason"
+
+[section."7.7.2"]
+entity = "ResultFile"
+api = "Admin Portal display (limitation notice)"
+perm = "Staff"
+
+[req."FR-SQ-35"]
+api = "POST /api/staff/sidequest/results/import (input source replaceable)"
+perm = "—"
+
+[section."7.8"]
+entity = "Attempt, ResultFile"
+api = "POST /api/staff/sidequest/results/import"
+perm = "System validation"
+
+[section."7.8.2"]
+entity = "ProctorFlag, Attempt"
+api = "POST /api/staff/sidequest/attempts/:id/flag; POST /api/staff/sidequest/attempts/:id/review"
+perm = "PROCTOR, Event Coord (flag); SQ Mgr or SIDEQUEST_REVIEW (review)"
+
+[req."FR-SQ-43"]
+api = "None (no coin endpoint reachable with PROCTOR)"
+perm = "PROCTOR denied"
+
+[section."7.8.3"]
+entity = "Attempt, ProctorFlag"
+api = "POST /api/staff/sidequest/attempts/:id/force-settle; POST /api/staff/sidequest/days/:day/settle"
+perm = "Admin (force-settle, §2.4)"
+
+[section."7.8.4"]
+entity = "ProctorFlag (is_post_reward), LedgerEntry; PROPOSED: ReversalRequest (TB-15)"
+api = "POST /api/staff/sidequest/attempts/:id/flag; POST /api/admin/coins/adjustments/:id/approve"
+perm = "PROCTOR (flag); Admin authorises reversal"
+
+[section."7.9"]
+entity = "LedgerEntry (QUEST_REWARD), Attempt"
+api = "POST /api/staff/sidequest/attempts/:id/review"
+perm = "System (consequence of approval)"
+
+[req."FR-SQ-51b"]
+entity = "PROPOSED: PassThreshold (TB-22)"
+api = "PROPOSED: SideQuest configuration endpoints (TB-36)"
+perm = "Admin, SQ Mgr"
+
+[req."FR-SQ-53"]
+api = "None (no direct-credit endpoint for SQ Mgr)"
+perm = "SQ Mgr denied"
+
+[section."7.10"]
+entity = "MysteryQuestConfig, Attempt"
+api = "POST /api/admin/sidequest/mystery/:id/submit · /approve; PROPOSED: participant Mystery Quest endpoints (TB-35)"
+perm = "Coin Mgr or SQ Mgr propose; Admin approves (§2.4)"
+
+[section."7.11"]
+entity = "Attempt; PROPOSED: LeaderboardBoard, LeaderboardStanding (TB-23)"
+api = "GET /api/sidequest/leaderboard?day=; POST /api/staff/sidequest/days/:day/settle"
+perm = "Participant (view); SQ Mgr, Admin (settle)"
+
+[req."FR-SQ-63a"]
+api = "PROPOSED: leaderboard configuration endpoints (TB-36)"
+perm = "Admin"
+
+[req."FR-SQ-64"]
+entity = "LedgerEntry (LEADERBOARD_REWARD); PROPOSED: LeaderboardBoard (TB-23)"
+
+[req."FR-SQ-64a"]
+entity = "LedgerEntry (LEADERBOARD_REWARD)"
+
+[req."FR-SQ-64b"]
+entity = "LedgerEntry (LEADERBOARD_REWARD); PROPOSED: LeaderboardBoard (TB-23)"
+
+[req."FR-SQ-65"]
+entity = "PROPOSED: LeaderboardAmendment (TB-23)"
+
+[req."FR-SQ-66"]
+api = "GET /api/sidequest/leaderboard?day="
+perm = "Participant"
+
+# --------------------------------------------------------------------------- §8 challenges
+
+[section."8.2"]
+entity = "ChallengePool, ChallengeDefinition"
+api = "POST /api/admin/sidequest/pools/:id/submit · /approve; PROPOSED: pool CRUD (TB-36)"
+perm = "Coin Mgr, SQ Mgr create; Admin approves (§2.4)"
+
+[section."8.3"]
+entity = "ChallengeDefinition"
+api = "PROPOSED: pool CRUD (TB-36)"
+perm = "Coin Mgr, SQ Mgr; Admin approves"
+
+[section."8.4"]
+entity = "ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE)"
+api = "POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve"
+perm = "SQ Mgr proposes; Admin approves; Participant accepts"
+
+[section."8.5"]
+entity = "ChallengeAssignment"
+api = "GET /api/challenges/current"
+perm = "System (assignment)"
+
+[req."FR-CHL-14"]
+perm = "System; Admin may raise the allowance"
+
+[section."8.6"]
+entity = "ChallengeAssignment, Payment, Registration"
+api = "POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence"
+perm = "Participant (own)"
+
+[req."FR-CHL-20"]
+api = "POST /api/webhooks/payment"
+perm = "Gateway → System"
+
+[req."FR-CHL-21"]
+api = "POST /api/webhooks/payment"
+perm = "System"
+
+[req."FR-CHL-22"]
+perm = "SQ Mgr, Event Coord (review)"
+
+[req."FR-CHL-23"]
+perm = "System (deadline job)"
+
+[section."8.7"]
+entity = "LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment"
+api = "—"
+perm = "System; reversals need Admin authorisation"
+
+# --------------------------------------------------------------------------- §9 predictions
+
+[section."9.1"]
+entity = "PredictionMarket, Stake"
+api = "—"
+perm = "—"
+
+[section."9.2"]
+entity = "PredictionMarket; PROPOSED: MarketOutcome (TB-27)"
+api = "PROPOSED: market CRUD (TB-36); GET /api/predictions/markets"
+perm = "Admin"
+
+[req."FR-PRD-3"]
+perm = "Admin; Coin Mgr may propose (needs Admin approval)"
+
+[section."9.3"]
+entity = "PredictionMarket (state)"
+api = "— (scheduled close); PROPOSED: market void action (TB-36)"
+perm = "System; Admin (void)"
+
+[section."9.4"]
+entity = "Stake, Hold, LedgerEntry (PREDICTION_HOLD)"
+api = "POST /api/predictions/markets/:id/stake"
+perm = "Participant (own)"
+
+[req."FR-PRD-14"]
+perm = "Admin configures per market; System enforces"
+
+[section."9.5"]
+entity = "Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS)"
+api = "PROPOSED: market settle action (TB-36)"
+perm = "Admin"
+
+[section."9.6"]
+entity = "Stake, PredictionMarket"
+api = "GET /api/predictions/markets; GET /api/predictions/mine"
+perm = "Participant (own)"
+
+# --------------------------------------------------------------------------- §10 top-ups and expiry
+
+[section."10.1"]
+entity = "PROPOSED: PlatformSettings (TB-02), TopUp (TB-14)"
+api = "PATCH /api/admin/config; POST /api/topups/initiate"
+perm = "Admin (§2.4 Set conversion rate / expiry / caps)"
+
+[section."10.2"]
+entity = "Payment; PROPOSED: TopUp (TB-14)"
+api = "POST /api/topups/initiate; POST /api/payments/initiate"
+perm = "Participant (ACTIVE)"
+
+[req."FR-TOP-6"]
+api = "PATCH /api/admin/config"
+perm = "Admin"
+
+[section."10.2.1"]
+entity = "Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14)"
+api = "POST /api/topups/initiate; POST /api/webhooks/payment"
+perm = "Participant initiates; Gateway confirms"
+
+[req."FR-TOP-6a"]
+module = "Analytics"
+entity = "LedgerEntry, InventoryItem"
+api = "GET /api/admin/reports/*"
+perm = "Admin"
+
+[req."FR-TOP-6b"]
+api = "PATCH /api/admin/config"
+perm = "Admin"
+
+[req."FR-TOP-6c"]
+api = "PATCH /api/admin/config"
+perm = "Admin"
+
+[req."FR-TOP-12"]
+entity = "PROPOSED: EmailLog (TB-12), TopUp (TB-14)"
+api = "— (confirmation email)"
+perm = "System"
+
+[section."10.3"]
+entity = "LedgerEntry (TOPUP_REVERSAL)"
+api = "None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal)"
+perm = "Coin Mgr or Admin, with Admin authorisation"
+
+[section."10.4"]
+entity = "LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02)"
+api = "PATCH /api/admin/config; — (expiry sweep job)"
+perm = "Admin only"
+
+[req."FR-TOP-19c"]
+api = "All coin-spending endpoints (COIN_SPENDING_CLOSED)"
+perm = "System"
+
+[req."FR-TOP-21"]
+api = "GET /api/coins/balance"
+perm = "Participant (own)"
+
+[section."10.4.1"]
+entity = "PROPOSED: TopUp terms acknowledgement (TB-14)"
+api = "POST /api/topups/initiate"
+perm = "Participant"
+
+[section."10.5"]
+entity = "LedgerEntry (transaction type)"
+api = "GET /api/admin/reports/*"
+perm = "Admin"
+
+[req."FR-TOP-26"]
+api = "All coin-spending endpoints"
+perm = "System"
+
+# --------------------------------------------------------------------------- §11 redemption
+
+[section."11.1"]
+entity = "Vendor, LedgerEntry (VENDOR_SETTLEMENT)"
+api = "—"
+perm = "—"
+
+[section."11.2"]
+entity = "Vendor, Account (role VENDOR)"
+api = "PROPOSED: vendor CRUD (TB-36)"
+perm = "Admin only"
+
+[req."FR-RDM-5"]
+entity = "Redemption (operator_account_id)"
+api = "POST /api/vendor/redemptions/confirm"
+perm = "Vendor"
+
+[section."11.3"]
+entity = "Vendor (qr_token)"
+api = "POST /api/redemptions/scan; PROPOSED: QR rotate action (TB-36)"
+perm = "Participant scans; Admin rotates"
+
+[section."11.4"]
+entity = "Redemption, Hold, InventoryItem, LedgerEntry (REDEMPTION_HOLD / REDEMPTION_DEBIT)"
+api = "POST /api/redemptions/scan; POST /api/redemptions; DELETE /api/redemptions/:id; GET /api/vendor/holds; POST /api/vendor/redemptions/confirm"
+perm = "Participant initiates (§2.4 Scan to redeem); Vendor confirms"
+
+[section."11.5"]
+entity = "InventoryItem; PROPOSED: VendorStockAllocation (TB-25)"
+api = "GET /api/vendor/inventory; PROPOSED: inventory CRUD (TB-36)"
+perm = "Coin Mgr, Admin; Vendor (S) (§2.4 Manage inventory)"
+
+[req."FR-RDM-20"]
+api = "POST /api/redemptions (OUT_OF_STOCK)"
+perm = "System"
+
+[req."FR-RDM-21"]
+entity = "InventoryItem (row lock)"
+api = "POST /api/redemptions"
+perm = "System"
+
+[section."11.6"]
+entity = "LedgerEntry (VENDOR_SETTLEMENT), Redemption"
+api = "GET /api/vendor/settlement; GET /api/admin/reports/*; GET /api/admin/exports/*"
+perm = "Vendor (own only); Coin Mgr, Admin"
+
+# --------------------------------------------------------------------------- §12 accommodation
+
+[section."12.1"]
+entity = "—"
+api = "None (no room assignment)"
+perm = "—"
+
+[section."12.2"]
+entity = "AccommodationApplication, Occupant"
+api = "POST /api/accommodation/applications"
+perm = "Participant (applicant)"
+
+[section."12.3"]
+entity = "Account (gender), AccommodationApplication (gender)"
+api = "POST /api/accommodation/applications"
+perm = "Participant submits; gender visible to Admin and warden export only"
+
+[section."12.4"]
+entity = "PROPOSED: AccommodationSettings (TB-26)"
+api = "GET /api/accommodation/config; PATCH /api/admin/config"
+perm = "Admin"
+
+[req."FR-ACM-12"]
+entity = "AccommodationApplication (charge_per_person, total_charge)"
+api = "POST /api/accommodation/applications"
+perm = "System"
+
+[req."FR-ACM-12a"]
+entity = "AccommodationApplication (total_charge)"
+api = "POST /api/accommodation/applications"
+perm = "System"
+
+[req."FR-ACM-12b"]
+entity = "AccommodationApplication (arrival_date, departure_date)"
+api = "POST /api/accommodation/applications"
+perm = "System"
+
+[req."FR-ACM-12d"]
+entity = "PROPOSED: AccommodationReservation (TB-26)"
+api = "POST /api/accommodation/applications"
+perm = "System"
+
+[section."12.5"]
+entity = "AccommodationApplication, Occupant, Payment"
+api = "POST /api/accommodation/applications; POST /api/payments/initiate; POST /api/webhooks/payment"
+perm = "Participant; Gateway"
+
+[req."FR-ACM-16"]
+api = "PROPOSED: accommodation decision action (TB-36)"
+perm = "Admin"
+
+[req."FR-ACM-17"]
+entity = "PROPOSED: EmailLog (TB-12)"
+api = "— (confirmation email)"
+perm = "System"
+
+[section."12.6"]
+entity = "AccommodationApplication"
+api = "None (no refund path)"
+perm = "—"
+
+[req."FR-ACM-19"]
+api = "PROPOSED: accommodation decision action (TB-36)"
+perm = "Admin"
+
+[section."12.7"]
+entity = "AccommodationApplication, Occupant, AuditLog"
+api = "GET /api/admin/exports/*"
+perm = "Admin"
+
+# --------------------------------------------------------------------------- §13 content and notifications
+
+[section."13.1"]
+entity = "RegisterableEvent, Sponsor, Speaker, FAQEntry, Announcement"
+api = "Public content endpoints (§15.3)"
+perm = "Public read; Admin write"
+
+[section."13.2"]
+entity = "PROPOSED: PlatformSettings (TB-02), Campus (TB-01)"
+api = "GET /api/fest; PATCH /api/admin/config"
+perm = "Admin"
+
+[section."13.3"]
+entity = "Announcement; PROPOSED: EmailLog (TB-12)"
+api = "GET /api/announcements; PROPOSED: announcement CRUD (TB-36)"
+perm = "Admin (§2.4 Publish announcements)"
+
+[section."13.4"]
+module = "Content (notifications)"
+entity = "EmailTemplateVersion, EmailLog (TB-12)"
+api = "— (outbound email)"
+perm = "System"
+
+[req."FR-CNT-12"]
+entity = "EmailLog (email is the only channel: no SMS, push or WhatsApp component exists)"
+api = "— (outbound email)"
+perm = "System"
+
+[req."FR-CNT-13"]
+entity = "EmailLog; code registry apps.notifications.templates (TemplateSpec, FR_CNT_13_TRIGGERS)"
+api = "— (outbound email)"
+perm = "System"
+
+[req."FR-CNT-14"]
+entity = "EmailLog (recipient, template, template_version, trigger, state, timestamps)"
+api = "GET /api/admin/email-log"
+perm = "Admin (VIEW_FULL_AUDIT)"
+
+[req."FR-CNT-15"]
+entity = "EmailTemplateVersion (append-only), code registry"
+api = "GET, PUT /api/admin/email-templates/:key; POST .../reset, .../preview; GET .../versions"
+perm = "Admin (CONFIGURE_PLATFORM)"
+
+[req."FR-CNT-16"]
+entity = "PROPOSED: NotificationPreference (TB-13)"
+api = "PROPOSED: notification preference endpoint (TB-40)"
+perm = "Participant (own)"
+
+[section."13.5"]
+entity = "Sponsor, SponsorTier, ContentImage (logo)"
+api = "GET /api/sponsors; GET /api/content/images/:name; /api/admin/sponsor-tiers[/:id]; /api/admin/sponsors[/:id]; PUT, DELETE /api/admin/sponsors/:id/logo (TB-36)"
+perm = "Admin (§2.4 Manage sponsors / speakers; MANAGE_CONTENT)"
+
+[section."13.6"]
+entity = "Speaker, ContentImage (photo)"
+api = "GET /api/speakers; GET /api/content/images/:name; /api/admin/speakers[/:id]; PUT, DELETE /api/admin/speakers/:id/photo (TB-36)"
+perm = "Admin (§2.4 Manage sponsors / speakers; MANAGE_CONTENT)"
+
+[section."13.7"]
+entity = "FAQEntry"
+api = "GET /api/faq; /api/admin/faq[/:id] (TB-36)"
+perm = "Admin (§2.4 Manage FAQ; MANAGE_CONTENT)"
+
+# --------------------------------------------------------------------------- §14 analytics
+
+[req."FR-ANL-11"]
+perm = "Admin"
+
+[req."FR-ANL-15"]
+entity = "LedgerEntry"
+perm = "Admin (Coin Mgr may also view coin history, §2.4)"
+
+[section."14.5"]
+entity = "Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem"
+perm = "Admin"
+
+[req."FR-ANL-17"]
+api = "PROPOSED: reconciliation resolve action (TB-36)"
+
+[section."14.6"]
+entity = "AuditLog (export audit)"
+api = "GET /api/admin/exports/*"
+perm = "Admin; Event Coord for assigned events only"
+
+# --------------------------------------------------------------------------- §15 API
+
+[section."15.1"]
+api = "All endpoints"
+
+[req."FR-API-3"]
+perm = "Server-side role and permission check on every state-changing request"
+
+[req."FR-API-6"]
+entity = "PROPOSED: IdempotencyRecord (TB-17)"
+api = "POST /api/registrations; POST /api/payments/initiate; POST /api/vendor/redemptions/confirm; POST /api/staff/sidequest/results/import"
+
+[req."FR-API-10"]
+# 4.2a: the shared helper core.public_content (strong ETags, 304, cache policy, per-address limit).
+# 4.2b: the three event routes join it.
+api = "GET /api/fest, /api/sponsors, /api/speakers, /api/faq, /api/content/images/:name, /api/events, /api/events/:slug, /api/schedule (core.public_content)"
+perm = "Public"
+
+[section."15.2"]
+module = "Identity & Accounts"
+entity = "Account"
+api = "§15.2 authentication endpoints"
+perm = "Public / authenticated self"
+
+[req."FR-API-12"]
+api = "GET /api/auth/me"
+perm = "Authenticated (any state)"
+
+[section."15.3"]
+module = "Content"
+entity = "RegisterableEvent, ScheduleSlot (PROPOSED, TB-05)"
+api = "GET /api/events; GET /api/events/:slug; GET /api/schedule"
+perm = "Public"
+
+[req."FR-API-14"]
+api = "GET /api/events; GET /api/schedule"
+
+[req."FR-API-16"]
+entity = "PROPOSED: PlatformSettings, FestivalDay (TB-02, TB-03)"
+api = "GET /api/fest"
+
+[req."FR-API-17"]
+entity = "PROPOSED: PlatformSettings, FestivalDay (TB-02, TB-03)"
+api = "GET /api/fest"
+
+[req."NFR-API-1"]
+entity = "—"
+api = "Public content endpoints (§15.3)"
+
+[req."FR-API-19"]
+# Slice 4.3 (TD-41): the Admin confirmation is built on the event edit route; the public read is slice 4.2b.
+api = "PATCH /api/admin/events/:id (confirm_slug_change, TB-36); GET /api/events"
+perm = "Public read; Admin confirms slug change"
+
+[section."15.4.1"]
+module = "Registration"
+entity = "RegistrationOrder, OrderLineItem, Registration, CapacityReservation"
+api = "POST /api/registrations"
+perm = "Participant (own)"
+
+[req."FR-API-19a"]
+api = "POST /api/registrations/validate"
+
+[req."FR-API-20b"]
+module = "Payments"
+entity = "Payment, RegistrationOrder"
+api = "POST /api/payments/initiate"
+
+[req."FR-API-20c"]
+api = "GET /api/orders/:id"
+
+[req."FR-API-21"]
+module = "Teams"
+entity = "TeamMember / Invitation"
+
+[req."FR-API-22"]
+module = "Teams"
+entity = "Account"
+api = "GET /api/teams/lookup"
+
+[section."15.4.2"]
+module = "Payments"
+entity = "Payment"
+api = "POST /api/webhooks/payment"
+perm = "Gateway (signature-verified)"
+
+[req."FR-API-24"]
+api = "POST /api/payments/initiate; GET /api/payments/:id (cannot mark success)"
+perm = "Participant (own)"
+
+[section."15.4.3"]
+module = "Coin Ledger"
+entity = "LedgerEntry, Hold"
+api = "GET /api/coins/balance"
+perm = "Participant (own)"
+
+[req."FR-API-26"]
+module = "Top-ups"
+entity = "PROPOSED: TopUp (TB-14)"
+api = "POST /api/topups/initiate"
+
+[section."15.4.4"]
+module = "Redemption"
+entity = "Redemption, Hold, InventoryItem, Vendor"
+api = "POST /api/redemptions"
+perm = "Participant (own)"
+
+[section."15.4a"]
+entity = "—"
+api = "Staff endpoints (§15.4a)"
+perm = "Staff (role-checked)"
+
+[section."15.5"]
+api = "All endpoints (error code catalogue)"
+
+[section."15.6"]
+api = "POST /api/registrations; POST /api/registrations/validate; POST /api/auth/signup/*; PATCH /api/auth/profile"
+perm = "System"
+
+[section."15.7"]
+api = "§15.7 items 1, 2, 3 and 10 (Team A frontend)"
+perm = "Team A (frontend change)"
+
+# --------------------------------------------------------------------------- §16 data model (module follows the owning entity)
+
+[section."16.2"]
+entity = "See row"
+
+[req."FR-DATA-28"]
+module = "Access Control"
+entity = "Account (security_state)"
+api = "All authenticated endpoints"
+
+[req."FR-DATA-25"]
+module = "Identity & Accounts"
+entity = "EmailOtp (code_hash)"
+
+[req."FR-DATA-26"]
+module = "Identity & Accounts"
+entity = "EmailOtp (partial unique constraint)"
+
+[req."FR-DATA-29"]
+module = "Identity & Accounts"
+entity = "CredentialSetupToken (token_hash)"
+
+[req."FR-DATA-30"]
+module = "Identity & Accounts"
+entity = "CredentialSetupToken (one live token per account)"
+
+[req."FR-DATA-27"]
+module = "Identity & Accounts"
+entity = "PasswordResetToken"
+
+[req."FR-DATA-1"]
+module = "Configuration"
+entity = "RegisterableEvent (slug)"
+
+[req."FR-DATA-2"]
+module = "Registration"
+entity = "Registration (unique active per participant and event)"
+
+[req."FR-DATA-2a"]
+module = "Payments"
+entity = "OrderLineItem (unique per order and event)"
+
+[req."FR-DATA-2b"]
+module = "Payments"
+entity = "RegistrationOrder (total_amount), OrderLineItem (fee_amount)"
+
+[req."FR-DATA-2c"]
+module = "Registration"
+entity = "CapacityReservation, RegisterableEvent"
+
+[req."FR-DATA-2d"]
+module = "Registration"
+entity = "CapacityReservation (unique ACTIVE per order and event)"
+
+[req."FR-DATA-3"]
+module = "Teams"
+entity = "TeamMember / Invitation (unique active membership per event)"
+
+[req."FR-DATA-3a"]
+module = "Payments"
+entity = "Payment (target_type, target_id)"
+
+[req."FR-DATA-4"]
+module = "Payments"
+entity = "Payment (gateway_payment_id unique)"
+
+[req."FR-DATA-5"]
+module = "Coin Ledger"
+entity = "LedgerEntry (idempotency_key unique)"
+
+[req."FR-DATA-6"]
+module = "Coin Ledger"
+entity = "LedgerEntry (INSERT/SELECT only for app role)"
+perm = "No role may update or delete"
+
+[req."FR-DATA-7"]
+module = "Coin Ledger"
+entity = "LedgerEntry (indexes)"
+
+[req."FR-DATA-8"]
+module = "Coin Ledger"
+entity = "Hold, LedgerEntry"
+
+[req."FR-DATA-9"]
+module = "SideQuest"
+entity = "Attempt (reward_entry_id unique)"
+
+[req."FR-DATA-10"]
+module = "SideQuest"
+entity = "ProctorFlag (append-only)"
+
+[req."FR-DATA-11a"]
+module = "SideQuest"
+entity = "MysteryQuestConfig (state, approved_by)"
+
+[req."FR-DATA-11b"]
+module = "SideQuest"
+entity = "Attempt (mystery_config_id, mystery_config_version)"
+
+[req."FR-DATA-11c"]
+module = "SideQuest"
+entity = "MysteryQuestConfig (expected_answer)"
+api = "Every participant-facing response (field excluded)"
+
+[req."FR-DATA-11d"]
+module = "Challenges"
+entity = "ChallengeDefinition (is_free, acceptance_fee check constraint)"
+
+[req."FR-DATA-11"]
+module = "Challenges"
+entity = "ChallengeAssignment (terms_snapshot)"
+
+[req."FR-DATA-12"]
+module = "Challenges"
+entity = "ChallengeAssignment (reward_entry_id unique)"
+
+[req."FR-DATA-13"]
+module = "Redemption"
+entity = "InventoryItem (row lock)"
+
+[req."FR-DATA-14"]
+module = "Accommodation"
+entity = "Occupant (account unique across active applications)"
+
+[req."FR-DATA-15"]
+module = "Accommodation"
+entity = "AccommodationApplication (gender), Occupant"
+
+[req."FR-DATA-16"]
+module = "Audit"
+entity = "AuditLog (INSERT/SELECT only for app role)"
+perm = "No role may update or delete"
+
+[req."FR-DATA-17"]
+module = "Audit"
+entity = "AuditLog (indexes)"
+
+[req."FR-DATA-18"]
+module = "Configuration"
+entity = "Configuration — PROPOSED: PlatformSettings + history (TB-02)"
+
+[section."16.3"]
+entity = "All entities"
+
+[req."FR-DATA-23"]
+entity = "*_ref fields; PROPOSED: StoredFile (TB-11)"
+
+# --------------------------------------------------------------------------- §18.7 rollback
+
+[section."18.7"]
+module = "Platform (deployment)"
+
+# --------------------------------------------------------------------------- origins: requirement IDs each decision produced
+# Explicit IDs cited in an Appendix A/B decision column are parsed automatically; these lists add the IDs
+# a decision governs but does not cite (hand-mapped from the full read). Overruled/superseded calls are omitted.
+
+[origins]
+"A-01" = ["FR-SYS-3"]
+"A-02" = ["FR-SYS-1", "FR-SYS-2"]
+"A-04" = ["FR-SYS-4", "FR-SYS-5", "FR-SYS-6"]
+"A-05" = ["FR-RBAC-1"]
+"A-06" = ["FR-RBAC-8", "FR-RBAC-9"]
+"A-08" = ["FR-RBAC-3b"]
+"A-09" = ["FR-CFG-2", "FR-CFG-3", "FR-CFG-4"]
+"A-10" = ["FR-PAY-1", "FR-PAY-2", "FR-PAY-3"]
+"A-11" = ["FR-PAY-5"]
+"A-12" = ["FR-LDG-1", "FR-LDG-2", "FR-LDG-5", "FR-LDG-12"]
+"A-13" = ["FR-REG-3", "FR-REG-4", "FR-REG-4a"]
+"A-14" = ["FR-TEAM-21", "FR-TEAM-22", "FR-TEAM-26", "FR-TEAM-27"]
+"A-15" = ["FR-TEAM-33"]
+"A-16" = ["FR-TEAM-34"]
+"A-17" = ["FR-TEAM-31", "FR-TEAM-32"]
+"A-18" = ["FR-TEAM-35", "FR-TEAM-36"]
+"A-19" = ["FR-TEAM-40", "FR-TEAM-41", "FR-TEAM-42", "FR-TEAM-43", "FR-TEAM-44"]
+"A-20" = ["FR-TEAM-46"]
+"A-21" = ["FR-REG-16", "FR-REG-41"]
+"A-22" = ["FR-TEAM-2", "FR-TEAM-3", "FR-TEAM-4", "FR-TEAM-9", "FR-TEAM-10", "FR-TEAM-11", "FR-TEAM-12"]
+"A-22a" = ["FR-TEAM-8", "FR-TEAM-8a", "FR-TEAM-8b"]
+"A-22b" = ["FR-TEAM-15a", "FR-TEAM-15b", "FR-TEAM-15c", "FR-TEAM-15d", "FR-TEAM-15f", "FR-TEAM-15g"]
+"A-22c" = ["FR-RBAC-14a", "FR-RBAC-14b", "FR-RBAC-14c", "FR-RBAC-14d", "FR-RBAC-14e", "FR-RBAC-14f", "FR-RBAC-14g", "FR-RBAC-14h", "FR-RBAC-14i", "FR-RBAC-14j"]
+"A-22d" = ["FR-RBAC-14n", "FR-RBAC-14o", "FR-RBAC-14p", "FR-RBAC-14q", "FR-RBAC-14r", "FR-RBAC-14s", "FR-RBAC-14t"]
+"A-22e" = ["NFR-SEC-2a"]
+"A-23" = ["FR-TEAM-17"]
+"A-24" = ["FR-REG-19"]
+"A-25" = ["FR-SQ-2"]
+"A-26" = ["FR-REG-27"]
+"A-27" = ["FR-REG-11"]
+"A-28" = ["FR-REG-44"]
+"A-29" = ["FR-REG-33", "FR-REG-34"]
+"A-30" = ["FR-REG-35", "FR-REG-36"]
+"A-31" = ["FR-SQ-3"]
+"A-32" = ["FR-SQ-29"]
+"A-33" = ["FR-SQ-24"]
+"A-34" = ["FR-SQ-54"]
+"A-35" = ["FR-SQ-59", "FR-SQ-60"]
+"A-36" = ["FR-SQ-4", "FR-SQ-5"]
+"A-37" = ["FR-SQ-44", "FR-SQ-46"]
+"A-38" = ["FR-SQ-47", "FR-SQ-48", "FR-SQ-49"]
+"A-39" = ["FR-CHL-7"]
+"A-40" = ["FR-PRD-1"]
+"A-41" = ["FR-TOP-1", "FR-TOP-2"]
+"A-42" = ["FR-TOP-13", "FR-TOP-14"]
+"A-43" = ["FR-TOP-17", "FR-TOP-20"]
+"A-44" = ["FR-TOP-22", "FR-TOP-23"]
+"A-45" = ["FR-RDM-1", "FR-RDM-2"]
+"A-46" = ["FR-RDM-3", "FR-RDM-4"]
+"A-47" = ["FR-RDM-8"]
+"A-48" = ["FR-RDM-18", "FR-RDM-20"]
+"A-49" = ["FR-ACM-2"]
+"A-50" = ["FR-ACM-6", "FR-ACM-7"]
+"A-51" = ["FR-ACM-1", "FR-ACM-20"]
+"A-52" = ["FR-ACM-18"]
+"A-53" = ["FR-CNT-1", "FR-CNT-2"]
+"A-54" = ["FR-CNT-2", "FR-CNT-3"]
+"A-55" = ["FR-CNT-12"]
+"A-56" = ["FR-CFG-1"]
+"A-58" = ["FR-PAY-3a", "FR-PAY-3b", "FR-PAY-3c", "FR-PAY-3d", "FR-PAY-3e", "FR-REG-4a"]
+"A-59" = ["FR-REG-5", "FR-REG-5a", "FR-REG-5b", "FR-REG-5c", "FR-REG-5d", "FR-REG-10", "FR-REG-10a", "FR-REG-10b"]
+"A-60" = ["FR-REG-6", "FR-REG-6c", "FR-REG-6d", "FR-REG-6e"]
+"A-61" = ["FR-CHL-11a", "FR-CHL-11b", "FR-CHL-11c", "FR-CHL-11d"]
+"A-62" = ["FR-TOP-17", "FR-TOP-19", "FR-TOP-19a", "FR-TOP-19b", "FR-TOP-19c", "FR-TOP-20"]
+"A-63" = ["FR-SQ-64a"]
+"A-64" = ["FR-SQ-54", "FR-SQ-54a", "FR-SQ-55a", "FR-SQ-55b", "FR-SQ-56"]
+"A-66" = ["FR-SYS-9", "FR-SYS-10"]
+"A-67" = ["FR-SQ-3a", "FR-SQ-3b", "FR-SQ-3c"]
+"A-68" = ["FR-CHL-7", "FR-CHL-7a", "FR-CHL-7c", "FR-CHL-10"]
+"A-69" = ["FR-SQ-51", "FR-SQ-51d", "FR-SQ-51e"]
+"A-70" = ["FR-REG-33", "FR-REG-34", "FR-TOP-13", "FR-TOP-15", "FR-ACM-18"]
+"A-72" = ["FR-SQ-28a", "FR-SQ-28b", "FR-SQ-28c"]
+"A-74" = ["FR-SQ-62", "FR-SQ-62a", "FR-SQ-62b"]
+"A-75" = ["FR-CHL-7d", "FR-CHL-7e", "FR-CHL-7f"]
+"A-76" = ["FR-ACM-18", "FR-ACM-19", "FR-ACM-19a"]
+"A-77" = ["FR-SQ-28c"]
+"A-78" = ["NFR-SYS-1"]
+"B-01" = ["FR-TEAM-11", "FR-TEAM-13", "FR-TEAM-14"]
+"B-02" = ["FR-REG-35", "FR-REG-36"]
+"B-03" = ["FR-RDM-3", "FR-RDM-5"]
+"B-04" = ["FR-ACM-7", "FR-ACM-10"]
+"B-05" = ["FR-TOP-6"]
+"B-06" = ["FR-PAY-2", "FR-ACM-14"]
+"B-07" = ["FR-REG-38", "FR-REG-39", "FR-REG-40"]
+"B-08" = ["FR-TEAM-40"]
+"B-09" = ["FR-SQ-2"]
+"B-10" = ["FR-CHL-14"]
+"B-11" = ["FR-API-31"]
+"B-12" = ["FR-REG-11"]
+"B-13" = ["FR-REG-5c", "FR-REG-13"]
+"B-14" = ["FR-SQ-12", "FR-DATA-20"]
+"B-15" = ["FR-ANL-12"]
+"B-16" = ["FR-SQ-34", "FR-SQ-35"]
+"B-17" = ["NFR-SEC-1"]
+"B-18" = ["FR-PRD-14"]
+"B-19" = ["FR-DATA-21"]
+"B-20" = ["FR-API-5", "FR-API-28"]
+"B-21" = ["FR-RBAC-3a", "FR-RBAC-3b", "FR-RBAC-3c", "FR-RBAC-3d"]
+"B-22" = ["FR-SQ-51a", "FR-SQ-51b", "FR-SQ-51c"]
+"B-24" = ["FR-SQ-35a", "FR-SQ-35b", "FR-SQ-35c", "FR-SQ-35d", "FR-SQ-35e"]
+"B-25" = ["FR-SQ-63b"]
+"B-26" = ["FR-TOP-6a", "FR-TOP-6b", "FR-TOP-6c"]
+"B-28" = ["FR-API-31a", "FR-API-31b"]
+"B-29" = ["FR-LDG-19a"]
+"B-34" = ["FR-SYS-9", "FR-SYS-10", "FR-SYS-11"]
+"B-37" = ["FR-DATA-2c", "FR-DATA-2d"]
+"B-44" = ["FR-DATA-11a", "FR-DATA-11b", "FR-DATA-11c"]
+
+# --------------------------------------------------------------------------- analyst notes on decisions (see SRS_ANALYSIS.md §4)
+
+[decision_notes]
+"A-03" = "Superseded by A-78 (stack accepted) — C-01."
+"A-22" = "Amended by A-22a: external path verifies email by OTP before Admin approval — C-03."
+"A-39" = "'default 0' conflicts with A-75 and FR-CHL-7e/7f ('no default'); SRS body follows A-75 — C-04."
+"A-43" = "'scope it to a campaign' is undefined against the single-pool ledger (FR-TOP-26) — C-11, OD-06."
+"A-62" = "'campaign or coin group' is undefined against the single-pool ledger (FR-TOP-26) — C-11, OD-06."
+"A-68" = "'default 0' conflicts with A-75 and FR-CHL-7f — C-04. 'Forfeit on every failure path' includes cases that cannot occur — C-12."
+"A-71" = "Status wording superseded by A-78 and the document header — C-01."
+"B-23" = "Overruled by A-61."
+"B-32" = "Overruled by A-58."
+"B-33" = "Superseded by A-65."
+"B-35" = "Origin of the §5.2a order state table (non-ID content)."
+"B-43" = "Origin of the Registration.is_paid field (§16.2)."
+"B-45" = "Origin of the generalised Attempt.difficulty_tier field (§16.2)."
+"B-46" = "Makes the §18.4 'simultaneous last-place confirmation (AT-REG-08)' checklist item stale — C-18."
+"B-48" = "Editorial renumbering; no requirement."
+"B-65" = "Reasoning column states 'The owner's decision'; corroborated by A-22b."

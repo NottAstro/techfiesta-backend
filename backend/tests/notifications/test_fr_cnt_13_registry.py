@@ -1,0 +1,53 @@
+# ruff: noqa: S101  (test assertions)
+"""FR-CNT-13's trigger list against the template registry (4.7a plan §12; ET-19).
+
+FR-CNT-13 is held at Partial (`scripts/srs_trace.py` HELD_PARTIAL) until every one of its 18 trigger rows maps
+to a registered template. This test pins the mapping, so a later slice that builds a trigger must record it
+here, and the hold's reason stays true."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from apps.notifications.templates import FR_CNT_13_TRIGGERS, REGISTRY
+
+SRS = Path(__file__).resolve().parents[3] / "docs" / "TECHFIESTA26-ADMIN-PORTAL-SRS.md"
+BUILT_IN_4_7A = {
+    "OTP for signup (NMIMS and external)",
+    "OTP for password reset",
+    "Password changed confirmation",
+    "Staff initial credentials",
+    "External account approval or rejection",
+}
+
+
+def _srs_trigger_rows() -> list[str]:
+    text = SRS.read_text(encoding="utf-8")
+    block = text.split("**FR-CNT-13.**", 1)[1].split("**FR-CNT-14.**", 1)[0]
+    rows = [line.strip("| ").strip() for line in block.splitlines() if line.startswith("|")]
+    return [row for row in rows if row and row != "Trigger" and not set(row) <= {"-", " ", "|"}]
+
+
+@pytest.mark.srs("FR-CNT-13", scope="infrastructure")
+def test_the_mapping_has_one_entry_per_srs_trigger_row_in_order():
+    """Mutation caught: a trigger row dropped or added without the SRS changing."""
+    rows = _srs_trigger_rows()
+    assert len(rows) == 18 == len(FR_CNT_13_TRIGGERS)
+    first_words = [re.split(r"[ (,]", re.sub(r"[*]", "", row))[0].lower() for row in rows]
+    mapped_words = [re.split(r"[ (,]", trigger)[0].lower() for trigger, _ in FR_CNT_13_TRIGGERS]
+    assert first_words == mapped_words
+
+
+@pytest.mark.srs("FR-CNT-13", scope="infrastructure")
+def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_the_five_of_4_7a():
+    built = {trigger for trigger, names in FR_CNT_13_TRIGGERS if names}
+    assert built == BUILT_IN_4_7A
+    for trigger, names in FR_CNT_13_TRIGGERS:
+        for name in names:
+            assert name in REGISTRY, (trigger, name)
+    named = {name for _, names in FR_CNT_13_TRIGGERS for name in names}
+    assert set(REGISTRY) - named == {"profile_otp"}  # FR-TEAM-50, not an FR-CNT-13 row
+    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 13  # arrive with their slices

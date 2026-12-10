@@ -1,0 +1,577 @@
+# API Conventions — Integration Contract v1 DRAFT
+
+**Status: v1 DRAFT (2026-12-09) — not yet shared with Team A; the owner shares it. Cookie domain, SameSite in production, CORS and origins remain OPEN (OD-04).**
+
+**For:** Team A (participant site), the Admin Portal (same-origin SPA, Phase 3) and anyone integrating with the Techfiesta '26 API.
+**Source of truth:** SRS v1.4 §15 (`docs/TECHFIESTA26-ADMIN-PORTAL-SRS.md`) and the code in `backend/apps/*`. This page restates what the SRS fixes, documents what the code does today, and marks what is not final.
+
+**Status key**
+- **LIVE** = implemented and tested; the owner has accepted it.
+- **LIVE-PENDING** = implemented, but the decision behind it is not yet ratified by the owner (SD-81..SD-87, Task 10 acceptance, and the committee decisions C-1..C-16 of the 2026-12-09 autonomous run; see 12). It may still change.
+- **INTERIM** = implemented as a provisional choice while a named owner decision is open (the profile rules P-2 and P-3 of OD-38). Treat the behaviour as likely to change.
+- **OPEN** = depends on a decision not yet made (OD-04, OD-14, OD-37, OD-41, OD-42).
+- **PLANNED** = specified, built later (13).
+
+A **committee decision** (C-n) was made by the engineering committee under the owner's delegation. It is not an owner decision and is **not** owner-ratified until 12 says so. Nothing in this draft has been shared with Team A.
+
+## 1. Basics — LIVE
+- **Base path:** JSON over HTTPS under `/api`, exactly as SRS §15 lists, no version prefix (FR-API-1). Requests and responses are JSON, except `POST /api/auth/signup/external` (multipart) and `GET /api/admin/accounts/:id/id-document` (file). Any other content type returns 415 `VALIDATION_FAILED`; malformed JSON returns 400 `VALIDATION_FAILED`.
+- **HTTPS:** in production a plain-HTTP request is refused with 403 `FORBIDDEN`, not redirected (NFR-SEC-5).
+- **Unknown path** under `/api`: 404 `NOT_FOUND`. Wrong method: 405 `METHOD_NOT_ALLOWED`.
+- **Health:** `GET /api/health`, public, no data. 200 `{"ok": true, "checks": {"database": "ok", "broker": "ok"}}`; if a check fails, 503 `SERVER_ERROR` envelope plus `checks` (`"unavailable"`).
+- **Names:** request fields use Team A's names (`phone`, `program`, `sap`, `campusOther`), not the internal column names. Response timestamps are ISO 8601 with offset.
+
+## 2. Session and CSRF — LIVE (production cookie settings OPEN, OD-04)
+1. **Bootstrap.** Call `GET /api/auth/me` first. It always sets the CSRF cookie (`csrftoken`), even when it answers 401 to an anonymous caller.
+2. **Credentials.** Send every request with cookies included (`fetch(..., {credentials: "include"})`). The session cookie (`sessionid`) is `HttpOnly`; in production both cookies are `Secure`. Cookie names are Django's defaults; they are not configured.
+3. **Unsafe requests** (`POST`, `PATCH`, `PUT`, `DELETE`) must send the cookie's value in the `X-CSRFToken` header — **anonymous ones included** (login, signup, OTP, reset). A missing or wrong token is 403 `FORBIDDEN` with message "CSRF verification failed."
+4. **Login rotates both the session key and the CSRF token.** A token read before signing in is refused (403) afterwards. Read `csrftoken` fresh from the cookie before every unsafe request; never cache it across a login.
+5. **Sessions end server-side** (NFR-SEC-2). Each of these deletes the session record, so a replayed cookie is refused:
+   - **inactivity** (staff and participant timeouts are Admin-configured);
+   - **logout**: ends **the current session only**; the account's other sessions stay;
+   - **password change** and **password reset** (every session of the account, the current one included), and completing a **password setup**;
+   - **suspension**;
+   - **role change**;
+   - **permission revocation** (9a): every session of the holder, not the revoking Admin's. A permission **grant** and a grant's **expiry** end no session (C-1; owner ratification pending). The next request is simply judged against the grants then in force;
+   - any Admin **security-state change** on the account (setup-link issue, temporary-password issue, forced reset).
+
+   A request on an ended session is anonymous: 401 `AUTHENTICATION_REQUIRED`. A profile change (6.7) ends no session. Every trigger above is exercised through its real endpoint, with a replayed cookie, in `backend/tests/security/test_session_trigger_walk.py`.
+6. **OPEN (OD-04):** cookie domain, `SameSite` (Lax today; the production value depends on the hosting layout), CORS and allowed origins are not decided. Nothing in this draft fixes them.
+
+## 3. Response envelopes — LIVE
+**Success** starts with `"ok": true` followed by named data (FR-API-20 style): `{"ok": true, "account": {...}}`.
+
+**Error** (every error, whatever produced it; FR-API-4, FR-API-5):
+
+```json
+{"ok": false, "message": "The request is invalid.", "code": "VALIDATION_FAILED",
+ "errors": {"sap": "That SAP ID already has an account."}}
+```
+
+- **`code`** is machine-readable: branch on `code` (and the HTTP status), never on `message`.
+- **`message`** is human-readable and safe to show. Wording may change.
+- **`errors`** is always present (`{}` when no field is at fault), keyed by the field paths of your own payload (`.` for nesting, `[i]` for list items).
+- **`/api/auth/*` only** adds Team A's `error` and `field` (FR-API-11): `field` is the first key of `errors` (or `null`) and `error` is that field's message (or `message` when `field` is `null`). Admin endpoints (`/api/admin/*`) do **not** carry them.
+- **Server errors** never include internals.
+- **Lists:** `{"ok": true, "count": 137, "next": "<url|null>", "previous": "<url|null>", "results": [...]}`; query `page`, `page_size` (default 50, maximum 200); a page past the end is 404 `NOT_FOUND`.
+
+### 3.1 Status map
+| Status | Used for |
+|---|---|
+| 200 / 201 | Success / created (signups, staff account creation) |
+| 400 | Invalid input and refused credentials (`VALIDATION_FAILED`, `OTP_*`, `*_TOKEN_*`, `PASSWORD_MISMATCH`) |
+| 401 | Not signed in (`AUTHENTICATION_REQUIRED`, header `WWW-Authenticate: Session`); and the sign-in-time refusals `INVALID_CREDENTIALS`, `PASSWORD_SETUP_PENDING`, `TEMPORARY_PASSWORD_EXPIRED`. **A 401 does not always mean "session expired"** — read `code` |
+| 403 | Signed in but refused (`FORBIDDEN`, `ACCOUNT_NOT_ACTIVE`, `APPROVAL_PENDING`, `APPROVAL_REJECTED`, `PASSWORD_CHANGE_REQUIRED`) and CSRF failure (`FORBIDDEN`) |
+| 404 | `NOT_FOUND` |
+| 405 | `METHOD_NOT_ALLOWED` |
+| 409 | Conflict, always carried by `VALIDATION_FAILED` (the catalogue has no conflict code; IMP-01): stale config `version`, or "would leave no active Admin" (`errors.account`). From the first coin-spending route (slice 4.6b onward): `INSUFFICIENT_COINS` (`errors.amount`) and `COIN_SPENDING_CLOSED` |
+| 415 | Unsupported content type, `VALIDATION_FAILED` |
+| 429 | `RATE_LIMITED`, with a `Retry-After` header (seconds left in the current window or lock) |
+| 500 | `SERVER_ERROR` (unexpected fault; includes any unmapped database integrity error) |
+| 503 | `SERVER_ERROR` when the rate-limit store (Redis) is unavailable: the request is refused, never allowed (fail closed). Also `/api/health` when a dependency is down. Also when the server gave up waiting for a lock or a statement (a database timeout), or a conflict persisted after retries (slice 4.4a, TD-22): retry after `Retry-After` seconds; nothing was written |
+
+The SRS fixes only 409 for `CHECKOUT_BLOCKED` (FR-API-20a, PLANNED); the rest of this map is the implemented behaviour and TB-41 is an unapproved proposal, so treat statuses as secondary to `code`.
+
+### 3.2 Error-code catalogue
+Catalogue = SRS §15.5 (47 codes) + TB-37 (4) + TB-67 (1) = 52. `backend/apps/core/errors.py` lists them and a test checks it against the SRS. Codes marked "(Phase 4+)" exist but no live endpoint returns them yet.
+
+| Code | Meaning | Where it appears today |
+|---|---|---|
+| `VALIDATION_FAILED` | Invalid or missing field, refused value, stale `version` (409), last-Admin guard (409) | most endpoints; check `errors` |
+| `AUTHENTICATION_REQUIRED` | No signed-in session (401) | any authenticated endpoint |
+| `INVALID_CREDENTIALS` | Wrong login id/password (`field: password`), or wrong current password on change (`field: current`) | login, password change |
+| `FORBIDDEN` | Role or scope not allowed; CSRF failure; plain HTTP in production | admin endpoints, any unsafe request |
+| `NOT_FOUND` / `METHOD_NOT_ALLOWED` | No such route or resource / wrong method | any |
+| `RATE_LIMITED` | Too many attempts, or an OTP cooling-off lock | login, signup, OTP, reset, password change/setup |
+| `SERVER_ERROR` | Unexpected failure (500) or store unavailable (503) | any |
+| `ACCOUNT_NOT_ACTIVE` | Suspended account, or a `PENDING_OTP` account outside its allowlist | login, gate, password change |
+| `APPROVAL_PENDING` / `APPROVAL_REJECTED` | External account awaiting approval / rejected, outside its allowlist | gate |
+| `PASSWORD_CHANGE_REQUIRED` | Account must change its password (or an Admin forced a reset); only the restricted-session routes work | gate, password change |
+| `PASSWORD_SETUP_PENDING` | Staff account has not set its password yet; use the setup link (401) | login, gate, password change |
+| `TEMPORARY_PASSWORD_EXPIRED` | The temporary password expired or was replaced (401) | login |
+| `OTP_INVALID` / `OTP_EXPIRED` / `OTP_PURPOSE_MISMATCH` | Wrong code / right code too late / code issued for another purpose (`errors.otp`) | otp/verify, reset/verify |
+| `RESET_TOKEN_INVALID` / `RESET_TOKEN_EXPIRED` | `errors.reset_token` | reset/complete |
+| `SETUP_TOKEN_INVALID` / `SETUP_TOKEN_EXPIRED` | `errors.setup_token` | password/setup |
+| `PASSWORD_MISMATCH` | `new_password` and `new_password_confirm` differ (`errors.new_password_confirm`) | reset/complete, password/setup |
+| `DUPLICATE_REGISTRATION`, `EVENT_FULL`, `CHECKOUT_BLOCKED`, `RESERVATION_EXPIRED`, `ORDER_ALREADY_PAID`, `REGISTRATION_CLOSED`, `ELIGIBILITY_FAILED`, `TEAM_SIZE_INVALID`, `MEMBER_NOT_FOUND`, `MEMBER_NOT_ACTIVE`, `MEMBER_ALREADY_ON_TEAM`, `TEAM_TYPE_MISMATCH`, `ROSTER_LOCKED`, `NOT_TEAM_LEADER`, `PAYMENT_REQUIRED`, `PAYMENT_NOT_CONFIRMED`, `INSUFFICIENT_COINS`, `COIN_SPENDING_CLOSED`, `OUT_OF_STOCK`, `VENDOR_SUSPENDED`, `ATTEMPT_LIMIT_REACHED`, `OUTSIDE_OPERATING_WINDOW`, `TERMINAL_MISMATCH`, `DUPLICATE_SUBMISSION`, `CHALLENGE_DEADLINE_PASSED`, `CHALLENGE_ALREADY_RESOLVED`, `MARKET_CLOSED`, `STAKE_LIMIT_EXCEEDED`, `ALREADY_ACCOMMODATED`, `GENDER_MIX_NOT_ALLOWED` | Reserved by SRS §15.5 (Phase 4+); no live endpoint returns them |
+
+## 4. Account states and client routing — LIVE (allowlists: OD-37 OPEN)
+`GET /api/auth/me` returns the account (see 6.1). Route the user from `state` and `security_state`.
+
+| State | Meaning |
+|---|---|
+| `state` | `PENDING_OTP`, `PENDING_APPROVAL`, `ACTIVE`, `REJECTED`, `SUSPENDED` |
+| `security_state` | `NONE`, `PENDING_PASSWORD_SETUP`, `MUST_CHANGE_PASSWORD`, `FORCE_PASSWORD_RESET` |
+| `role` | `ADMIN`, `COIN_MANAGER`, `SIDEQUEST_MANAGER`, `EVENT_COORDINATOR`, `VOLUNTEER`, `VENDOR`, `PARTICIPANT` |
+| `participant_type` | `NMIMS`, `EXTERNAL`, `STAFF` |
+
+| Condition (from `/me` or a gate refusal) | Send the user to |
+|---|---|
+| 401 on `/me` | Sign-in page |
+| `security_state = MUST_CHANGE_PASSWORD` | Change-password screen (`password/change`); then sign in again |
+| `security_state = FORCE_PASSWORD_RESET` | Reset flow (`password/reset/request`, `verify`, `complete`); **not** `password/change` (it is refused) |
+| `security_state = PENDING_PASSWORD_SETUP` | A session never persists in this state: `/me` and login return 401 `PASSWORD_SETUP_PENDING`. Tell the user to use the emailed setup link (`password/setup`) |
+| `state = PENDING_OTP` | Verify-email screen (see the OD-37 gap below) |
+| `state = PENDING_APPROVAL` | "Awaiting approval" screen |
+| `state = REJECTED` | "Not approved" screen; the applicant may resubmit external signup with the same email and current password (see the OD-37 gap) |
+| `state = SUSPENDED` | A suspended account holds no session: any session found is deleted and the call is refused `ACCOUNT_NOT_ACTIVE` (403) |
+| otherwise | Normal application |
+
+### 4.1 The gate (deny by default; every route, every method, signed-in callers only)
+Evaluated in this order on each request from a signed-in session (anonymous requests skip it and meet the view's own permission):
+
+1. `security_state = PENDING_PASSWORD_SETUP`: session deleted, **401 `PASSWORD_SETUP_PENDING`**.
+2. `state = SUSPENDED`: session deleted.
+3. `security_state` is `MUST_CHANGE_PASSWORD` or `FORCE_PASSWORD_RESET` and the route is not in the **restricted-session allowlist**: **403 `PASSWORD_CHANGE_REQUIRED`**.
+4. Suspended: **403 `ACCOUNT_NOT_ACTIVE`**.
+5. `state` is `PENDING_OTP` / `PENDING_APPROVAL` / `REJECTED` and the route is not in the **pending-state allowlist**: **403** `ACCOUNT_NOT_ACTIVE` / `APPROVAL_PENDING` / `APPROVAL_REJECTED` respectively.
+
+| Allowlist | Routes |
+|---|---|
+| Restricted session (`MUST_CHANGE_PASSWORD`, `FORCE_PASSWORD_RESET`) — FR-RBAC-14p | `GET /auth/me`, `POST /auth/password/change`, `POST /auth/password/reset/request`, `.../verify`, `.../complete`, `POST /auth/logout` |
+| Pending state (`PENDING_OTP`, `PENDING_APPROVAL`, `REJECTED`) — OD-12, SD-26 | eight route names: the six above, plus `POST /auth/password/setup`, plus `PATCH /auth/profile` (the route now exists, 6.7; in these states it changes direct fields only, and only for the states the profile rules allow) |
+
+Two consequences clients must handle:
+- A caller **holding a restricted or pending session cookie** is gated on **every** route, including `login` and the signup/OTP endpoints. To sign in as someone else, call `POST /api/auth/logout` first.
+- **OPEN (OD-37, raised 2026-12-09, not changed):** the pending-state allowlist omits `otp/verify`, `otp/resend` and `signup/external`. A *signed-in* `PENDING_OTP` account therefore cannot verify or resend its signup code, and a *signed-in* `REJECTED` applicant cannot resubmit, until they log out. Until the owner decides, a client should complete OTP verification **before** signing in and call `logout` before a resubmission. (The signed-in `otp/verify` of 6.8 is for profile changes of an `ACTIVE` account; it does not change this gap.) Related, OPEN (OD-41, low, recorded as debt): an anonymous OTP verification that activates a `PENDING_OTP` account does not end that account's other pending sessions.
+
+### 4.2 Public routes (committee ruling C-17; pinned by test)
+These are the only routes an anonymous caller may use. Every other route answers an anonymous caller 401 `AUTHENTICATION_REQUIRED`. The exception is the `/api` catch-all, which answers any unknown path 404 `NOT_FOUND`. The list is SRS §15.2 "Public" access plus the Phase 1 health check; the owner has not ratified it as a rule, it pins today's behaviour.
+
+`GET /api/health`, `GET /api/auth/me` (only to obtain the CSRF cookie: it then answers 401), `POST /api/auth/login`, `POST /api/auth/signup/nmims`, `POST /api/auth/signup/external`, `POST /api/auth/otp/verify`, `POST /api/auth/otp/resend`, `POST /api/auth/password/reset/request`, `.../reset/verify`, `.../reset/complete`, `POST /api/auth/password/setup`, (Phase 4.1) `GET /api/fest`, and (Phase 4.2a) `GET /api/sponsors`, `GET /api/speakers`, `GET /api/faq` and `GET /api/content/images/:name` (9d), and (Phase 4.2b) `GET /api/events`, `GET /api/events/:slug` and `GET /api/schedule` (9b.1).
+
+`GET /api/fest` is answered for a signed-in `PENDING_OTP`, `PENDING_APPROVAL` or `REJECTED` session exactly as for an anonymous caller (SD-103 O-1; the SD-26 set of eight names is unchanged); an account in a security state (`MUST_CHANGE_PASSWORD`, `FORCE_PASSWORD_RESET`) is still refused `PASSWORD_CHANGE_REQUIRED`. The same applies to every public content route of 9d and 9b.1 (GET and HEAD only); they share the public rate limits of 11.
+
+`POST /api/auth/otp/verify` is public only for the signup purpose; its profile purposes need a session (6.8). The whole inventory is 74 route entries (the URL names plus the `/api` catch-all; slice 4.2b), each with its approved methods; a new route fails `backend/tests/security/test_route_registry.py` until it is added there deliberately. An unsafe request without a CSRF token is refused 403 on every route, anonymous or not, except the `/api` catch-all (404, nothing to protect) (`backend/tests/security/test_api_authentication.py`).
+
+## 5. Values — LIVE
+| Kind | Rule | SRS |
+|---|---|---|
+| Timestamps | ISO 8601 **with offset**; operational timezone Asia/Kolkata, e.g. `2027-02-10T18:45:00+05:30` | FR-API-8 |
+| Money | Integer **paise** (₹600 → `60000`); floats, decimals and numeric strings are rejected | FR-API-9 |
+| Coins | Integer whole coins; same strict rule | FR-API-9 |
+| Open-ended slots | `end: null` (and `ends_at: null`) means "onwards" (LIVE-PENDING, 9b.1) | FR-API-14 |
+| Config values | JSON integers only; floats, numeric strings and booleans are refused | — |
+
+Common field rules (checked again server-side): `phone` 10-digit Indian mobile starting 6–9 (a leading `91` or `0` is dropped); `sap` 8–12 digits; `year` one of `"1"`..`"5"`, `"PG"`; password at least 8 characters, no other rule; emails are lower-cased.
+
+## 6. Authentication endpoints (`/api/auth/*`) — LIVE
+Every error here carries `error` and `field` as well (3). "Anon" = no session needed; the CSRF header is still required on every `POST`.
+
+### 6.1 `GET /api/auth/me`
+Access: anonymous allowed (sets the CSRF cookie). Success 200:
+
+```json
+{"ok": true, "account": {"unique_user_id": "…", "role": "PARTICIPANT", "permissions": [{"permission": "…", "expires_at": null, "scope": null}],
+ "state": "ACTIVE", "security_state": "NONE", "participant_type": "NMIMS", "name": "…", "email": "…",
+ "sap": "…", "phone": "…", "campus": "…", "institution": null, "city": null, "program": "…", "year": "2"}}
+```
+
+`permissions` lists the **effective** grants only (`expires_at` null = no expiry; `scope` null = platform-wide, else the event, 9a.1): not revoked, not expired, the holder `ACTIVE`, the holder's current role allowed to hold it, and a Volunteer's security state `NONE` (9a). It is read afresh on every request and is empty for most accounts. It does not include the `pending` list of 6.7. Fields not applicable to the account are `null`/empty (staff have no campus). Errors: 401 `AUTHENTICATION_REQUIRED` (anonymous, with a fresh CSRF cookie), 401 `PASSWORD_SETUP_PENDING`, 403 gate codes cannot occur (`/me` is on every allowlist).
+
+### 6.2 Signup and verification
+| Endpoint | Request | Success | Errors |
+|---|---|---|---|
+| `POST /api/auth/signup/nmims` (anon) | JSON `name, email, sap, phone, campus, campusOther?, program?, year, password, consent` — `consent` must be the JSON value `true` | 201 `{"account": {"state": "PENDING_OTP", "email"}}`; a 6-digit code is emailed | 400 `VALIDATION_FAILED` with per-field `errors` (`email` or `sap` taken, `campus` not on the list, `consent`, …); 429 per source address; 503 |
+| `POST /api/auth/signup/external` (anon) | **multipart/form-data**: `name, email, phone, institution, city, year, program?, password, consent` (text `"true"`), `id_document` (file: JPEG, PNG or PDF by content, not empty, at most the configured size, default 5 MB) | 201 `{"account": {"state": "PENDING_OTP", "email"}}` | 400 `VALIDATION_FAILED` (`errors.id_document`, `errors.email`, …); 415 if sent as JSON; 429; 503 |
+| `POST /api/auth/otp/verify` (anon) | `email, otp`, optional `purpose` (`SIGNUP_VERIFICATION` is the default; `EMAIL_CHANGE` and `SAP_CHANGE` switch to the signed-in call of 6.8, whose body differs) | 200 `{"account": {"state", "unique_user_id"}}`: NMIMS becomes `ACTIVE` with a Unique User ID; external becomes `PENDING_APPROVAL` with `unique_user_id: null`. **No session is started** | 400 `OTP_INVALID`, `OTP_EXPIRED`, `OTP_PURPOSE_MISMATCH` (`errors.otp`); 429 (cooling-off lock or per-address limit); 503 |
+| `POST /api/auth/otp/resend` (anon) | `email` | 200 `{"message": "…"}` — **the same answer for every email**, known or not | 429; 503 |
+
+Notes:
+- **Campus (OPEN, OD-14; SD-54 interim):** `campus` must match an active campus on the Admin-maintained list (case-insensitive). A name not on the list, including `"Other"` with `campusOther`, is refused on `campus`. `campusOther` is accepted but not stored. The production list has not been supplied; Team A's seven-campus list is not it.
+- **External applicants** (institution, city, ID document) are field names the code defines; Team A's existing names for them have not been compared (13, OPEN question).
+- **Rejected applicants** resubmit `signup/external` with the same email **and the account's current password**; anyone else with a taken email gets the ordinary `errors.email` refusal (nothing leaks). Earlier documents are kept.
+- **Concurrent duplicate (SD-87, LIVE-PENDING):** two simultaneous signups for the same email or SAP ID return the same field error (`errors.email` / `errors.sap`, 400) as a sequential duplicate. Any other database integrity error is **not** reported as a taken field: it is 500 `SERVER_ERROR`.
+- **Reapplication guesses are counted (OD-40, C-12 / C-12a; committee decision, provisional):** every refused external signup with an already-taken email counts toward the per-account login-failure limit and is audited, so repeated guesses end in 429 `RATE_LIMITED` whatever state the account is in.
+- **Known gap (C-19): the resend is not timing-equalised.** `otp/resend` answers every email identically in status and body, but an unknown address returns faster than a known one. The SRS does not require a floor and none was built (the reset request does have a 500 ms floor, 6.5). Do not rely on resend timing being uniform.
+
+### 6.3 Login and logout
+| Endpoint | Request | Success | Errors |
+|---|---|---|---|
+| `POST /api/auth/login` (anon) | `id` (college email, SAP ID or Unique User ID), `password` | 200 `{"account": <same as /me>}`; a new session cookie. Pending, rejected and restricted accounts **do** sign in; use `state`/`security_state` to route (4) | 401 `INVALID_CREDENTIALS` (`field: password`; identical for an unknown id and a wrong password); 401 `PASSWORD_SETUP_PENDING`; 403 `ACCOUNT_NOT_ACTIVE` (suspended); 401 `TEMPORARY_PASSWORD_EXPIRED` (see below); 429 (per address and per account); 503 |
+| `POST /api/auth/logout` | empty body | 200 `{"ok": true}`; ends the current session only | 401 `AUTHENTICATION_REQUIRED` |
+
+- `TEMPORARY_PASSWORD_EXPIRED` (SD-83, LIVE-PENDING): returned for an issued temporary password that expired or was replaced, **whatever the account's security state**. It applies only while the account's password is still that issued one; a password the user later chose is never refused.
+- Order on login: limits, then pending-setup, then password check, then suspended, then temporary-password expiry.
+
+### 6.4 Password change (signed in)
+`POST /api/auth/password/change` — body `current`, `next`. Success 200 `{"message": "Password changed. Sign in again with the new password."}`. **Every session of the account ends, the current one included**; the client must sign in again.
+
+Error matrix (SD-84, LIVE-PENDING; the first three are checked under the account lock):
+
+| Situation | Status, code | Field |
+|---|---|---|
+| Not signed in | 401 `AUTHENTICATION_REQUIRED` | — |
+| `PENDING_PASSWORD_SETUP` | 401 `PASSWORD_SETUP_PENDING` | — |
+| Suspended | 403 `ACCOUNT_NOT_ACTIVE` | — |
+| `FORCE_PASSWORD_RESET` (use the emailed reset instead) | 403 `PASSWORD_CHANGE_REQUIRED` | — |
+| Wrong `current` | 401 `INVALID_CREDENTIALS` | `current` |
+| `MUST_CHANGE_PASSWORD` and `next` equals the temporary password | 400 `VALIDATION_FAILED` | `next` |
+| `next` shorter than 8 characters | 400 `VALIDATION_FAILED` | `next` |
+| Too many wrong `current` attempts | 429 `RATE_LIMITED` | — |
+
+A 401 `INVALID_CREDENTIALS` here is **not** a session expiry; do not log the user out of the UI.
+
+### 6.5 Forgotten password (anonymous)
+| Endpoint | Request | Success | Errors |
+|---|---|---|---|
+| `POST /api/auth/password/reset/request` | `id` | 200 `{"message": "…"}` — identical for every identifier and every outcome, never faster than 500 ms. The code goes only to the registered email of an `ACTIVE` account that is not pending setup | 400 (missing `id`); 429; 503 |
+| `POST /api/auth/password/reset/verify` | `id`, `otp` | 200 `{"reset_token", "expires_at"}` (`Cache-Control: no-store`); the code is not consumed here | 400 `OTP_INVALID`, `OTP_EXPIRED`, `OTP_PURPOSE_MISMATCH` (`errors.otp`); 429; 503 |
+| `POST /api/auth/password/reset/complete` | `reset_token`, `new_password`, `new_password_confirm` | 200 `{"message": "…"}`; **no sign-in** | 400 `PASSWORD_MISMATCH` (`errors.new_password_confirm`); 400 `VALIDATION_FAILED` (`errors.new_password`); 400 `RESET_TOKEN_INVALID` / `RESET_TOKEN_EXPIRED` (`errors.reset_token`); 429; 503 |
+
+The mismatch and strength checks run **before** the token is touched, so a mismatch never consumes it. On success every session of the account ends.
+
+### 6.6 Staff password setup (anonymous)
+`POST /api/auth/password/setup` — body `setup_token`, `new_password`, `new_password_confirm`. Success 200 `{"message": "Password set. Sign in with the new password."}`; **no sign-in**. Errors: 400 `PASSWORD_MISMATCH`, 400 `VALIDATION_FAILED` (`errors.new_password`), 400 `SETUP_TOKEN_INVALID` / `SETUP_TOKEN_EXPIRED` (`errors.setup_token`; a link used on an account no longer pending setup is "invalid"), 429, 503. The link works once and only while the account is `PENDING_PASSWORD_SETUP`.
+
+### 6.7 Own profile: `PATCH /api/auth/profile` — LIVE-PENDING / INTERIM (OD-38; committee decision C-13; owner decisions P-2, P-3 open; P-7 decided)
+Signed in, **participants only** (P-1): a staff account gets 403 `FORBIDDEN`. Other methods: 405. CSRF header required. JSON body; send only the fields to change. The response keeps Team A's field names. Proved by `backend/tests/accounts/test_profile.py`, `test_profile_reverification.py` and `backend/tests_committed/test_profile_concurrency.py`.
+
+| Field | Rule | Effect |
+|---|---|---|
+| `name`, `phone`, `program`, `year` | same rules as signup (5); `program` may be blank; `year` is `"1"`..`"5"` or `"PG"` | **Direct:** applied at once. A value equal to the current one is not a change |
+| `campus` | NMIMS students only; must be an active campus on the Admin list (OD-14) | Direct |
+| `campusOther` | accepted and ignored, as at signup | none |
+| `email` | valid, lower-cased; not already taken (case-insensitive); not your current one | **Held** until the code sent to the **new** address is verified (6.8) |
+| `sap` | NMIMS students only; 8 to 12 digits; not taken; not your current one | **Held** until the code sent to your **registered** (current) email address is verified (6.8; OD-28) |
+| `current` | your current password | required **exactly when** `email` or `sap` is present (P-4, provisional); refused on its own |
+
+- **Not self-editable (P-3, INTERIM):** `institution` and `city` (external applicants), and anything not listed, including `consent`, `role`, `state`, `unique_user_id`. Each is refused 400 `VALIDATION_FAILED`, `errors.<field>` = "This field is not accepted." An external participant that sends `campus` or `sap` gets the same refusal. The Unique User ID never changes.
+- **Who may change what (P-2, INTERIM):** an `ACTIVE` account with security state `NONE` may change anything above. An account in `PENDING_OTP`, `PENDING_APPROVAL` or `REJECTED` may change **direct fields only**; asking for an `email` or `sap` change there is refused 403 `ACCOUNT_NOT_ACTIVE`, `APPROVAL_PENDING` or `APPROVAL_REJECTED` and **nothing in that request is applied**. A restricted security state or a suspended account is refused by the gate (4.1). Whether pending accounts should edit at all (FR-TEAM-11 says details are under Admin review) is the owner's decision.
+- **All or nothing.** If any field is refused, nothing in the request is applied. A request that changes nothing is 400 `VALIDATION_FAILED` ("Change at least one detail.").
+- **Success 200:** `{"ok": true, "account": <same as /me>, "pending": [...]}`. `account.email` and `account.sap` still show the **old** values until the change is confirmed.
+- **`pending` is always present** (`[]` when empty). Each entry: `{"field": "email" | "sap", "purpose": "EMAIL_CHANGE" | "SAP_CHANGE", "value": "<requested new value>", "expires_at": "<ISO 8601>" | null}`. `expires_at` is **`null` until the code has been sent**: the email worker mints the code when it sends (TB-47), so no expiry exists before that, and none is guessed. Once the code is live it is that code's expiry. An entry whose code expired, was used, was cancelled (for example by a suspension) or whose email failed is not listed. `pending` appears in this response and in the verify response; **`/me` does not carry it**, so a client that reloads has no read call for it (see the open questions in 13).
+- **Superseding (P-6):** a second request for the same field replaces the first, and a code sent for the earlier value can no longer confirm the later one. Only the **latest** email works.
+- **Errors:**
+
+| Situation | Status, code | Field |
+|---|---|---|
+| Not signed in | 401 `AUTHENTICATION_REQUIRED` | — |
+| Staff role | 403 `FORBIDDEN` | — |
+| Unknown, inapplicable or non-self-editable field; `current` without `email`/`sap`; body not a JSON object | 400 `VALIDATION_FAILED` | the field |
+| Missing `current` with `email`/`sap` | 400 `VALIDATION_FAILED` | `current` |
+| Wrong `current` | 401 `INVALID_CREDENTIALS` | `current` (counted against the password-change limit and the per-address credential limit; audited as a failed login). Not a session expiry |
+| `email` or `sap` equal to your current one | 400 `VALIDATION_FAILED` | `email` / `sap` ("That is already your email address." / "That is already your SAP ID.") |
+| `email` or `sap` already taken | 400 `VALIDATION_FAILED` | `email` / `sap` (the same message as at signup; counted against the request allowance, so probing spends it) |
+| Pending-state account asking for `email`/`sap` | 403 `ACCOUNT_NOT_ACTIVE` / `APPROVAL_PENDING` / `APPROVAL_REJECTED` | — |
+| Too many wrong passwords, too many code requests (own allowance, separate from the password-reset one), or the per-address limit | 429 `RATE_LIMITED` with `Retry-After` | — |
+| Limit store unavailable | 503 `SERVER_ERROR` | — |
+
+- **Audit (P-7, owner decision 2026-12-09, SD-88):** each applied change is one `identity.profile_changed` record naming the changed fields (`metadata.fields`); no value, old or new, is ever recorded (NFR-PRIV-3). Records of a held email or SAP ID change carry the pending-change id. Codes and passwords are never recorded. The profile and verify responses are unchanged; in the Admin audit list and export (13a), a profile record's `metadata` carries field names, not values.
+- **Known gap (OD-42, medium, OPEN):** no notice is sent to the **old** address when an email change is confirmed, and no session ends. The current password is required and credential emails to the old address are cancelled, but a hijacked session plus the password could move the email silently. A notice needs a new email template, so the owner decides.
+
+### 6.8 Signed-in `POST /api/auth/otp/verify` for a profile change — LIVE-PENDING (OD-28, P-10)
+The same route as the signup verification (6.2); the explicit `purpose` selects the signed-in call. **The anonymous path is unchanged** (`purpose` absent or `SIGNUP_VERIFICATION`, body `email` + `otp`, no session started).
+
+- **Request:** `{"purpose": "EMAIL_CHANGE" | "SAP_CHANGE", "otp": "<6-digit code>"}`. The account comes from the session. **Any other field, `email` included, is refused** 400 `VALIDATION_FAILED` ("This field is not accepted."). CSRF header required.
+- **Where the code goes:** `EMAIL_CHANGE`: to the **new** address. `SAP_CHANGE`: to the **registered** address. If the email changes first, a still-pending SAP ID change is retired (its code went to the old address) and must be requested again (P-5).
+- **Success 200:** `{"ok": true, "account": <same as /me, with the new value>, "pending": [...]}`. **No session ends; no new session starts.** Confirming an email change also cancels queued credential emails to the old address and retires the live reset code and reset token (P-5).
+- **Errors:**
+
+| Situation | Status, code |
+|---|---|
+| Not signed in | 401 `AUTHENTICATION_REQUIRED` |
+| Wrong code, **or no change pending** (the same answer for both), or the code predates the request | 400 `OTP_INVALID` (`errors.otp`) |
+| Right code, too late | 400 `OTP_EXPIRED` |
+| The code belongs to another purpose (a signup or reset code, or the other profile purpose) | 400 `OTP_PURPOSE_MISMATCH` |
+| The new value was taken by someone else after the request | 400 `VALIDATION_FAILED` (`errors.email` / `errors.sap`); the change is retired and the code is spent: request again |
+| Cooling-off lock after repeated wrong codes, or the per-address limit | 429 `RATE_LIMITED` with `Retry-After` |
+| Restricted or suspended account | 403 from the gate (4.1) |
+
+A pending-state account cannot reach this route at all (it is not on the pending-state allowlist, 4.1), which matches the rule that only `ACTIVE` accounts can hold a held change.
+
+## 7. Admin configuration — LIVE
+`GET /api/admin/config` and `PATCH /api/admin/config`. Access: **Admin only** (anonymous 401; any other role 403 `FORBIDDEN`).
+
+- `GET` 200 `{"config": {<the settings>}, "version": <int>}`. Integer settings (23 after slice 4.4a; the later additions are listed in this section's slice notes): `otp_validity_minutes`, `otp_max_failed_verifications`, `otp_cooldown_minutes`, `otp_requests_per_window`, `otp_request_window_minutes`, `setup_link_validity_hours`, `temporary_password_validity_hours`, `reset_token_validity_minutes`, `session_inactivity_staff_minutes`, `session_inactivity_participant_minutes`, `login_failures_per_account`, `login_failures_per_ip`, `login_failure_window_minutes`, `reset_requests_per_account`, `reset_requests_per_ip`, `reset_request_window_minutes`, `signups_per_ip`, `signup_window_minutes`, `id_document_max_bytes`, and (slice 4.2a) `public_reads_per_ip`, `public_image_reads_per_ip`, `public_read_window_minutes` (at most 60), and (slice 4.4a) `redemption_hold_expiry_minutes`.
+- `PATCH` body: `version` (the one you loaded), `reason` (mandatory), and any subset of the settings. Success 200, same body as `GET` with the new `version`.
+- Errors: 400 `VALIDATION_FAILED` (unknown field "Not an editable setting.", non-integer value, value out of range, staff inactivity not shorter than participant, a change of nothing); **409 `VALIDATION_FAILED` with `errors.version`** when the `version` is stale (reload and retry).
+
+**Phase 4.1 additions (festival configuration; additive).**
+- `GET`/`PATCH /api/admin/config`: `config` also carries `festival_start_date`, `festival_end_date` (`"YYYY-MM-DD"` or null), `provisional_timings` (boolean), `festival_name`, `edition`, `theme`, `tagline`, `former_name`, `host`, `city`, `contact_email` (string or null), `social_links` (list of `{label, url}`, https only, at most 12) and `day_labels` (one string-or-null per day). The response also has a derived read-only `days` list of `{day, date, label}`; sending `days` is refused. `day_labels`, when sent, is the full list for the day count the request results in; omitted, labels of remaining days are kept. A span of more than 31 days, an end date without a start date, or a shrink that removes a day a schedule slot references is refused on `festival_end_date`.
+- `GET /api/fest` (public): `{"ok": true, "fest": {name, edition, theme, tagline, former_name, host, city, email, socials, campuses, start, end, provisional, day_count, days}}`. `campuses` is a list of `{id, name}` (active only, display order, name, id): **a list of objects, not of strings**. Signup still matches the campus by name (ignoring case). `days` is `[{day, label, date}]`; with the dates unset `start`, `end` and `day_count` are null and `days` is `[]`. Strong `ETag` from the body, `Cache-Control: no-cache`, 304 on a matching `If-None-Match`.
+- `GET`/`POST /api/admin/campuses`, `PATCH /api/admin/campuses/:id` and the same under `/api/admin/event-categories` (response key `category`): Admin only; no `DELETE` (deactivate with `is_active: false`); `reason` required on every change; a duplicate name (ignoring case) is a 400 on `name`; an unknown id is 404 `NOT_FOUND`. Lists are paginated (FR-API-7) with an optional `active=true|false` filter.
+- **Slice 4.4a (coins; additive).** `config` also carries `coin_expiry_at` (ISO 8601 with an offset, or null meaning no expiry; a naive time is refused) and `redemption_hold_expiry_minutes` (1 to 525,600, default 10). A change is audited with before and after values (FR-TOP-20b); saving a past instant closes coin spending at once.
+- **Slice 4.4b (coins; additive).** `config` also carries `manual_adjustment_approval_threshold`: whole coins from 0 to 1,000,000,000, or null. A JSON integer only (a boolean, float or string is refused). Null means every Coin Manager adjustment waits for an Admin (fail-safe, SD-114 (3)). The value is never shown to a Coin Manager; they learn the outcome from 201 or 202 (section 9f).
+- The `PATCH /api/admin/config` response is the configuration as committed when the response is read (one consistent read, TD-36). It may therefore already include a change another Admin committed just after yours; send its `version` with your next change.
+- **What the API guarantees for published text, and what a consumer must still do (TD-35).**
+  - *Guaranteed:* every text value (information fields, day labels, campus and category names, link labels) is trimmed, length-bounded, never blank, and free of control and format characters (the zero-width joiner and non-joiner excepted, for Indic scripts and emoji sequences) and of line or paragraph separators. Every social-link `url` is an absolute `https://` URL made only of RFC 3986 characters, without the apostrophe: no quotes, `<`, `>`, backslash, backtick or non-ASCII (an internationalised host is given in its `xn--` form), with a DNS host name, a valid port and no credentials.
+  - *Still the consumer's job:* HTML-escape every text value, campus names and labels included; attribute-encode URLs and open external links with `rel="noopener noreferrer"`; escape `<` when embedding the JSON in an inline `<script>`. The guarantees above reduce risk; they are not output encoding.
+
+## 8. Admin accounts — LIVE-PENDING (committee-accepted, C-15, 2026-12-09; owner ratification of SD-81..SD-87 pending)
+Access: Admin, or Event Coordinator **for Volunteers only**, unless stated. Anonymous 401; other roles 403 `FORBIDDEN`. A Coordinator acting on a non-Volunteer: 403 `FORBIDDEN`. Account summary (allowlist, never credentials):
+
+`{"id", "name", "email", "phone", "role", "participant_type", "state", "security_state", "unique_user_id", "created_at", "is_self"}`
+
+`is_self` is computed by the server (the row is the caller's own account) and is present on the admin account rows only; clients must not infer it.
+
+Reasons (suspend, reinstate, role change, force reset, decisions) must be concise and factual and contain no credentials or unnecessary personal information. This is guidance only, not enforced by validation (owner decision SD-93).
+
+| Endpoint | Access | Request | Success | Errors |
+|---|---|---|---|---|
+| `GET /api/admin/accounts` | Admin: all; Coordinator: Volunteers only, whatever the filter | query `role`, `state`, `q` (name, email, SAP, Unique User ID), `page`, `page_size` | 200 list of summaries, oldest first | 400 invalid filter value |
+| `GET /api/admin/accounts/lookup` | Admin, SideQuest Manager, Event Coordinator (the roles that may grant `PROCTOR`); each sees only accounts in its own authority that could be granted `PROCTOR` right now (active; a Volunteer only once approved, OD-31); never the caller | query `q`, required, trimmed, 2 to 100 characters; case-insensitive contains match on name or email, `%` and `_` match literally | 200 `{"ok": true, "results": [{"id", "name", "role", "email"}], "truncated": <bool>}`; ordered by name then id; at most 20 results, `truncated` is true when more matched | 400 `errors.q` missing, too short or too long; 403 `FORBIDDEN` any other role ("Only Admins, SideQuest Managers and Event Coordinators can look up staff accounts."); 401 anonymous |
+| `POST /api/admin/accounts` | Admin: any staff role; Coordinator: `VOLUNTEER` | `name, email, role, phone?` and nothing else (extra fields refused; no password or state can be sent) | 201 `{"account": <summary>}`; the account is `ACTIVE` + `PENDING_PASSWORD_SETUP` and a setup link is emailed | 400 (`errors.email` taken, bad `role`, unknown field); 403 role not creatable by the caller |
+| `POST /api/admin/accounts/:id/suspend` | Admin any account; Coordinator Volunteers | `reason` (mandatory) | 200 `{"account": <summary>}`; ends the target's sessions and revokes its issued credentials | 404; 400 `errors.account` unless `ACTIVE`; 409 `errors.account` last active Admin |
+| `POST /api/admin/accounts/:id/reinstate` | as suspend | `reason` | 200 `{"account"}`; state only, security state and credentials untouched | 404; 400 `errors.account` unless `SUSPENDED` |
+| `POST /api/admin/accounts/:id/role` | **Admin only** | `role` (a staff role), `reason` | 200 `{"account"}`; the target's sessions end, so the role applies from next sign-in. Live permission grants the **new** role cannot hold are revoked in the same transaction (9a, C-3) | 404; 400 (`errors.role` same role or invalid; `errors.account` not a staff account); 409 last active Admin |
+| `POST /api/admin/accounts/:id/credential-setup` | Admin; Coordinator `SETUP_LINK` on Volunteers only | `mechanism`: `SETUP_LINK` or `TEMPORARY_PASSWORD` (nothing else accepted) | see 8.1 | 403 (Coordinator with `TEMPORARY_PASSWORD` or a non-Volunteer); 404; 400 not a staff account or not `ACTIVE`; 409 last active Admin (`SETUP_LINK` on the only one) |
+| `POST /api/admin/accounts/:id/force-password-reset` | **Admin only** | `reason` | 200 `{"account": {"id", "security_state": "FORCE_PASSWORD_RESET"}}`; all sessions end | 404; 400 not a staff account or neither `ACTIVE` nor `SUSPENDED`; **400 `VALIDATION_FAILED` `errors.account`** for an account still `PENDING_PASSWORD_SETUP` (SD-82, LIVE-PENDING: reissue its setup link instead) |
+
+### 8.1 `credential-setup` response contract (SD-68; accepted at Task 9 review)
+Top-level fields, not nested under `account`; the response is `Cache-Control: no-store`.
+- `SETUP_LINK` → `{"ok": true, "mechanism": "SETUP_LINK", "expires_at": null, "validity_hours": <int>}`. **`expires_at` is null by design:** the email worker mints the link when it sends it, so its expiry starts then. `validity_hours` is the window from sending. Clients must handle a nullable `expires_at`.
+- `TEMPORARY_PASSWORD` → `{"ok": true, "mechanism": "TEMPORARY_PASSWORD", "expires_at": "<ISO 8601>", "temporary_password": "<value>"}`. The value is shown **in this response only**.
+- **OD-35 (committee decision C-9, provisional interpretation; owner has not ratified):** `TEMPORARY_PASSWORD` is allowed on an account still pending setup, supersedes the setup link (a queued link email is cancelled) and moves the account to `MUST_CHANGE_PASSWORD`. It departs from the literal wording of FR-RBAC-14d.
+
+## 9. External approval queue — LIVE (Admin only; anonymous 401, other roles 403)
+| Endpoint | Request | Success | Errors |
+|---|---|---|---|
+| `GET /api/admin/accounts/external` | `page`, `page_size` | 200 list, oldest first, **only email-verified applications** (`PENDING_APPROVAL`). Entry: `{"id", "name", "email", "phone", "institution", "city", "year", "program", "state", "submitted_at", "id_document"}`; `id_document` is the download path or `null` | — |
+| `GET /api/admin/accounts/:id/id-document` | — | The file as an attachment (`Content-Type` from the file's own signature, `nosniff`, `no-store`, sandboxed CSP). Not JSON; use a normal authenticated download | 404 `NOT_FOUND` (no such external account or no document; also once the retention rule has deleted it, 89 days after the latest Admin decision, SD-92 / SD-109) |
+| `POST /api/admin/accounts/external/:id/decision` | `decision` (`APPROVE` or `REJECT`), `reason` (mandatory for both) | 200 `{"account": {"id", "state", "unique_user_id"}}`; approval issues the Unique User ID and activates; the applicant is emailed | 404 `NOT_FOUND`; 400 `errors.decision` when the application is not awaiting a decision (decided or reapplied meanwhile) |
+
+## 9a. Permission grants (Task 11) — LIVE-PENDING (committee decisions C-1..C-8; owner ratification of OD-33 and OD-34 pending)
+Named permissions are held by staff accounts through grants. SRS §15.4a, FR-RBAC-3a, FR-RBAC-8, FR-RBAC-9. Anonymous 401; any role other than Admin, SideQuest Manager and Event Coordinator 403 `FORBIDDEN`. The routes are not on any gate allowlist, so a restricted-session or pending-state account gets the gate's 403. Proved by `backend/tests/access/` (`test_grants.py`, `test_grant_scope.py`, `test_grant_scope_schema.py`, `test_revocation_sessions.py`, `test_capabilities.py`, `test_grant_expiry.py`) and `backend/tests_committed/test_grant_concurrency.py` and `test_grant_scope_races.py`.
+
+**Catalogue (C-2):** `PROCTOR`, `SIDEQUEST_MANAGE`, `SIDEQUEST_REVIEW`. `EVENT_MANAGE` is implicit in the Event Coordinator role and is never stored or accepted. Unknown values are refused on `permission`.
+
+| Endpoint | Request | Success | Errors |
+|---|---|---|---|
+| `POST /api/admin/permissions/grant` | `account_id` (integer), `permission`, optional `expires_at` (ISO 8601 with offset, strictly in the future; `null` or absent = no expiry), optional `scope` (9a.1). Nothing else: a `reason` or any other field is refused 400 "This field is not accepted." | **201** `{"ok": true, "grant": {...}}` | below |
+| `POST /api/admin/permissions/revoke` | `grant_id` (integer), optional `reason` (at most 2000 characters) | **200** `{"ok": true, "grant": {...}}` with `status: "REVOKED"` | below |
+| `GET /api/admin/accounts/:id/grants` | query `page`, `page_size` | 200 paginated list (3) of grants, live ones first, then newest first; every status is included | 404 no such account; 403 target outside the caller's authority |
+
+**The `grant` object:** `{"id", "account_id", "permission", "scope", "granted_by", "granted_at", "expires_at", "revoked_by", "revoked_at", "status"}`. `status` is `ACTIVE`, `EXPIRED` or `REVOKED`, computed from the grant row alone. `scope` is `null` or an event (9a.1; the lab-session scope arrives with 4.8, so FR-RBAC-3c stays Partial). `expires_at` is returned in UTC. The grant response is where a non-Admin grantor gets the `id` to revoke with.
+
+**Who may call, and on whom (C-2, C-6; provisional where marked):**
+
+| Caller | May grant and revoke | On which accounts | May list grants of |
+|---|---|---|---|
+| Admin | every permission | any account that may hold it | any account, every permission |
+| SideQuest Manager | `PROCTOR` only | SideQuest Managers, Event Coordinators and Volunteers | those accounts, `PROCTOR` grants only |
+| Event Coordinator | `PROCTOR` only, **always scoped to one of their own events** (9a.1) | **Volunteers only** (provisional) | Volunteers, `PROCTOR` grants only; unscoped grants and grants on their own events |
+
+Who may **hold** a permission: `PROCTOR` goes to a SideQuest Manager, Event Coordinator or Volunteer; `SIDEQUEST_MANAGE` and `SIDEQUEST_REVIEW` go to Event Coordinators only. The holder must be `ACTIVE`; a Volunteer must also have security state `NONE` (OD-31). **No one may grant or revoke their own permissions** (provisional). The acting account must itself be `ACTIVE` with security state `NONE`.
+
+**Errors** (existing codes only; the grant and revoke routes check in this order):
+
+| Situation | Status, code, field |
+|---|---|
+| Not signed in | 401 `AUTHENTICATION_REQUIRED` |
+| Caller's role may not manage permissions | 403 `FORBIDDEN` |
+| Permission not the caller's to grant; own account; target role outside the caller's authority; caller not `ACTIVE` / security state not `NONE` | 403 `FORBIDDEN` |
+| Unknown or non-integer field value, unknown `permission`, `expires_at` not in the future or not a date-time, a field not accepted | 400 `VALIDATION_FAILED` on that field |
+| Target role cannot hold the permission, target not `ACTIVE`, Volunteer not yet approved | 400 `VALIDATION_FAILED`, `errors.account_id` |
+| Target already holds a live grant of that permission (**one live grant per account and permission**, C-4) | 400 `VALIDATION_FAILED`, `errors.permission` |
+| Unknown `account_id` (grant, after the caller's own checks) or unknown `grant_id` (revoke) or unknown account in the grants view | 404 `NOT_FOUND` |
+| The grant is already revoked or has expired | 400 `VALIDATION_FAILED`, `errors.grant_id` |
+
+A non-Admin caller can tell, from 404 versus 403, whether an account or grant exists and its role class (recorded, not changed: it follows from C-6 and the earlier Admin-account precedent).
+
+**Sessions (C-1; OD-33, owner ratification pending):**
+- **Revoking ends every session of the holder** in the same transaction, so the holder's next request is 401 and a replayed cookie is refused. The revoking account's own sessions are untouched.
+- **Granting ends no session**, and **a grant's expiry ends none**: the grant simply stops counting at `expires_at`.
+- A **role change** revokes, in its own transaction, every live grant the new role cannot hold (audited as `access.permission_revoked`); the role change already ends the sessions.
+- For awareness: revoking a grant just made works as a forced sign-out of the holder; and a grant held by a suspended account counts again after reinstatement.
+
+**What counts as held (C-3).** `permissions` on `/me` (6.1) and every server-side check read the same selector on every request, never cached in the session: not revoked, `expires_at` null or later than now, the holder's current role may hold it, the holder `ACTIVE`, and (Volunteer) security state `NONE`. The grants view's `status` is looser (it shows `ACTIVE` for a grant whose holder is suspended); use `/me` for what the signed-in account may do.
+
+**Audit (FR-AUD-1):** `access.permission_granted`, `access.permission_revoked`, and `access.permission_expired` (written by a background sweep about once a minute, actor `SYSTEM`; a lapsed grant is refused at `expires_at` whether or not the sweep has run).
+
+### 9a.1 Grant scope (slice 4.3 CP-6; FR-RBAC-3c; SD-106 (5); plan 4.3 sections 3.9 and 6.4)
+**Request.** `scope` is `null` or absent (platform-wide), or `{"type": "EVENT", "event_id": <positive integer>}`. Nothing else is accepted inside it: an unknown key is 400 `errors["scope.<key>"]` "This field is not accepted.". `type` other than `EVENT` (for example `LAB_SESSION`) is 400 `errors["scope.type"]` "Lab-session scope arrives with SideQuest.". An `event_id` that is not a positive integer is 400 `errors["scope.event_id"]`.
+
+**Response and `/me`.** `grant.scope` and each entry of `/api/auth/me` `permissions[]` (additive) are `null`, or `{"type": "EVENT", "event_id": 12, "event_ref": "EV-…", "title": "…"}`. The grants list carries `scope` too. A grant scoped to an **archived** event confers nothing: it is left out of `/me`, and the grants view still lists it with its status and `effective: false`.
+
+**Rules.**
+- The event must exist, must not be archived and must have SideQuest linkage (`requires_sidequest_linkage`): otherwise 400 `errors["scope.event_id"]` ("There is no such event.", "This event is archived.", "This event does not use SideQuest, so a Proctor scope on it means nothing.").
+- The one-live-grant rule (C-4) is per (account, permission, scope): `errors.permission` "This account already holds this permission." when that exact scope is held. An unscoped grant and one or more scoped grants of the same permission may coexist. The database backs the rule with an exclusion constraint, so two concurrent identical grants give one 201 and one 400 with the same message.
+- **An Event Coordinator's `PROCTOR` grant must be scoped to an event the Coordinator is effectively assigned to.** Without a scope: 400 `errors.scope` "Name one of your events: an Event Coordinator's Proctor grants are always for a single event.". An Admin may grant unscoped or scoped; the SideQuest Manager's rule is unchanged (scoped or unscoped, any event).
+- **Foreign events reveal nothing.** The assignment is checked before anything about the event is read. For any event id the Coordinator is not assigned to (live, draft, archived, non-SideQuest or unknown) the response is the same 403 `FORBIDDEN` with the fixed message "You may grant Proctor only on your own events.", byte-identical, with no title or reference.
+- **Revoking.** An Event Coordinator revokes only a `PROCTOR` grant scoped to an event they are assigned to. A grant scoped to any other event, **and an unscoped grant**, is 403 `FORBIDDEN` "You may revoke Proctor grants only on your own events." (an Admin or SideQuest Manager revokes those). An unknown `grant_id` stays 404. Grants an Event Coordinator made unscoped before 4.3 stay valid.
+- **Who sees what.** The grants list for an Event Coordinator viewer holds unscoped grants and grants scoped to the viewer's own events only; an Admin or SideQuest Manager sees all.
+- **Audit.** `access.permission_granted`, `_revoked` and `_expired` rows of a scoped grant carry the event's `ref` in `event_ref` and a `metadata.scope` of `{"type", "event_id", "event_ref"}`; an unscoped grant's rows have no `scope` key and an empty `event_ref`.
+
+**For server code (not an API).** A grant is read through two selectors: `listed_grants` lists (the grants view and `/me`) and never authorises; `has_permission(account, permission, *, context)` decides, and `context` is required: `NO_CONTEXT` counts only unscoped grants, and an `EventContext` built by `events.scope.grant_context(event)` from an event row read under the caller's lock also counts grants scoped to that event while it is not archived. A request field is never a context.
+
+## 9b. Events (slice 4.3)
+The event endpoints are documented with the slice (plan `docs/phase-4/4.3-EVENTS-CP0-PLAN.md` section 6). One client rule is fixed here (owner decision SD-108 (2)): an event's `description` is **Markdown source**, never HTML, at most 10,000 characters. Clients render it with **raw HTML disabled** (and must not insert it into the page as HTML), so a description cannot carry script. It is stored and returned exactly as sent (line breaks and tabs kept; other control characters refused).
+
+### 9b.1 Public event feed and schedule (slice 4.2b) — LIVE-PENDING (TD-50; SD-113)
+Anonymous, `GET` and `HEAD` only, through the same caching and rate limits as 9d. Plan `docs/phase-4/4.2b-EVENT-FEED-CP0-PLAN.md` section 4.
+
+| Route | Body (after `ok`) |
+|---|---|
+| `GET /api/events` | Paged list (`count, next, previous, results`; 500 per page by default and at most) of event objects, plus `exhibits: [{slug, title, description}]` |
+| `GET /api/events/:slug` | `{event}`. A retired slug answers with the same event and its current `slug` |
+| `GET /api/schedule` | `{provisional, days: [{day, label, date, slots: [{start, end, starts_at, ends_at, venue, note, event: {id, slug, title, category}}]}]}`, the days exactly as in `GET /api/fest` |
+
+- **Event object.**
+  - **Identity:** `id` (the event reference `EV-XXXXXXXX`), `slug`, `parent_exhibit` (`{slug, title}` or null).
+  - **Description:** `title`, `organising_club`, `category`, `description`.
+  - **Participation:** `participation_mode`, `min_team_size`, `max_team_size`.
+  - **Cost and size:** `fee_type`, `fee_amount` (integer paise), `capacity`, `places_remaining`, `base_coin_reward`.
+  - **Schedule:** `slots` (`[{day, date, start, end, starts_at, ends_at, venue, note}]`).
+  - **Eligibility and registration:** `eligibility` (`{participant_types, years, campuses, programmes, prior_events}`), `registration_state`, `registration_open`, `registration_opens_at`, `registration_closes_at`, `roster_lock_at`.
+- **`id`** is stable and never reused. Merge your own editorial content by `slug` (FR-API-18); a slug changes only with an Admin's confirmation (FR-API-19).
+- **Which events.** Only publicly visible events appear (PUBLISHED through SETTLED, not archived). Any other slug is 404, exactly like an unknown one.
+- **Registration.** Use `registration_open` for a "Register" button; `registration_state` says why it is closed. The server decides at submission (FR-CFG-18; slice 4.6a).
+- **Capacity.** `capacity` and `places_remaining` count teams for TEAM events; `places_remaining: 0` means full and null means uncapped. Places held by unpaid orders are counted from slice 4.6a.
+- **Times.** `start` and `end` are festival-local `HH:MM`; `end: null` means "onwards". `starts_at`, `ends_at` and every timestamp are ISO 8601 with `+05:30`.
+- **Markdown.** An event's and an exhibit's `description` are Markdown source (SD-108 (2), SD-113): render with raw HTML disabled. Links are `https` or `mailto`, and there are no images. Every other text field is plain text.
+- **Eligibility.** Every listed constraint applies; an empty list or null means no restriction of that kind. `prior_events` lists only announced events, so it can be shorter than the real requirement.
+- **Speakers** of an event come from `GET /api/speakers?event=<slug>` (9d).
+- **Parameters.** Only `page` and `page_size` are read. `format` and `Accept` are answered by the framework before the view (an unknown format is 404, an unacceptable `Accept` 406).
+
+## 9c. Email templates and the email log (slice 4.7a) — LIVE-PENDING (TD-46; SD-110, SD-111)
+Admin only (`CONFIGURE_PLATFORM` for templates, `VIEW_FULL_AUDIT` for the log); anonymous 401, every other role 403. Not part of Team A's contract. Plan `docs/phase-4/4.7a-EMAIL-TEMPLATES-CP0-PLAN.md` section 6.
+
+| Route | Notes |
+|---|---|
+| `GET /api/admin/email-templates` | Every registered template, in registry order: `key, label, trigger, kind (CREDENTIAL, SECURITY or NOTICE), version, source (BUILT_IN, ADMIN or RESET), valid, changed_at, changed_by` |
+| `GET /api/admin/email-templates/:key` | Placeholders, `rules` (text lines), `built_in {subject, body}`, and `current {version, source, subject, body, valid, problems, changed_at, changed_by, reason}`. `current` always carries the effective text; `problems` is `{field: message}` |
+| `PUT /api/admin/email-templates/:key` | `{version, subject, body, reason}`; a stale `version` or a lost race is `409 VALIDATION_FAILED` with `errors.version`; an unchanged text is `400` "The request changes nothing." |
+| `POST /api/admin/email-templates/:key/reset` | `{version, reason}`: back to the built-in text, as a new version. A template already on its built-in text refuses it as a no-op |
+| `POST /api/admin/email-templates/:key/preview` | `{subject, body}`: the same checks as a save (same `400` errors), rendered with fixed sample values. Writes nothing, sends nothing, mints nothing |
+| `GET /api/admin/email-templates/:key/versions` | The history, newest first; versions are never changed or deleted |
+| `GET /api/admin/email-log` | Every email, newest first. Filters: `template`, `state` (`PENDING`, `SENT`, `FAILED`), `trigger`, `recipient` (exact, ignoring case), `account`, `correlation_id`, `from`, `to` (as in 13a). Rows carry `template_version` (null: the built-in text, or never rendered). No body is ever stored |
+
+- **Template language.** `{{ name }}` only, one pass, from each template's placeholder list; nothing is evaluated, and HTML is sent as typed in a plain-text email (SD-110 (2)).
+- **Guards.** Credential templates (the three code emails and the staff setup link) need their code or link exactly once, in the body only; credential and security templates (the password-changed alert) refuse links, domain names, `@` signs and IP addresses; credential templates refuse runs of four or more digits. A stored name holding a link or such a digit run is left out of every email.
+- **Fallback.** If a stored text fails the running release's checks, the built-in text is sent and the template shows `valid: false`.
+
+## 9d. Public content: sponsors, speakers, FAQ (slice 4.2a); events and schedule (slice 4.2b, 9b.1) — LIVE-PENDING (TD-48, TD-50; SD-112, SD-113)
+Anonymous, `GET` and `HEAD` only; only active sponsors and speakers and published FAQ entries are ever returned. Public payloads carry no internal ids. Plan `docs/phase-4/4.2a-CONTENT-CP0-PLAN.md` section 6.2.
+
+| Route | Body (after `ok`) |
+|---|---|
+| `GET /api/sponsors` | `tiers: [{name, description, sponsors: [{name, website_url, logo}]}]`, tiers and sponsors in the Admin's display order; empty tiers omitted |
+| `GET /api/speakers?kind=SPEAKER\|JUDGE&event=<slug>` | Paged list (`count, next, previous, results`; 500 per page by default and at most): `{kind, name, title, organisation, biography, photo, event: {slug, title} \| null, session_title, session_time}`. The event and session fields are null unless the linked event is publicly visible |
+| `GET /api/faq?category=` | Paged list as above: `{question, answer, keywords, category}` in display order; `keywords` keep their stored order |
+| `GET /api/content/images/:name` | The image bytes (`image/png` or `image/jpeg`); `logo` and `photo` above are `{url, width, height}` or null, with `url` a path on this API |
+
+- **Markdown.** A FAQ `answer` and a speaker `biography` are **Markdown source** (SD-112 (1), SD-108 (2) rules): render with **raw HTML disabled**, never insert as HTML. Links are `https` or `mailto` only. Every other text field (names, titles, a tier description, a FAQ question and category, keywords) is **plain text**: show it as text, never as Markdown or HTML.
+- **Caching.** Every JSON response has a strong `ETag` and `Cache-Control: no-cache`: send `If-None-Match` and a `304` means unchanged. Images are `public, max-age=3600` with an ETag, so a removed image can stay in a browser for up to an hour. A response that sets a cookie is always `private, no-store`.
+- **Images** are re-encoded from PNG or JPEG with metadata removed; they carry `X-Content-Type-Options: nosniff` and a sandbox Content-Security-Policy, and may be used cross-origin in `<img>`.
+
+## 9e. Coins: a participant's own balance and history (slice 4.4a) — LIVE-PENDING (TD-52; SD-114, SD-115)
+Signed-in participants only (`VIEW_OWN_COINS`); anonymous 401; any other role 403 `FORBIDDEN`; GET only. Each route answers only about the caller: neither takes an id. Plan `docs/phase-4/4.4-LEDGER-CP0-PLAN.md` section 7.
+
+| Route | Body (after `ok`) |
+|---|---|
+| `GET /api/coins/balance` | `confirmed_balance`, `active_holds`, `available_balance`, `coin_expiry_at` (ISO 8601 with `+05:30`, or null), `spending_closed` (boolean). A participant with no coins yet gets zeros |
+| `GET /api/coins/history?page=&page_size=` | Paged list (50 a page by default, at most 200), newest first: `{transaction_id, type, effect, amount, balance_change, balance_after, available_after, shortfall, linked_transaction_id, source_type, created_at}` |
+
+- **Spend only what is available.** Offer `available_balance` for spending, never `confirmed_balance`: coins under an active hold (a pending prediction stake or redemption) are part of the balance but cannot be spent (SD-114 (1)).
+- **Expiry.** Show `coin_expiry_at` when it is not null (FR-TOP-21). When `spending_closed` is true, new spending is refused; holds placed before the cut-off still complete (SD-114 (2)).
+- **`effect`** is one of `CREDIT`, `DEBIT`, `HOLD`, `SETTLE`, `RELEASE`, `NONE`. A `HOLD` reserves coins without moving the balance; `SETTLE` spends them; `RELEASE` returns them. Amounts are whole coins.
+- **No internal ids, keys or actors** appear. Vendor settlement records are not shown. A `reason` field may be added later (additive, section 14).
+- **`reason`** (since slice 4.4b, SD-116): on a manual credit or debit, an adjustment, a reversal or a top-up reversal, the text staff wrote for the participant; null on every other row. Display it as plain text (escape it). A rejection or cancellation note, or an Admin comment, never appears.
+- **Account state.** A participant who is not ACTIVE keeps their balance and can read it; while not active they cannot spend or earn rewards for their own actions, though batch payouts and staff corrections still arrive (SD-115).
+
+## 9f. Coins: staff adjustments, approvals and reversals (slice 4.4b) — LIVE-PENDING (TD-54; SD-114, SD-116)
+Staff only: anonymous 401; a role without the route's capability 403 `FORBIDDEN`, judged before any lookup, so an unknown reference also answers 403. Capabilities: `VIEW_COIN_LEDGER` and `ADJUST_COINS` are Admin and Coin Manager; `APPROVE_COIN_ADJUSTMENTS` is Admin only. Plan `docs/phase-4/4.4b-ADJUSTMENTS-CP0-PLAN.md` section 6. No rate limit, as for the other staff routes.
+
+| Route | Capability | Body | Success |
+|---|---|---|---|
+| `POST /api/admin/coins/adjust` | `ADJUST_COINS` | `unique_user_id`, `kind` (`MANUAL_CREDIT`, `MANUAL_DEBIT` or `ADJUSTMENT`), `amount` (whole coins), `reason`, `direction` (`CREDIT` or `DEBIT`, `ADJUSTMENT` only), `linked_transaction_id` (`ADJUSTMENT` only: the entry it corrects) | **201** applied at once; **202** waiting for an Admin. Body `{request, replayed}` |
+| `GET /api/admin/coins/adjustments?state=&kind=&page=&page_size=` | `ADJUST_COINS` | — | Paged request rows, newest first |
+| `GET`/`POST /api/admin/coins/reversals` | `ADJUST_COINS` | POST: `transaction_id` (the entry to reverse), `reason` | GET: paged request rows (`?state=`). POST: 201 or 202 as above |
+| `POST /api/admin/coins/{adjustments,reversals}/:id/approve` | `APPROVE_COIN_ADJUSTMENTS` | `note` (optional, staff only) | 200 `{request, replayed}`; the entry is posted |
+| `POST /api/admin/coins/{adjustments,reversals}/:id/reject` | `APPROVE_COIN_ADJUSTMENTS` | `reason` (staff only) | 200 |
+| `POST /api/admin/coins/{adjustments,reversals}/:id/cancel` | `ADJUST_COINS`, the requester only | `reason` (staff only) | 200 |
+| `GET /api/admin/coins/participants/:unique_user_id` | `VIEW_COIN_LEDGER` | — | `{participant, balance, holds, open_requests}` |
+| `GET /api/admin/coins/participants/:unique_user_id/history` | `VIEW_COIN_LEDGER` | — | Paged staff history rows, newest first |
+| `GET /api/admin/coins/entries/:transaction_id` | `VIEW_COIN_LEDGER` | — | One staff history row plus `participant`, `reversible`, `not_reversible_because`, `reversal_request`, `preview` (informational; approval judges again) |
+
+- **Idempotency.** Every `adjust` and reversal `POST` needs an `Idempotency-Key` header: 8 to 64 letters, digits, hyphens or underscores. Retrying the same body with the same key returns the original request with `replayed: true` and its original status; the same key with a different body is 409 `VALIDATION_FAILED` with `errors.idempotency_key`.
+- **Unknown fields are refused** (400 `VALIDATION_FAILED`, "Not a field of this request."), so a misspelt field never silently does nothing.
+- **Approval (SD-114 (3)).** Only a Coin Manager's requests wait for an Admin (202): every reversal, and an adjustment whose amount is above the Admin-set threshold or when no threshold is set. An Admin's own adjustment or reversal applies at once (201). Nobody decides their own request (403), and only the requester may cancel one (403 otherwise).
+- **Request row** (`request`): `{id, kind, participant {unique_user_id, full_name, state}, amount, direction, linked_transaction_id, target_transaction_id, reason, state (PENDING_APPROVAL, APPLIED, REJECTED, CANCELLED), approval_required, requested_by {name, role_at_request, still_permitted}, created_at, decided_by, decided_at, decision_reason, transaction_id, shortfall}`. `still_permitted` false flags a requester who was demoted or suspended since; an Admin can still decide the request.
+- **Staff history row:** the participant's 9e row plus `direction`, `held_after`, `reason`, `actor {type, name}`, `correlation_id`, `hold`, `reversed_by`, `request`. Public references only: no idempotency key, raw source id or threshold ever appears.
+- **Reversal clamp (SD-114 (5)).** Reversing a credit the participant has partly spent takes what is available and records the rest as `shortfall`; the balance never goes negative.
+- **Errors.** 400 `VALIDATION_FAILED` (a field missing or malformed; `errors` per field). 404 `NOT_FOUND` (unknown participant, entry or request). **409** with `errors.state` when the request is no longer PENDING_APPROVAL (refetch the list); with `errors.transaction_id` when the entry cannot be reversed (a reversal, a top-up or expiry entry, an entry that moved no coins, already reversed, or a reversal already waiting); with `errors.linked_transaction_id` when the linked entry belongs to someone else or moved no coins; and `INSUFFICIENT_COINS` (`errors.amount`) for a debit larger than the available balance. 503 with `Retry-After` on a database timeout.
+- **Reasons.** The request's `reason` is the text the participant sees on the entry in their coin history (SD-116); show staff "The participant sees this reason" beside the field. Rejection and cancellation reasons and approval notes are staff-only.
+
+## 10. Emails — what users experience
+- **Only the latest** setup link or code works (SD-81, LIVE-PENDING). Requesting a new signup code, reset code or setup link, setting a password, changing security state, or suspending the account makes any earlier, still-unsent or already-sent credential for that purpose stop working. Clients should tell users to use the **newest** email and not to request repeatedly.
+- Codes and links are minted when the email is sent, not when requested, so an email may arrive a moment after the `200`. Two credential emails in quick succession may be delayed by up to one sweep interval (SD-86, operational).
+- A reset code is sent only to the registered address of an `ACTIVE` account that is not pending setup. A code issued before an account was suspended or moved to pending setup stops working.
+- A reset request is re-checked under the account lock before its code is queued, so a request that races a suspension sends nothing (OD-36 closed by committee decision C-10, 2026-12-09; LIVE-PENDING).
+- An Admin can change the wording of any email (FR-CNT-15). An edit applies at **send** time, so an email queued before the edit is sent with the new text; the email log records which version was used (4.7a ET-15).
+
+## 11. Rate limits and availability — LIVE
+- Limits are Admin-configurable (7) and fixed-window; `Retry-After` is the seconds left. Scopes: login failures (per address and per account), signups (per address), signup/reset code requests (per account), reset requests (per address and per account), failed code/token checks (per address), wrong current password (per account; also on a profile email/SAP change, 6.7), profile code requests (per account, their own allowance), and a cooling-off lock after repeated wrong codes (per account and purpose; an unknown identifier is locked the same way, so a lock never reveals whether an account exists).
+- If the limit store is unavailable the endpoint answers **503 `SERVER_ERROR`**; it never silently allows the request. Retry later.
+- **Public content (9d, and the event feed of 9b.1) is the one exception (SD-112 (3)).** Its reads are limited per address in two scopes, JSON reads and images (Admin-configurable; IPv6 counted per /64). If the limit store is unavailable, public reads are **served without counting** rather than refused; every other scope stays as above.
+- **"Per address"** means the caller's network address as seen by the platform's own trusted proxies (`TF_TRUSTED_PROXY_COUNT`, AUD-02); an `X-Forwarded-For` value sent by the client is never trusted. If your site relays API calls through its own server, every user shares that server's address and its per-address allowance (OD-04 note). Until OD-04 is decided, the API assumes browsers call it directly; a server-side relay needs an owner decision (OD-04).
+
+## 12. Items not final (decision dependencies)
+| Item | Decision | State |
+|---|---|---|
+| Stale credential emails; only the latest works (10) | SD-81 | Implemented; owner acceptance pending |
+| Force reset refused for pending-setup accounts (8) | SD-82 | Implemented; owner acceptance pending |
+| `TEMPORARY_PASSWORD_EXPIRED` under any security state (6.3) | SD-83 | Implemented; owner acceptance pending |
+| Change-password matrix incl. `PASSWORD_SETUP_PENDING`, `ACCOUNT_NOT_ACTIVE`, `errors.next` (6.4) | SD-84 | Implemented; owner confirmation pending |
+| Concurrent duplicate → field error; other integrity faults → 500 (6.2) | SD-87 | Implemented; owner acceptance pending |
+| Admin accounts endpoints (8) and suspension/role/last-Admin behaviour | SD-70..SD-80, Task 10 | Decided at CP-0; committee-accepted (C-15, 2026-12-09); owner ratification pending |
+| Campus list and free-text "Other" (6.2) | OD-14, SD-54 | OPEN (interim) |
+| Cookie domain, production `SameSite`, CORS, origins (2) | OD-04 | OPEN |
+| Permission revocation and open sessions: an explicit revocation ends the target's sessions; a grant or an expiry does not (2, 9a) | OD-33 | Committee decision C-1 (2026-12-09); owner ratification pending (grant and revoke fully supported by the SRS; expiry provisional) |
+| Permission catalogue (`PROCTOR`, `SIDEQUEST_*`), who grants and holds, one live grant per account and permission, no self-grant, Event Coordinator limited to Volunteers (9a) | OD-34, C-2, C-4 | Committee decisions (2026-12-09); owner ratification pending. The Event Coordinator limit, the self-grant ban and the one-live-grant rule are provisional. Consequence: extending a shift means revoke then grant again, and the revoke signs the holder out |
+| Grant endpoint shapes and the grants view open to SideQuest Managers and Event Coordinators for `PROCTOR` (9a) | C-6 | Committee decision; fully supported by the SRS and the CP-0 plan |
+| Effective-permission rule and revocation on role change (9a) | C-3 | Committee decision, provisional (defence in depth) |
+| Temporary password on a pending-setup account (8.1): allowed; it supersedes the setup link | OD-35 | Committee decision C-9, provisional interpretation (2026-12-09) |
+| Reset code after suspension/reinstatement (10) | OD-36 | Closed by a code fix (C-10, 2026-12-09) |
+| Pending-state allowlist omits OTP verify/resend and external resubmission (4.1): unchanged; log out first | OD-37 | **OPEN.** Owner decision required for any change (C-11); the security auditor's per-state alternative is recorded |
+| Activating OTP verification leaves the account's other pending sessions alive (4.1) | OD-41 | OPEN; low; debt, not implemented |
+| Profile P-1, P-4..P-6, P-8..P-10 (6.7, 6.8) | OD-38, C-13 | Committee decisions; owner ratification pending |
+| Profile P-2 (who may change email/SAP; pending states edit direct fields), P-3 (`institution` and `city` not self-editable) | OD-38 | **INTERIM; owner decision required.** Each may change; P-3 narrows FR-TEAM-50 |
+| Profile P-7: the audit names the changed fields, never their values (6.7) | OD-38, SD-88 | **Owner decision (2026-12-09)**, after audit finding AUD-01 |
+| No notice to the old address when an email change is confirmed (6.7) | OD-42 | **OPEN**; medium; owner decides (new email template) |
+| Audit read endpoint decisions P-1..P-8 (13a), incl. a date-only `to` covering the whole Kolkata day (C-16) | OD-39, C-14, C-16 | Committee decisions; owner ratification pending. The Tested status of FR-AUD-4/5 rests on committee, not owner, resolutions |
+| Per-account limit on reapplication password checks (6.2): a refused resubmission with a taken email counts as a failed login for that account | OD-40 | Committee decision C-12 / C-12a (2026-12-09); C-12a provisional |
+| Approved public-route list (4.2) | C-17 | Committee ruling; pins existing behaviour |
+| Resend answer time not equalised (6.2) | C-19 | Known gap; no floor built; not an SRS requirement |
+| Validation-bypass test (AT-SEC-02) | C-20 | Deferred |
+
+## 13. Planned — not available yet (no shapes are promised)
+The auth, Admin account, approval, configuration, permission-grant (9a), profile (6.7, 6.8) and audit-reading (13a) endpoints are built and are described above. Only the items below are not.
+
+| Area | Status |
+|---|---|
+| Registration, payments, coin spending (balance and history are 9e), teams, results and every other SRS §15 endpoint not described above | Phase 4+ |
+| `Idempotency-Key` on registration submission, payment initiation, redemption confirmation and result import (FR-API-6) | Phase 4 |
+| `CHECKOUT_BLOCKED` extra field `blocking: [{event, code, message}]` (FR-API-20a) | Phase 4 |
+
+**Open questions for Team A integration:**
+- The external-signup field names (`institution`, `city`, `id_document`) and the campus list need comparing with Team A's form.
+- Whether Team A's UI can route on `state` and `security_state` as in 4.
+- How the site will complete OTP verification before sign-in (OD-37).
+- Whether the profile screen needs a way to **re-read** the `pending` list after a reload; today only the `PATCH` and verify responses carry it (6.7). No endpoint is promised.
+- The profile rules marked INTERIM (6.7) and OD-42 may change.
+
+**Team A critical path (SRS §15.7 items 10 and 11; FR-API-31 names items 1, 2, 3 and 10 as the launch-critical set).** Work in this order; everything below is LIVE or LIVE-PENDING except where marked:
+1. `GET /api/auth/me` on load (CSRF cookie, then session state), with `credentials: "include"` and `X-CSRFToken` on every `POST` (2).
+2. **Item 10, two signup paths:** `signup/nmims` (JSON) or `signup/external` (multipart with `id_document`), then `otp/verify` **before** signing in, then `login` (6.2, 6.3). Handle `PENDING_APPROVAL` for external applicants (4).
+3. **Item 11, authentication:** `login`, `logout`, the password-change and the forgotten-password flow (6.3 to 6.5); the `{ok, error, field}` shape is preserved on `/api/auth/*` (3), so `src/lib/auth.js` stays a single-file change.
+4. After that: the profile screen (6.7, 6.8; INTERIM). Registration, teams, payments and the other items (1, 2, 3) wait on Phase 4 endpoints that do not exist yet (this list is not a promise of their shapes).
+
+## 13a. Audit reading (Task 13) — LIVE-PENDING (OD-39, C-14, C-16)
+| Route | Who | Notes |
+|---|---|---|
+| `GET /api/admin/audit` | Admin | Full history, paged newest first (`created_at`, then id). Filters: `actor` (account id, `SYSTEM` or `ANONYMOUS`), `participant`, `action`, `module`, `correlation_id`, `from`, `to` |
+| `GET /api/admin/audit/export` | Admin | Same filters; CSV (UTF-8 with BOM, every field quoted, oldest first). Each export is itself audited (`audit.exported`) |
+| `GET /api/audit/mine` | Every role | Own actions only; `from`, `to` and paging only. No metadata or source address; no internal account ids; a target id is withheld unless its type is allowlisted (none in Phase 2) |
+
+- **Dates.** `from` and `to` take an ISO 8601 date (an Asia/Kolkata day) or a datetime with an offset. A date-only `from` is 00:00 Kolkata of that day, inclusive. A date-only `to` means **through the end of that Kolkata day**. `from=D&to=D` is all of day D, and date chunks (`to=D`, then `from=D+1`) neither overlap nor leave a gap. A datetime `to` is an exclusive instant. In a URL a `+` in an offset must be percent-encoded as `%2B` (a bare `+` is read as a space and refused with a message that names `%2B`), or write `Z`. A `from` later than `to` is refused on `from`. Response timestamps (`created_at`) carry the Asia/Kolkata offset.
+- **Strict parameters.** An unknown parameter is refused "This field is not accepted.", and any parameter sent more than once is refused "Send this parameter only once.", each `400 VALIDATION_FAILED` keyed by that parameter. `page` and `page_size` are always allowed. `/api/audit/mine` accepts only `from`, `to` and paging.
+- **Row shape.** `/api/admin/audit`: `audit_id, created_at, actor {id, role, permission}, participant {id, unique_user_id} | null, event_ref, target {type, id} | null, terminal_ref, action, module, reason, previous_status, new_status, correlation_id, source_address, metadata`. `/api/audit/mine`: the same without `metadata`, `source_address`, `actor.id` or `participant.id` (the participant appears by Unique User ID); `target.id` is `null` for every target type in Phase 2.
+- **CSV safety.** Cells that would start a spreadsheet formula (after leading whitespace and invisible format characters, and allowing full-width or small-form variants of `= + - @`) are prefixed with `'`.
+- **Export cap.** An export over the row cap is refused (`400`; narrow `from`/`to`). Known limitation: rows sharing one timestamp cannot be split by a date range, so more same-timestamp rows than the cap cannot be exported.
+- Debt, not built: the export is a plain `GET` with no rate limit; `created_at` is trusted as stored.
+
+## 14. Change policy
+- **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.
+- **A breaking change needs an SRS change** and is announced to Team A first. Anything marked LIVE-PENDING or OPEN above may change before it is final; the owner decides when this draft is shared.

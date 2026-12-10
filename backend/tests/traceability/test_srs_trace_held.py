@@ -1,0 +1,102 @@
+"""The owner's "held at Partial" list in scripts/srs_trace.py (Task 9 review, 2026-12-08).
+
+A requirement whose own text reaches beyond its SRS acceptance tests can be held at Partial by an explicit,
+reasoned entry; it is never reported Tested while held, and an entry naming an unknown ID fails `check`.
+"""
+
+from __future__ import annotations
+
+
+def test_a_held_requirement_is_never_reported_tested(srs_trace):
+    cit = srs_trace.Citations(full={"AT-1": ["f"], "R": ["f"]}, infra={}, unknown=[], bad_scopes=[])
+    status = srs_trace.requirement_status
+    assert status("R", ["AT-1"], cit, held={}) == "Tested"
+    assert status("R", ["AT-1"], cit, held={"R": "reason"}) == "Partial"
+    assert status("R", [], cit, held={"R": "reason"}) == "Partial"
+    assert status("Q", [], cit, held={"R": "reason"}) == "Pending"  # holding never adds evidence
+
+
+def test_the_default_table_is_the_one_in_force_when_an_entry_is_added(srs_trace, monkeypatch):
+    """Whatever the table holds today, an entry added by an owner decision must hold the requirement."""
+    cit = srs_trace.Citations(full={"AT-1": ["f"], "R": ["f"]}, infra={}, unknown=[], bad_scopes=[])
+    assert srs_trace.requirement_status("R", ["AT-1"], cit) == "Tested"
+    monkeypatch.setattr(srs_trace, "HELD_PARTIAL", {"R": "Owner decision: reason"})
+    assert srs_trace.requirement_status("R", ["AT-1"], cit) == "Partial"
+
+
+def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(srs_trace, srs_doc):
+    """FR-RBAC-14m's hold ended with T10-E (SD-69); NFR-SEC-2's ended with the Task 14 trigger walk (C-18);
+    FR-RBAC-3d (the scope columns, Phase 4.3 / 4.8) is held; FR-TEAM-50's ended with SD-101 (OD-38 decided);
+    NFR-SEC-8 is held until the Phase 4 rate-limited endpoints exist."""
+    assert set(srs_trace.HELD_PARTIAL) == {
+        "FR-RBAC-3d",
+        "FR-TEAM-3",
+        "FR-TEAM-9",  # conditional gender field (TD-24), with FR-TEAM-3
+        "FR-TEAM-18",
+        "NFR-SEC-5",  # held until the Phase 7 deployment check (SD-96 / R-1)
+        "NFR-SEC-8",
+        # 4.3 (deliberate addition, plan §1 and H M-4): proven for the 4.3 routes and the Admin schedule API
+        # only; later slices re-prove them.
+        "FR-RBAC-6",
+        # 4.2b (deliberate change, plan §10.1, EF-16): FR-API-14 left this set. Its own hold condition was
+        # met: the public schedule re-proves AT-CFG-08 (tests/events/test_public_schedule.py).
+        # 4.15a (deliberate addition, plan RT-13): the retention jobs are built, but export, purge and the
+        # Admin-configurable period are 4.15b (SD-94).
+        "NFR-PRIV-3",
+        # 4.7a (deliberate addition, plan ET-19): five of FR-CNT-13's 18 trigger rows have templates; the rest
+        # arrive with their slices (`FR_CNT_13_TRIGGERS`).
+        "FR-CNT-13",
+        # 4.2a (deliberate addition, plan §1, CS-22), reworded by 4.2b (EF-16): the sponsors, speakers, FAQ,
+        # festival information, event feed and schedule are served, but announcements (4.7b) are not yet;
+        # FR-API-10 needs announcements and load evidence (AT-SYS-04, Phase 6).
+        "FR-CNT-1",
+        "FR-CNT-2",
+        "FR-API-10",
+        # 4.4a (deliberate addition, plan §12.2, LG-23 and review M-7): FR-LDG-8 and FR-TOP-17 (each consumer
+        # slice must re-prove "one transaction" and the sweep's timestamp), and FR-TOP-19b (its portal clause
+        # is proven by Vitest, which srs_trace does not read). 12 -> 15 holds.
+        "FR-LDG-8",
+        "FR-TOP-17",
+        "FR-TOP-19b",
+        # Deliberate addition (4.4b plan section 1 and review M-3): FR-LDG-18 and FR-RBAC-4 (their text
+        # reaches past what 4.4b builds), and FR-RBAC-5 and FR-LDG-17 (slices 4.8 and 4.11a add reversal
+        # paths). 15 -> 19 holds.
+        "FR-LDG-18",
+        "FR-RBAC-4",
+        "FR-RBAC-5",
+        "FR-LDG-17",
+    }
+    assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
+    assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)
+
+
+def test_the_held_acceptance_test_table_is_the_aud_08_list_and_names_only_defined_tests(srs_trace, srs_doc):
+    """AUD-08: AT-RBAC-20 needs scope (Phase 4.3 / 4.8); AT-SEC-07 is not held. AT-SEC-01 is held until the
+    Phase 7 deployment check (SD-96 / R-1)."""
+    # Deliberate change (4.4a plan §12.2, review M-7): AT-PAY-09 (no business event exists until 4.6b) and
+    # AT-TOP-11b (the portal warning is proven by Vitest, which srs_trace does not read) join the hold.
+    assert set(srs_trace.HELD_PARTIAL_ATS) == {"AT-RBAC-20", "AT-SEC-01", "AT-PAY-09", "AT-TOP-11b"}
+    assert all(srs_trace.HELD_PARTIAL_ATS.values())
+    assert set(srs_trace.HELD_PARTIAL_ATS) <= set(srs_doc.ats)
+
+
+def test_a_held_acceptance_test_is_capped_at_partial_and_holds_its_requirement_back(srs_trace):
+    cit = srs_trace.Citations(full={"AT-1": ["f"], "AT-2": ["f"]}, infra={}, unknown=[], bad_scopes=[])
+    held_ats = {"AT-1": "reason"}
+    assert srs_trace.at_status("AT-1", cit, held_ats={}) == "Tested"
+    assert srs_trace.at_status("AT-1", cit, held_ats=held_ats) == "Partial"  # a full-scope test cites it
+    assert srs_trace.at_status("AT-2", cit, held_ats=held_ats) == "Tested"  # others are unaffected
+    assert srs_trace.at_status("AT-3", cit, held_ats=held_ats) == "Pending"  # holding adds no evidence
+    status = srs_trace.requirement_status
+    assert status("R", ["AT-1"], cit, held={}, held_ats={}) == "Tested"
+    assert status("R", ["AT-1"], cit, held={}, held_ats=held_ats) == "Partial"
+    assert status("R", ["AT-1", "AT-2"], cit, held={}, held_ats=held_ats) == "Partial"
+    assert status("R", ["AT-2"], cit, held={}, held_ats=held_ats) == "Tested"
+
+
+def test_the_default_acceptance_test_hold_applies_when_an_entry_is_added(srs_trace, monkeypatch):
+    cit = srs_trace.Citations(full={"AT-1": ["f"]}, infra={}, unknown=[], bad_scopes=[])
+    assert srs_trace.at_status("AT-1", cit) == "Tested"
+    monkeypatch.setattr(srs_trace, "HELD_PARTIAL_ATS", {"AT-1": "reason"})
+    assert srs_trace.at_status("AT-1", cit) == "Partial"
+    assert srs_trace.requirement_status("R", ["AT-1"], cit, held={}) == "Partial"

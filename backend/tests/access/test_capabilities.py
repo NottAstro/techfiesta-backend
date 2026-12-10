@@ -1,0 +1,93 @@
+"""The capability table against SRS §2.4, and the swap that must change no route's access (Task 11, C-8)."""
+
+from __future__ import annotations
+
+import pytest
+
+from apps.access.capabilities import CAPABILITY_ROLES, Capability, role_has
+from apps.accounts.models import Role
+from tests.access.helpers import signed_in, staff
+
+pytestmark = pytest.mark.django_db
+
+ADMIN, COIN, SQM, EC, VOL, VENDOR, PART = (
+    Role.ADMIN,
+    Role.COIN_MANAGER,
+    Role.SIDEQUEST_MANAGER,
+    Role.EVENT_COORDINATOR,
+    Role.VOLUNTEER,
+    Role.VENDOR,
+    Role.PARTICIPANT,
+)
+
+# Each row is read off §2.4 ("Y" columns of the matrix) for the Phase 2 capabilities.
+SRS_2_4 = {
+    Capability.CREATE_STAFF_ACCOUNT: {ADMIN},  # "Create staff accounts"
+    Capability.MANAGE_VOLUNTEERS: {ADMIN, EC},  # "Add / remove Volunteers"
+    Capability.APPROVE_EXTERNAL: {ADMIN},  # "Approve external participants"
+    Capability.GRANT_PROCTOR: {ADMIN, SQM, EC},  # "Grant / revoke Proctor permission"
+    Capability.GRANT_ANY: {ADMIN},  # §15.4a: every grantable permission
+    Capability.ISSUE_CREDENTIALS: {ADMIN, EC},  # SD-79: EC reissues Volunteer setup links
+    Capability.CONFIGURE_PLATFORM: {ADMIN},  # "Configure festival calendar" and the other Admin-only rows
+    Capability.VIEW_FULL_AUDIT: {ADMIN},  # "View full audit log"
+    Capability.VIEW_OWN_HISTORY: {ADMIN, COIN, SQM, EC, VOL, VENDOR, PART},  # "View own action history"
+    # Deliberate change (4.3 plan §12.1, E-23): the four event capabilities.
+    Capability.MANAGE_EVENTS: {ADMIN},  # "Create / delete events", "Edit event parameters"
+    Capability.VIEW_EVENTS: {ADMIN, EC},  # the Coordinator sees assigned events only (service-level scope)
+    Capability.EDIT_EVENT_SCHEDULE: {ADMIN, EC},  # SD-103 O-2: slots and venues of assigned events
+    Capability.ASSIGN_EVENT_STAFF: {ADMIN, EC},  # FR-REG-25: a Coordinator assigns Volunteers on own events
+    # Deliberate change (4.2a plan §12.1, CS-19): "Manage sponsors / speakers" and "Manage FAQ" are Admin
+    # only.
+    Capability.MANAGE_CONTENT: {ADMIN},
+    # Deliberate change (4.4a plan §12.2, §8): §2.4 "View any participant's coin history: Participant, own".
+    Capability.VIEW_OWN_COINS: {PART},
+    # Deliberate change (4.4b plan section 11.3, 7): the §2.4 Coins rows for the Coin Manager and the Admin.
+    # An Admin alone approves (FR-LDG-17); no named permission confers any of them (FR-RBAC-3a).
+    Capability.VIEW_COIN_LEDGER: {ADMIN, COIN},  # "View any participant's coin history"
+    Capability.ADJUST_COINS: {ADMIN, COIN},  # "Manual credit", "Manual debit", the request half of `A`
+    Capability.APPROVE_COIN_ADJUSTMENTS: {ADMIN},  # the approval half of the two `A` rows
+}
+
+
+@pytest.mark.srs("FR-RBAC-3d", scope="infrastructure")
+def test_the_capability_table_matches_section_2_4_cell_by_cell():
+    assert set(CAPABILITY_ROLES) == set(SRS_2_4) == set(Capability)
+    for capability, expected in SRS_2_4.items():
+        for role in Role.values:
+            assert role_has(role, capability) is (role in expected), (capability, role)
+
+
+# route -> roles admitted by the permission class before the swap (IsAdmin / IsAdminOrEventCoordinator)
+ADMIN_ONLY = {ADMIN}
+ADMIN_OR_EC = {ADMIN, EC}
+ROUTES = [
+    ("GET", "/api/admin/accounts", ADMIN_OR_EC),
+    ("POST", "/api/admin/accounts", ADMIN_OR_EC),
+    ("POST", "/api/admin/accounts/999999/suspend", ADMIN_OR_EC),
+    ("POST", "/api/admin/accounts/999999/reinstate", ADMIN_OR_EC),
+    ("POST", "/api/admin/accounts/999999/credential-setup", ADMIN_OR_EC),
+    ("POST", "/api/admin/accounts/999999/role", ADMIN_ONLY),
+    ("POST", "/api/admin/accounts/999999/force-password-reset", ADMIN_ONLY),
+    ("GET", "/api/admin/accounts/external", ADMIN_ONLY),
+    ("POST", "/api/admin/accounts/external/999999/decision", ADMIN_ONLY),
+    ("GET", "/api/admin/accounts/999999/id-document", ADMIN_ONLY),
+    ("GET", "/api/admin/config", ADMIN_ONLY),
+]
+
+
+@pytest.mark.parametrize("role", Role.values)
+def test_every_existing_route_admits_exactly_the_roles_it_admitted_before(role):
+    api = signed_in(staff(role))
+    for method, url, admitted in ROUTES:
+        response = api.get(url) if method == "GET" else api.post(url, {})
+        forbidden = response.status_code == 403 and response.json()["code"] == "FORBIDDEN"
+        assert forbidden is (role not in admitted), (role, method, url, response.status_code)
+
+
+def test_the_refusal_text_of_the_swapped_routes_is_unchanged():
+    api = signed_in(staff(VOL))
+    assert (
+        api.get("/api/admin/accounts").json()["message"]
+        == "Only an Admin or an Event Coordinator may do this."
+    )
+    assert api.get("/api/admin/accounts/external").json()["message"] == "Only an Admin may do this."

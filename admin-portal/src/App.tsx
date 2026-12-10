@@ -1,0 +1,131 @@
+import { Navigate, Route, Routes, useLocation } from 'react-router'
+import { useAuth } from './auth/AuthProvider'
+import { normalisePath } from './auth/paths'
+import { ROUTES, routeFor } from './auth/routeFor'
+import { SETUP_PATH, useScrubbedSetupToken } from './auth/setupToken'
+import { safeNext } from './auth/safeNext'
+import { AppShell } from './components/AppShell'
+import { StaffAccounts } from './pages/accounts/StaffAccounts'
+import { ExternalApprovals } from './pages/approvals/ExternalApprovals'
+import { AuditLog } from './pages/audit/AuditLog'
+import { EmailLog } from './pages/audit/EmailLog'
+import { CoinRequests } from './pages/coins/CoinRequests'
+import { Coins } from './pages/coins/Coins'
+import { Content } from './pages/content/Content'
+import { FaqEditor, FaqList } from './pages/content/Faq'
+import { SpeakerEditor, SpeakerList } from './pages/content/Speakers'
+import { SponsorEditor, SponsorList } from './pages/content/Sponsors'
+import { SponsorTiers } from './pages/content/SponsorTiers'
+import { EmailTemplateEditor } from './pages/settings/EmailTemplateEditor'
+import { EmailTemplates } from './pages/settings/EmailTemplates'
+import { ScanDemo } from './pages/dev/ScanDemo'
+import { EventDetails } from './pages/events/EventDetails'
+import { EventLifecycle } from './pages/events/EventLifecycle'
+import { Events } from './pages/events/Events'
+import { EventSchedule } from './pages/events/EventSchedule'
+import { EventStaff } from './pages/events/EventStaff'
+import { Exhibits } from './pages/events/Exhibits'
+import { PermissionsPage } from './pages/permissions/PermissionsPage'
+import { Settings } from './pages/settings/Settings'
+import { Campuses, EventCategories } from './pages/settings/Catalog'
+import { Festival } from './pages/settings/Festival'
+import { FestivalDays } from './pages/settings/FestivalDays'
+import { Home } from './pages/Home'
+import { Login } from './pages/Login'
+import { MyActivity } from './pages/MyActivity'
+import { ResetPassword } from './pages/public/ResetPassword'
+import { SetupPassword } from './pages/public/SetupPassword'
+import { ChangePassword } from './pages/restricted/ChangePassword'
+import { ForcedReset } from './pages/restricted/ForcedReset'
+import { NotFound, NotStaff } from './pages/Simple'
+
+const PUBLIC_PATHS: readonly string[] = [ROUTES.login, SETUP_PATH, '/reset-password']
+
+/** Setup and reset links are reachable signed out, and signed in (where they tell the user to sign out first,
+ *  OD-37). */
+
+export function App() {
+  const { status, account, retryBoot } = useAuth()
+  const location = useLocation()
+  const setup = useScrubbedSetupToken()
+  const publicRoutes = [
+    <Route key="login" path={ROUTES.login} element={<Login />} />,
+    <Route key="setup" path={SETUP_PATH} element={<SetupPassword token={setup.token} clearToken={setup.clear} />} />,
+    <Route key="reset" path="/reset-password" element={<ResetPassword />} />,
+  ]
+
+  if (status === 'loading') {
+    return (
+      <main>
+        <p role="status">Loading…</p>
+      </main>
+    )
+  }
+
+  if (status === 'error') {
+    return (
+      <main>
+        <h1>Cannot reach the server</h1>
+        <p role="alert">The portal could not check your session. Check your connection and try again.</p>
+        <button type="button" onClick={retryBoot}>
+          Retry
+        </button>
+      </main>
+    )
+  }
+
+  if (account === null) {
+    if (PUBLIC_PATHS.includes(normalisePath(location.pathname))) return <Routes>{publicRoutes}</Routes>
+    const wanted = safeNext(location.pathname + location.search)
+    const to = wanted ? `${ROUTES.login}?next=${encodeURIComponent(wanted)}` : ROUTES.login
+    return <Navigate to={to} replace />
+  }
+
+  // Signed in: the account state decides the one place the user may be (plan section 7).
+  const dest = routeFor(account)
+  return (
+    <Routes>
+      {publicRoutes}
+      {dest === ROUTES.changePassword && <Route path={ROUTES.changePassword} element={<ChangePassword />} />}
+      {dest === ROUTES.forcedReset && <Route path={ROUTES.forcedReset} element={<ForcedReset />} />}
+      {dest === ROUTES.notStaff && <Route path={ROUTES.notStaff} element={<NotStaff />} />}
+      {dest === ROUTES.home && (
+        <Route element={<AppShell />}>
+          <Route path={ROUTES.home} element={<Home />} />
+          <Route path="/my-activity" element={<MyActivity />} />
+          <Route path="/events" element={<Events />} />
+          <Route path="/events/exhibits" element={<Exhibits />} />
+          <Route path="/events/:id" element={<EventDetails />} />
+          <Route path="/events/:id/schedule" element={<EventSchedule />} />
+          <Route path="/events/:id/lifecycle" element={<EventLifecycle />} />
+          <Route path="/events/:id/staff" element={<EventStaff />} />
+          <Route path="/content" element={<Content />} />
+          <Route path="/content/sponsor-tiers" element={<SponsorTiers />} />
+          <Route path="/content/sponsors" element={<SponsorList />} />
+          <Route path="/content/sponsors/:id" element={<SponsorEditor />} />
+          <Route path="/content/speakers" element={<SpeakerList />} />
+          <Route path="/content/speakers/:id" element={<SpeakerEditor />} />
+          <Route path="/content/faq" element={<FaqList />} />
+          <Route path="/content/faq/:id" element={<FaqEditor />} />
+          <Route path="/accounts" element={<StaffAccounts />} />
+          <Route path="/approvals" element={<ExternalApprovals />} />
+          <Route path="/coins" element={<Coins />} />
+          <Route path="/coins/requests" element={<CoinRequests />} />
+          <Route path="/permissions" element={<PermissionsPage />} />
+          <Route path="/audit" element={<AuditLog />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/settings/festival" element={<Festival />} />
+          <Route path="/settings/festival/days" element={<FestivalDays />} />
+          <Route path="/settings/campuses" element={<Campuses />} />
+          <Route path="/settings/categories" element={<EventCategories />} />
+          <Route path="/settings/email-templates" element={<EmailTemplates />} />
+          <Route path="/settings/email-templates/:key" element={<EmailTemplateEditor />} />
+          <Route path="/audit/emails" element={<EmailLog />} />
+          {import.meta.env.DEV && <Route path="/dev/scan" element={<ScanDemo />} />}
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      )}
+      {dest !== ROUTES.home && <Route path="*" element={<Navigate to={dest} replace />} />}
+    </Routes>
+  )
+}

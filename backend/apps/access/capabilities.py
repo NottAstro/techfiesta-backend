@@ -1,0 +1,117 @@
+"""The capability table: the Phase 2 rows of SRS §2.4 (Task 11, C-8).
+
+A capability is a role-level ability (FR-RBAC-3d: "the permission matrix expresses role-level capability").
+Named permissions from the catalogue (FR-RBAC-3a) are separate: they are grants held by an account, read by
+`apps.access.selectors`. Services still decide the finer scope (for example an Event Coordinator's
+Volunteer-only authority, OD-11); a capability only admits the role.
+
+Also the two grant rules that depend only on roles (Task 11 plan §2):
+- which roles may HOLD each grantable permission (`HOLDER_ROLES`; FR-RBAC-3a, FR-RBAC-8, C-2);
+- which roles may GRANT and REVOKE each (`grantable_by`; §15.4a, §2.2.3, §2.2.4, C-2).
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+from apps.accounts.models import Role
+
+from .models import GrantablePermission
+
+
+class Capability(StrEnum):
+    CREATE_STAFF_ACCOUNT = "CREATE_STAFF_ACCOUNT"  # §2.4 "Create staff accounts"
+    MANAGE_VOLUNTEERS = "MANAGE_VOLUNTEERS"  # "Add / remove Volunteers" (OD-11)
+    APPROVE_EXTERNAL = "APPROVE_EXTERNAL"  # "Approve external participants"
+    GRANT_PROCTOR = "GRANT_PROCTOR"  # "Grant / revoke Proctor permission"
+    GRANT_ANY = "GRANT_ANY"  # every grantable permission (§15.4a)
+    ISSUE_CREDENTIALS = "ISSUE_CREDENTIALS"  # setup link / temporary password (FR-RBAC-14e; SD-79)
+    CONFIGURE_PLATFORM = "CONFIGURE_PLATFORM"  # "Configure festival calendar" and the other Admin rows
+    VIEW_FULL_AUDIT = "VIEW_FULL_AUDIT"  # "View full audit log"
+    VIEW_OWN_HISTORY = "VIEW_OWN_HISTORY"  # "View own action history"
+    # Slice 4.3 (E-23). Capabilities admit a role; the events services decide scope under the event lock.
+    MANAGE_EVENTS = "MANAGE_EVENTS"  # "Create / delete events", "Edit event parameters"
+    VIEW_EVENTS = "VIEW_EVENTS"  # Coordinator: effectively assigned events only (E-11)
+    EDIT_EVENT_SCHEDULE = "EDIT_EVENT_SCHEDULE"  # Coordinator: slots on own events (SD-103 O-2)
+    ASSIGN_EVENT_STAFF = "ASSIGN_EVENT_STAFF"  # Admin: any; Coordinator: Volunteers on own events (FR-REG-25)
+    # Slice 4.2a (CS-19): the §2.4 rows "Manage sponsors / speakers" and "Manage FAQ" (Admin only).
+    MANAGE_CONTENT = "MANAGE_CONTENT"
+    # Slice 4.4a (LG-21): §2.4 "View any participant's coin history: Participant, own". The Coin Manager's
+    # rows are 4.4b's.
+    VIEW_OWN_COINS = "VIEW_OWN_COINS"
+    # Slice 4.4b (AJ-16, plan section 7): §2.4 Coins rows. A Coin Manager (and an Admin) looks up any
+    # participant's coin history, requests a manual credit or debit, an adjustment or a reversal, and
+    # cancels their own pending request; only an Admin approves or rejects a request (FR-LDG-16, 17).
+    VIEW_COIN_LEDGER = "VIEW_COIN_LEDGER"  # "View any participant's coin history"
+    ADJUST_COINS = "ADJUST_COINS"  # "Manual credit", "Manual debit", and the request half of the two `A` rows
+    APPROVE_COIN_ADJUSTMENTS = "APPROVE_COIN_ADJUSTMENTS"  # the approval half of the two `A` rows
+
+
+_ADMIN = frozenset({Role.ADMIN})
+
+CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
+    Capability.CREATE_STAFF_ACCOUNT: _ADMIN,
+    Capability.MANAGE_VOLUNTEERS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),  # OD-11
+    Capability.APPROVE_EXTERNAL: _ADMIN,
+    Capability.GRANT_PROCTOR: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR}),
+    Capability.GRANT_ANY: _ADMIN,
+    # Admin, plus the Event Coordinator's Volunteer setup-link reissue (SD-79); scope stays in the service.
+    Capability.ISSUE_CREDENTIALS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
+    Capability.CONFIGURE_PLATFORM: _ADMIN,
+    Capability.VIEW_FULL_AUDIT: _ADMIN,
+    Capability.VIEW_OWN_HISTORY: frozenset(Role.values),
+    Capability.MANAGE_EVENTS: _ADMIN,
+    Capability.VIEW_EVENTS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
+    Capability.EDIT_EVENT_SCHEDULE: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
+    Capability.ASSIGN_EVENT_STAFF: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
+    Capability.MANAGE_CONTENT: _ADMIN,
+    Capability.VIEW_OWN_COINS: frozenset({Role.PARTICIPANT}),
+    # Slice 4.4b (AJ-16; SRS §2.4 Coins rows). No named permission confers any of them (FR-RBAC-3a).
+    Capability.VIEW_COIN_LEDGER: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
+    Capability.ADJUST_COINS: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
+    Capability.APPROVE_COIN_ADJUSTMENTS: _ADMIN,
+}
+
+
+def role_has(role: str, capability: Capability) -> bool:
+    return role in CAPABILITY_ROLES[capability]
+
+
+# --- Who may hold a grantable permission (C-2) -------------------------------------------------------------
+
+HOLDER_ROLES: dict[str, frozenset[str]] = {
+    # FR-RBAC-8: an existing SideQuest Manager, Event Coordinator or (approved) Volunteer.
+    GrantablePermission.PROCTOR: frozenset({Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VOLUNTEER}),
+    # FR-RBAC-3a / AT-RBAC-18, 19: an Event Coordinator holds the SideQuest permissions.
+    GrantablePermission.SIDEQUEST_MANAGE: frozenset({Role.EVENT_COORDINATOR}),
+    GrantablePermission.SIDEQUEST_REVIEW: frozenset({Role.EVENT_COORDINATOR}),
+}
+
+
+def role_may_hold(role: str, permission: str) -> bool:
+    return role in HOLDER_ROLES.get(permission, frozenset())
+
+
+# --- Who may grant and revoke (C-2) ------------------------------------------------------------------------
+
+
+def grantable_by(actor_role: str) -> frozenset[str]:
+    """The permissions an account in `actor_role` may grant and revoke."""
+    if role_has(actor_role, Capability.GRANT_ANY):
+        return frozenset(HOLDER_ROLES)
+    if role_has(actor_role, Capability.GRANT_PROCTOR):
+        return frozenset({GrantablePermission.PROCTOR.value})
+    return frozenset()
+
+
+def in_authority(actor_role: str, target_role: str) -> bool:
+    """Whether an account with `target_role` is within `actor_role`'s grant authority: an Admin reaches every
+    account; a SideQuest Manager every role that may hold Proctor; an Event Coordinator Volunteers only
+    (§2.2.4, prov.). Being in authority does not make the target eligible for a given permission."""
+    if role_has(actor_role, Capability.GRANT_ANY):
+        return True
+    if actor_role == Role.EVENT_COORDINATOR:
+        return target_role == Role.VOLUNTEER
+    if role_has(actor_role, Capability.GRANT_PROCTOR):
+        return role_may_hold(target_role, GrantablePermission.PROCTOR)
+    return False
