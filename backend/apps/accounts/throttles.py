@@ -14,7 +14,9 @@ The consuming endpoints are Tasks 6, 7 and 9; this module is their shared mechan
 - **No raw identifiers in the store** (SD-41): emails, SAP IDs, Unique User IDs, account ids and addresses are
   normalised and hashed with `salted_hmac` (keyed by the project secret) before they become part of a key.
 - **Fail closed** (SD-40): if the store cannot be reached, the request is refused with 503 `SERVER_ERROR`.
-  There is no fallback to a per-process memory cache outside tests.
+  There is no fallback to a per-process memory cache outside tests. The one exception is the anonymous
+  public-content read (4.2a, SD-112): `apps.core.public_content` catches `RateLimitStoreUnavailable` for its
+  two scopes only, behind a circuit breaker; every other caller of this module still fails closed.
 - **The OTP lock is independent of OTP rows** (NFR-SEC-9): it is keyed by (account, purpose), so requesting a
   new OTP cannot reset the failure count or lift a lock.
 - **OTP failure window (SD-98, B-01):** the OTP failure counter is a *sliding* window, not a fixed one. A
@@ -32,7 +34,9 @@ from __future__ import annotations
 import logging
 import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from django.core.cache import cache as default_cache
@@ -76,6 +80,10 @@ CREDENTIAL_FAILURES_PER_ADDRESS = Scope(
 PASSWORD_CHANGE_FAILURES_PER_ACCOUNT = Scope(
     "change-account", "login_failures_per_account", "login_failure_window_minutes"
 )
+# 4.2a (SD-112, H-2): the anonymous public-content scopes, one per address (a campus NAT address, an IPv6
+# /64). Their limits are Admin-editable like every other (TB-54); the window setting is shared.
+PUBLIC_JSON_READS = Scope("public-json", "public_reads_per_ip", "public_read_window_minutes")
+PUBLIC_IMAGE_READS = Scope("public-image", "public_image_reads_per_ip", "public_read_window_minutes")
 
 
 class RateLimitStoreUnavailable(ApiError):
@@ -97,6 +105,20 @@ def hashed(kind: str, identifier: object) -> str:
 # Operations whose ValueError means "the key is missing" (an expired counter), which callers retry or skip.
 _MISSING_KEY_OPERATIONS = frozenset({"incr", "decr"})
 
+# 4.2a (H-2): the public-content check fails open behind a circuit breaker that logs ONE warning per opening.
+# Inside this context a store failure is raised but not logged at ERROR, so a stalled store does not also
+# write an error line for every request that reaches it before the breaker opens.
+_quiet_failures: ContextVar[bool] = ContextVar("tf_throttle_quiet_failures", default=False)
+
+
+@contextmanager
+def quiet_store_failures() -> Iterator[None]:
+    token = _quiet_failures.set(True)
+    try:
+        yield
+    finally:
+        _quiet_failures.reset(token)
+
 
 def _store(operation: Callable, *args, **kwargs):
     try:
@@ -106,6 +128,8 @@ def _store(operation: Callable, *args, **kwargs):
         # unreadable data on `get`) is a real store fault and is logged as one.
         if isinstance(exc, ValueError) and getattr(operation, "__name__", "") in _MISSING_KEY_OPERATIONS:
             logger.debug("Rate-limit counter not found")
+        elif _quiet_failures.get():
+            logger.debug("Rate-limit store unavailable: %s", type(exc).__name__)
         else:
             logger.error("Rate-limit store unavailable: %s", type(exc).__name__)
         raise RateLimitStoreUnavailable from exc
@@ -146,7 +170,10 @@ def _increment_counter(cache, key: str, *, timeout: int) -> int:
         if value == 1 or attempt:
             _store(cache.touch, key, timeout)
         return value
-    logger.error("Rate-limit counter could not be created")  # N-1: the give-up is a fault, not a miss
+    if _quiet_failures.get():
+        logger.debug("Rate-limit counter could not be created")
+    else:
+        logger.error("Rate-limit counter could not be created")  # N-1: the give-up is a fault, not a miss
     raise RateLimitStoreUnavailable
 
 

@@ -41,6 +41,15 @@ TB54_INITIAL = {
     "signup_window_minutes": 60,
     "id_document_max_bytes": 5242880,
 }
+# Deliberate change (4.2a plan §12.1, review M-1): the version-1 history row keeps the original 19 keys
+# (festival.0003 rewrites no history), while the settings row now also has the three public-read limits at
+# their column defaults.
+TB54_CURRENT = {
+    **TB54_INITIAL,
+    "public_reads_per_ip": 6000,
+    "public_image_reads_per_ip": 20000,
+    "public_read_window_minutes": 1,
+}
 SEED_REASON = "Initial values (TB-54, approved 2026-12-06)"
 SEED_AUDIT_ID = uuid.uuid5(uuid.NAMESPACE_URL, "urn:techfiesta:migration:festival.0001:settings-seed:audit")
 SEED_CORRELATION_ID = uuid.uuid5(uuid.NAMESPACE_URL, "urn:techfiesta:migration:festival.0001:settings-seed")
@@ -60,10 +69,10 @@ def _sqlstate(statement: str, params=()) -> str | None:
 
 @pytest.mark.srs("FR-CFG-12", "FR-DATA-18", scope="infrastructure")
 def test_the_migration_seeds_settings_version_1_with_the_tb54_values():
-    assert set(SETTING_FIELDS) == set(TB54_INITIAL)
+    assert set(SETTING_FIELDS) == set(TB54_CURRENT)  # 4.2a: 19 seeded values and 3 column defaults
     row = PlatformSettings.objects.get()
     assert (row.pk, row.version, row.updated_by_id) == (1, 1, None)
-    assert {field: getattr(row, field) for field in SETTING_FIELDS} == TB54_INITIAL
+    assert {field: getattr(row, field) for field in SETTING_FIELDS} == TB54_CURRENT
 
 
 @pytest.mark.srs("FR-CFG-15", "FR-DATA-18", scope="infrastructure")

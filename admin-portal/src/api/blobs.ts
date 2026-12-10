@@ -15,6 +15,12 @@ export function rebuildPreview(blob: Blob, type: PreviewType): Blob {
   return new Blob([blob], { type })
 }
 
+/** An object URL for an image preview, rebuilt with the allowlisted type. Show it through <img> alone and
+ *  revoke it with URL.revokeObjectURL when the image goes away (slice 4.2a content images). */
+export function previewUrl(blob: Blob, type: PreviewType): string {
+  return URL.createObjectURL(rebuildPreview(blob, type))
+}
+
 /** How long a download URL stays alive after the click, so the browser can start the save. */
 export const DOWNLOAD_REVOKE_DELAY_MS = 10_000
 

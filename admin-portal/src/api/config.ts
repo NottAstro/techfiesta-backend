@@ -23,6 +23,10 @@ export const SETTING_KEYS = [
   'signups_per_ip',
   'signup_window_minutes',
   'id_document_max_bytes',
+  // Slice 4.2a (CS-9, review M-4): the public-site read limits.
+  'public_reads_per_ip',
+  'public_image_reads_per_ip',
+  'public_read_window_minutes',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]

@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Role } from '../../api/types'
@@ -47,13 +47,44 @@ describe('access', () => {
 })
 
 describe('loading', () => {
-  it('shows all 19 settings as labelled inputs with the loaded values and the version', async () => {
+  it('shows all 22 settings as labelled inputs with the loaded values and the version', async () => {
     await open()
-    expect(screen.getAllByRole('textbox').length).toBe(20) // 19 settings + the reason
+    expect(screen.getAllByRole('textbox').length).toBe(23) // 22 settings + the reason
     expect(screen.getByLabelText(OTP)).toHaveValue('10')
     expect(screen.getByLabelText('ID document size limit (bytes)')).toHaveValue('5242880')
     expect(screen.getByText(/Version 3\./)).toBeInTheDocument()
     expect(screen.getByLabelText(OTP)).toHaveAttribute('inputmode', 'numeric')
+  })
+})
+
+describe('Public site limits (slice 4.2a, review M-4)', () => {
+  const LIMITS = ['Public data reads per address', 'Public image reads per address', 'Public read window (minutes)']
+
+  it('shows the three public-read settings in their own group, with the loaded values', async () => {
+    await open()
+    const group = screen.getByRole('group', { name: 'Public site limits' })
+    expect(within(group).getAllByRole('textbox')).toHaveLength(3)
+    expect(within(group).getByLabelText(LIMITS[0] as string)).toHaveValue('6000')
+    expect(within(group).getByLabelText(LIMITS[1] as string)).toHaveValue('20000')
+    expect(within(group).getByLabelText(LIMITS[2] as string)).toHaveValue('1')
+  })
+
+  it('sends only the changed public keys, by their API names', async () => {
+    const { user, calls } = await open({ 'PATCH /api/admin/config': config(4, { public_image_reads_per_ip: 30000, public_read_window_minutes: 2 }) })
+    await setValue(user, LIMITS[1] as string, '30000')
+    await setValue(user, LIMITS[2] as string, '2')
+    await user.type(screen.getByLabelText('Reason'), 'fake reason')
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 3, reason: 'fake reason', public_image_reads_per_ip: 30000, public_read_window_minutes: 2 })
+  })
+
+  it('maps a server error on a public key onto its input', async () => {
+    const { user } = await open({ 'PATCH /api/admin/config': { status: 400, json: envelope('VALIDATION_FAILED', 'Invalid.', { public_reads_per_ip: 'Must be between 1 and 100000.' }) } })
+    await setValue(user, LIMITS[0] as string, '0')
+    await user.type(screen.getByLabelText('Reason'), 'r')
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+    await waitFor(() => expect(screen.getByLabelText(LIMITS[0] as string)).toHaveAccessibleDescription('Must be between 1 and 100000.'))
   })
 })
 

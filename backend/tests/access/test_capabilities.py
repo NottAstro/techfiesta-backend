@@ -36,6 +36,9 @@ SRS_2_4 = {
     Capability.VIEW_EVENTS: {ADMIN, EC},  # the Coordinator sees assigned events only (service-level scope)
     Capability.EDIT_EVENT_SCHEDULE: {ADMIN, EC},  # SD-103 O-2: slots and venues of assigned events
     Capability.ASSIGN_EVENT_STAFF: {ADMIN, EC},  # FR-REG-25: a Coordinator assigns Volunteers on own events
+    # Deliberate change (4.2a plan §12.1, CS-19): "Manage sponsors / speakers" and "Manage FAQ" are Admin
+    # only.
+    Capability.MANAGE_CONTENT: {ADMIN},
 }
 
 

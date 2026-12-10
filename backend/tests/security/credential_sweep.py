@@ -193,9 +193,25 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "body": FREE,
         "reason": FREE,
     },
+    # 4.2a (deliberate addition, plan §12.1): the content tables. Names, titles, biographies, questions,
+    # answers, categories, links and tier descriptions are Admin-entered free text; `kind`, the generated
+    # image name, its content type and its SHA-256 are fixed-vocabulary or format-checked values; the keyword
+    # list is JSON. The image bytes (`data`) are a BinaryField: not text, so not swept.
+    "content.SponsorTier": {"name": FREE, "description": FREE},
+    "content.Sponsor": {"name": FREE, "website_url": FREE},
+    "content.Speaker": {
+        "kind": FIXED,
+        "name": FREE,
+        "title": FREE,
+        "organisation": FREE,
+        "biography": FREE,
+        "session_title": FREE,
+    },
+    "content.FaqEntry": {"question": FREE, "answer": FREE, "keywords": JSON, "category": FREE},
+    "content.ContentImage": {"name": FIXED, "content_type": FIXED, "sha256": FIXED},
 }
-# 4.3, TD-38 pattern: "events" joins the swept apps.
-PROJECT_APP_LABELS = ("core", "accounts", "audit", "festival", "events", "access", "notifications")
+# 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".
+PROJECT_APP_LABELS = ("core", "accounts", "audit", "festival", "events", "content", "access", "notifications")
 LABEL_COLUMN = {"audit.AuditLog": "action", "notifications.EmailLog": "template"}  # row label in a report
 
 TEXT_FIELD_TYPES = (

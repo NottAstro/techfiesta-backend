@@ -9,6 +9,11 @@ import { StaffAccounts } from './pages/accounts/StaffAccounts'
 import { ExternalApprovals } from './pages/approvals/ExternalApprovals'
 import { AuditLog } from './pages/audit/AuditLog'
 import { EmailLog } from './pages/audit/EmailLog'
+import { Content } from './pages/content/Content'
+import { FaqEditor, FaqList } from './pages/content/Faq'
+import { SpeakerEditor, SpeakerList } from './pages/content/Speakers'
+import { SponsorEditor, SponsorList } from './pages/content/Sponsors'
+import { SponsorTiers } from './pages/content/SponsorTiers'
 import { EmailTemplateEditor } from './pages/settings/EmailTemplateEditor'
 import { EmailTemplates } from './pages/settings/EmailTemplates'
 import { ScanDemo } from './pages/dev/ScanDemo'
@@ -92,6 +97,14 @@ export function App() {
           <Route path="/events/:id/schedule" element={<EventSchedule />} />
           <Route path="/events/:id/lifecycle" element={<EventLifecycle />} />
           <Route path="/events/:id/staff" element={<EventStaff />} />
+          <Route path="/content" element={<Content />} />
+          <Route path="/content/sponsor-tiers" element={<SponsorTiers />} />
+          <Route path="/content/sponsors" element={<SponsorList />} />
+          <Route path="/content/sponsors/:id" element={<SponsorEditor />} />
+          <Route path="/content/speakers" element={<SpeakerList />} />
+          <Route path="/content/speakers/:id" element={<SpeakerEditor />} />
+          <Route path="/content/faq" element={<FaqList />} />
+          <Route path="/content/faq/:id" element={<FaqEditor />} />
           <Route path="/accounts" element={<StaffAccounts />} />
           <Route path="/approvals" element={<ExternalApprovals />} />
           <Route path="/permissions" element={<PermissionsPage />} />

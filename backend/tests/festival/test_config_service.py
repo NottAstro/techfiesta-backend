@@ -59,6 +59,11 @@ TB54 = {  # the seeded version-1 values (festival.0001)
     "signups_per_ip": 50,
     "signup_window_minutes": 60,
     "id_document_max_bytes": 5_242_880,
+    # Deliberate change (4.2a plan §12.1, review M-1, CS-9): the three public-read limits, at the column
+    # defaults festival.0003 gives the existing row (nothing is seeded).
+    "public_reads_per_ip": 6000,
+    "public_image_reads_per_ip": 20000,
+    "public_read_window_minutes": 1,
 }
 # 4.1 S-2: the keys a snapshot gains beyond the 19 integers, at their defaults (nothing configured yet).
 DEFAULT_FESTIVAL_SNAPSHOT = {
@@ -119,7 +124,7 @@ def test_current_settings_returns_the_single_versioned_row_with_the_tb54_values(
     current = current_settings()
     assert (current.pk, current.version) == (1, 1)
     assert {field: getattr(current, field) for field in SETTING_FIELDS} == TB54
-    assert len(SETTING_FIELDS) == 19
+    assert len(SETTING_FIELDS) == 22  # 4.2a CS-9: 19 + the three public-read limits
 
 
 def test_current_settings_reads_the_database_every_time():

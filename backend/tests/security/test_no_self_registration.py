@@ -695,6 +695,13 @@ KNOWN_CREATION_CALLS = {
     # Slice 4.7a (deliberate addition, plan §12.1, TD-38 pattern): the one writer of template versions. It
     # creates a version row; no Account is made.
     "notifications/template_versions.py": {"EmailTemplateVersion.objects.create"},
+    # Slice 4.2a (deliberate addition, plan §12.1, TD-38 pattern): the content writers. `services.create` is
+    # one generic insert for sponsor tiers, sponsors, speakers and FAQ entries (the resource carries its
+    # model); `images.store` inserts the one `ContentImage`. No Account is made.
+    "content/services.py": {"res.model.objects.create"},
+    "content/images.py": {"ContentImage.objects.create"},
+    # The Admin list views call that one service to create a content row (4.2a CS-17); no Account is made.
+    "content/views.py": {"services.create"},
 }
 
 

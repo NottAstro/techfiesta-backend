@@ -58,8 +58,11 @@ ACCOUNT_STATE_ALLOWED_VIEWS = frozenset(
 # SD-103 O-1 (4.1 S-8): public content routes are answered for a PENDING_OTP, PENDING_APPROVAL or REJECTED
 # session exactly as for an anonymous caller. Checked ONLY at the account-state step: the security-state
 # allowlist above (I-4) is unchanged, so a restricted security state still reaches only its six routes and the
-# SD-26 set keeps exactly its eight names. 4.2a and 4.2b add their public routes here.
-PUBLIC_CONTENT_VIEWS = frozenset({"public-fest"})
+# SD-26 set keeps exactly its eight names. 4.2a (CS-8) added the three content lists and the image route;
+# 4.2b and 4.7b add their public routes here.
+PUBLIC_CONTENT_VIEWS = frozenset(
+    {"public-fest", "public-sponsors", "public-speakers", "public-faq", "public-content-image"}
+)
 # Only reads pass: any other method on a public-content route keeps the account-state refusal (deny by
 # default; 4.1 verification, TD-38). The routes define only `get`, so this changes the answer, not what runs.
 PUBLIC_CONTENT_METHODS = frozenset({"GET", "HEAD"})

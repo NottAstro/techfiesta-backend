@@ -14,7 +14,16 @@ from django.urls.resolvers import RoutePattern
 from rest_framework.views import APIView
 
 UNSAFE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
-_SAMPLES = {"int": "1", "str": "walk", "slug": "walk", "uuid": str(uuid.UUID(int=1)), "path": "walk"}
+_SAMPLES = {
+    "int": "1",
+    "str": "walk",
+    "slug": "walk",
+    "uuid": str(uuid.UUID(int=1)),
+    "path": "walk",
+    # 4.2a (plan §12.1, review M-1): the image route's converter admits only a generated name, so without a
+    # matching sample the walks would reach the catch-all instead of the route.
+    "imgname": "0" * 32 + ".png",
+}
 
 
 @dataclass(frozen=True)

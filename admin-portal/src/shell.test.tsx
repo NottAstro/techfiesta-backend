@@ -17,7 +17,7 @@ import { renderApp } from './test/render'
 
 const me = (role: Role): Handler => ({ json: { ok: true, account: fakeAccount({ role }) } })
 
-const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Staff accounts', 'External approvals', 'Permissions', 'Audit log', 'Settings']
+const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Content', 'Staff accounts', 'External approvals', 'Permissions', 'Audit log', 'Settings']
 const BASIC = ['Home', 'My activity']
 const cases: Array<[Role, string[]]> = [
   ['ADMIN', ADMIN_LINKS],

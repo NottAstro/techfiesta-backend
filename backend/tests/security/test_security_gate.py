@@ -122,6 +122,9 @@ def _assert_refused(response, status: int, code: str, label: str = "") -> None:
 def test_the_middleware_order_is_exactly_the_approved_one():
     assert settings.MIDDLEWARE == [
         "django.middleware.security.SecurityMiddleware",
+        # Deliberate change (4.2a plan, review M-2): the cookie-cache middleware sits above the session
+        # middleware, so it sees the final response (an idle-session flush, a re-minted CSRF token).
+        "apps.core.middleware.PrivateCookieResponseMiddleware",
         "django.contrib.sessions.middleware.SessionMiddleware",
         "django.middleware.common.CommonMiddleware",
         "django.middleware.csrf.CsrfViewMiddleware",

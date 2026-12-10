@@ -33,13 +33,13 @@ def _scalar(statement: str, params=()):
 
 
 @pytest.mark.srs("FR-CFG-12", scope="infrastructure")
-def test_s_1_the_positive_check_covers_exactly_the_19_integer_settings():
+def test_s_1_the_positive_check_covers_exactly_the_integer_settings():
     """Mutation: add a 4.1 field to `SETTING_FIELDS` (the CHECK would then compare a date with 0)."""
     definition = _scalar(
         "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'festival_ps_values_positive'"
     )
     assert set(re.findall(r"\(?\"?([a-z_]+)\"? > 0", definition)) == set(SETTING_FIELDS)
-    assert len(SETTING_FIELDS) == 19
+    assert len(SETTING_FIELDS) == 22  # Deliberate change (4.2a plan §12.1, CS-9): 19 + 3 public-read limits
     assert not re.search(r"festival_|provisional|social|contact", definition)
 
 

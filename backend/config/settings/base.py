@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.festival",
     "apps.events",
+    "apps.content",
     "apps.access",
     "apps.notifications",
 ]
@@ -36,6 +37,9 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # 4.2a M-2: above SessionMiddleware, so it sees the final response (a flushed idle session, a re-minted
+    # CSRF token) and keeps any cookie-setting response out of shared caches.
+    "apps.core.middleware.PrivateCookieResponseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",  # Phase 2 Task 3: server-side sessions
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",  # NFR-SEC-7

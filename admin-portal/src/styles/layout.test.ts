@@ -33,6 +33,13 @@ describe('wide content never widens the page', () => {
   })
 })
 
+describe('slice 4.2a screens on a phone', () => {
+  it('lets keyword chips wrap and keeps a stored image inside the viewport', () => {
+    expect(baseCss).toMatch(/\.chip-list\s*\{[^}]*flex-wrap:\s*wrap/)
+    expect(baseCss).toMatch(/\.content-preview\s*\{[^}]*max-width:\s*100%/)
+  })
+})
+
 describe('slice 4.3 screens on a phone', () => {
   it('lets the lifecycle stepper wrap instead of scrolling sideways', () => {
     expect(baseCss).toMatch(/\.stepper\s*\{[^}]*flex-wrap:\s*wrap/)

@@ -53,6 +53,13 @@ class AuditAction(StrEnum):
     EVENT_STATE_CHANGED = "config.event_state_changed"
     EMAIL_TEMPLATE_CHANGED = "config.email_template_changed"  # 4.7a (ET-12): an Admin edit or reset
 
+    # Content (FR-AUD-1 "Content": sponsor change, speaker change, FAQ change); 4.2a CS-20. None needs a
+    # reason: the reason is optional, and required on a delete by the service (OQ-2 replaced by CS-25).
+    SPONSOR_TIER_CHANGED = "content.sponsor_tier_changed"
+    SPONSOR_CHANGED = "content.sponsor_changed"
+    SPEAKER_CHANGED = "content.speaker_changed"
+    FAQ_CHANGED = "content.faq_changed"
+
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
     CORRECTION = "audit.correction"

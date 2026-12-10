@@ -138,11 +138,11 @@ Two consequences clients must handle:
 ### 4.2 Public routes (committee ruling C-17; pinned by test)
 These are the only routes an anonymous caller may use. Every other route answers an anonymous caller 401 `AUTHENTICATION_REQUIRED`. The exception is the `/api` catch-all, which answers any unknown path 404 `NOT_FOUND`. The list is SRS §15.2 "Public" access plus the Phase 1 health check; the owner has not ratified it as a rule, it pins today's behaviour.
 
-`GET /api/health`, `GET /api/auth/me` (only to obtain the CSRF cookie: it then answers 401), `POST /api/auth/login`, `POST /api/auth/signup/nmims`, `POST /api/auth/signup/external`, `POST /api/auth/otp/verify`, `POST /api/auth/otp/resend`, `POST /api/auth/password/reset/request`, `.../reset/verify`, `.../reset/complete`, `POST /api/auth/password/setup`, and (Phase 4.1) `GET /api/fest`.
+`GET /api/health`, `GET /api/auth/me` (only to obtain the CSRF cookie: it then answers 401), `POST /api/auth/login`, `POST /api/auth/signup/nmims`, `POST /api/auth/signup/external`, `POST /api/auth/otp/verify`, `POST /api/auth/otp/resend`, `POST /api/auth/password/reset/request`, `.../reset/verify`, `.../reset/complete`, `POST /api/auth/password/setup`, (Phase 4.1) `GET /api/fest`, and (Phase 4.2a) `GET /api/sponsors`, `GET /api/speakers`, `GET /api/faq` and `GET /api/content/images/:name` (9d).
 
-`GET /api/fest` is answered for a signed-in `PENDING_OTP`, `PENDING_APPROVAL` or `REJECTED` session exactly as for an anonymous caller (SD-103 O-1; the SD-26 set of eight names is unchanged); an account in a security state (`MUST_CHANGE_PASSWORD`, `FORCE_PASSWORD_RESET`) is still refused `PASSWORD_CHANGE_REQUIRED`. It has no rate limit until slice 4.2a (4.1 S-12).
+`GET /api/fest` is answered for a signed-in `PENDING_OTP`, `PENDING_APPROVAL` or `REJECTED` session exactly as for an anonymous caller (SD-103 O-1; the SD-26 set of eight names is unchanged); an account in a security state (`MUST_CHANGE_PASSWORD`, `FORCE_PASSWORD_RESET`) is still refused `PASSWORD_CHANGE_REQUIRED`. The same applies to every public content route of 9d (GET and HEAD only); they share the public rate limits of 11.
 
-`POST /api/auth/otp/verify` is public only for the signup purpose; its profile purposes need a session (6.8). The whole inventory is 37 route entries (36 URL names plus the `/api` catch-all), each with its approved methods; a new route fails `backend/tests/security/test_route_registry.py` until it is added there deliberately. An unsafe request without a CSRF token is refused 403 on every route, anonymous or not, except the `/api` catch-all (404, nothing to protect) (`backend/tests/security/test_api_authentication.py`).
+`POST /api/auth/otp/verify` is public only for the signup purpose; its profile purposes need a session (6.8). The whole inventory is 71 route entries (the URL names plus the `/api` catch-all; slice 4.2a), each with its approved methods; a new route fails `backend/tests/security/test_route_registry.py` until it is added there deliberately. An unsafe request without a CSRF token is refused 403 on every route, anonymous or not, except the `/api` catch-all (404, nothing to protect) (`backend/tests/security/test_api_authentication.py`).
 
 ## 5. Values — LIVE
 | Kind | Rule | SRS |
@@ -413,6 +413,20 @@ Admin only (`CONFIGURE_PLATFORM` for templates, `VIEW_FULL_AUDIT` for the log); 
 - **Guards.** Credential templates (the three code emails and the staff setup link) need their code or link exactly once, in the body only; credential and security templates (the password-changed alert) refuse links, domain names, `@` signs and IP addresses; credential templates refuse runs of four or more digits. A stored name holding a link or such a digit run is left out of every email.
 - **Fallback.** If a stored text fails the running release's checks, the built-in text is sent and the template shows `valid: false`.
 
+## 9d. Public content: sponsors, speakers, FAQ (slice 4.2a) — LIVE-PENDING (TD-48; SD-112)
+Anonymous, `GET` and `HEAD` only; only active sponsors and speakers and published FAQ entries are ever returned. Public payloads carry no internal ids. Plan `docs/phase-4/4.2a-CONTENT-CP0-PLAN.md` section 6.2.
+
+| Route | Body (after `ok`) |
+|---|---|
+| `GET /api/sponsors` | `tiers: [{name, description, sponsors: [{name, website_url, logo}]}]`, tiers and sponsors in the Admin's display order; empty tiers omitted |
+| `GET /api/speakers?kind=SPEAKER\|JUDGE&event=<slug>` | Paged list (`count, next, previous, results`; 500 per page by default and at most): `{kind, name, title, organisation, biography, photo, event: {slug, title} \| null, session_title, session_time}`. The event and session fields are null unless the linked event is publicly visible |
+| `GET /api/faq?category=` | Paged list as above: `{question, answer, keywords, category}` in display order; `keywords` keep their stored order |
+| `GET /api/content/images/:name` | The image bytes (`image/png` or `image/jpeg`); `logo` and `photo` above are `{url, width, height}` or null, with `url` a path on this API |
+
+- **Markdown.** A FAQ `answer` and a speaker `biography` are **Markdown source** (SD-112 (1), SD-108 (2) rules): render with **raw HTML disabled**, never insert as HTML. Links are `https` or `mailto` only. Every other text field (names, titles, a tier description, a FAQ question and category, keywords) is **plain text**: show it as text, never as Markdown or HTML.
+- **Caching.** Every JSON response has a strong `ETag` and `Cache-Control: no-cache`: send `If-None-Match` and a `304` means unchanged. Images are `public, max-age=3600` with an ETag, so a removed image can stay in a browser for up to an hour. A response that sets a cookie is always `private, no-store`.
+- **Images** are re-encoded from PNG or JPEG with metadata removed; they carry `X-Content-Type-Options: nosniff` and a sandbox Content-Security-Policy, and may be used cross-origin in `<img>`.
+
 ## 10. Emails — what users experience
 - **Only the latest** setup link or code works (SD-81, LIVE-PENDING). Requesting a new signup code, reset code or setup link, setting a password, changing security state, or suspending the account makes any earlier, still-unsent or already-sent credential for that purpose stop working. Clients should tell users to use the **newest** email and not to request repeatedly.
 - Codes and links are minted when the email is sent, not when requested, so an email may arrive a moment after the `200`. Two credential emails in quick succession may be delayed by up to one sweep interval (SD-86, operational).
@@ -423,6 +437,7 @@ Admin only (`CONFIGURE_PLATFORM` for templates, `VIEW_FULL_AUDIT` for the log); 
 ## 11. Rate limits and availability — LIVE
 - Limits are Admin-configurable (7) and fixed-window; `Retry-After` is the seconds left. Scopes: login failures (per address and per account), signups (per address), signup/reset code requests (per account), reset requests (per address and per account), failed code/token checks (per address), wrong current password (per account; also on a profile email/SAP change, 6.7), profile code requests (per account, their own allowance), and a cooling-off lock after repeated wrong codes (per account and purpose; an unknown identifier is locked the same way, so a lock never reveals whether an account exists).
 - If the limit store is unavailable the endpoint answers **503 `SERVER_ERROR`**; it never silently allows the request. Retry later.
+- **Public content (9d) is the one exception (SD-112 (3)).** Its reads are limited per address in two scopes, JSON reads and images (Admin-configurable; IPv6 counted per /64). If the limit store is unavailable, public reads are **served without counting** rather than refused; every other scope stays as above.
 - **"Per address"** means the caller's network address as seen by the platform's own trusted proxies (`TF_TRUSTED_PROXY_COUNT`, AUD-02); an `X-Forwarded-For` value sent by the client is never trusted. If your site relays API calls through its own server, every user shares that server's address and its per-address allowance (OD-04 note). Until OD-04 is decided, the API assumes browsers call it directly; a server-side relay needs an owner decision (OD-04).
 
 ## 12. Items not final (decision dependencies)

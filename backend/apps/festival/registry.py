@@ -32,7 +32,7 @@ MAX_LABEL_LENGTH = 40  # day labels and social-link labels
 MAX_URL_LENGTH = 500
 MAX_EMAIL_LENGTH = 254
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-# RFC 3986 unreserved, reserved and "%" characters, without the apostrophe (see _clean_url).
+# RFC 3986 unreserved, reserved and "%" characters, without the apostrophe (see clean_https_url).
 URL_CHARACTERS = re.compile(r"[A-Za-z0-9\-._~:/?#\[\]@!$&()*+,;=%]+")
 BAD_PERCENT_ESCAPE = re.compile(r"%(?![0-9A-Fa-f]{2})")
 # A DNS hostname as urlsplit returns it (lower case): dot-separated labels of letters, digits and inner
@@ -151,7 +151,7 @@ def _parse_social_links(name: str, raw: Any) -> list[dict[str, str]]:
         except ValueProblems as problem:
             errors.update(problem.errors)
         try:
-            url = _clean_url(f"{where}.url", entry["url"])
+            url = clean_https_url(f"{where}.url", entry["url"])
         except ValueProblems as problem:
             errors.update(problem.errors)
         if url is not None:
@@ -170,7 +170,7 @@ def _parse_social_links(name: str, raw: Any) -> list[dict[str, str]]:
     return links
 
 
-def _clean_url(path: str, raw: Any) -> str:
+def clean_https_url(path: str, raw: Any) -> str:
     """An absolute https URL that Team A can place in an HTML attribute (4.1 security review L-1).
 
     Only RFC 3986 characters are accepted, without the apostrophe: no backslash (browsers read it as a slash,
@@ -197,7 +197,12 @@ def _clean_url(path: str, raw: Any) -> str:
         raise ValueProblems({path: "Must be an absolute https:// URL with no credentials."})
     if not HOSTNAME.fullmatch(host) or port == 0:
         raise ValueProblems({path: "Not a valid web address host."})
-    return value
+    # 4.2a review M-3: the scheme and host ignore case, so the stored form is lower-cased there (the path,
+    # query and fragment keep theirs, byte for byte). A mixed-case scheme would otherwise pass here and then
+    # fail a database `LIKE 'https://%'` CHECK with a 500. `value` starts with the scheme, "://" and the
+    # authority.
+    prefix = len("https://") + len(parts.netloc)
+    return "https://" + parts.netloc.lower() + value[prefix:]
 
 
 def _parse_day_labels(name: str, raw: Any) -> list[str | None]:

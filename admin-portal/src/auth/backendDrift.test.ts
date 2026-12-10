@@ -64,7 +64,7 @@ describe('SETTING_KEYS drift (festival/models.py)', () => {
   it('lists exactly the backend SETTING_FIELDS, in order', () => {
     const block = models.split('SETTING_FIELDS: tuple[str, ...] = (')[1]?.split('\n)\n')[0] ?? ''
     const backend = [...block.matchAll(/"(\w+)"/g)].map((m) => m[1])
-    expect(backend.length).toBe(19)
+    expect(backend.length).toBe(22)
     expect([...SETTING_KEYS]).toEqual(backend)
   })
 })

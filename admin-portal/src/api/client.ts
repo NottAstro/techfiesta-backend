@@ -72,8 +72,11 @@ async function send<T>(method: HttpMethod, path: string, body?: unknown): Promis
     }
     if (token !== null) headers[CSRF_HEADER_NAME] = token
   }
-  let payload: string | undefined
-  if (body !== undefined) {
+  let payload: string | FormData | undefined
+  if (body instanceof FormData) {
+    // Multipart: the browser sets the Content-Type (with its boundary), so it is never set here.
+    payload = body
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json'
     payload = JSON.stringify(body)
   }
@@ -199,4 +202,8 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
+  /** DELETE with a JSON body (version and reason): Admin traffic never passes a CDN (slice 4.2a plan 6.1). */
+  delete: <T>(path: string, body?: unknown) => request<T>('DELETE', path, body),
+  /** A multipart upload (slice 4.2a plan 13): the fields travel as form data, with the CSRF header as usual. */
+  upload: <T>(method: 'PUT' | 'POST', path: string, form: FormData) => request<T>(method, path, form),
 }

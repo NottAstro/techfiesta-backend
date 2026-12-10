@@ -86,7 +86,7 @@ Each app maps to an SRS §1.7 module. "Owns" lists SRS §16 entities and, separa
 | `topups` | Top-ups | — | TopUp (TB-14) | payments, ledger, festival |
 | `redemption` | Redemption | Vendor, InventoryItem, Redemption | VendorStockAllocation (TB-25) | ledger, accounts |
 | `accommodation` | Accommodation | AccommodationApplication, Occupant | AccommodationSettings, AccommodationReservation (TB-26) | payments, accounts |
-| `content` | Content | Sponsor, SponsorTier, Speaker, FAQEntry, Announcement | — | festival, events |
+| `content` | Content | Sponsor, SponsorTier, Speaker, FAQEntry (built, slice 4.2a); Announcement (4.7b) | ContentImage (sponsor logos and speaker photos, stored in PostgreSQL, 4.2a) | festival, events |
 | `notifications` | Content (§13.4) | — | EmailLog (TB-12; built, Phase 2), EmailTemplateVersion (append-only Admin template text, slice 4.7a; the built-in texts and placeholders are a code registry), NotificationPreference (TB-13) | accounts |
 | `analytics` | Analytics | — | ReviewFlag (TB-24); report and export services | reads from all |
 
@@ -166,7 +166,7 @@ Satisfies FR-RBAC-14–14t, NFR-SEC-1–3, FR-DATA-25–30 and A-22a–A-22e.
   - A row trigger rejects `UPDATE` and `DELETE` for every role (TB-49).
   - Migrations run under a separate owner role (TB-50).
 - **Public identifiers** are random and non-sequential. The Unique User ID follows TB-53; order and registration IDs use opaque prefixed IDs, as in the FR-API-20 example (`ord_…`, `reg_…`). Internal primary keys never leave the API where a public ID exists (FR-TEAM-19).
-- **Uploads:** system-generated names, type and size validated, stored privately, served only as attachments through authenticated views (FR-SEC-1, TB-11).
+- **Uploads:** system-generated names, type and size validated, stored privately, served only as attachments through authenticated views (FR-SEC-1, TB-11). **Exception (slice 4.2a, TD-48):** a sponsor logo or speaker photo is public content. It is a PNG or JPEG re-encoded from an allowlist of its parts (metadata removed), stored in PostgreSQL, and served anonymously only while its record is public, with `nosniff` and a sandbox Content-Security-Policy, so it can never execute.
 
 ## 11. Scheduled and background jobs
 

@@ -37,6 +37,9 @@ const LABELS: Record<SettingKey, string> = {
   signups_per_ip: 'Sign-ups per address',
   signup_window_minutes: 'Sign-up window (minutes)',
   id_document_max_bytes: 'ID document size limit (bytes)',
+  public_reads_per_ip: 'Public data reads per address',
+  public_image_reads_per_ip: 'Public image reads per address',
+  public_read_window_minutes: 'Public read window (minutes)',
 }
 
 const GROUPS: Array<{ title: string; keys: SettingKey[] }> = [
@@ -46,6 +49,7 @@ const GROUPS: Array<{ title: string; keys: SettingKey[] }> = [
   { title: 'Login limits', keys: ['login_failures_per_account', 'login_failures_per_ip', 'login_failure_window_minutes'] },
   { title: 'Password reset limits', keys: ['reset_requests_per_account', 'reset_requests_per_ip', 'reset_request_window_minutes'] },
   { title: 'Sign-up', keys: ['signups_per_ip', 'signup_window_minutes', 'id_document_max_bytes'] },
+  { title: 'Public site limits', keys: ['public_reads_per_ip', 'public_image_reads_per_ip', 'public_read_window_minutes'] },
 ]
 
 const WHOLE_NUMBER = /^-?\d+$/

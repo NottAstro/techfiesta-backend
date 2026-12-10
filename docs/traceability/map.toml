@@ -364,6 +364,7 @@ api = "All endpoints"
 perm = "—"
 
 [req."NFR-SEC-8"]
+# 4.2a: public content is limited per address (public_reads_per_ip, public_image_reads_per_ip).
 api = "Auth, OTP, QR scan, redemption, top-up, result upload and public content endpoints"
 
 [req."NFR-SEC-9"]
@@ -1140,19 +1141,19 @@ api = "PROPOSED: notification preference endpoint (TB-40)"
 perm = "Participant (own)"
 
 [section."13.5"]
-entity = "Sponsor, SponsorTier"
-api = "GET /api/sponsors; PROPOSED: sponsor CRUD (TB-36)"
-perm = "Admin (§2.4 Manage sponsors / speakers)"
+entity = "Sponsor, SponsorTier, ContentImage (logo)"
+api = "GET /api/sponsors; GET /api/content/images/:name; /api/admin/sponsor-tiers[/:id]; /api/admin/sponsors[/:id]; PUT, DELETE /api/admin/sponsors/:id/logo (TB-36)"
+perm = "Admin (§2.4 Manage sponsors / speakers; MANAGE_CONTENT)"
 
 [section."13.6"]
-entity = "Speaker"
-api = "GET /api/speakers; PROPOSED: speaker CRUD (TB-36)"
-perm = "Admin (§2.4 Manage sponsors / speakers)"
+entity = "Speaker, ContentImage (photo)"
+api = "GET /api/speakers; GET /api/content/images/:name; /api/admin/speakers[/:id]; PUT, DELETE /api/admin/speakers/:id/photo (TB-36)"
+perm = "Admin (§2.4 Manage sponsors / speakers; MANAGE_CONTENT)"
 
 [section."13.7"]
 entity = "FAQEntry"
-api = "GET /api/faq; PROPOSED: FAQ CRUD (TB-36)"
-perm = "Admin (§2.4 Manage FAQ)"
+api = "GET /api/faq; /api/admin/faq[/:id] (TB-36)"
+perm = "Admin (§2.4 Manage FAQ; MANAGE_CONTENT)"
 
 # --------------------------------------------------------------------------- §14 analytics
 
@@ -1188,7 +1189,8 @@ entity = "PROPOSED: IdempotencyRecord (TB-17)"
 api = "POST /api/registrations; POST /api/payments/initiate; POST /api/vendor/redemptions/confirm; POST /api/staff/sidequest/results/import"
 
 [req."FR-API-10"]
-api = "Public content endpoints (§15.3)"
+# 4.2a: the shared helper core.public_content (strong ETags, 304, cache policy, per-address limit).
+api = "GET /api/fest, /api/sponsors, /api/speakers, /api/faq, /api/content/images/:name (core.public_content)"
 perm = "Public"
 
 [section."15.2"]

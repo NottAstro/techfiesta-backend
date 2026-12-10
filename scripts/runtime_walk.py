@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Live runtime walk (CP-Z gate Z-4b): the Phase 2 identity flows over real HTTP against a running backend,
 plus the slice 4.1 public festival payload (`/api/fest`) before and after an Admin sets the dates, and the
-slice 4.3 event flow (a Coordinator's schedule edit, the Admin's lifecycle moves to LIVE), and the slice 4.7a
-email templates (an Admin edits one; the next password change sends the edited text).
+slice 4.3 event flow (a Coordinator's schedule edit, the Admin's lifecycle moves to LIVE), the slice 4.7a
+email templates (an Admin edits one; the next password change sends the edited text), and the slice 4.2a public
+content (a sponsor with an uploaded logo, an FAQ entry, strong ETags and 304s, the image headers).
 
 Stdlib only. Started by `scripts/test-isolated.sh walk`, which runs the backend (development settings, console
 email) and a Celery worker against disposable PostgreSQL and Redis containers. OTPs and setup links are read
@@ -19,10 +20,12 @@ import http.cookiejar
 import json
 import re
 import secrets
+import struct
 import sys
 import time
 import urllib.error
 import urllib.request
+import zlib
 from datetime import datetime, timedelta, timezone
 
 FAILURES: list[str] = []
@@ -75,6 +78,53 @@ def _json(raw: bytes) -> dict:
         return json.loads(raw or b"{}")
     except ValueError:
         return {"non_json_body": True}
+
+
+def tiny_png() -> bytes:
+    """A 1 x 1 PNG built with the standard library (the server never decodes an image: structure only)."""
+
+    def chunk(kind: bytes, body: bytes = b"") -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00")) + chunk(b"IEND")
+
+
+def upload_file(
+    client: Client, path: str, field: str, content: bytes, fields: dict[str, str]
+) -> tuple[int, dict]:
+    """PUT a multipart form (one file and a few text fields) through the client's cookie jar and CSRF token."""
+    boundary = "----walk" + secrets.token_hex(8)
+    parts = [
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+        for name, value in fields.items()
+    ]
+    parts.append(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="walk.png"\r\n'
+        "Content-Type: image/png\r\n\r\n".encode() + content + b"\r\n"
+    )
+    body = b"".join(parts) + f"--{boundary}--\r\n".encode()
+    request = urllib.request.Request(f"{client.base}/api{path}", data=body, method="PUT")
+    request.add_header("Accept", "application/json")
+    request.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
+    request.add_header("X-CSRFToken", client.cookie("csrftoken") or "")
+    try:
+        with client.opener.open(request, timeout=30) as response:
+            return response.status, _json(response.read())
+    except urllib.error.HTTPError as error:
+        return error.code, _json(error.read())
+
+
+def raw_get(client: Client, path: str, headers: dict | None = None) -> tuple[int, bytes, dict[str, str]]:
+    """GET a binary body (an image) with the response headers returned with lower-case names."""
+    request = urllib.request.Request(f"{client.base}/api{path}", method="GET")
+    for name, value in (headers or {}).items():
+        request.add_header(name, value)
+    try:
+        with client.opener.open(request, timeout=30) as response:
+            return response.status, response.read(), {k.lower(): v for k, v in response.headers.items()}
+    except urllib.error.HTTPError as error:
+        return error.code, error.read(), {k.lower(): v for k, v in error.headers.items()}
 
 
 def check(step: str, ok: bool, status: int, payload: dict, expect: str) -> None:
@@ -422,6 +472,108 @@ def main() -> int:
         status,
         body,
         "400 errors.slots 'Only an Admin ...'",
+    )
+
+    print("== content: sponsors, logo, FAQ and public caching (slice 4.2a)")
+    anonymous = Client(args.base, "public")
+    body = expect("Admin creates a sponsor tier: 201", admin.call("POST", "/admin/sponsor-tiers", {"name": f"Walk Tier {run}"}), 201)
+    tier = body.get("tier", {})
+    body = expect(
+        "Admin creates a sponsor (a draft): 201",
+        admin.call("POST", "/admin/sponsors", {"name": f"Walk Sponsor {run}", "tier_id": tier.get("id"), "website_url": "HTTPS://Walk.Example/Sponsor"}),
+        201,
+    )
+    sponsor = body.get("sponsor", {})
+    check(
+        "  the sponsor is a draft and its website is stored with a lower-case scheme and host (review M-3)",
+        sponsor.get("is_active") is False and sponsor.get("website_url") == "https://walk.example/Sponsor",
+        201,
+        body,
+        "is_active false, https://walk.example/Sponsor",
+    )
+    status, body = upload_file(admin, f"/admin/sponsors/{sponsor.get('id')}/logo", "logo", tiny_png(), {"version": str(sponsor.get("version"))})
+    sponsor = body.get("sponsor", {})
+    logo = sponsor.get("logo") or {}
+    check(
+        "Admin uploads a logo (multipart): 200, a generated name, version bumped",
+        status == 200 and re.fullmatch(r"[0-9a-f]{32}\.png", logo.get("name") or "") is not None and sponsor.get("version") == 2,
+        status,
+        body,
+        "200, generated .png name, version 2",
+    )
+    status, body = anonymous.call("GET", "/sponsors")
+    check(
+        "a draft sponsor is not public: GET /api/sponsors lists none of this run's sponsors",
+        status == 200 and f"Walk Sponsor {run}" not in json.dumps(body),
+        status,
+        body,
+        "200 without the draft",
+    )
+    status, _, _ = raw_get(anonymous, f"/content/images/{logo.get('name')}")
+    check("the draft's logo is not public: 404", status == 404, status, {}, "404")
+    status, data, headers = raw_get(admin, f"/admin/content/images/{logo.get('name')}")
+    check(
+        "Admin previews the draft logo: 200, image/png, private, no-store",
+        status == 200 and headers.get("content-type") == "image/png" and headers.get("cache-control") == "private, no-store" and data.startswith(b"\x89PNG"),
+        status,
+        {},
+        "200 image/png private, no-store",
+    )
+    expect(
+        "Admin activates the sponsor: 200",
+        admin.call("PATCH", f"/admin/sponsors/{sponsor.get('id')}", {"version": sponsor.get("version"), "is_active": True}),
+        200,
+    )
+    status, body, headers = anonymous.call_full("GET", "/sponsors")
+    etag = headers.get("etag", "")
+    names = [s_.get("name") for t in body.get("tiers", []) for s_ in t.get("sponsors", [])]
+    check(
+        "anonymous GET /api/sponsors: 200, the sponsor under its tier, a strong ETag, Cache-Control no-cache, no cookie",
+        status == 200 and f"Walk Sponsor {run}" in names and re.fullmatch(r'"[0-9a-f]{32}"', etag) is not None and headers.get("cache-control") == "no-cache" and "set-cookie" not in headers,
+        status,
+        body,
+        "200, strong ETag, no-cache",
+    )
+    status, _, headers_304 = anonymous.call_full("GET", "/sponsors", headers={"If-None-Match": etag})
+    check("conditional GET with the ETag: 304 (FR-API-10)", status == 304 and headers_304.get("etag") == etag, status, {}, "304")
+    status, data, headers = raw_get(anonymous, f"/content/images/{logo.get('name')}")
+    check(
+        "the public logo: 200 image/png, nosniff, sandbox CSP, cross-origin, public max-age=3600",
+        status == 200
+        and headers.get("content-type") == "image/png"
+        and headers.get("x-content-type-options") == "nosniff"
+        and headers.get("content-security-policy") == "default-src 'none'; sandbox"
+        and headers.get("cross-origin-resource-policy") == "cross-origin"
+        and headers.get("cache-control") == "public, max-age=3600"
+        and "set-cookie" not in headers
+        and data.startswith(b"\x89PNG"),
+        status,
+        {},
+        "200 with the CS-4 headers",
+    )
+    status, _, _ = raw_get(anonymous, f"/content/images/{logo.get('name')}", {"If-None-Match": headers.get("etag", "")})
+    check("conditional GET of the logo with its ETag: 304", status == 304, status, {}, "304")
+    body = expect(
+        "Admin creates an FAQ entry (a draft) with keywords: 201",
+        admin.call("POST", "/admin/faq", {"question": f"Walk question {run}?", "answer": "See [the map](https://walk.example/map).", "keywords": ["parking", "map"]}),
+        201,
+    )
+    entry = body.get("entry", {})
+    status, body = anonymous.call("GET", "/faq")
+    check("the draft entry is not public: GET /api/faq", status == 200 and not any(f"Walk question {run}?" == r.get("question") for r in body.get("results", [])), status, body, "200 without the draft")
+    expect(
+        "Admin publishes the entry: 200",
+        admin.call("PATCH", f"/admin/faq/{entry.get('id')}", {"version": entry.get("version"), "is_published": True}),
+        200,
+    )
+    status, body = anonymous.call("GET", "/faq")
+    rows = [r for r in body.get("results", []) if r.get("question") == f"Walk question {run}?"]
+    check(
+        "anonymous GET /api/faq returns the answer and the keywords in stored order (AT-CNT-09)",
+        status == 200 and len(rows) == 1 and rows[0].get("keywords") == ["parking", "map"] and "map" in rows[0].get("answer", ""),
+        status,
+        body,
+        "200 with answer and keywords",
     )
 
     print("== staff account; forced reset ends the staff session")

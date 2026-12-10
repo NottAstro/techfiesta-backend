@@ -13,10 +13,8 @@ Phase 4.1 adds `GET /api/fest` (public; SRS 15.3), and the campus and event-cate
 
 from __future__ import annotations
 
-from django.utils.http import parse_etags
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
-from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.access.capabilities import Capability
@@ -25,6 +23,7 @@ from apps.audit import service as audit
 from apps.core.db.snapshot import read_snapshot
 from apps.core.errors import ApiError, ErrorCode
 from apps.core.pagination import EnvelopePageNumberPagination
+from apps.core.public_content import public_json
 from apps.core.responses import ok
 
 from . import catalogue, public, service
@@ -80,25 +79,17 @@ class AdminConfigView(APIView):
 class FestView(APIView):
     """The public festival information: dates, days, information fields and the campus list."""
 
-    # SRS 15.3, FR-API-16, FR-API-17; 4.1 S-7, S-12; SD-24. Operational notes are comments, not the docstring:
-    # DRF's OPTIONS response publishes the view docstring to anonymous callers (4.1 security review L-2).
-    # The body is the same for every caller; a strong ETag from the body, `Cache-Control: no-cache`, and 304
-    # on a matching `If-None-Match`. No rate limit until slice 4.2a. An anonymous call creates no session.
+    # SRS 15.3, FR-API-16, FR-API-17; 4.1 S-7; SD-24. Operational notes are comments, not the docstring: DRF's
+    # OPTIONS response publishes the view docstring to anonymous callers (4.1 security review L-2).
+    # Since 4.2a (CS-7, M-6) the answer is built by `core.public_content.public_json`: the body is the same
+    # for every caller, with a strong ETag from the body, `Cache-Control: no-cache`, a 304 on a matching
+    # validator and one per-address read limit (CS-9). An anonymous call creates no session.
     permission_classes = [AllowAny]
 
     def get(self, request):
-        with read_snapshot():  # one committed state for the row, the labels and the campuses (H L-2)
-            payload = public.fest_payload()
-        etag = public.etag_for(payload)
-        offered = request.META.get("HTTP_IF_NONE_MATCH", "")
-        weak_stripped = {tag.removeprefix("W/") for tag in parse_etags(offered)}
-        if offered.strip() == "*" or etag in weak_stripped:
-            response = Response(status=status.HTTP_304_NOT_MODIFIED)
-        else:
-            response = ok({"fest": payload})
-        response["ETag"] = etag
-        response["Cache-Control"] = "no-cache"
-        return response
+        # One committed state for the row, the labels and the campuses (4.1 review H L-2), taken by the
+        # helper.
+        return public_json(request, lambda: {"fest": public.fest_payload()})
 
 
 def _catalogue_call(call):

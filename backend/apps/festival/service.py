@@ -50,6 +50,9 @@ MAX_STORABLE = 2_147_483_647
 MAX_MINUTES = 525_600  # one year
 MAX_HOURS = 8_760  # one year
 MAX_COUNT = 100_000
+# 4.2a review B L-4: the public-read counters live one window on a store that never evicts, so the window is
+# an hour at most (not a year, like the other windows).
+MAX_PUBLIC_WINDOW_MINUTES = 60
 MAX_OTP_FAILED_VERIFICATIONS = 20
 MAX_ID_DOCUMENT_BYTES = 50 * 1024 * 1024  # 52_428_800
 BOUNDS: dict[str, int] = {
@@ -72,6 +75,10 @@ BOUNDS: dict[str, int] = {
     "signups_per_ip": MAX_COUNT,
     "signup_window_minutes": MAX_MINUTES,
     "id_document_max_bytes": MAX_ID_DOCUMENT_BYTES,
+    # 4.2a CS-9 (M-4): TD-14 bounds for the public-content limits.
+    "public_reads_per_ip": MAX_COUNT,
+    "public_image_reads_per_ip": MAX_COUNT,
+    "public_read_window_minutes": MAX_PUBLIC_WINDOW_MINUTES,
 }
 # Every setting is classified: test_config_bounds.py asserts set(BOUNDS) == set(SETTING_FIELDS).
 STAFF_TIMEOUT = "session_inactivity_staff_minutes"

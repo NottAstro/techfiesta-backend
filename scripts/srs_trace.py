@@ -588,8 +588,9 @@ HELD_PARTIAL: dict[str, str] = {
     ),
     # FR-TEAM-50's hold ended 2026-12-09: the owner decided OD-38 P-2/P-3 and the FR-TEAM-11 freeze (SD-101).
     "NFR-SEC-8": (
-        "rate-limited endpoints beyond auth/OTP/profile (QR scanning, redemption, top-up, result upload, "
-        "public content) arrive in Phase 4"
+        "4.2a: the public content routes are now limited per address (CS-9, SD-112: fail-open behind a circuit "
+        "breaker, the one exception to SD-40); QR scanning, redemption, top-up and result upload are rate-limited "
+        "when their endpoints arrive in Phase 4"
     ),
     "FR-TEAM-3": (
         "AUD-08: its only acceptance test (AT-ACC-08) proves the SAP ID digit count. The campus must come "
@@ -626,6 +627,21 @@ HELD_PARTIAL: dict[str, str] = {
         "4.3 TD-24 hold: AT-CFG-08 proves a nullable, open-ended slot end on the Admin schedule API; the "
         "requirement is about Team A's data shape, which the public schedule endpoint (slice 4.2b) carries "
         "and must re-prove."
+    ),
+    "FR-CNT-1": (
+        "4.2a CS-22 (TD-24): sponsors, speakers, the FAQ and the festival information are served read-only from "
+        "the system of record; the event feed and schedule (slice 4.2b) and announcements (slice 4.7b) are not "
+        "yet, so the requirement is not fully evidenced."
+    ),
+    "FR-CNT-2": (
+        "4.2a CS-22 (TD-24): the boundary is proven for the content built so far (festival information, "
+        "sponsors, speakers, FAQ); the event feed and schedule (slice 4.2b) and announcements (slice 4.7b) must "
+        "be added to the same boundary test."
+    ),
+    "FR-API-10": (
+        "4.2a CS-22 (TD-24): every public route built so far is cacheable with strong ETags and 304s; the event "
+        "feed (slice 4.2b) and announcements (slice 4.7b) must join it, and 'survive a traffic spike' needs load "
+        "evidence (AT-SYS-04, Phase 6)."
     ),
 }
 

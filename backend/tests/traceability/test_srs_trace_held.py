@@ -45,6 +45,12 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         # 4.7a (deliberate addition, plan ET-19): five of FR-CNT-13's 18 trigger rows have templates; the rest
         # arrive with their slices (`FR_CNT_13_TRIGGERS`).
         "FR-CNT-13",
+        # 4.2a (deliberate addition, plan §1, CS-22): the sponsors, speakers, FAQ and festival information are
+        # served, but the event feed and schedule (4.2b) and announcements (4.7b) are not yet; FR-API-10 needs
+        # the event feed and load evidence (AT-SYS-04, Phase 6).
+        "FR-CNT-1",
+        "FR-CNT-2",
+        "FR-API-10",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)

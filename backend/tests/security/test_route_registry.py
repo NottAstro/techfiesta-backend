@@ -65,6 +65,23 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-email-template-preview": frozenset({"POST"}),
     "admin-email-template-versions": frozenset({"GET"}),
     "admin-email-log": frozenset({"GET"}),
+    # Deliberate change (4.2a plan §12.1, §6): +15 routes. Four are public (GET only: the three content
+    # lists and the image route) and eleven are Admin routes (MANAGE_CONTENT).
+    "public-sponsors": frozenset({"GET"}),
+    "public-speakers": frozenset({"GET"}),
+    "public-faq": frozenset({"GET"}),
+    "public-content-image": frozenset({"GET"}),
+    "admin-sponsor-tiers": frozenset({"GET", "POST"}),
+    "admin-sponsor-tier": frozenset({"GET", "PATCH", "DELETE"}),
+    "admin-sponsors": frozenset({"GET", "POST"}),
+    "admin-sponsor": frozenset({"GET", "PATCH", "DELETE"}),
+    "admin-sponsor-logo": frozenset({"PUT", "DELETE"}),
+    "admin-speakers": frozenset({"GET", "POST"}),
+    "admin-speaker": frozenset({"GET", "PATCH", "DELETE"}),
+    "admin-speaker-photo": frozenset({"PUT", "DELETE"}),
+    "admin-faq-entries": frozenset({"GET", "POST"}),
+    "admin-faq-entry": frozenset({"GET", "PATCH", "DELETE"}),
+    "admin-content-image": frozenset({"GET"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),
@@ -112,6 +129,11 @@ PUBLIC_VIEWS = frozenset(
         "auth-password-setup",
         "health",
         "public-fest",  # 4.1: SRS 15.2 "Public" festival content (GET /api/fest)
+        # Deliberate change (4.2a plan §12.1): the public content lists and the image route (SRS 15.3).
+        "public-sponsors",
+        "public-speakers",
+        "public-faq",
+        "public-content-image",
     }
 )
 # `GET /api/auth/me` is public so that an anonymous caller can obtain the CSRF cookie (I-3); it then answers

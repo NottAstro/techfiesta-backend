@@ -30,7 +30,7 @@ describe('capabilities mirror', () => {
     const text = Object.values(sources)[0]
     expect(text, 'backend capabilities.py must be readable').toBeTypeOf('string')
     const backend = parseBackend(text as string)
-    expect(Object.keys(backend).length).toBe(13)
+    expect(Object.keys(backend).length).toBe(14)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )
@@ -42,7 +42,7 @@ describe('capabilities mirror', () => {
 describe('navItemsFor', () => {
   const home = ['Home', 'My activity']
   const cases: Array<[Role, string[]]> = [
-    ['ADMIN', [...home, 'Events', 'Staff accounts', 'External approvals', 'Permissions', 'Audit log', 'Settings']],
+    ['ADMIN', [...home, 'Events', 'Content', 'Staff accounts', 'External approvals', 'Permissions', 'Audit log', 'Settings']],
     ['EVENT_COORDINATOR', [...home, 'Events', 'Staff accounts', 'Permissions']],
     ['SIDEQUEST_MANAGER', [...home, 'Permissions']],
     ['COIN_MANAGER', home],

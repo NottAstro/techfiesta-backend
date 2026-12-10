@@ -41,10 +41,15 @@ SETTING_FIELDS: tuple[str, ...] = (
     "signups_per_ip",
     "signup_window_minutes",
     "id_document_max_bytes",
+    # 4.2a CS-9 (SD-112, M-4): the anonymous public-content limits (NFR-SEC-8); festival.0003.
+    "public_reads_per_ip",
+    "public_image_reads_per_ip",
+    "public_read_window_minutes",
 )
 
 # 4.1 S-1: the calendar, info and social-link columns. NOT part of SETTING_FIELDS, which generates
-# the `> 0` CHECK `festival_ps_values_positive` and must stay exactly the 19 integer columns.
+# the `> 0` CHECK `festival_ps_values_positive` and must stay exactly the integer columns (19 in Phase 2,
+# 22 since 4.2a CS-9).
 FESTIVAL_SETTING_FIELDS: tuple[str, ...] = (
     "festival_start_date",
     "festival_end_date",
@@ -115,6 +120,10 @@ class PlatformSettings(models.Model):
     signups_per_ip = models.IntegerField(db_default=50)
     signup_window_minutes = models.IntegerField(db_default=60)
     id_document_max_bytes = models.IntegerField(db_default=5_242_880)
+    # 4.2a CS-9 (M-4): the public-content read limits per address; one window setting is shared.
+    public_reads_per_ip = models.IntegerField(db_default=6000)
+    public_image_reads_per_ip = models.IntegerField(db_default=20000)
+    public_read_window_minutes = models.IntegerField(db_default=1)
 
     # 4.1 (S-1): calendar, info and social links. Json-native snapshots are built in service.py (S-2).
     festival_start_date = models.DateField(null=True, blank=True)  # FR-SYS-4; plain dates (DP-8)

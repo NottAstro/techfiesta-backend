@@ -176,7 +176,7 @@ describe('signed-in pages', () => {
     renderApp('/settings')
     await screen.findByLabelText('Reason')
     expectAllNamed()
-    expect(document.querySelectorAll(CONTROLS).length).toBe(20)
+    expect(document.querySelectorAll(CONTROLS).length).toBe(23)
   })
 
   it('the scan-or-enter demo', async () => {

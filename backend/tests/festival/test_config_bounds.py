@@ -58,7 +58,9 @@ def _state() -> tuple:
 def test_every_setting_has_a_bound_and_the_units_are_as_decided():
     assert set(BOUNDS) == set(SETTING_FIELDS)
     for field, bound in BOUNDS.items():
-        if field.endswith("_minutes"):
+        if field == "public_read_window_minutes":
+            assert bound == 60  # Deliberate change (4.2a review B L-4): an hour at most
+        elif field.endswith("_minutes"):
             assert bound == 525_600
         elif field.endswith("_hours"):
             assert bound == 8_760

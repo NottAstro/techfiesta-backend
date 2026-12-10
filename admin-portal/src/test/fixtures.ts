@@ -25,7 +25,7 @@ export function fakeAccount(overrides: Partial<Account> = {}): Account {
 
 export const FAKE_PASSWORD = 'not-a-real-password'
 
-// Shape source: backend/apps/festival/serializers.py config_payload() (19 integer settings). Fake values.
+// Shape source: backend/apps/festival/serializers.py config_payload() (22 integer settings). Fake values.
 export function fakeConfig(overrides: Record<string, number> = {}) {
   return {
     otp_validity_minutes: 10,
@@ -47,6 +47,9 @@ export function fakeConfig(overrides: Record<string, number> = {}) {
     signups_per_ip: 5,
     signup_window_minutes: 60,
     id_document_max_bytes: 5242880,
+    public_reads_per_ip: 6000,
+    public_image_reads_per_ip: 20000,
+    public_read_window_minutes: 1,
     ...overrides,
   }
 }

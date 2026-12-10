@@ -11,7 +11,7 @@ from django.conf import settings
 from django.test import Client
 
 from apps.accounts.models import AccountSession
-from apps.festival.models import Campus
+from apps.festival.models import Campus, PlatformSettings
 from apps.festival.views import FestView
 from tests.festival.fest_helpers import (
     CAMPUSES,
@@ -226,15 +226,23 @@ def test_the_etag_is_stable_when_nothing_changed():
     assert _fest()["ETag"] == _fest()["ETag"]
 
 
-# --- S-12: no rate limit in 4.1 -----------------------------------------------------------------------------
+# --- S-12, replaced in 4.2a: the public read limit (NFR-SEC-8) ------------------------------------
 
 
-def test_s_12_fest_is_unthrottled_until_slice_4_2a():
-    """Replace in 4.2a, which sets the public-content rate limits (NFR-SEC-8). The test cache is unreachable,
-    so any limiter on this route would answer 503 (SD-40 fails closed)."""
-    assert FestView.throttle_classes == []
+@pytest.mark.srs("NFR-SEC-8", scope="infrastructure")
+def test_s_12_fest_is_limited_per_address_by_the_public_read_scope():
+    """Deliberate change (4.2a plan §12.1, review M-1): 4.1 left this route unthrottled ("Replace in 4.2a").
+    Now `public_json` counts every read per address against `public_reads_per_ip` (default 6,000 per minute),
+    so 150 reads pass, and an Admin lowering the setting makes the next read over it a 429 with `Retry-After`.
+
+    Mutation caught: dropping the limit check from `public_json` (the fourth read would be a 200)."""
+    assert FestView.throttle_classes == []  # DRF throttling is not used: the helper counts, fail-open
     client = Client()
     assert {client.get(FEST).status_code for _ in range(150)} == {200}
+    PlatformSettings.objects.filter(pk=1).update(public_reads_per_ip=3)
+    answers = [client.get(FEST) for _ in range(5)]
+    assert [a.status_code for a in answers] == [429] * 5  # the 150 above already used this window's count
+    assert answers[0]["Retry-After"].isdigit() and answers[0].json()["code"] == "RATE_LIMITED"
 
 
 def test_the_options_description_publishes_no_operational_note():
