@@ -38,6 +38,7 @@ from . import (
     integrity,
     lifecycle,
     locks,
+    markdown,
     refs,
     scope,
     slugs,
@@ -99,7 +100,8 @@ def _parse_column(name: str, raw: Any) -> Any:
     if name == "organising_club":
         return v.optional_text(name, raw, max_length=v.MAX_CLUB)
     if name == "description":
-        return v.markdown(name, raw)
+        # 4.2b EF-15, L-8: the link rule applies whenever a description is sent, changed or not.
+        return markdown.checked_markdown(name, raw, max_length=v.MAX_DESCRIPTION_LENGTH)
     if name == "participation_mode":
         return v.choice(name, raw, ("SOLO", "TEAM"))
     if name in ("min_team_size", "max_team_size"):
@@ -747,7 +749,9 @@ def parse_exhibit(data: Mapping[str, Any], *, creating: bool) -> dict[str, Any]:
         elif name == "slug":
             values[name] = problems.run(slugs.parse, name, data[name])
         elif name == "description":
-            values[name] = problems.run(validation.markdown, name, data[name])
+            values[name] = problems.run(  # 4.2b EF-15: the same link rule as an event description
+                markdown.checked_markdown, name, data[name], max_length=validation.MAX_DESCRIPTION_LENGTH
+            )
         else:
             values[name] = problems.run(
                 validation.integer, name, data[name], low=0, high=validation.MAX_DISPLAY_ORDER

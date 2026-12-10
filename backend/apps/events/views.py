@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from django.db.models import Count, Q
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.access.capabilities import Capability
@@ -18,9 +18,10 @@ from apps.access.permissions import requires
 from apps.audit import service as audit
 from apps.core.db.snapshot import read_snapshot
 from apps.core.pagination import EnvelopePageNumberPagination
+from apps.core.public_content import public_json
 from apps.core.responses import ok
 
-from . import blockers, lifecycle, schedule, scope, service, staff, validation
+from . import blockers, feed, lifecycle, schedule, scope, service, staff, validation
 from .models import EventState, ParentExhibit, RegisterableEvent
 from .serializers import (
     assignment_payload,
@@ -357,3 +358,31 @@ class EventStaffRemoveView(CapabilityByMethod, APIView):
             row = type(removed).objects.select_related("account").get(pk=removed.pk)
             body = assignment_payload(row, with_email=request.user.role == "ADMIN", with_removal=True)
         return ok({"assignment": body})
+
+
+# --- The public reads (anonymous; slice 4.2b EF-1) ----------------------------------------------------------
+# GET and HEAD only, answered only through `public_json` (a registry test enforces it): the rate limit, one
+# `read_snapshot()`, a strong ETag and the cache policy. No docstring: DRF publishes it through OPTIONS to
+# anonymous callers. `?format=` and a bad `Accept` fail in DRF's content negotiation before the view, so those
+# errors carry DRF's headers (4.2b L-2).
+
+
+class PublicEventListView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return public_json(request, lambda: feed.event_list(request, self))
+
+
+class PublicEventDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, slug: str):
+        return public_json(request, lambda: feed.event_detail(slug))
+
+
+class PublicScheduleView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return public_json(request, feed.schedule)

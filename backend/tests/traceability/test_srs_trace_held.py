@@ -38,16 +38,17 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         # 4.3 (deliberate addition, plan §1 and H M-4): proven for the 4.3 routes and the Admin schedule API
         # only; later slices re-prove them.
         "FR-RBAC-6",
-        "FR-API-14",
+        # 4.2b (deliberate change, plan §10.1, EF-16): FR-API-14 left this set. Its own hold condition was
+        # met: the public schedule re-proves AT-CFG-08 (tests/events/test_public_schedule.py).
         # 4.15a (deliberate addition, plan RT-13): the retention jobs are built, but export, purge and the
         # Admin-configurable period are 4.15b (SD-94).
         "NFR-PRIV-3",
         # 4.7a (deliberate addition, plan ET-19): five of FR-CNT-13's 18 trigger rows have templates; the rest
         # arrive with their slices (`FR_CNT_13_TRIGGERS`).
         "FR-CNT-13",
-        # 4.2a (deliberate addition, plan §1, CS-22): the sponsors, speakers, FAQ and festival information are
-        # served, but the event feed and schedule (4.2b) and announcements (4.7b) are not yet; FR-API-10 needs
-        # the event feed and load evidence (AT-SYS-04, Phase 6).
+        # 4.2a (deliberate addition, plan §1, CS-22), reworded by 4.2b (EF-16): the sponsors, speakers, FAQ,
+        # festival information, event feed and schedule are served, but announcements (4.7b) are not yet;
+        # FR-API-10 needs announcements and load evidence (AT-SYS-04, Phase 6).
         "FR-CNT-1",
         "FR-CNT-2",
         "FR-API-10",

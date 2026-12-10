@@ -4,7 +4,11 @@
 (FR-RBAC-14p, I-4). The SD-26 eight-name set is unchanged (test_security_gate.py still pins it).
 
 Deliberate change (4.2a plan §12.1, CS-8): the public set holds five names (the festival route, the three
-content lists and the image route), and every assertion below loops over each of them."""
+content lists and the image route), and every assertion below loops over each of them.
+
+Deliberate change (4.2b plan §10.1, EF-1, SD-103 O-1): the set holds eight names (the three event routes join
+it). An autouse fixture adds one PUBLISHED and one DRAFT event through the ORM (never an Admin client, so no
+session or audit row is made), and the event detail path names the PUBLISHED one."""
 
 from __future__ import annotations
 
@@ -20,6 +24,7 @@ from apps.accounts.middleware import (
 )
 from apps.accounts.models import Account, AccountSession, AccountState, ParticipantType, Role, SecurityState
 from apps.festival.models import Campus
+from tests.events.public_helpers import make_event
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
 
@@ -32,7 +37,12 @@ ROUTES = {
     "public-speakers": "/api/speakers",
     "public-faq": "/api/faq",
     "public-content-image": "/api/content/images/" + "0" * 32 + ".png",
+    # 4.2b (plan §10.1, EF-1): the three event routes. The detail names the PUBLISHED fixture event.
+    "public-events": "/api/events",
+    "public-event": "/api/events/gate-open-quiz",
+    "public-schedule": "/api/schedule",
 }
+DRAFT_DETAIL = "/api/events/gate-draft-event"
 PATHS = list(ROUTES.values())
 _ids = itertools.count(1)
 
@@ -68,7 +78,16 @@ def _a_campus():
     Campus.objects.create(name="Test Campus A")
 
 
-def test_the_public_content_set_is_exactly_the_five_routes_and_the_sd_26_set_is_untouched():
+@pytest.fixture(autouse=True)
+def _events():
+    """4.2b (plan §10.1): one PUBLISHED and one DRAFT event, by the ORM, so the event routes answer from
+    real rows and a DRAFT is present throughout (L-4: no Admin client, so session counts are unchanged)."""
+    make_event("Gate Open Quiz", "gate-open-quiz")
+    make_event("Gate Draft Event", "gate-draft-event", state="DRAFT")
+
+
+# 4.2b (plan §10.1): renamed from "..._five_routes_..."; the set now holds eight names.
+def test_the_public_content_set_is_exactly_the_eight_routes_and_the_sd_26_set_is_untouched():
     assert PUBLIC_CONTENT_VIEWS == set(ROUTES)
     for name in ROUTES:
         assert name not in ACCOUNT_STATE_ALLOWED_VIEWS  # SD-26 keeps exactly its eight names
@@ -90,6 +109,21 @@ def test_o_1_a_pending_or_rejected_session_gets_the_anonymous_answer(state, path
     assert _body(signed_in) == _body(anonymous)
     assert signed_in.get("ETag") == anonymous.get("ETag")  # status, body and ETag match (5.5)
     assert AccountSession.objects.count() == 1  # the pending session was kept, not ended
+
+
+@pytest.mark.srs("FR-RBAC-14r", scope="infrastructure")
+@pytest.mark.parametrize(
+    "state", [AccountState.PENDING_OTP, AccountState.PENDING_APPROVAL, AccountState.REJECTED]
+)
+def test_o_1_a_pending_session_gets_the_anonymous_404_for_a_draft_event(state):
+    """4.2b EF-2: a DRAFT event is the unknown-slug 404 for everyone, a pending session included.
+
+    Mutation caught: a pending session shown the draft, or refused 403 instead of answered as anonymous."""
+    anonymous = Client().get(DRAFT_DETAIL)
+    signed_in = _signed_in(_account(), state=state).get(DRAFT_DETAIL)
+    assert anonymous.status_code == signed_in.status_code == 404
+    assert _body(signed_in) == _body(anonymous) and _body(anonymous)["code"] == "NOT_FOUND"
+    assert AccountSession.objects.count() == 1
 
 
 @pytest.mark.srs("FR-RBAC-14r", scope="infrastructure")

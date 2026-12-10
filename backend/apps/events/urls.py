@@ -1,10 +1,16 @@
-"""Events routes (slice 4.3, plan §6.1). All are non-public: 401 when anonymous, not in the gate lists."""
+"""Events routes. The `admin/...` routes (slice 4.3, plan §6.1) are non-public: 401 when anonymous, not in the
+gate lists. The three public reads (slice 4.2b, EF-1) are GET only and listed in `PUBLIC_CONTENT_VIEWS`."""
 
 from django.urls import path
 
 from . import views
 
 urlpatterns = [
+    # Public (anonymous, GET and HEAD).
+    path("events", views.PublicEventListView.as_view(), name="public-events"),
+    path("events/<slug:slug>", views.PublicEventDetailView.as_view(), name="public-event"),
+    path("schedule", views.PublicScheduleView.as_view(), name="public-schedule"),
+    # Admin.
     path("admin/exhibits", views.ExhibitListView.as_view(), name="admin-exhibits"),
     path("admin/exhibits/<int:pk>", views.ExhibitDetailView.as_view(), name="admin-exhibit"),
     path("admin/exhibits/<int:pk>/archive", views.ExhibitArchiveView.as_view(), name="admin-exhibit-archive"),

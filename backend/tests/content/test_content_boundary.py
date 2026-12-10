@@ -2,8 +2,8 @@
 """The content boundary (FR-CNT-1, FR-CNT-2, FR-CNT-3; plan §12, CS-8, CS-22).
 
 FR-CNT-1/2: every content route built so far answers anonymously and is read-only. They stay held at Partial
-in `scripts/srs_trace.py` (the event feed and schedule are 4.2b's, announcements 4.7b's). FR-CNT-3: nothing
-exists for About text or club blurbs."""
+in `scripts/srs_trace.py` (announcements are 4.7b's; 4.2b added the event feed and schedule to this boundary,
+plan §10.1, EF-16). FR-CNT-3: nothing exists for About text or club blurbs."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from django.urls import resolve
 
 from apps.accounts.middleware import PUBLIC_CONTENT_VIEWS
 from apps.content.models import FaqEntry, Speaker, Sponsor
+from apps.events.models import RegisterableEvent
 from tests.content.content_helpers import admin_client, new_faq, new_speaker, new_sponsor
 from tests.content.test_public_content_caching import World
 from tests.security.routes import UNSAFE_METHODS, walk
@@ -27,7 +28,7 @@ pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls
 @pytest.mark.srs("FR-CNT-1", "FR-CNT-2")
 def test_each_built_content_route_answers_anonymously_with_the_system_of_record():
     """FR-CNT-1: the system is the source of truth for content that changes, exposed through public APIs. Each
-    of the five public routes answers a caller with no account, from the stored rows.
+    public route (five in 4.2a, eight since 4.2b) answers a caller with no account, from the stored rows.
 
     Mutation caught: a content route that needs a sign-in, or one that answers from something other than the
     stored rows."""
@@ -37,6 +38,10 @@ def test_each_built_content_route_answers_anonymously_with_the_system_of_record(
     assert Client().get("/api/speakers").json()["results"][0]["name"] == world.speaker["name"]
     assert Client().get("/api/faq").json()["results"][0]["question"] == world.faq["question"]
     assert Client().get(world.image_path)["Content-Type"] == "image/png"
+    # 4.2b (plan §10.1, FR-CNT-1/2): the event feed and schedule answer anonymously from the stored rows too.
+    assert Client().get("/api/events").json()["results"][0]["title"] == world.event.title
+    assert Client().get("/api/events/world-event").json()["event"]["id"] == world.event.ref
+    assert Client().get("/api/schedule").json()["days"][0]["slots"][0]["event"]["slug"] == "world-event"
 
 
 @pytest.mark.srs("FR-CNT-1", "FR-CNT-2")
@@ -47,7 +52,13 @@ def test_the_public_content_routes_are_read_only(method):
 
     Mutation caught: a public view that gains a write handler."""
     world = World()
-    stored = (Sponsor.objects.get().version, Speaker.objects.get().version, FaqEntry.objects.get().version)
+    # 4.2b (plan §10.1): the event's `version` joins what must not change through a public route.
+    stored = (
+        Sponsor.objects.get().version,
+        Speaker.objects.get().version,
+        FaqEntry.objects.get().version,
+        RegisterableEvent.objects.get().version,
+    )
     admin = world.admin
     token = admin.cookies[settings.CSRF_COOKIE_NAME].value
     for route in walk("config.urls"):
@@ -65,7 +76,12 @@ def test_the_public_content_routes_are_read_only(method):
                 response.status_code,
             )  # 403: CSRF for anon
             assert response.status_code != 200
-    after = (Sponsor.objects.get().version, Speaker.objects.get().version, FaqEntry.objects.get().version)
+    after = (
+        Sponsor.objects.get().version,
+        Speaker.objects.get().version,
+        FaqEntry.objects.get().version,
+        RegisterableEvent.objects.get().version,
+    )
     assert after == stored  # nothing was written through any public route
 
 

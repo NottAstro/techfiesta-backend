@@ -151,6 +151,21 @@ def test_markdown_fields_refuse_links_images_control_characters_and_excess_lengt
     assert key in refused.value.errors
 
 
+@pytest.mark.parametrize("field", ["answer", "biography"])
+def test_a_faq_answer_or_biography_with_more_than_200_link_candidates_is_refused(field):
+    """Deliberate change to 4.2a (4.2b L-6, EF-15): the scan is bounded, so the cap applies to the FAQ answer
+    and the biography too. 200 candidates are accepted, 201 are refused with the cap message.
+
+    Mutation caught: the cap removed from the shared scan, or an off-by-one at 200 or 201."""
+    link = "[a](https://e.org) "  # short: 201 of them stay under the 5000-character field limit
+    parse = cv.parse_faq if field == "answer" else cv.parse_speaker
+    base = {"question": "Q?"} if field == "answer" else {"kind": "SPEAKER", "name": "N"}
+    assert parse({**base, field: link * 200}, creating=True)[field] == (link * 200).strip()
+    with pytest.raises(Exception) as refused:  # noqa: PT011  (an ApiError carrying the per-field errors)
+        parse({**base, field: link * 201}, creating=True)
+    assert refused.value.errors[field] == "Too many links to check; split the text."
+
+
 def test_a_markdown_field_allows_line_breaks_and_tabs_and_keeps_the_source_as_typed():
     value = "Line one" + NL + NL + TAB + "indented"
     assert cv.parse_faq({"question": "Q?", "answer": value}, creating=True)["answer"] == value

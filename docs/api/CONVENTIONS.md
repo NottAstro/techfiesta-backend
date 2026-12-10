@@ -138,11 +138,11 @@ Two consequences clients must handle:
 ### 4.2 Public routes (committee ruling C-17; pinned by test)
 These are the only routes an anonymous caller may use. Every other route answers an anonymous caller 401 `AUTHENTICATION_REQUIRED`. The exception is the `/api` catch-all, which answers any unknown path 404 `NOT_FOUND`. The list is SRS §15.2 "Public" access plus the Phase 1 health check; the owner has not ratified it as a rule, it pins today's behaviour.
 
-`GET /api/health`, `GET /api/auth/me` (only to obtain the CSRF cookie: it then answers 401), `POST /api/auth/login`, `POST /api/auth/signup/nmims`, `POST /api/auth/signup/external`, `POST /api/auth/otp/verify`, `POST /api/auth/otp/resend`, `POST /api/auth/password/reset/request`, `.../reset/verify`, `.../reset/complete`, `POST /api/auth/password/setup`, (Phase 4.1) `GET /api/fest`, and (Phase 4.2a) `GET /api/sponsors`, `GET /api/speakers`, `GET /api/faq` and `GET /api/content/images/:name` (9d).
+`GET /api/health`, `GET /api/auth/me` (only to obtain the CSRF cookie: it then answers 401), `POST /api/auth/login`, `POST /api/auth/signup/nmims`, `POST /api/auth/signup/external`, `POST /api/auth/otp/verify`, `POST /api/auth/otp/resend`, `POST /api/auth/password/reset/request`, `.../reset/verify`, `.../reset/complete`, `POST /api/auth/password/setup`, (Phase 4.1) `GET /api/fest`, and (Phase 4.2a) `GET /api/sponsors`, `GET /api/speakers`, `GET /api/faq` and `GET /api/content/images/:name` (9d), and (Phase 4.2b) `GET /api/events`, `GET /api/events/:slug` and `GET /api/schedule` (9b.1).
 
-`GET /api/fest` is answered for a signed-in `PENDING_OTP`, `PENDING_APPROVAL` or `REJECTED` session exactly as for an anonymous caller (SD-103 O-1; the SD-26 set of eight names is unchanged); an account in a security state (`MUST_CHANGE_PASSWORD`, `FORCE_PASSWORD_RESET`) is still refused `PASSWORD_CHANGE_REQUIRED`. The same applies to every public content route of 9d (GET and HEAD only); they share the public rate limits of 11.
+`GET /api/fest` is answered for a signed-in `PENDING_OTP`, `PENDING_APPROVAL` or `REJECTED` session exactly as for an anonymous caller (SD-103 O-1; the SD-26 set of eight names is unchanged); an account in a security state (`MUST_CHANGE_PASSWORD`, `FORCE_PASSWORD_RESET`) is still refused `PASSWORD_CHANGE_REQUIRED`. The same applies to every public content route of 9d and 9b.1 (GET and HEAD only); they share the public rate limits of 11.
 
-`POST /api/auth/otp/verify` is public only for the signup purpose; its profile purposes need a session (6.8). The whole inventory is 71 route entries (the URL names plus the `/api` catch-all; slice 4.2a), each with its approved methods; a new route fails `backend/tests/security/test_route_registry.py` until it is added there deliberately. An unsafe request without a CSRF token is refused 403 on every route, anonymous or not, except the `/api` catch-all (404, nothing to protect) (`backend/tests/security/test_api_authentication.py`).
+`POST /api/auth/otp/verify` is public only for the signup purpose; its profile purposes need a session (6.8). The whole inventory is 74 route entries (the URL names plus the `/api` catch-all; slice 4.2b), each with its approved methods; a new route fails `backend/tests/security/test_route_registry.py` until it is added there deliberately. An unsafe request without a CSRF token is refused 403 on every route, anonymous or not, except the `/api` catch-all (404, nothing to protect) (`backend/tests/security/test_api_authentication.py`).
 
 ## 5. Values — LIVE
 | Kind | Rule | SRS |
@@ -150,7 +150,7 @@ These are the only routes an anonymous caller may use. Every other route answers
 | Timestamps | ISO 8601 **with offset**; operational timezone Asia/Kolkata, e.g. `2027-02-10T18:45:00+05:30` | FR-API-8 |
 | Money | Integer **paise** (₹600 → `60000`); floats, decimals and numeric strings are rejected | FR-API-9 |
 | Coins | Integer whole coins; same strict rule | FR-API-9 |
-| Open-ended slots | `end: null` means "onwards" (PLANNED) | FR-API-14 |
+| Open-ended slots | `end: null` (and `ends_at: null`) means "onwards" (LIVE-PENDING, 9b.1) | FR-API-14 |
 | Config values | JSON integers only; floats, numeric strings and booleans are refused | — |
 
 Common field rules (checked again server-side): `phone` 10-digit Indian mobile starting 6–9 (a leading `91` or `0` is dropped); `sap` 8–12 digits; `year` one of `"1"`..`"5"`, `"PG"`; password at least 8 characters, no other rule; emails are lower-cased.
@@ -396,6 +396,32 @@ A non-Admin caller can tell, from 404 versus 403, whether an account or grant ex
 ## 9b. Events (slice 4.3)
 The event endpoints are documented with the slice (plan `docs/phase-4/4.3-EVENTS-CP0-PLAN.md` section 6). One client rule is fixed here (owner decision SD-108 (2)): an event's `description` is **Markdown source**, never HTML, at most 10,000 characters. Clients render it with **raw HTML disabled** (and must not insert it into the page as HTML), so a description cannot carry script. It is stored and returned exactly as sent (line breaks and tabs kept; other control characters refused).
 
+### 9b.1 Public event feed and schedule (slice 4.2b) — LIVE-PENDING (TD-50; SD-113)
+Anonymous, `GET` and `HEAD` only, through the same caching and rate limits as 9d. Plan `docs/phase-4/4.2b-EVENT-FEED-CP0-PLAN.md` section 4.
+
+| Route | Body (after `ok`) |
+|---|---|
+| `GET /api/events` | Paged list (`count, next, previous, results`; 500 per page by default and at most) of event objects, plus `exhibits: [{slug, title, description}]` |
+| `GET /api/events/:slug` | `{event}`. A retired slug answers with the same event and its current `slug` |
+| `GET /api/schedule` | `{provisional, days: [{day, label, date, slots: [{start, end, starts_at, ends_at, venue, note, event: {id, slug, title, category}}]}]}`, the days exactly as in `GET /api/fest` |
+
+- **Event object.**
+  - **Identity:** `id` (the event reference `EV-XXXXXXXX`), `slug`, `parent_exhibit` (`{slug, title}` or null).
+  - **Description:** `title`, `organising_club`, `category`, `description`.
+  - **Participation:** `participation_mode`, `min_team_size`, `max_team_size`.
+  - **Cost and size:** `fee_type`, `fee_amount` (integer paise), `capacity`, `places_remaining`, `base_coin_reward`.
+  - **Schedule:** `slots` (`[{day, date, start, end, starts_at, ends_at, venue, note}]`).
+  - **Eligibility and registration:** `eligibility` (`{participant_types, years, campuses, programmes, prior_events}`), `registration_state`, `registration_open`, `registration_opens_at`, `registration_closes_at`, `roster_lock_at`.
+- **`id`** is stable and never reused. Merge your own editorial content by `slug` (FR-API-18); a slug changes only with an Admin's confirmation (FR-API-19).
+- **Which events.** Only publicly visible events appear (PUBLISHED through SETTLED, not archived). Any other slug is 404, exactly like an unknown one.
+- **Registration.** Use `registration_open` for a "Register" button; `registration_state` says why it is closed. The server decides at submission (FR-CFG-18; slice 4.6a).
+- **Capacity.** `capacity` and `places_remaining` count teams for TEAM events; `places_remaining: 0` means full and null means uncapped. Places held by unpaid orders are counted from slice 4.6a.
+- **Times.** `start` and `end` are festival-local `HH:MM`; `end: null` means "onwards". `starts_at`, `ends_at` and every timestamp are ISO 8601 with `+05:30`.
+- **Markdown.** An event's and an exhibit's `description` are Markdown source (SD-108 (2), SD-113): render with raw HTML disabled. Links are `https` or `mailto`, and there are no images. Every other text field is plain text.
+- **Eligibility.** Every listed constraint applies; an empty list or null means no restriction of that kind. `prior_events` lists only announced events, so it can be shorter than the real requirement.
+- **Speakers** of an event come from `GET /api/speakers?event=<slug>` (9d).
+- **Parameters.** Only `page` and `page_size` are read. `format` and `Accept` are answered by the framework before the view (an unknown format is 404, an unacceptable `Accept` 406).
+
 ## 9c. Email templates and the email log (slice 4.7a) — LIVE-PENDING (TD-46; SD-110, SD-111)
 Admin only (`CONFIGURE_PLATFORM` for templates, `VIEW_FULL_AUDIT` for the log); anonymous 401, every other role 403. Not part of Team A's contract. Plan `docs/phase-4/4.7a-EMAIL-TEMPLATES-CP0-PLAN.md` section 6.
 
@@ -413,7 +439,7 @@ Admin only (`CONFIGURE_PLATFORM` for templates, `VIEW_FULL_AUDIT` for the log); 
 - **Guards.** Credential templates (the three code emails and the staff setup link) need their code or link exactly once, in the body only; credential and security templates (the password-changed alert) refuse links, domain names, `@` signs and IP addresses; credential templates refuse runs of four or more digits. A stored name holding a link or such a digit run is left out of every email.
 - **Fallback.** If a stored text fails the running release's checks, the built-in text is sent and the template shows `valid: false`.
 
-## 9d. Public content: sponsors, speakers, FAQ (slice 4.2a) — LIVE-PENDING (TD-48; SD-112)
+## 9d. Public content: sponsors, speakers, FAQ (slice 4.2a); events and schedule (slice 4.2b, 9b.1) — LIVE-PENDING (TD-48, TD-50; SD-112, SD-113)
 Anonymous, `GET` and `HEAD` only; only active sponsors and speakers and published FAQ entries are ever returned. Public payloads carry no internal ids. Plan `docs/phase-4/4.2a-CONTENT-CP0-PLAN.md` section 6.2.
 
 | Route | Body (after `ok`) |
@@ -437,7 +463,7 @@ Anonymous, `GET` and `HEAD` only; only active sponsors and speakers and publishe
 ## 11. Rate limits and availability — LIVE
 - Limits are Admin-configurable (7) and fixed-window; `Retry-After` is the seconds left. Scopes: login failures (per address and per account), signups (per address), signup/reset code requests (per account), reset requests (per address and per account), failed code/token checks (per address), wrong current password (per account; also on a profile email/SAP change, 6.7), profile code requests (per account, their own allowance), and a cooling-off lock after repeated wrong codes (per account and purpose; an unknown identifier is locked the same way, so a lock never reveals whether an account exists).
 - If the limit store is unavailable the endpoint answers **503 `SERVER_ERROR`**; it never silently allows the request. Retry later.
-- **Public content (9d) is the one exception (SD-112 (3)).** Its reads are limited per address in two scopes, JSON reads and images (Admin-configurable; IPv6 counted per /64). If the limit store is unavailable, public reads are **served without counting** rather than refused; every other scope stays as above.
+- **Public content (9d, and the event feed of 9b.1) is the one exception (SD-112 (3)).** Its reads are limited per address in two scopes, JSON reads and images (Admin-configurable; IPv6 counted per /64). If the limit store is unavailable, public reads are **served without counting** rather than refused; every other scope stays as above.
 - **"Per address"** means the caller's network address as seen by the platform's own trusted proxies (`TF_TRUSTED_PROXY_COUNT`, AUD-02); an `X-Forwarded-For` value sent by the client is never trusted. If your site relays API calls through its own server, every user shares that server's address and its per-address allowance (OD-04 note). Until OD-04 is decided, the API assumes browsers call it directly; a server-side relay needs an owner decision (OD-04).
 
 ## 12. Items not final (decision dependencies)
@@ -474,7 +500,7 @@ The auth, Admin account, approval, configuration, permission-grant (9a), profile
 
 | Area | Status |
 |---|---|
-| Registration, payments, coins, events, teams, results and every other SRS §15 endpoint | Phase 4+ |
+| Registration, payments, coins, teams, results and every other SRS §15 endpoint not described above | Phase 4+ |
 | `Idempotency-Key` on registration submission, payment initiation, redemption confirmation and result import (FR-API-6) | Phase 4 |
 | `CHECKOUT_BLOCKED` extra field `blocking: [{event, code, message}]` (FR-API-20a) | Phase 4 |
 

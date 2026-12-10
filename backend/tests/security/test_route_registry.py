@@ -71,6 +71,11 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "public-speakers": frozenset({"GET"}),
     "public-faq": frozenset({"GET"}),
     "public-content-image": frozenset({"GET"}),
+    # Deliberate change (4.2b plan §10.1, EF-1): +3 public routes (GET only): the event list, the event
+    # detail and the schedule. 71 -> 74 entries.
+    "public-events": frozenset({"GET"}),
+    "public-event": frozenset({"GET"}),
+    "public-schedule": frozenset({"GET"}),
     "admin-sponsor-tiers": frozenset({"GET", "POST"}),
     "admin-sponsor-tier": frozenset({"GET", "PATCH", "DELETE"}),
     "admin-sponsors": frozenset({"GET", "POST"}),
@@ -134,6 +139,10 @@ PUBLIC_VIEWS = frozenset(
         "public-speakers",
         "public-faq",
         "public-content-image",
+        # Deliberate change (4.2b plan §10.1, EF-1): the public event list, detail and schedule (SRS 15.3).
+        "public-events",
+        "public-event",
+        "public-schedule",
     }
 )
 # `GET /api/auth/me` is public so that an anonymous caller can obtain the CSRF cookie (I-3); it then answers

@@ -623,25 +623,20 @@ HELD_PARTIAL: dict[str, str] = {
         "other 13 triggers arrive with their slices (AT-CNT-05 is 4.6b's). Released when every row of "
         "FR_CNT_13_TRIGGERS names a registered template."
     ),
-    "FR-API-14": (
-        "4.3 TD-24 hold: AT-CFG-08 proves a nullable, open-ended slot end on the Admin schedule API; the "
-        "requirement is about Team A's data shape, which the public schedule endpoint (slice 4.2b) carries "
-        "and must re-prove."
-    ),
     "FR-CNT-1": (
-        "4.2a CS-22 (TD-24): sponsors, speakers, the FAQ and the festival information are served read-only from "
-        "the system of record; the event feed and schedule (slice 4.2b) and announcements (slice 4.7b) are not "
-        "yet, so the requirement is not fully evidenced."
+        "4.2a CS-22 (TD-24), reworded by 4.2b EF-16: sponsors, speakers, the FAQ, the festival information, "
+        "the event feed and the schedule are served read-only from the system of record; only announcements "
+        "(slice 4.7b) are not yet, so the requirement is not fully evidenced."
     ),
     "FR-CNT-2": (
-        "4.2a CS-22 (TD-24): the boundary is proven for the content built so far (festival information, "
-        "sponsors, speakers, FAQ); the event feed and schedule (slice 4.2b) and announcements (slice 4.7b) must "
-        "be added to the same boundary test."
+        "4.2a CS-22 (TD-24), reworded by 4.2b EF-16: the boundary is proven for the content built so far "
+        "(festival information, sponsors, speakers, FAQ, the event feed and the schedule); only announcements "
+        "(slice 4.7b) must still be added to the same boundary test."
     ),
     "FR-API-10": (
-        "4.2a CS-22 (TD-24): every public route built so far is cacheable with strong ETags and 304s; the event "
-        "feed (slice 4.2b) and announcements (slice 4.7b) must join it, and 'survive a traffic spike' needs load "
-        "evidence (AT-SYS-04, Phase 6)."
+        "4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the "
+        "schedule included, is cacheable with strong ETags and 304s; announcements (slice 4.7b) must join it, "
+        "and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6)."
     ),
 }
 

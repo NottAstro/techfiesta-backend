@@ -442,6 +442,22 @@ def main() -> int:
         body,
         "200, end null, date 2027-02-18",
     )
+    # Slice 4.2b: the public feed. A DRAFT event is absent from the list, and its detail is the unknown-slug 404.
+    event_slug = event_body["slug"]
+    status, listed = public.call("GET", "/events")
+    check(
+        "anonymous GET /api/events: 200, the DRAFT event is not listed (4.2b EF-2)",
+        status == 200 and not any(e.get("slug") == event_slug for e in listed.get("results", [])),
+        status,
+        listed,
+        "200 without the draft",
+    )
+    expect(
+        "anonymous GET /api/events/<draft slug>: 404 NOT_FOUND, as for an unknown slug (4.2b EF-9)",
+        public.call("GET", f"/events/{event_slug}"),
+        404,
+        "NOT_FOUND",
+    )
     expect(
         "Coordinator opens an event they are not assigned to: 403 FORBIDDEN (FR-RBAC-6)",
         coordinator.call("GET", f"/admin/events/{other.get('id')}"),
@@ -460,6 +476,61 @@ def main() -> int:
             200,
         )
         event = body.get("event", event)
+        if target == "PUBLISHED":
+            status, listed = public.call("GET", "/events")
+            status_detail, detail, detail_headers = public.call_full("GET", f"/events/{event_slug}")
+            row = next((e for e in listed.get("results", []) if e.get("slug") == event_slug), {})
+            shown = detail.get("event", {})
+            check(
+                "published: GET /api/events lists it and GET /api/events/<slug> returns it, with its EV- reference as id and no database id (4.2b EF-3)",
+                status == 200
+                and status_detail == 200
+                and row == shown
+                and re.fullmatch(r"EV-[0-9A-HJKMNP-TV-Z]{8}", shown.get("id") or "") is not None
+                and shown.get("slots", [{}])[0].get("end") is None
+                and shown.get("slots", [{}])[0].get("ends_at") is None,
+                status_detail,
+                detail,
+                "200, row equals detail, id is the ref, open-ended slot",
+            )
+            status, _, again = public.call_full(
+                "GET", f"/events/{event_slug}", headers={"If-None-Match": detail_headers.get("etag", "")}
+            )
+            check(
+                "conditional GET of the event detail with its ETag: 304 (FR-API-10)",
+                status == 304 and again.get("etag") == detail_headers.get("etag"),
+                status,
+                {},
+                "304",
+            )
+        if target == "REGISTRATION_OPEN":
+            status, before, before_headers = public.call_full("GET", "/schedule")
+            body = expect(
+                "Coordinator changes the venue while registration is open: 200 (AT-CNT-10, SD-106 (4))",
+                coordinator.call(
+                    "PUT",
+                    f"/admin/events/{event.get('id')}/schedule",
+                    {"version": event.get("version"), "slots": [{**slot, "venue": "Walk Hall 0"}]},
+                ),
+                200,
+            )
+            event = body.get("event", event)
+            status, after, _ = public.call_full(
+                "GET", "/schedule", headers={"If-None-Match": before_headers.get("etag", "")}
+            )
+            venues = [
+                s_.get("venue")
+                for d in after.get("days", [])
+                for s_ in d.get("slots", [])
+                if s_.get("event", {}).get("slug") == event_slug
+            ]
+            check(
+                "the venue change is live at once: GET /api/schedule with the old ETag answers 200 with the new venue (AT-CNT-10, NFR-API-1)",
+                status == 200 and venues == ["Walk Hall 0"],
+                status,
+                after,
+                "200 with venue Walk Hall 0",
+            )
     # A real change (another venue), so a "nothing changed" refusal cannot pass for the rule under test.
     status, body = coordinator.call(
         "PUT",
@@ -472,6 +543,35 @@ def main() -> int:
         status,
         body,
         "400 errors.slots 'Only an Admin ...'",
+    )
+
+    # Slice 4.2b: an archived event leaves the public feed (a PUBLISHED event may be archived; a LIVE one may not).
+    gone_slug = f"walk-archived-{run}"
+    status, created = admin.call("POST", "/admin/events", {**event_body, "title": "Walk Archived", "slug": gone_slug})
+    gone = created.get("event", {})
+    status, moved = admin.call(
+        "POST",
+        f"/admin/events/{gone.get('id')}/transition",
+        {"to": "PUBLISHED", "expected_state": gone.get("state"), "reason": "Runtime walk: to PUBLISHED"},
+    )
+    gone = moved.get("event", gone)
+    body = expect(
+        "Admin archives a published event: 200 (4.3)",
+        admin.call(
+            "POST",
+            f"/admin/events/{gone.get('id')}/archive",
+            {"version": gone.get("version"), "reason": "Runtime walk: archive check"},
+        ),
+        200,
+    )
+    status, listed = public.call("GET", "/events")
+    status_detail, detail = public.call("GET", f"/events/{gone_slug}")
+    check(
+        "the archived event is gone from the public feed: detail 404, not in the list (4.2b EF-2)",
+        status == 200 and status_detail == 404 and not any(e.get("slug") == gone_slug for e in listed.get("results", [])),
+        status_detail,
+        detail,
+        "list without it, detail 404",
     )
 
     print("== content: sponsors, logo, FAQ and public caching (slice 4.2a)")

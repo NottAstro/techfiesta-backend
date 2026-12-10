@@ -18,6 +18,7 @@ from django.urls import resolve
 
 from apps.accounts.middleware import PUBLIC_CONTENT_VIEWS
 from apps.accounts.models import Role
+from apps.events.models import RegisterableEvent, ScheduleSlot
 from tests.content import test_content_images_fixtures as fx
 from tests.content.content_helpers import (
     FAQ,
@@ -33,6 +34,7 @@ from tests.content.content_helpers import (
     patch,
     upload,
 )
+from tests.events.public_helpers import add_slot, festival, make_event
 from tests.festival.fest_helpers import configured
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
@@ -57,6 +59,10 @@ class World:
         ]
         faq = new_faq(self.admin)
         self.faq = patch(self.admin, f"{FAQ}/{faq['id']}", faq, is_published=True).json()["entry"]
+        # 4.2b (plan §10.1, EF-13): a published event with a slot, by the ORM, for the three event routes.
+        festival(days=1)
+        self.event = make_event("World Event", "world-event")
+        self.slot = add_slot(self.event, 1, "10:00", "11:00", "World Hall", None)
         self.counter = 0
 
     @property
@@ -70,6 +76,9 @@ class World:
             "public-speakers": "/api/speakers",
             "public-faq": "/api/faq",
             "public-content-image": self.image_path,
+            "public-events": "/api/events",  # 4.2b (plan §10.1)
+            "public-event": "/api/events/world-event",
+            "public-schedule": "/api/schedule",
         }[name]
 
     def change(self, name: str) -> str:
@@ -94,6 +103,13 @@ class World:
             self.sponsor = upload(
                 self.admin, f"{SPONSORS}/{self.sponsor['id']}/logo", self.sponsor, fx.jpeg_baseline()
             ).json()["sponsor"]
+        elif name in (
+            "public-events",
+            "public-event",
+        ):  # 4.2b: a title change reaches the list and the detail
+            RegisterableEvent.objects.filter(pk=self.event.pk).update(title=f"Renamed event {n}")
+        elif name == "public-schedule":  # 4.2b: a venue change reaches the schedule
+            ScheduleSlot.objects.filter(pk=self.slot.pk).update(venue=f"Hall {n}")
         else:
             raise AssertionError(f"no mutation for {name}")
         return self.path(name)
@@ -108,12 +124,16 @@ def test_every_public_view_has_a_world_entry(world):
     """A route added to `PUBLIC_CONTENT_VIEWS` must join these tests: it needs a path and a mutation here."""
     for name in PUBLIC_CONTENT_VIEWS:
         assert world.path(name)
+    # 4.2b (plan §10.1, EF-13): the set pins eight names; the three event routes joined it.
     assert PUBLIC_CONTENT_VIEWS == {
         "public-fest",
         "public-sponsors",
         "public-speakers",
         "public-faq",
         "public-content-image",
+        "public-events",
+        "public-event",
+        "public-schedule",
     }
 
 

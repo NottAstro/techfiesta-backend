@@ -1190,7 +1190,8 @@ api = "POST /api/registrations; POST /api/payments/initiate; POST /api/vendor/re
 
 [req."FR-API-10"]
 # 4.2a: the shared helper core.public_content (strong ETags, 304, cache policy, per-address limit).
-api = "GET /api/fest, /api/sponsors, /api/speakers, /api/faq, /api/content/images/:name (core.public_content)"
+# 4.2b: the three event routes join it.
+api = "GET /api/fest, /api/sponsors, /api/speakers, /api/faq, /api/content/images/:name, /api/events, /api/events/:slug, /api/schedule (core.public_content)"
 perm = "Public"
 
 [section."15.2"]
@@ -1206,7 +1207,7 @@ perm = "Authenticated (any state)"
 [section."15.3"]
 module = "Content"
 entity = "RegisterableEvent, ScheduleSlot (PROPOSED, TB-05)"
-api = "GET /api/events; GET /api/events/:slug"
+api = "GET /api/events; GET /api/events/:slug; GET /api/schedule"
 perm = "Public"
 
 [req."FR-API-14"]
