@@ -6,6 +6,8 @@ from django.conf import settings
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
+from apps.core.db.timeouts import local_timeouts
+
 from . import csv_export, selectors, service
 from .actions import AuditAction
 
@@ -24,7 +26,11 @@ def export_csv(filters: dict, *, actor, source_address: str | None) -> bytes:
     cap = settings.AUDIT_EXPORT_MAX_ROWS
     with transaction.atomic():
         # cap + 1 rows in one query: no separate COUNT that a concurrent insert could skew.
-        rows = list(selectors.export_queryset(filters)[: cap + 1])
+        # TD-22 statement inventory (4.4a review L-9): the one statement in the application that can plausibly
+        # pass the runtime role's 30 s `statement_timeout` (up to 50,001 wide rows, sorted, under whatever
+        # filter the Admin chose), so it alone gets 120 s, for this transaction only.
+        with local_timeouts(statement=120):
+            rows = list(selectors.export_queryset(filters)[: cap + 1])
         if len(rows) > cap:
             raise ValidationError({"from": [TOO_MANY], "to": [TOO_MANY]})
         service.record(

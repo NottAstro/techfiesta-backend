@@ -19,17 +19,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import registry
-from .models import FESTIVAL_SETTING_FIELDS, SETTING_FIELDS, PlatformSettings
+from .models import COIN_SETTING_FIELDS, FESTIVAL_SETTING_FIELDS, SETTING_FIELDS, PlatformSettings
 
 
 @dataclass(frozen=True)
 class ConfigStamp:
     version: int
-    values: dict[str, Any]  # JSON-native (S-2): the 19 integers and the 4.1 fields
+    values: dict[str, Any]  # JSON-native (S-2): the integers, the 4.1 fields and the 4.4a coin settings
 
 
 def config_stamp() -> ConfigStamp:
-    columns = (*SETTING_FIELDS, *FESTIVAL_SETTING_FIELDS)
+    columns = (*SETTING_FIELDS, *FESTIVAL_SETTING_FIELDS, *COIN_SETTING_FIELDS)
     row = PlatformSettings.objects.values("version", *columns).get(pk=1)
     return ConfigStamp(
         version=row["version"], values={name: registry.to_json(name, row[name]) for name in columns}

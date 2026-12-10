@@ -209,9 +209,34 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     },
     "content.FaqEntry": {"question": FREE, "answer": FREE, "keywords": JSON, "category": FREE},
     "content.ContentImage": {"name": FIXED, "content_type": FIXED, "sha256": FIXED},
+    # 4.4a (deliberate addition, plan §12.2): the ledger's text columns. References, types, directions, the
+    # idempotency key, source references, actor type, kind and state are fixed-vocabulary or format-checked
+    # values (CHECK constraints); only the staff reason is free text.
+    "ledger.LedgerEntry": {
+        "ref": FIXED,
+        "type": FIXED,
+        "direction": FIXED,
+        "idempotency_key": FIXED,
+        "source_type": FIXED,
+        "source_id": FIXED,
+        "actor_type": FIXED,
+        "reason": FREE,
+    },
+    "ledger.Hold": {"ref": FIXED, "kind": FIXED, "state": FIXED, "source_type": FIXED, "source_id": FIXED},
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".
-PROJECT_APP_LABELS = ("core", "accounts", "audit", "festival", "events", "content", "access", "notifications")
+# 4.4a (plan §12.2): so does "ledger".
+PROJECT_APP_LABELS = (
+    "core",
+    "accounts",
+    "audit",
+    "festival",
+    "events",
+    "content",
+    "access",
+    "notifications",
+    "ledger",
+)
 LABEL_COLUMN = {"audit.AuditLog": "action", "notifications.EmailLog": "template"}  # row label in a report
 
 TEXT_FIELD_TYPES = (

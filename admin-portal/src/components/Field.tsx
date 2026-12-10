@@ -14,12 +14,13 @@ interface FieldProps {
   /** Render a <textarea> (reasons). */
   multiline?: boolean
   inputMode?: 'numeric'
+  disabled?: boolean
   /** Rows of a multiline field (default 3). */
   rows?: number
 }
 
 /** A labelled input. An error sets aria-invalid and aria-describedby, as plan section 6 requires. */
-export function Field({ id, label, value, onChange, error, type = 'text', autoComplete, inputRef, hint, readOnly, multiline, inputMode, rows = 3 }: FieldProps) {
+export function Field({ id, label, value, onChange, error, type = 'text', autoComplete, inputRef, hint, readOnly, multiline, inputMode, disabled, rows = 3 }: FieldProps) {
   const errorId = `${id}-error`
   const hintId = `${id}-hint`
   const described = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ')
@@ -37,7 +38,7 @@ export function Field({ id, label, value, onChange, error, type = 'text', autoCo
       {multiline ? (
         <textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
       ) : (
-        <input {...common} ref={inputRef} type={type} autoComplete={autoComplete} inputMode={inputMode} onChange={(e) => onChange(e.target.value)} />
+        <input {...common} ref={inputRef} type={type} autoComplete={autoComplete} inputMode={inputMode} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
       )}
       {hint && (
         <p id={hintId} className="hint">

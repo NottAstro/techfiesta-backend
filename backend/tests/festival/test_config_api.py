@@ -20,6 +20,7 @@ from apps.accounts.models import Account, AccountSession, AccountState, Particip
 from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
 from apps.festival.models import (
+    COIN_SETTING_FIELDS,
     FESTIVAL_SETTING_FIELDS,
     SETTING_FIELDS,
     PlatformSettings,
@@ -131,7 +132,10 @@ def test_an_admin_reads_every_setting_and_the_version():
     body = response.json()
     assert body["ok"] is True and body["version"] == 1
     # Deliberate change (4.1 plan 10.2): config carries the editable set; days is derived and read-only.
-    assert set(body["config"]) == set(SETTING_FIELDS) | set(FESTIVAL_SETTING_FIELDS) | {"day_labels"}
+    # Deliberate change (4.4a plan §12.2, LG-13): the config also carries the coin settings.
+    assert set(body["config"]) == (
+        set(SETTING_FIELDS) | set(FESTIVAL_SETTING_FIELDS) | set(COIN_SETTING_FIELDS) | {"day_labels"}
+    )
     assert body["days"] == []  # dates unset (DP-1)
     assert body["config"]["otp_validity_minutes"] == 10  # SRS §4.5
 

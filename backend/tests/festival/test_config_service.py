@@ -64,6 +64,8 @@ TB54 = {  # the seeded version-1 values (festival.0001)
     "public_reads_per_ip": 6000,
     "public_image_reads_per_ip": 20000,
     "public_read_window_minutes": 1,
+    # Deliberate change (4.4a plan §12.2, LG-13): festival.0004 gives the existing row the column default.
+    "redemption_hold_expiry_minutes": 10,
 }
 # 4.1 S-2: the keys a snapshot gains beyond the 19 integers, at their defaults (nothing configured yet).
 DEFAULT_FESTIVAL_SNAPSHOT = {
@@ -79,6 +81,8 @@ DEFAULT_FESTIVAL_SNAPSHOT = {
     "city": None,
     "contact_email": None,
     "social_links": [],
+    # Deliberate change (4.4a plan review M-3): the snapshot gains the coin expiry, unset by default.
+    "coin_expiry_at": None,
     "day_labels": [],
 }
 # The range of the PostgreSQL `integer` columns: a storage limit, not a business rule.
@@ -124,7 +128,8 @@ def test_current_settings_returns_the_single_versioned_row_with_the_tb54_values(
     current = current_settings()
     assert (current.pk, current.version) == (1, 1)
     assert {field: getattr(current, field) for field in SETTING_FIELDS} == TB54
-    assert len(SETTING_FIELDS) == 22  # 4.2a CS-9: 19 + the three public-read limits
+    # Deliberate change (4.4a plan §12.2, LG-13): 22 -> 23, the redemption hold expiry joins the integers.
+    assert len(SETTING_FIELDS) == 23
 
 
 def test_current_settings_reads_the_database_every_time():

@@ -343,7 +343,9 @@ def test_queries_are_bounded_and_never_read_account_secrets(admin_api, admin):
 
 
 # measured with six distinct participants: the count must not grow with the rows
-BOUND = {LIST: 6, EXPORT: 9}
+# Deliberate change (4.4a plan review L-9): the export reads under `local_timeouts` (2 more statements: one
+# that sets the statement timeout and one that restores it).
+BOUND = {LIST: 6, EXPORT: 11}
 
 
 @pytest.mark.srs("FR-AUD-4")

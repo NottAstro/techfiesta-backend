@@ -60,6 +60,10 @@ class AuditAction(StrEnum):
     SPEAKER_CHANGED = "content.speaker_changed"
     FAQ_CHANGED = "content.faq_changed"
 
+    # Coins (FR-AUD-1 "Coins: every ledger entry"; 4.4a LG-20): one row per new entry, never on a replay.
+    # The reason is the entry's own, required by type in the engine, not through REASON_REQUIRED.
+    COINS_ENTRY_WRITTEN = "coins.entry_written"
+
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
     CORRECTION = "audit.correction"

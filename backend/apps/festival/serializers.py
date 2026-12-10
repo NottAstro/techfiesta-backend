@@ -17,7 +17,7 @@ from rest_framework import serializers
 from apps.core.fields import StrictIntegerField
 
 from . import days, registry
-from .models import FESTIVAL_SETTING_FIELDS, SETTING_FIELDS, Campus, EventCategory
+from .models import COIN_SETTING_FIELDS, FESTIVAL_SETTING_FIELDS, SETTING_FIELDS, Campus, EventCategory
 from .service import MAX_STORABLE, snapshot
 
 
@@ -29,7 +29,7 @@ class ConfigUpdateSerializer(serializers.Serializer):
         fields = super().get_fields()
         for name in SETTING_FIELDS:
             fields[name] = StrictIntegerField(required=False, min_value=None)
-        for name in (*FESTIVAL_SETTING_FIELDS, registry.DAY_LABELS):
+        for name in (*FESTIVAL_SETTING_FIELDS, *COIN_SETTING_FIELDS, registry.DAY_LABELS):
             fields[name] = serializers.JSONField(required=False, allow_null=True)  # typed by the registry
         return fields
 

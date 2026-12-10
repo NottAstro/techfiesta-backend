@@ -47,9 +47,11 @@ describe('access', () => {
 })
 
 describe('loading', () => {
-  it('shows all 22 settings as labelled inputs with the loaded values and the version', async () => {
+  it('shows all 23 integer settings as labelled inputs with the loaded values and the version', async () => {
     await open()
-    expect(screen.getAllByRole('textbox').length).toBe(23) // 22 settings + the reason
+    // Slice 4.4a: redemption_hold_expiry_minutes joins the integers, 22 -> 23 (plan 4.4 LG-13). The coin expiry is a
+    // date-time input and a checkbox, neither of which is a textbox, so the count is 23 settings + the reason.
+    expect(screen.getAllByRole('textbox').length).toBe(24)
     expect(screen.getByLabelText(OTP)).toHaveValue('10')
     expect(screen.getByLabelText('ID document size limit (bytes)')).toHaveValue('5242880')
     expect(screen.getByText(/Version 3\./)).toBeInTheDocument()
@@ -176,12 +178,13 @@ describe('PATCH', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The request changes no setting.')
   })
 
-  it('409 (stale version) says "Changed elsewhere — reload" and Reload fetches the current values', async () => {
+  it('409 (stale version) reloads the current values, keeps the edited fields and says what changed', async () => {
+    // Slice 4.4a (plan 4.4 section 13): a 409 reload keeps the user's edits. Before, the screen discarded them.
     let gets = 0
     const { user } = await open({
       'GET /api/admin/config': () => {
         gets += 1
-        return { json: { ok: true, config: fakeConfig({ otp_validity_minutes: gets === 1 ? 10 : 99 }), version: gets === 1 ? 3 : 5 } }
+        return { json: { ok: true, config: fakeConfig({ otp_validity_minutes: gets === 1 ? 10 : 99, signups_per_ip: gets === 1 ? 5 : 7 }), version: gets === 1 ? 3 : 5 } }
       },
       'PATCH /api/admin/config': { status: 409, json: envelope('VALIDATION_FAILED', 'The configuration has changed since you loaded it. Reload it and try again.', { version: 'The current version is 5.' }) },
     })
@@ -189,12 +192,14 @@ describe('PATCH', () => {
     await user.type(screen.getByLabelText('Reason'), 'r')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Changed elsewhere — reload')
+    expect(alert).toHaveTextContent('Changed by someone else')
+    expect(alert).toHaveTextContent('your edits are kept')
+    expect(alert).toHaveTextContent('Sign-ups per address') // changed elsewhere
     expect(alert).not.toHaveTextContent('The current version is 5.') // one message, not two
-    await user.click(screen.getByRole('button', { name: 'Reload' }))
-    await waitFor(() => expect(screen.getByLabelText(OTP)).toHaveValue('99'))
-    expect(screen.getByText(/Version 5\./)).toBeInTheDocument()
-    expect(screen.queryByText(/Changed elsewhere/)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText(/Version 5\./)).toBeInTheDocument())
+    expect(screen.getByLabelText(OTP)).toHaveValue('12') // edited here: kept
+    expect(screen.getByLabelText('Sign-ups per address')).toHaveValue('7') // not edited: adopts the current value
+    expect(screen.queryByRole('button', { name: 'Reload' })).not.toBeInTheDocument()
   })
 
   it('shows the 429 countdown and disables saving', async () => {

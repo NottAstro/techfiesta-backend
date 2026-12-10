@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.audit",
     "apps.festival",
+    "apps.ledger",
     "apps.events",
     "apps.content",
     "apps.access",
@@ -59,12 +60,28 @@ DB_RUNTIME_ROLE = env("TF_DB_APP_USER", "techfiesta_app")
 DB_CONNECT_AS = env("TF_DB_ROLE", "runtime")
 
 
+# TD-22 (4.4a plan section 6, LG-15): per-connection limits for the runtime role only.
+# - lock_timeout 15 s covers one stalled SMTP operation (EMAIL_TIMEOUT, SD-86).
+# - statement_timeout 30 s sits above it, so a lock wait is reported as 55P03 rather than 57014.
+# - idle_in_transaction_session_timeout 180 s exceeds the worst SMTP send made while an account lock is held
+#   (about 10 operations x EMAIL_TIMEOUT, plus margin) and the 4.15a file step.
+# The owner role (migrations, tests) sets none.
+DB_RUNTIME_TIMEOUTS = {
+    "lock_timeout": "15s",
+    "statement_timeout": "30s",
+    "idle_in_transaction_session_timeout": "180s",
+}
+
+
 def database_settings(connect_as: str) -> dict:
     """Connection settings for the runtime role (default) or the migration-owner role."""
     if connect_as not in ("runtime", "owner"):
         raise ImproperlyConfigured("TF_DB_ROLE must be 'runtime' or 'owner'.")
     prefix = "TF_DB_APP" if connect_as == "runtime" else "TF_DB_OWNER"
-    return {
+    options = {}
+    if connect_as == "runtime":  # libpq `options`: applied to every connection the application opens
+        options = {"options": " ".join(f"-c {name}={value}" for name, value in DB_RUNTIME_TIMEOUTS.items())}
+    databases = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
             "HOST": env("TF_DB_HOST"),
@@ -76,6 +93,9 @@ def database_settings(connect_as: str) -> dict:
             "CONN_HEALTH_CHECKS": True,
         }
     }
+    if options:
+        databases["default"]["OPTIONS"] = options
+    return databases
 
 
 def parse_trusted_proxy_count(raw: str) -> int:
@@ -190,6 +210,8 @@ CELERY_BEAT_SCHEDULE = {
     # 4.15a (NFR-PRIV-3): hourly; the jobs act one day before the 30 and 90 day maxima (RT-3)
     "retention-pending-changes": {"task": "accounts.delete_due_pending_changes", "schedule": 3600.0},
     "retention-id-documents": {"task": "accounts.delete_due_id_documents", "schedule": 3600.0},
+    # 4.4a LG-18 (FR-LDG-19): release the redemption holds whose expiry has passed; never waits (SKIP LOCKED)
+    "release-expired-holds": {"task": "ledger.release_expired_holds", "schedule": 60.0},
 }
 
 # --- Email: the only outbound channel (FR-CNT-12) ---------------------------------------------------------

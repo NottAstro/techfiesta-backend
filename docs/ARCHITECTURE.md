@@ -76,7 +76,7 @@ Each app maps to an SRS §1.7 module. "Owns" lists SRS §16 entities and, separa
 | `access` | Access Control | PermissionGrant | capability table derived from §2.4 (code, not a table) | accounts, audit |
 | `festival` | Configuration | Configuration | PlatformSettings + history (TB-02), FestivalDay (TB-03), Campus (TB-01), EventCategory (TB-04) | core, audit |
 | `events` | Configuration / Registration | ParentExhibit, RegisterableEvent | ScheduleSlot (TB-05), EligibilityRule (TB-06), EventStaffAssignment (TB-07), EventOption (TB-61), AttendanceRecord (TB-08), EventResult (TB-09) | festival, accounts, access |
-| `ledger` | Coin Ledger | LedgerEntry, Hold | ParticipantBalance (TB-16), AdjustmentRequest, ReversalRequest (TB-15) | accounts, audit |
+| `ledger` | Coin Ledger | LedgerEntry (append-only: REVOKE plus row and TRUNCATE triggers for every role), Hold (built, slice 4.4a) | Balance (TB-16; one row per participant, the chain head, `0 ≤ held ≤ balance`; built 4.4a); AdjustmentRequest, ReversalRequest (TB-15; 4.4b) | accounts, audit, festival |
 | `payments` | Payments | Payment | order state history (TB-28) | core, audit |
 | `registrations` | Registration | RegistrationOrder, OrderLineItem, CapacityReservation, Registration | — | events, payments, ledger, accounts |
 | `teams` | Teams | Team, TeamMember / Invitation | — | registrations, accounts |
@@ -177,7 +177,7 @@ Run by Celery beat and worker (NFR-SYS-1). Every job is idempotent and safe to r
 | Expire `PENDING` payments | interval | FR-PAY-11 |
 | Expire capacity reservations and their orders | interval | FR-REG-5c, FR-REG-13 |
 | Expire accommodation provisional holds | interval | FR-ACM-12d (state: OD-19) |
-| Release unconfirmed redemption holds (stock and coins) | interval | FR-LDG-19, FR-RDM-14 |
+| Release unconfirmed redemption holds (stock and coins) *(built, slice 4.4a: the ledger side; never waits, skips busy balances)* | every 60 s | FR-LDG-19, FR-RDM-14 |
 | Roster lock: void unconfirmed team registrations | per event at `roster_lock_at` | FR-TEAM-43, FR-TEAM-44 |
 | Challenge acceptance and completion deadlines | interval | FR-CHL-23, §8.6 |
 | Close prediction markets at close time | interval | FR-PRD-5 |

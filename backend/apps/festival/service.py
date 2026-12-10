@@ -38,7 +38,13 @@ from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 
 from . import days, registry
-from .models import FESTIVAL_SETTING_FIELDS, SETTING_FIELDS, PlatformSettings, PlatformSettingsHistory
+from .models import (
+    COIN_SETTING_FIELDS,
+    FESTIVAL_SETTING_FIELDS,
+    SETTING_FIELDS,
+    PlatformSettings,
+    PlatformSettingsHistory,
+)
 
 # The PostgreSQL `integer` range of the settings columns: a storage limit, not a business rule. A larger value
 # is refused as invalid instead of failing in the database.
@@ -79,6 +85,8 @@ BOUNDS: dict[str, int] = {
     "public_reads_per_ip": MAX_COUNT,
     "public_image_reads_per_ip": MAX_COUNT,
     "public_read_window_minutes": MAX_PUBLIC_WINDOW_MINUTES,
+    # 4.4a LG-13 (TD-14): one year at most, like the other minute settings.
+    "redemption_hold_expiry_minutes": MAX_MINUTES,
 }
 # Every setting is classified: test_config_bounds.py asserts set(BOUNDS) == set(SETTING_FIELDS).
 STAFF_TIMEOUT = "session_inactivity_staff_minutes"
@@ -127,7 +135,7 @@ def current_settings() -> PlatformSettings:
 def snapshot(row: PlatformSettings, day_labels: list[str | None]) -> dict[str, Any]:
     """Every editable setting as JSON-native values (S-2): the 19 integers, the 4.1 fields, `day_labels`."""
     values: dict[str, Any] = {field: getattr(row, field) for field in SETTING_FIELDS}
-    for field in FESTIVAL_SETTING_FIELDS:
+    for field in (*FESTIVAL_SETTING_FIELDS, *COIN_SETTING_FIELDS):
         values[field] = registry.to_json(field, getattr(row, field))
     values[registry.DAY_LABELS] = list(day_labels)
     return values

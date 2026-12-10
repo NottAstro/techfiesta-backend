@@ -52,6 +52,12 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-CNT-1",
         "FR-CNT-2",
         "FR-API-10",
+        # 4.4a (deliberate addition, plan §12.2, LG-23 and review M-7): FR-LDG-8 and FR-TOP-17 (each consumer
+        # slice must re-prove "one transaction" and the sweep's timestamp), and FR-TOP-19b (its portal clause
+        # is proven by Vitest, which srs_trace does not read). 12 -> 15 holds.
+        "FR-LDG-8",
+        "FR-TOP-17",
+        "FR-TOP-19b",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)
@@ -60,7 +66,9 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
 def test_the_held_acceptance_test_table_is_the_aud_08_list_and_names_only_defined_tests(srs_trace, srs_doc):
     """AUD-08: AT-RBAC-20 needs scope (Phase 4.3 / 4.8); AT-SEC-07 is not held. AT-SEC-01 is held until the
     Phase 7 deployment check (SD-96 / R-1)."""
-    assert set(srs_trace.HELD_PARTIAL_ATS) == {"AT-RBAC-20", "AT-SEC-01"}
+    # Deliberate change (4.4a plan §12.2, review M-7): AT-PAY-09 (no business event exists until 4.6b) and
+    # AT-TOP-11b (the portal warning is proven by Vitest, which srs_trace does not read) join the hold.
+    assert set(srs_trace.HELD_PARTIAL_ATS) == {"AT-RBAC-20", "AT-SEC-01", "AT-PAY-09", "AT-TOP-11b"}
     assert all(srs_trace.HELD_PARTIAL_ATS.values())
     assert set(srs_trace.HELD_PARTIAL_ATS) <= set(srs_doc.ats)
 

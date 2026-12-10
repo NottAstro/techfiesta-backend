@@ -381,6 +381,49 @@ def main() -> int:
         "304",
     )
 
+    print("== coins: a participant's zero balance and empty history; the Admin's coin expiry flips spending_closed (slice 4.4a)")
+    coin_user = Client(args.base, "coins")
+    coin_user.bootstrap()
+    expect("the participant signs in for the coin routes: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check(
+        "GET /api/coins/balance: 200, zero balance, zero holds, no coin expiry, spending open (FR-API-25, FR-TOP-19b)",
+        status == 200
+        and (balance.get("confirmed_balance"), balance.get("active_holds"), balance.get("available_balance")) == (0, 0, 0)
+        and balance.get("coin_expiry_at") is None
+        and balance.get("spending_closed") is False,
+        status,
+        balance,
+        "200, 0/0/0, coin_expiry_at null, spending_closed false",
+    )
+    status, history = coin_user.call("GET", "/coins/history")
+    check("GET /api/coins/history: 200, an empty page (FR-API-7)", status == 200 and history.get("count") == 0 and history.get("results") == [], status, history, "200, count 0")
+    expect("an Admin calling the participant coin route: 403 FORBIDDEN", admin.call("GET", "/coins/balance"), 403, "FORBIDDEN")
+    status, config = admin.call("GET", "/admin/config")
+    past = (datetime.now(timezone.utc) - timedelta(hours=1)).replace(microsecond=0).isoformat()
+    expect(
+        "Admin sets a coin expiry one hour ago: 200 (FR-TOP-20, FR-TOP-20b)",
+        admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: coin expiry", "coin_expiry_at": past}),
+        200,
+    )
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check(
+        "GET /api/coins/balance: the expiry is shown with an offset and spending_closed is true (FR-TOP-21, FR-TOP-19c)",
+        status == 200 and balance.get("spending_closed") is True and str(balance.get("coin_expiry_at", "")).endswith("+05:30"),
+        status,
+        balance,
+        "200, spending_closed true, expiry with +05:30",
+    )
+    status, config = admin.call("GET", "/admin/config")
+    expect(
+        "Admin clears the coin expiry: 200 (no expiry means spendable, FR-TOP-19b)",
+        admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: coin expiry cleared", "coin_expiry_at": None}),
+        200,
+    )
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("GET /api/coins/balance: spending_closed false again, expiry null", status == 200 and balance.get("spending_closed") is False and balance.get("coin_expiry_at") is None, status, balance, "200, spending_closed false")
+    coin_user.call("POST", "/auth/logout")
+
     print("== events: a Coordinator edits the schedule; the Admin takes the event live (slice 4.3)")
     later = lambda days: (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()  # noqa: E731
     body = expect(

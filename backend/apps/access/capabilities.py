@@ -36,6 +36,9 @@ class Capability(StrEnum):
     ASSIGN_EVENT_STAFF = "ASSIGN_EVENT_STAFF"  # Admin: any; Coordinator: Volunteers on own events (FR-REG-25)
     # Slice 4.2a (CS-19): the §2.4 rows "Manage sponsors / speakers" and "Manage FAQ" (Admin only).
     MANAGE_CONTENT = "MANAGE_CONTENT"
+    # Slice 4.4a (LG-21): §2.4 "View any participant's coin history: Participant, own". The Coin Manager's
+    # rows are 4.4b's.
+    VIEW_OWN_COINS = "VIEW_OWN_COINS"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -56,6 +59,7 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.EDIT_EVENT_SCHEDULE: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
     Capability.ASSIGN_EVENT_STAFF: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
     Capability.MANAGE_CONTENT: _ADMIN,
+    Capability.VIEW_OWN_COINS: frozenset({Role.PARTICIPANT}),
 }
 
 

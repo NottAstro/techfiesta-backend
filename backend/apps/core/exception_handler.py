@@ -9,12 +9,14 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from django.db import OperationalError
 from rest_framework import exceptions as drf
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
 from rest_framework.views import exception_handler as drf_exception_handler
 from rest_framework.views import set_rollback
 
+from .db.retry import sqlstate_of
 from .errors import ApiError, ErrorCode, error_body, with_auth_shape
 
 logger = logging.getLogger("apps.core.api")
@@ -39,6 +41,12 @@ _CODE_BY_STATUS = {
 }
 _GENERIC_INVALID = "The request is invalid."
 _GENERIC_SERVER_ERROR = "An unexpected error occurred."
+# 4.4a LG-17 (TD-22): the database gave up waiting for a lock (55P03) or ran past the statement limit (57014),
+# or a deadlock (40P01) or serialization failure (40001) survived the retries. Nothing was written; the client
+# may retry after `Retry-After` seconds.
+_BUSY_SQLSTATES = frozenset({"55P03", "57014", "40P01", "40001"})
+_BUSY_MESSAGE = "The service is busy. Please try again in a moment."
+RETRY_AFTER_SECONDS = "2"
 
 
 def handle_exception(exc: Exception, context: dict[str, Any]) -> Response:
@@ -56,6 +64,17 @@ def handle_exception(exc: Exception, context: dict[str, Any]) -> Response:
     response = drf_exception_handler(exc, context)  # APIException, Http404, Django PermissionDenied
     if response is None:
         view = context.get("view")
+        if isinstance(exc, OperationalError) and (state := sqlstate_of(exc)) in _BUSY_SQLSTATES:
+            # B-02: the log names the view and the SQLSTATE only, never the SQL text or its parameters.
+            logger.warning(
+                "Database busy in API view %s (SQLSTATE %s).", type(view).__name__ if view else "?", state
+            )
+            set_rollback()
+            busy = Response(
+                with_auth_shape(error_body(ErrorCode.SERVER_ERROR, _BUSY_MESSAGE), path), status=503
+            )
+            busy["Retry-After"] = RETRY_AFTER_SECONDS
+            return busy
         logger.error("Unhandled exception in API view %s", type(view).__name__ if view else "?", exc_info=exc)
         set_rollback()
         return Response(

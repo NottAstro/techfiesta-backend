@@ -15,17 +15,18 @@ import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.utils import timezone
 
-from .models import FESTIVAL_SETTING_FIELDS, MAX_FESTIVAL_DAYS, SETTING_FIELDS
+from .models import COIN_SETTING_FIELDS, FESTIVAL_SETTING_FIELDS, MAX_FESTIVAL_DAYS, SETTING_FIELDS
 
 DAY_LABELS = "day_labels"  # a pseudo-setting: one label per derived day (FestivalDay rows)
-EDITABLE: tuple[str, ...] = (*SETTING_FIELDS, *FESTIVAL_SETTING_FIELDS, DAY_LABELS)
+EDITABLE: tuple[str, ...] = (*SETTING_FIELDS, *FESTIVAL_SETTING_FIELDS, *COIN_SETTING_FIELDS, DAY_LABELS)
 
 MAX_SOCIAL_LINKS = 12
 MAX_LABEL_LENGTH = 40  # day labels and social-link labels
@@ -62,7 +63,7 @@ class ValueProblems(Exception):
 
 @dataclass(frozen=True)
 class FieldSpec:
-    kind: str  # "integer" | "date" | "boolean" | "text" | "email" | "links" | "labels"
+    kind: str  # "integer" | "date" | "datetime" | "boolean" | "text" | "email" | "links" | "labels"
     parse: Callable[[str, Any], Any] | None  # (field name, raw) -> parsed; raises ValueProblems
     to_json: Callable[[Any], Any] = lambda value: value  # noqa: E731
 
@@ -227,6 +228,39 @@ def _date_json(value: date | None) -> str | None:
     return None if value is None else value.isoformat()
 
 
+# 4.4a LG-13 (FR-TOP-19b, 20; plan section 10): an ISO 8601 instant with an offset, from 2000-01-01 up to (not
+# including) 2100-01-01, or null (no coin expiry). A naive time is refused: an expiry without an offset would
+# mean a different instant on every server.
+COIN_EXPIRY_MIN = datetime(2000, 1, 1, tzinfo=UTC)
+COIN_EXPIRY_MAX = datetime(2100, 1, 1, tzinfo=UTC)
+COIN_EXPIRY_PATTERN = re.compile(
+    r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})\Z", re.ASCII
+)
+
+
+def _parse_coin_expiry(name: str, raw: Any) -> datetime | None:
+    if raw is None:
+        return None
+    message = "Must be an ISO 8601 date and time with an offset (e.g. 2027-02-21T22:00:00+05:30), or null."
+    if not isinstance(raw, str) or not COIN_EXPIRY_PATTERN.match(raw):  # NUL and control characters fail here
+        raise ValueProblems({name: message})
+    try:
+        value = datetime.fromisoformat(raw)
+    except ValueError:
+        raise ValueProblems({name: message}) from None
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueProblems({name: message})
+    if not COIN_EXPIRY_MIN <= value < COIN_EXPIRY_MAX:
+        raise ValueProblems({name: "Must be from 2000-01-01 up to (not including) 2100-01-01."})
+    return value
+
+
+def _coin_expiry_json(value: datetime | None) -> str | None:
+    """The instant in the platform's time zone (its offset shown, FR-TOP-21), so the same instant always gives
+    the same text and an unchanged value is not reported as a change."""
+    return None if value is None else timezone.localtime(value).isoformat()
+
+
 SPECS: dict[str, FieldSpec] = {
     **{name: FieldSpec("integer", None) for name in SETTING_FIELDS},
     "festival_start_date": FieldSpec("date", _parse_date, _date_json),
@@ -235,6 +269,7 @@ SPECS: dict[str, FieldSpec] = {
     **{name: FieldSpec("text", _optional_text) for name in TEXT_LIMITS},
     "contact_email": FieldSpec("email", _parse_email),
     "social_links": FieldSpec("links", _parse_social_links),
+    "coin_expiry_at": FieldSpec("datetime", _parse_coin_expiry, _coin_expiry_json),
     DAY_LABELS: FieldSpec("labels", _parse_day_labels),
 }
 assert set(SPECS) == set(EDITABLE)  # noqa: S101  (a registry gap is a programming error, caught at import)

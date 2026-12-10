@@ -39,6 +39,8 @@ SRS_2_4 = {
     # Deliberate change (4.2a plan §12.1, CS-19): "Manage sponsors / speakers" and "Manage FAQ" are Admin
     # only.
     Capability.MANAGE_CONTENT: {ADMIN},
+    # Deliberate change (4.4a plan §12.2, §8): §2.4 "View any participant's coin history: Participant, own".
+    Capability.VIEW_OWN_COINS: {PART},
 }
 
 

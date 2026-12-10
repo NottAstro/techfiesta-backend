@@ -14,6 +14,8 @@
 # ruff: noqa: DJ001  (4.1: the info columns are NULL until an Admin sets them, with a not-blank CHECK)
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Func, Q, Value
@@ -45,7 +47,14 @@ SETTING_FIELDS: tuple[str, ...] = (
     "public_reads_per_ip",
     "public_image_reads_per_ip",
     "public_read_window_minutes",
+    # 4.4a LG-13 (plan section 3.3): how long a redemption hold lasts before the expiry job releases it
+    # (FR-LDG-19, FR-TOP-20); festival.0004.
+    "redemption_hold_expiry_minutes",
 )
+
+# 4.4a LG-13: the coin settings that are not positive integers. `coin_expiry_at` is nullable (null means no
+# coin expiry, FR-TOP-19b), so it stays out of SETTING_FIELDS, whose `> 0` CHECK would pass it as NULL.
+COIN_SETTING_FIELDS: tuple[str, ...] = ("coin_expiry_at",)
 
 # 4.1 S-1: the calendar, info and social-link columns. NOT part of SETTING_FIELDS, which generates
 # the `> 0` CHECK `festival_ps_values_positive` and must stay exactly the integer columns (19 in Phase 2,
@@ -124,6 +133,10 @@ class PlatformSettings(models.Model):
     public_reads_per_ip = models.IntegerField(db_default=6000)
     public_image_reads_per_ip = models.IntegerField(db_default=20000)
     public_read_window_minutes = models.IntegerField(db_default=1)
+    # 4.4a LG-13: the default of 10 minutes follows the TB-54 precedent (FR-LDG-19 leaves it Admin-defined).
+    redemption_hold_expiry_minutes = models.IntegerField(db_default=10)
+    # 4.4a LG-13 (FR-TOP-17, 19b, 20): the instant after which participant coin spending closes; null = none.
+    coin_expiry_at = models.DateTimeField(null=True, blank=True)
 
     # 4.1 (S-1): calendar, info and social links. Json-native snapshots are built in service.py (S-2).
     festival_start_date = models.DateField(null=True, blank=True)  # FR-SYS-4; plain dates (DP-8)
@@ -189,6 +202,14 @@ class PlatformSettings(models.Model):
                     *[Q(**{f"{f}__isnull": True}) | ~Q(**{f: ""}) for f in INFO_TEXT_FIELDS],
                 ),
                 name="festival_ps_info_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=Q(coin_expiry_at__isnull=True)
+                | Q(
+                    coin_expiry_at__gte=datetime(2000, 1, 1, tzinfo=UTC),
+                    coin_expiry_at__lt=datetime(2100, 1, 1, tzinfo=UTC),
+                ),
+                name="festival_ps_coin_expiry_range",
             ),
             models.CheckConstraint(
                 condition=Q(

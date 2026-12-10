@@ -305,6 +305,9 @@ def test_the_retry_sweep_and_session_purge_are_scheduled():
         # SD-90, SD-92) join the beat schedule, so the pinned set grows from three tasks to five.
         "accounts.delete_due_pending_changes",
         "accounts.delete_due_id_documents",
+        # Deliberate change (4.4a plan §12.2, LG-18): the redemption hold-expiry job (FR-LDG-19), 5 -> 6
+        # tasks.
+        "ledger.release_expired_holds",
     }
     compose = (Path(settings.BASE_DIR).parent / "docker-compose.yml").read_text(encoding="utf-8")
     assert "\n  beat:\n" in compose and '"celery", "-A", "config", "beat"' in compose

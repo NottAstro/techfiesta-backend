@@ -638,6 +638,20 @@ HELD_PARTIAL: dict[str, str] = {
         "schedule included, is cacheable with strong ETags and 304s; announcements (slice 4.7b) must join it, "
         "and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6)."
     ),
+    "FR-LDG-8": (
+        "4.4a LG-23 (TD-24): the engine proves its own postings are atomic with their audit row (AT-PAY-09 at "
+        "the engine); 'one transaction' with the business change that caused the entry is each consumer slice's "
+        "to re-prove (4.6b, 4.9 to 4.12), so the requirement is not yet fully evidenced."
+    ),
+    "FR-TOP-17": (
+        "4.4a LG-23 (TD-24): the coin expiry setting and the spending cut-off are proven; the sweep that expires "
+        "unspent coins at the same timestamp is slice 4.11b (FR-TOP-18, FR-TOP-20c) and must use the same "
+        "instant."
+    ),
+    "FR-TOP-19b": (
+        "4.4a review M-7: unset means spendable and the configuration shows null (proven at the API), but the "
+        "'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read."
+    ),
 }
 
 # Acceptance tests the owner holds at Partial even when a full-scope test cites them, because the test's
@@ -652,6 +666,14 @@ HELD_PARTIAL_ATS: dict[str, str] = {
     "AT-RBAC-20": (
         "AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; "
         "the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8."
+    ),
+    "AT-PAY-09": (
+        "4.4a review M-7: the engine's atomic posting is proven at the engine, but the AT's 'failure during a "
+        "business event' needs a real event, which exists from slice 4.6b; held until a consumer re-proves it."
+    ),
+    "AT-TOP-11b": (
+        "4.4a review M-7: the null expiry and the spendable result are proven at the API; the portal warning "
+        "the AT also expects is proven by Vitest, which srs_trace does not read."
     ),
 }
 

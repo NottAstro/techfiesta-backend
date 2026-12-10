@@ -28,10 +28,15 @@
 | **Held at Partial: FR-CNT-1** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: sponsors, speakers, the FAQ, the festival information, the event feed and the schedule are served read-only from the system of record; only announcements (slice 4.7b) are not yet, so the requirement is not fully evidenced. |
 | **Held at Partial: FR-CNT-2** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: the boundary is proven for the content built so far (festival information, sponsors, speakers, FAQ, the event feed and the schedule); only announcements (slice 4.7b) must still be added to the same boundary test. |
 | **Held at Partial: FR-API-10** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the schedule included, is cacheable with strong ETags and 304s; announcements (slice 4.7b) must join it, and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6). |
+| **Held at Partial: FR-LDG-8** | 4.4a LG-23 (TD-24): the engine proves its own postings are atomic with their audit row (AT-PAY-09 at the engine); 'one transaction' with the business change that caused the entry is each consumer slice's to re-prove (4.6b, 4.9 to 4.12), so the requirement is not yet fully evidenced. |
+| **Held at Partial: FR-TOP-17** | 4.4a LG-23 (TD-24): the coin expiry setting and the spending cut-off are proven; the sweep that expires unspent coins at the same timestamp is slice 4.11b (FR-TOP-18, FR-TOP-20c) and must use the same instant. |
+| **Held at Partial: FR-TOP-19b** | 4.4a review M-7: unset means spendable and the configuration shows null (proven at the API), but the 'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read. |
 | **Held at Partial (acceptance test): AT-SEC-01** | SD-96/R-1 implemented (header trusted only with TF_TRUSTED_PROXY_COUNT >= 1), but production terminates TLS at a proxy: rejection of plain HTTP reaching the app directly, and a proxy that overwrites X-Forwarded-Proto, depend on deployment topology; held until the Phase 7 deployment check. |
 | **Held at Partial (acceptance test): AT-RBAC-20** | AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8. |
+| **Held at Partial (acceptance test): AT-PAY-09** | 4.4a review M-7: the engine's atomic posting is proven at the engine, but the AT's 'failure during a business event' needs a real event, which exists from slice 4.6b; held until a consumer re-proves it. |
+| **Held at Partial (acceptance test): AT-TOP-11b** | 4.4a review M-7: the null expiry and the spendable result are proven at the API; the portal warning the AT also expects is proven by Vitest, which srs_trace does not read. |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 111 `Tested`; 59 `Partial`; 482 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 129 `Tested`; 70 `Partial`; 453 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -85,7 +90,7 @@
 | FR-RBAC-10 | 2.3 (L485) | Every Proctor action must be recorded immutably with proctor identity, terminal ID, session ID, event ID, participant ID, timestamp, action and reason. | — | Access Control | AuditLog | Proctor endpoints (§15.4a) | PROCTOR | AT-SQ-29 | Pending |
 | FR-RBAC-11 | 2.3 (L487) | Proctor actions must be strictly additive. | — | Access Control | ProctorFlag (append-only), AuditLog | POST /api/staff/sidequest/attempts/:id/flag | PROCTOR (additive only) | AT-RBAC-07, AT-RBAC-08, AT-RBAC-09 | Pending |
 | FR-RBAC-12 | 2.3 (L491) | A clean automated or external-software result must not override a valid physical Proctor flag. | — | SideQuest | Attempt, ProctorFlag | POST /api/staff/sidequest/attempts/:id/review | SQ Mgr; Event Coord with SIDEQUEST_REVIEW | AT-SQ-25 | Pending |
-| FR-RBAC-13 | 2.4 (L556) | The bottom two rows are absolute. | — | Access Control | LedgerEntry, AuditLog (database privileges) | None (no update/delete path) | No role, including Admin | AT-RBAC-14 | Partial |
+| FR-RBAC-13 | 2.4 (L556) | The bottom two rows are absolute. | — | Access Control | LedgerEntry, AuditLog (database privileges) | None (no update/delete path) | No role, including Admin | AT-RBAC-14 | Tested |
 | FR-RBAC-14 | 2.5 (L560) | Staff and participants authenticate with credentials issued to their account. | — | Identity & Accounts | Account | POST /api/auth/login | Public (unauthenticated) | No SRS AT | Tested |
 | FR-RBAC-14a | 2.5.1 (L568) | Admin must be able to create a staff account without setting or seeing a password. | A-22c | Identity & Accounts | Account (security_state), CredentialSetupToken | PROPOSED: POST /api/admin/accounts (TB-32); POST /api/admin/accounts/:id/credential-setup; POST /api/auth/password/setup | Admin | AT-ACC-36 | Tested |
 | FR-RBAC-14b | 2.5.1 (L570) | The setup link must be single-use, must expire within an Admin-configurable window (recommended 24 hours), must be stored hashed, and must be consumed in the same… | A-22c | Identity & Accounts | Account (security_state), CredentialSetupToken | POST /api/admin/accounts/:id/credential-setup; POST /api/auth/password/setup | Admin | AT-ACC-38, AT-ACC-39, AT-ACC-40 | Tested |
@@ -136,27 +141,27 @@
 | FR-PAY-10 | 3.2 (L731) | The system must reconcile against the gateway rather than trusting its own record alone. | — | Payments | Payment | GET /api/admin/reports/* (reconciliation) | Admin | AT-PAY-19 | Pending |
 | FR-PAY-11 | 3.2 (L733) | A payment that remains `PENDING` beyond an Admin-configurable timeout must be moved to `EXPIRED` by a scheduled job, and any entity awaiting it must remain unconfirmed. | — | Payments | Payment | — (scheduled job) | System | AT-PAY-05 | Pending |
 | NFR-SEC-4 | 3.2 (L735) | Gateway secrets, webhook signing keys and database credentials must be supplied as environment configuration. | — | Security (cross-cutting) | — | All endpoints and logs | — | AT-SEC-08 | Partial |
-| FR-LDG-1 | 3.3.1 (L741) | The coin ledger must be an append-only transaction log. | A-12 | Coin Ledger | LedgerEntry | GET /api/coins/balance; GET /api/coins/history | System (ledger service) | No SRS AT | Pending |
-| FR-LDG-2 | 3.3.1 (L743) | A participant's coin balance must be derived from their ledger entries, never stored as an independently mutable number. | A-12 | Coin Ledger | LedgerEntry; PROPOSED: ParticipantBalance cache (TB-16) | GET /api/coins/balance; GET /api/coins/history | System (ledger service) | AT-PAY-07 | Pending |
-| FR-LDG-3 | 3.3.1 (L745) | Every ledger entry must carry: | — | Coin Ledger | LedgerEntry | GET /api/coins/balance; GET /api/coins/history | System (ledger service) | AT-AUD-03 | Pending |
-| FR-LDG-4 | 3.3.1 (L762) | Coins must be whole numbers. The ledger must not store fractional coin amounts. | — | Coin Ledger | LedgerEntry | GET /api/coins/balance; GET /api/coins/history | System (ledger service) | No SRS AT | Pending |
-| FR-LDG-5 | 3.3.3 (L793) | Every ledger write must carry an idempotency key, unique across the ledger and enforced by a database-level unique constraint — not by an application-level check. | A-12 | Coin Ledger | LedgerEntry (idempotency_key, unique) | — | System (ledger service) | AT-PAY-08 | Pending |
-| FR-LDG-6 | 3.3.3 (L795) | An attempt to write an entry whose idempotency key already exists must succeed silently, returning the existing transaction, and must not create a second entry or move… | — | Coin Ledger | LedgerEntry (idempotency_key, unique) | — | System (ledger service) | AT-PAY-08 | Pending |
-| FR-LDG-7 | 3.3.3 (L797) | Idempotency keys must be derived deterministically from the business event, so that a retry of the same event generates the same key. | — | Coin Ledger | LedgerEntry (idempotency_key, unique) | — | System (ledger service) | No SRS AT | Pending |
-| FR-LDG-8 | 3.3.4 (L803) | A coin movement and the business event that causes it must be committed in a single database transaction. | — | Coin Ledger | LedgerEntry, Hold; PROPOSED: ParticipantBalance lock row (TB-16) | All coin-moving endpoints | System (ledger service) | AT-PAY-09 | Pending |
-| FR-LDG-9 | 3.3.4 (L805) | Any operation that reads a balance and then writes based on it must acquire a row-level lock on the participant's balance for the duration of the transaction. | — | Coin Ledger | LedgerEntry, Hold; PROPOSED: ParticipantBalance lock row (TB-16) | All coin-moving endpoints | System (ledger service) | AT-PAY-10 | Pending |
-| FR-LDG-10 | 3.3.4 (L807) | A debit must not reduce a participant's balance below zero. | — | Coin Ledger | LedgerEntry, Hold; PROPOSED: ParticipantBalance lock row (TB-16) | All coin-moving endpoints | System (ledger service) | AT-REG-19, AT-PAY-11 | Pending |
-| FR-LDG-11 | 3.3.4 (L809) | "Available balance" must be computed as confirmed balance minus all active holds. | — | Coin Ledger | LedgerEntry, Hold; PROPOSED: ParticipantBalance lock row (TB-16) | All coin-moving endpoints | System (ledger service) | AT-PAY-12 | Pending |
-| FR-LDG-12 | 3.3.5 (L813) | A ledger entry, once written, must never be updated or deleted. | A-12 | Coin Ledger | LedgerEntry (append-only) | — | No role may update or delete | AT-PAY-13 | Partial |
-| FR-LDG-13 | 3.3.5 (L815) | A mistake is corrected by appending a compensating entry of type `REVERSAL` or `ADJUSTMENT`, carrying a mandatory reason and a `linked_transaction_id` pointing at the… | — | Coin Ledger | LedgerEntry (append-only) | POST /api/admin/coins/adjust | Coin Mgr (A), Admin | AT-PAY-14 | Pending |
+| FR-LDG-1 | 3.3.1 (L741) | The coin ledger must be an append-only transaction log. | A-12 | Coin Ledger | LedgerEntry | GET /api/coins/balance; GET /api/coins/history | System (ledger service) | No SRS AT | Tested |
+| FR-LDG-2 | 3.3.1 (L743) | A participant's coin balance must be derived from their ledger entries, never stored as an independently mutable number. | A-12 | Coin Ledger | LedgerEntry; PROPOSED: ParticipantBalance cache (TB-16; built as ledger_balance, 4.4a) | GET /api/coins/balance; GET /api/coins/history | System (ledger service) | AT-PAY-07 | Tested |
+| FR-LDG-3 | 3.3.1 (L745) | Every ledger entry must carry: | — | Coin Ledger | LedgerEntry | GET /api/coins/balance; GET /api/coins/history | System (ledger service) | AT-AUD-03 | Partial |
+| FR-LDG-4 | 3.3.1 (L762) | Coins must be whole numbers. The ledger must not store fractional coin amounts. | — | Coin Ledger | LedgerEntry | GET /api/coins/balance; GET /api/coins/history | System (ledger service) | No SRS AT | Tested |
+| FR-LDG-5 | 3.3.3 (L793) | Every ledger write must carry an idempotency key, unique across the ledger and enforced by a database-level unique constraint — not by an application-level check. | A-12 | Coin Ledger | LedgerEntry (idempotency_key, unique) | — | System (ledger service) | AT-PAY-08 | Tested |
+| FR-LDG-6 | 3.3.3 (L795) | An attempt to write an entry whose idempotency key already exists must succeed silently, returning the existing transaction, and must not create a second entry or move… | — | Coin Ledger | LedgerEntry (idempotency_key, unique) | — | System (ledger service) | AT-PAY-08 | Tested |
+| FR-LDG-7 | 3.3.3 (L797) | Idempotency keys must be derived deterministically from the business event, so that a retry of the same event generates the same key. | — | Coin Ledger | LedgerEntry (idempotency_key, unique) | — | System (ledger service) | No SRS AT | Tested |
+| FR-LDG-8 | 3.3.4 (L803) | A coin movement and the business event that causes it must be committed in a single database transaction. | — | Coin Ledger | LedgerEntry, Hold; PROPOSED: ParticipantBalance lock row (TB-16) | All coin-moving endpoints | System (ledger service) | AT-PAY-09 | Partial |
+| FR-LDG-9 | 3.3.4 (L805) | Any operation that reads a balance and then writes based on it must acquire a row-level lock on the participant's balance for the duration of the transaction. | — | Coin Ledger | LedgerEntry, Hold; PROPOSED: ParticipantBalance lock row (TB-16) | All coin-moving endpoints | System (ledger service) | AT-PAY-10 | Partial |
+| FR-LDG-10 | 3.3.4 (L807) | A debit must not reduce a participant's balance below zero. | — | Coin Ledger | LedgerEntry, Hold; PROPOSED: ParticipantBalance lock row (TB-16) | All coin-moving endpoints | System (ledger service) | AT-REG-19, AT-PAY-11 | Partial |
+| FR-LDG-11 | 3.3.4 (L809) | "Available balance" must be computed as confirmed balance minus all active holds. | — | Coin Ledger | LedgerEntry, Hold; PROPOSED: ParticipantBalance lock row (TB-16) | All coin-moving endpoints | System (ledger service) | AT-PAY-12 | Tested |
+| FR-LDG-12 | 3.3.5 (L813) | A ledger entry, once written, must never be updated or deleted. | A-12 | Coin Ledger | LedgerEntry (append-only) | — | No role may update or delete | AT-PAY-13 | Tested |
+| FR-LDG-13 | 3.3.5 (L815) | A mistake is corrected by appending a compensating entry of type `REVERSAL` or `ADJUSTMENT`, carrying a mandatory reason and a `linked_transaction_id` pointing at the… | — | Coin Ledger | LedgerEntry (append-only) | POST /api/admin/coins/adjust | Coin Mgr (A), Admin | AT-PAY-14 | Partial |
 | FR-LDG-14 | 3.3.5 (L817) | The original entry must remain visible in the participant's history, alongside its reversal. | — | Coin Ledger | LedgerEntry (append-only) | — | No role may update or delete | AT-PAY-14 | Pending |
 | FR-LDG-15 | 3.3.6 (L821) | Manual credits and debits must require: a target participant resolved by Unique User ID, an amount, a mandatory free-text reason, and the acting staff member's identity. | — | Coin Ledger | LedgerEntry; PROPOSED: AdjustmentRequest, ReversalRequest (TB-15) | POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:id/approve | Coin Mgr (A above threshold), Admin; reversals need Admin authorisation | AT-PAY-17 | Pending |
 | FR-LDG-16 | 3.3.6 (L823) | A manual adjustment whose absolute amount exceeds an Admin-configurable threshold must enter a `PENDING_APPROVAL` state, must not affect any balance while pending, and… | — | Coin Ledger | LedgerEntry; PROPOSED: AdjustmentRequest, ReversalRequest (TB-15) | POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:id/approve | Coin Mgr (A above threshold), Admin; reversals need Admin authorisation | AT-PAY-15 | Pending |
 | FR-LDG-17 | 3.3.6 (L825) | Reversal of an already-settled transaction must require Admin authorisation regardless of amount. | — | Coin Ledger | LedgerEntry; PROPOSED: AdjustmentRequest, ReversalRequest (TB-15) | POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:id/approve | Coin Mgr (A above threshold), Admin; reversals need Admin authorisation | AT-PAY-16 | Pending |
-| FR-LDG-18 | 3.3.6 (L827) | A reversal must be possible even where the coins concerned have already been spent. | — | Coin Ledger | LedgerEntry; PROPOSED: AdjustmentRequest, ReversalRequest (TB-15) | POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:id/approve | Coin Mgr (A above threshold), Admin; reversals need Admin authorisation | No SRS AT | Pending |
-| FR-LDG-19 | 3.3.7 (L852) | Hold expiry must be configurable per hold type, not as one global value, because the two types have very different lifetimes: | B-29 (unconfirmed) | Coin Ledger | Hold, LedgerEntry | — | System (scheduled release of redemption holds) | AT-PAY-18, AT-PRD-16 | Pending |
+| FR-LDG-18 | 3.3.6 (L827) | A reversal must be possible even where the coins concerned have already been spent. | — | Coin Ledger | LedgerEntry; PROPOSED: AdjustmentRequest, ReversalRequest (TB-15) | POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:id/approve | Coin Mgr (A above threshold), Admin; reversals need Admin authorisation | No SRS AT | Partial |
+| FR-LDG-19 | 3.3.7 (L852) | Hold expiry must be configurable per hold type, not as one global value, because the two types have very different lifetimes: | B-29 (unconfirmed) | Coin Ledger | Hold, LedgerEntry | — (hold-expiry job ledger.release_expired_holds, 4.4a) | System (scheduled release of redemption holds) | AT-PAY-18, AT-PRD-16 | Partial |
 | FR-LDG-19a | 3.3.7 (L859) | Where a prediction market is never settled, Admin must resolve it by voiding it (FR-PRD-7), which returns every stake in full. | B-29 (unconfirmed) | Predictions | PredictionMarket, Hold | GET /api/admin/reports/*; PROPOSED: market void action (TB-36) | Admin | AT-PRD-17 | Pending |
-| FR-LDG-20 | 3.3.7 (L863) | Every hold must reach a terminal state. | — | Coin Ledger | Hold, LedgerEntry | GET /api/admin/reports/* (active holds) | Admin | No SRS AT | Pending |
+| FR-LDG-20 | 3.3.7 (L863) | Every hold must reach a terminal state. | — | Coin Ledger | Hold, LedgerEntry | GET /api/admin/reports/* (active holds) | Admin | No SRS AT | Partial |
 | FR-AUD-1 | 3.4.1 (L869) | The system must retain an immutable audit record for every one of the following: | — | Audit | AuditLog | — | System | AT-SQ-29, AT-AUD-01 | Partial |
 | FR-AUD-2 | 3.4.2 (L888) | Every audit record must carry: | — | Audit | AuditLog | — | System | AT-AUD-02, AT-AUD-03 | Partial |
 | FR-AUD-3 | 3.4.3 (L909) | Audit records must never be updated or deleted by any role, Admin included. | — | Audit | AuditLog | — | No role, including Admin (database privileges) | AT-RBAC-15 | Tested |
@@ -536,18 +541,18 @@
 | FR-TOP-13 | 10.3 (L2482) | Top-ups are non-refundable. There is no participant-initiated refund path, and the system must not provide one. | A-42; A-70 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-06 | Pending |
 | FR-TOP-14 | 10.3 (L2484) | A participant must not be able to convert coins back into money, in whole or in part, whether the coins were purchased or earned. | A-42 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-07 | Pending |
 | FR-TOP-15 | 10.3 (L2486) | `TOPUP_REVERSAL` must exist only for gateway-side exceptions handled by Coin Manager or Admin — a duplicate charge, a gateway-initiated chargeback, or a payment the… | A-70 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-08 | Pending |
-| FR-TOP-16 | 10.3 (L2488) | A `TOPUP_REVERSAL` must not drive the balance negative (FR-LDG-10). | — | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-09 | Pending |
-| FR-TOP-17 | 10.4 (L2492) | Coin expiry must be governed solely by an Admin-configured expiry timestamp. | A-43; A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | No SRS AT | Pending |
+| FR-TOP-16 | 10.3 (L2488) | A `TOPUP_REVERSAL` must not drive the balance negative (FR-LDG-10). | — | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-09 | Partial |
+| FR-TOP-17 | 10.4 (L2492) | Coin expiry must be governed solely by an Admin-configured expiry timestamp. | A-43; A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | No SRS AT | Partial |
 | FR-TOP-18 | 10.4 (L2494) | Expiry must be applied by a scheduled job writing `EXPIRY` ledger entries at that timestamp. | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-10 | Pending |
-| FR-TOP-19 | 10.4 (L2496) | Coins must not expire merely because the festival's end date has passed. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11 | Pending |
-| FR-TOP-19a | 10.4 (L2498) | Where Admin wants coins to stop being spendable at the close of the festival, Admin must achieve that by setting the expiry timestamp to that moment. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | No SRS AT | Pending |
-| FR-TOP-19b | 10.4 (L2500) | Where no expiry timestamp is configured, coins must remain spendable indefinitely. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11b | Pending |
-| FR-TOP-19c | 10.4 (L2502) | Once the configured expiry has passed, the system must refuse all redemptions, all prediction stakes and all other coin spending, with `COIN_SPENDING_CLOSED`. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | All coin-spending endpoints (COIN_SPENDING_CLOSED) | System | AT-TOP-11a | Pending |
-| FR-TOP-20 | 10.4 (L2506) | Only Admin must be able to set, change, extend or apply an expiry. | A-43; A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-RBAC-05, AT-TOP-11c, AT-TOP-11f | Pending |
-| FR-TOP-20a | 10.4 (L2515) | Coin Manager must not be able to set, change or extend any expiry (§2.2.2). | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11e | Pending |
-| FR-TOP-20b | 10.4 (L2517) | Every expiry configuration change must be audited with before and after values, the acting Admin and a mandatory reason, because it changes the value of coins… | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11c | Pending |
+| FR-TOP-19 | 10.4 (L2496) | Coins must not expire merely because the festival's end date has passed. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11 | Partial |
+| FR-TOP-19a | 10.4 (L2498) | Where Admin wants coins to stop being spendable at the close of the festival, Admin must achieve that by setting the expiry timestamp to that moment. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | No SRS AT | Tested |
+| FR-TOP-19b | 10.4 (L2500) | Where no expiry timestamp is configured, coins must remain spendable indefinitely. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11b | Partial |
+| FR-TOP-19c | 10.4 (L2502) | Once the configured expiry has passed, the system must refuse all redemptions, all prediction stakes and all other coin spending, with `COIN_SPENDING_CLOSED`. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | All coin-spending endpoints (COIN_SPENDING_CLOSED) | System | AT-TOP-11a | Partial |
+| FR-TOP-20 | 10.4 (L2506) | Only Admin must be able to set, change, extend or apply an expiry. | A-43; A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-RBAC-05, AT-TOP-11c, AT-TOP-11f | Partial |
+| FR-TOP-20a | 10.4 (L2515) | Coin Manager must not be able to set, change or extend any expiry (§2.2.2). | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11e | Tested |
+| FR-TOP-20b | 10.4 (L2517) | Every expiry configuration change must be audited with before and after values, the acting Admin and a mandatory reason, because it changes the value of coins… | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11c | Tested |
 | FR-TOP-20c | 10.4 (L2519) | An extension must be applied before the expiry job has run. | B-39 (unconfirmed) | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11d | Pending |
-| FR-TOP-21 | 10.4 (L2521) | A participant must be able to see their balance and, where an expiry timestamp is configured, when it applies. | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | GET /api/coins/balance | Participant (own) | No SRS AT | Pending |
+| FR-TOP-21 | 10.4 (L2521) | A participant must be able to see their balance and, where an expiry timestamp is configured, when it applies. | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | GET /api/coins/balance | Participant (own) | No SRS AT | Tested |
 | FR-TOP-22 | 10.4.1 (L2525) | The top-up screen and the top-up confirmation email must both state, in plain language, that: | A-44 | Top-ups | PROPOSED: TopUp terms acknowledgement (TB-14) | POST /api/topups/initiate | Participant | AT-TOP-12, AT-TOP-18 | Pending |
 | FR-TOP-23 | 10.4.1 (L2532) | The participant must acknowledge these terms before the payment is initiated. | A-44 | Top-ups | PROPOSED: TopUp terms acknowledgement (TB-14) | POST /api/topups/initiate | Participant | AT-TOP-13 | Pending |
 | FR-TOP-24 | 10.5 (L2538) | The ledger must distinguish coins credited by purchase (`TOPUP_CREDIT`) from coins credited by earning (all reward types), through the transaction type already recorded… | — | Top-ups | LedgerEntry (transaction type) | GET /api/admin/reports/* | Admin | No SRS AT | Pending |
@@ -720,7 +725,7 @@
 | FR-API-22 | 15.4.1 (L3199) | `GET /api/teams/lookup` must return only name and account state, must be rate-limited per caller (NFR-SEC-10), and must not return email, mobile or other profile fields… | — | Teams | Account | GET /api/teams/lookup | Participant (own) | No SRS AT | Pending |
 | FR-API-23 | 15.4.2 (L3209) | `POST /api/webhooks/payment` must verify the gateway signature before trusting any field (FR-PAY-6), must be idempotent (FR-PAY-7), and must return success to the… | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | No SRS AT | Pending |
 | FR-API-24 | 15.4.2 (L3211) | No participant-facing endpoint must be able to mark a payment successful. | — | Payments | Payment | POST /api/payments/initiate; GET /api/payments/:id (cannot mark success) | Participant (own) | No SRS AT | Pending |
-| FR-API-25 | 15.4.3 (L3230) | `GET /api/coins/balance` must return confirmed balance, total active holds, and available balance as distinct values (FR-LDG-11), so the frontend never offers a… | — | Coin Ledger | LedgerEntry, Hold | GET /api/coins/balance | Participant (own) | No SRS AT | Pending |
+| FR-API-25 | 15.4.3 (L3230) | `GET /api/coins/balance` must return confirmed balance, total active holds, and available balance as distinct values (FR-LDG-11), so the frontend never offers a… | — | Coin Ledger | LedgerEntry, Hold | GET /api/coins/balance | Participant (own) | No SRS AT | Tested |
 | FR-API-26 | 15.4.3 (L3232) | `POST /api/topups/initiate` must return the terms required by FR-TOP-22 and must require their acknowledgement in the request. | — | Top-ups | PROPOSED: TopUp (TB-14) | POST /api/topups/initiate | Participant (own) | No SRS AT | Pending |
 | FR-API-27 | 15.4.4 (L3245) | `POST /api/redemptions` must be refused where available balance is insufficient, stock is zero, the vendor is suspended, or the configured coin expiry has passed — each… | — | Redemption | Redemption, Hold, InventoryItem, Vendor | POST /api/redemptions | Participant (own) | No SRS AT | Pending |
 | FR-API-31a | 15.4a (L3280) | Staff endpoints used on the day — check-in scanning, lab check-in, attempt start, redemption confirmation — must be usable from a mobile web browser on a volunteer's own… | B-28 (unconfirmed) | API (cross-cutting) | — | Staff endpoints (§15.4a) | Staff (role-checked) | AT-API-02 | Pending |
@@ -749,10 +754,10 @@
 | FR-DATA-3 | 16.2 (L3621) | A unique constraint must prevent one account holding an active membership on two teams for the same event (`MEMBER_ALREADY_ON_TEAM`, FR-TEAM-32). | — | Teams | TeamMember / Invitation (unique active membership per event) | — | — | AT-TEAM-08 | Pending |
 | FR-DATA-3a | 16.2 (L3627) | For the `REGISTRATION` flow, `target_type` must be `REGISTRATION_ORDER` and `target_id` the order's ID — never an individual registration (FR-PAY-3e). | — | Payments | Payment (target_type, target_id) | — | — | AT-PAY-22 | Pending |
 | FR-DATA-4 | 16.2 (L3629) | A unique constraint on `gateway_payment_id` must prevent duplicate processing of one gateway payment. | — | Payments | Payment (gateway_payment_id unique) | — | — | No SRS AT | Pending |
-| FR-DATA-5 | 16.2 (L3635) | `idempotency_key` must carry a unique constraint (FR-LDG-5). | — | Coin Ledger | LedgerEntry (idempotency_key unique) | — | — | AT-PAY-08 | Pending |
-| FR-DATA-6 | 16.2 (L3637) | The ledger table must be append-only at the database privilege level: the application's role has `INSERT` and `SELECT`, and no `UPDATE` or `DELETE` (FR-LDG-12). | — | Coin Ledger | LedgerEntry (INSERT/SELECT only for app role) | — | No role may update or delete | AT-RBAC-14, AT-PAY-13 | Partial |
-| FR-DATA-7 | 16.2 (L3639) | Indexes must support: entries by participant ordered by time; lookup by idempotency key; lookup by correlation ID; aggregation by transaction type and date for §14. | — | Coin Ledger | LedgerEntry (indexes) | — | — | No SRS AT | Pending |
-| FR-DATA-8 | 16.2 (L3654) | Available balance must be computable as confirmed balance minus the sum of `ACTIVE` holds, efficiently enough to evaluate on every spend (FR-LDG-11). | — | Coin Ledger | Hold, LedgerEntry | — | — | No SRS AT | Pending |
+| FR-DATA-5 | 16.2 (L3635) | `idempotency_key` must carry a unique constraint (FR-LDG-5). | — | Coin Ledger | LedgerEntry (idempotency_key unique) | — | — | AT-PAY-08 | Tested |
+| FR-DATA-6 | 16.2 (L3637) | The ledger table must be append-only at the database privilege level: the application's role has `INSERT` and `SELECT`, and no `UPDATE` or `DELETE` (FR-LDG-12). | — | Coin Ledger | LedgerEntry (INSERT/SELECT only for app role) | — | No role may update or delete | AT-RBAC-14, AT-PAY-13 | Tested |
+| FR-DATA-7 | 16.2 (L3639) | Indexes must support: entries by participant ordered by time; lookup by idempotency key; lookup by correlation ID; aggregation by transaction type and date for §14. | — | Coin Ledger | LedgerEntry (indexes) | — | — | No SRS AT | Tested |
+| FR-DATA-8 | 16.2 (L3654) | Available balance must be computable as confirmed balance minus the sum of `ACTIVE` holds, efficiently enough to evaluate on every spend (FR-LDG-11). | — | Coin Ledger | Hold, LedgerEntry | — | — | No SRS AT | Tested |
 | FR-DATA-9 | 16.2 (L3681) | A unique constraint must prevent two reward entries for one attempt (FR-SQ-52). | — | SideQuest | Attempt (reward_entry_id unique) | — | — | AT-SQ-17 | Pending |
 | FR-DATA-10 | 16.2 (L3689) | `ProctorFlag` must be append-only. | — | SideQuest | ProctorFlag (append-only) | — | — | No SRS AT | Pending |
 | FR-DATA-11a | 16.2 (L3715) | A `MysteryQuestConfig` must not be offered to participants unless its state is `ACTIVE` and it has an `approved_by` (FR-SQ-56a). | B-44 (unconfirmed) | SideQuest | MysteryQuestConfig (state, approved_by) | — | — | AT-SQ-51 | Pending |
@@ -854,17 +859,17 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-RBAC-01 | L3865 | Participant calls an Admin configuration endpoint directly | FR-RBAC-3 | Tested |
 | AT-RBAC-02 | L3866 | Event Coordinator edits an event outside their assigned scope | FR-RBAC-6 | Tested |
 | AT-RBAC-03 | L3867 | Event Coordinator attempts SideQuest configuration without SideQuest Manager permission | §2.2.4 | Pending |
-| AT-RBAC-04 | L3868 | Coin Manager attempts to change a coin rule | §2.2.2 | Pending |
-| AT-RBAC-05 | L3869 | Coin Manager attempts to change an expiry date | FR-TOP-20 | Pending |
+| AT-RBAC-04 | L3868 | Coin Manager attempts to change a coin rule | §2.2.2 | Partial |
+| AT-RBAC-05 | L3869 | Coin Manager attempts to change an expiry date | FR-TOP-20 | Tested |
 | AT-RBAC-06 | L3870 | SideQuest Manager attempts to credit coins directly | FR-SQ-53 | Pending |
 | AT-RBAC-07 | L3871 | Proctor attempts to credit, debit or reverse coins | FR-RBAC-11, FR-SQ-43 | Pending |
 | AT-RBAC-08 | L3872 | Proctor attempts to delete an attempt or an audit record | FR-RBAC-11 | Pending |
 | AT-RBAC-09 | L3873 | Proctor attempts to edit their own earlier flag | FR-RBAC-11 | Pending |
 | AT-RBAC-10 | L3874 | Proctor permission revoked mid-session | FR-RBAC-16 | Partial |
 | AT-RBAC-11 | L3875 | Proctor grant with an expiry passes its expiry | FR-RBAC-9 | Tested |
-| AT-RBAC-12 | L3876 | Volunteer attempts any coin or configuration action | §2.2.5 | Pending |
+| AT-RBAC-12 | L3876 | Volunteer attempts any coin or configuration action | §2.2.5 | Partial |
 | AT-RBAC-13 | L3877 | Vendor attempts to view a participant's coin history | §2.2.6, NFR-PRIV-1 | Pending |
-| AT-RBAC-14 | L3878 | Admin attempts to delete a ledger entry | FR-RBAC-13, FR-DATA-6 | Pending |
+| AT-RBAC-14 | L3878 | Admin attempts to delete a ledger entry | FR-RBAC-13, FR-DATA-6 | Tested |
 | AT-RBAC-15 | L3879 | Admin attempts to delete an audit record | FR-AUD-3, FR-DATA-16 | Tested |
 | AT-RBAC-16 | L3880 | Vendor self-signup attempted | FR-RBAC-7 | Tested |
 | AT-RBAC-17 | L3881 | Repeated failed logins | FR-RBAC-15 | Tested |
@@ -956,18 +961,18 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-PAY-04 | L3967 | Same webhook delivered three times | FR-PAY-7 | Pending |
 | AT-PAY-05 | L3968 | Payment left `PENDING` past the timeout | FR-PAY-11 | Pending |
 | AT-PAY-06 | L3969 | Attempt to apply a top-up payment to a registration | FR-PAY-3 | Pending |
-| AT-PAY-07 | L3970 | Ledger balance recomputed from entries | FR-LDG-2 | Pending |
-| AT-PAY-08 | L3971 | Two ledger writes with the same idempotency key | FR-LDG-5, FR-LDG-6, FR-DATA-5 | Pending |
-| AT-PAY-09 | L3972 | Ledger write fails inside a business transaction | FR-LDG-8 | Pending |
-| AT-PAY-10 | L3973 | Two concurrent redemptions against one balance sufficient for only one | FR-LDG-9 | Pending |
-| AT-PAY-11 | L3974 | Debit exceeding available balance | FR-LDG-10 | Pending |
-| AT-PAY-12 | L3975 | Participant with coins under hold attempts to spend them elsewhere | FR-LDG-11 | Pending |
-| AT-PAY-13 | L3976 | `UPDATE` or `DELETE` issued against the ledger table as the application role | FR-LDG-12, FR-DATA-6 | Pending |
+| AT-PAY-07 | L3970 | Ledger balance recomputed from entries | FR-LDG-2 | Tested |
+| AT-PAY-08 | L3971 | Two ledger writes with the same idempotency key | FR-LDG-5, FR-LDG-6, FR-DATA-5 | Tested |
+| AT-PAY-09 | L3972 | Ledger write fails inside a business transaction | FR-LDG-8 | Partial |
+| AT-PAY-10 | L3973 | Two concurrent redemptions against one balance sufficient for only one | FR-LDG-9 | Partial |
+| AT-PAY-11 | L3974 | Debit exceeding available balance | FR-LDG-10 | Tested |
+| AT-PAY-12 | L3975 | Participant with coins under hold attempts to spend them elsewhere | FR-LDG-11 | Tested |
+| AT-PAY-13 | L3976 | `UPDATE` or `DELETE` issued against the ledger table as the application role | FR-LDG-12, FR-DATA-6 | Tested |
 | AT-PAY-14 | L3977 | A transaction is corrected | FR-LDG-13, FR-LDG-14 | Pending |
 | AT-PAY-15 | L3978 | Manual credit above the approval threshold | FR-LDG-16 | Pending |
 | AT-PAY-16 | L3979 | Coin Manager attempts to reverse a settled transaction without Admin | FR-LDG-17 | Pending |
 | AT-PAY-17 | L3980 | Manual adjustment without a reason | FR-LDG-15 | Pending |
-| AT-PAY-18 | L3981 | Hold left unsettled past its expiry | FR-LDG-19 | Pending |
+| AT-PAY-18 | L3981 | Hold left unsettled past its expiry | FR-LDG-19 | Tested |
 | AT-PAY-19 | L3982 | Reconciliation run against the gateway | FR-PAY-10, FR-ANL-16 | Pending |
 | AT-PAY-20 | L3983 | A gateway-confirmed payment the system never processed, resolved by Admin | FR-ANL-17 | Pending |
 
@@ -1081,12 +1086,12 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-TOP-08 | L4092 | `TOPUP_REVERSAL` attempted by a participant | FR-TOP-15 | Pending |
 | AT-TOP-09 | L4093 | `TOPUP_REVERSAL` where coins were already spent | FR-TOP-16 | Pending |
 | AT-TOP-10 | L4094 | Expiry sweep runs | FR-TOP-18 | Pending |
-| AT-TOP-11 | L4095 | Redemption attempted after the festival end date, with no expiry timestamp reached | FR-TOP-19 | Pending |
-| AT-TOP-11a | L4096 | Redemption or stake attempted after the configured expiry timestamp | FR-TOP-19c | Pending |
-| AT-TOP-11b | L4097 | No expiry timestamp configured | FR-TOP-19b | Pending |
-| AT-TOP-11c | L4098 | Admin extends the expiry before the job runs | FR-TOP-20, FR-TOP-20b | Pending |
+| AT-TOP-11 | L4095 | Redemption attempted after the festival end date, with no expiry timestamp reached | FR-TOP-19 | Partial |
+| AT-TOP-11a | L4096 | Redemption or stake attempted after the configured expiry timestamp | FR-TOP-19c | Partial |
+| AT-TOP-11b | L4097 | No expiry timestamp configured | FR-TOP-19b | Partial |
+| AT-TOP-11c | L4098 | Admin extends the expiry before the job runs | FR-TOP-20, FR-TOP-20b | Tested |
 | AT-TOP-11d | L4099 | Admin extends the expiry after coins were already expired by a run | FR-TOP-20c | Pending |
-| AT-TOP-11e | L4100 | Coin Manager attempts to set or extend an expiry | FR-TOP-20a | Pending |
+| AT-TOP-11e | L4100 | Coin Manager attempts to set or extend an expiry | FR-TOP-20a | Tested |
 | AT-TOP-11f | L4101 | Expiry applied to one campaign or coin group | FR-TOP-20 | Pending |
 | AT-TOP-12 | L4102 | Top-up screen and confirmation email inspected | FR-TOP-22 | Pending |
 | AT-TOP-13 | L4103 | Top-up initiated without acknowledging the terms | FR-TOP-23 | Pending |
@@ -1166,7 +1171,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-SEC-09 | L4177 | Suspicious pattern detected | FR-SEC-3 | Pending |
 | AT-AUD-01 | L4178 | Each audited category in FR-AUD-1 exercised | FR-AUD-1 | Pending |
 | AT-AUD-02 | L4179 | Audit record inspected | FR-AUD-2 | Tested |
-| AT-AUD-03 | L4180 | One business event traced by correlation ID | FR-AUD-2, FR-LDG-3 | Pending |
+| AT-AUD-03 | L4180 | One business event traced by correlation ID | FR-AUD-2, FR-LDG-3 | Partial |
 | AT-AUD-04 | L4181 | Staff member views their own history | FR-AUD-5 | Tested |
 | AT-AUD-05 | L4182 | Per-actor flag rates reviewed | FR-AUD-6, FR-ANL-9, FR-ANL-10 | Pending |
 | AT-ANL-01 | L4183 | Registration funnel requested per event | FR-ANL-5, FR-ANL-6 | Pending |

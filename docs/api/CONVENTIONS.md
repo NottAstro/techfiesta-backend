@@ -64,11 +64,11 @@ A **committee decision** (C-n) was made by the engineering committee under the o
 | 403 | Signed in but refused (`FORBIDDEN`, `ACCOUNT_NOT_ACTIVE`, `APPROVAL_PENDING`, `APPROVAL_REJECTED`, `PASSWORD_CHANGE_REQUIRED`) and CSRF failure (`FORBIDDEN`) |
 | 404 | `NOT_FOUND` |
 | 405 | `METHOD_NOT_ALLOWED` |
-| 409 | Conflict, always carried by `VALIDATION_FAILED` (the catalogue has no conflict code; IMP-01): stale config `version`, or "would leave no active Admin" (`errors.account`) |
+| 409 | Conflict, always carried by `VALIDATION_FAILED` (the catalogue has no conflict code; IMP-01): stale config `version`, or "would leave no active Admin" (`errors.account`). From the first coin-spending route (slice 4.6b onward): `INSUFFICIENT_COINS` (`errors.amount`) and `COIN_SPENDING_CLOSED` |
 | 415 | Unsupported content type, `VALIDATION_FAILED` |
 | 429 | `RATE_LIMITED`, with a `Retry-After` header (seconds left in the current window or lock) |
 | 500 | `SERVER_ERROR` (unexpected fault; includes any unmapped database integrity error) |
-| 503 | `SERVER_ERROR` when the rate-limit store (Redis) is unavailable: the request is refused, never allowed (fail closed). Also `/api/health` when a dependency is down |
+| 503 | `SERVER_ERROR` when the rate-limit store (Redis) is unavailable: the request is refused, never allowed (fail closed). Also `/api/health` when a dependency is down. Also when the server gave up waiting for a lock or a statement (a database timeout), or a conflict persisted after retries (slice 4.4a, TD-22): retry after `Retry-After` seconds; nothing was written |
 
 The SRS fixes only 409 for `CHECKOUT_BLOCKED` (FR-API-20a, PLANNED); the rest of this map is the implemented behaviour and TB-41 is an unapproved proposal, so treat statuses as secondary to `code`.
 
@@ -283,7 +283,7 @@ A pending-state account cannot reach this route at all (it is not on the pending
 ## 7. Admin configuration — LIVE
 `GET /api/admin/config` and `PATCH /api/admin/config`. Access: **Admin only** (anonymous 401; any other role 403 `FORBIDDEN`).
 
-- `GET` 200 `{"config": {<19 settings, integers>}, "version": <int>}`. Settings: `otp_validity_minutes`, `otp_max_failed_verifications`, `otp_cooldown_minutes`, `otp_requests_per_window`, `otp_request_window_minutes`, `setup_link_validity_hours`, `temporary_password_validity_hours`, `reset_token_validity_minutes`, `session_inactivity_staff_minutes`, `session_inactivity_participant_minutes`, `login_failures_per_account`, `login_failures_per_ip`, `login_failure_window_minutes`, `reset_requests_per_account`, `reset_requests_per_ip`, `reset_request_window_minutes`, `signups_per_ip`, `signup_window_minutes`, `id_document_max_bytes`.
+- `GET` 200 `{"config": {<the settings>}, "version": <int>}`. Integer settings (23 after slice 4.4a; the later additions are listed in this section's slice notes): `otp_validity_minutes`, `otp_max_failed_verifications`, `otp_cooldown_minutes`, `otp_requests_per_window`, `otp_request_window_minutes`, `setup_link_validity_hours`, `temporary_password_validity_hours`, `reset_token_validity_minutes`, `session_inactivity_staff_minutes`, `session_inactivity_participant_minutes`, `login_failures_per_account`, `login_failures_per_ip`, `login_failure_window_minutes`, `reset_requests_per_account`, `reset_requests_per_ip`, `reset_request_window_minutes`, `signups_per_ip`, `signup_window_minutes`, `id_document_max_bytes`, and (slice 4.2a) `public_reads_per_ip`, `public_image_reads_per_ip`, `public_read_window_minutes` (at most 60), and (slice 4.4a) `redemption_hold_expiry_minutes`.
 - `PATCH` body: `version` (the one you loaded), `reason` (mandatory), and any subset of the settings. Success 200, same body as `GET` with the new `version`.
 - Errors: 400 `VALIDATION_FAILED` (unknown field "Not an editable setting.", non-integer value, value out of range, staff inactivity not shorter than participant, a change of nothing); **409 `VALIDATION_FAILED` with `errors.version`** when the `version` is stale (reload and retry).
 
@@ -291,6 +291,7 @@ A pending-state account cannot reach this route at all (it is not on the pending
 - `GET`/`PATCH /api/admin/config`: `config` also carries `festival_start_date`, `festival_end_date` (`"YYYY-MM-DD"` or null), `provisional_timings` (boolean), `festival_name`, `edition`, `theme`, `tagline`, `former_name`, `host`, `city`, `contact_email` (string or null), `social_links` (list of `{label, url}`, https only, at most 12) and `day_labels` (one string-or-null per day). The response also has a derived read-only `days` list of `{day, date, label}`; sending `days` is refused. `day_labels`, when sent, is the full list for the day count the request results in; omitted, labels of remaining days are kept. A span of more than 31 days, an end date without a start date, or a shrink that removes a day a schedule slot references is refused on `festival_end_date`.
 - `GET /api/fest` (public): `{"ok": true, "fest": {name, edition, theme, tagline, former_name, host, city, email, socials, campuses, start, end, provisional, day_count, days}}`. `campuses` is a list of `{id, name}` (active only, display order, name, id): **a list of objects, not of strings**. Signup still matches the campus by name (ignoring case). `days` is `[{day, label, date}]`; with the dates unset `start`, `end` and `day_count` are null and `days` is `[]`. Strong `ETag` from the body, `Cache-Control: no-cache`, 304 on a matching `If-None-Match`.
 - `GET`/`POST /api/admin/campuses`, `PATCH /api/admin/campuses/:id` and the same under `/api/admin/event-categories` (response key `category`): Admin only; no `DELETE` (deactivate with `is_active: false`); `reason` required on every change; a duplicate name (ignoring case) is a 400 on `name`; an unknown id is 404 `NOT_FOUND`. Lists are paginated (FR-API-7) with an optional `active=true|false` filter.
+- **Slice 4.4a (coins; additive).** `config` also carries `coin_expiry_at` (ISO 8601 with an offset, or null meaning no expiry; a naive time is refused) and `redemption_hold_expiry_minutes` (1 to 525,600, default 10). A change is audited with before and after values (FR-TOP-20b); saving a past instant closes coin spending at once.
 - The `PATCH /api/admin/config` response is the configuration as committed when the response is read (one consistent read, TD-36). It may therefore already include a change another Admin committed just after yours; send its `version` with your next change.
 - **What the API guarantees for published text, and what a consumer must still do (TD-35).**
   - *Guaranteed:* every text value (information fields, day labels, campus and category names, link labels) is trimmed, length-bounded, never blank, and free of control and format characters (the zero-width joiner and non-joiner excepted, for Indic scripts and emoji sequences) and of line or paragraph separators. Every social-link `url` is an absolute `https://` URL made only of RFC 3986 characters, without the apostrophe: no quotes, `<`, `>`, backslash, backtick or non-ASCII (an internationalised host is given in its `xn--` form), with a DNS host name, a valid port and no credentials.
@@ -453,6 +454,20 @@ Anonymous, `GET` and `HEAD` only; only active sponsors and speakers and publishe
 - **Caching.** Every JSON response has a strong `ETag` and `Cache-Control: no-cache`: send `If-None-Match` and a `304` means unchanged. Images are `public, max-age=3600` with an ETag, so a removed image can stay in a browser for up to an hour. A response that sets a cookie is always `private, no-store`.
 - **Images** are re-encoded from PNG or JPEG with metadata removed; they carry `X-Content-Type-Options: nosniff` and a sandbox Content-Security-Policy, and may be used cross-origin in `<img>`.
 
+## 9e. Coins: a participant's own balance and history (slice 4.4a) — LIVE-PENDING (TD-52; SD-114, SD-115)
+Signed-in participants only (`VIEW_OWN_COINS`); anonymous 401; any other role 403 `FORBIDDEN`; GET only. Each route answers only about the caller: neither takes an id. Plan `docs/phase-4/4.4-LEDGER-CP0-PLAN.md` section 7.
+
+| Route | Body (after `ok`) |
+|---|---|
+| `GET /api/coins/balance` | `confirmed_balance`, `active_holds`, `available_balance`, `coin_expiry_at` (ISO 8601 with `+05:30`, or null), `spending_closed` (boolean). A participant with no coins yet gets zeros |
+| `GET /api/coins/history?page=&page_size=` | Paged list (50 a page by default, at most 200), newest first: `{transaction_id, type, effect, amount, balance_change, balance_after, available_after, shortfall, linked_transaction_id, source_type, created_at}` |
+
+- **Spend only what is available.** Offer `available_balance` for spending, never `confirmed_balance`: coins under an active hold (a pending prediction stake or redemption) are part of the balance but cannot be spent (SD-114 (1)).
+- **Expiry.** Show `coin_expiry_at` when it is not null (FR-TOP-21). When `spending_closed` is true, new spending is refused; holds placed before the cut-off still complete (SD-114 (2)).
+- **`effect`** is one of `CREDIT`, `DEBIT`, `HOLD`, `SETTLE`, `RELEASE`, `NONE`. A `HOLD` reserves coins without moving the balance; `SETTLE` spends them; `RELEASE` returns them. Amounts are whole coins.
+- **No internal ids, keys or actors** appear. Vendor settlement records are not shown. A `reason` field may be added later (additive, section 14).
+- **Account state.** A participant who is not ACTIVE keeps their balance and can read it; while not active they cannot spend or earn rewards for their own actions, though batch payouts and staff corrections still arrive (SD-115).
+
 ## 10. Emails — what users experience
 - **Only the latest** setup link or code works (SD-81, LIVE-PENDING). Requesting a new signup code, reset code or setup link, setting a password, changing security state, or suspending the account makes any earlier, still-unsent or already-sent credential for that purpose stop working. Clients should tell users to use the **newest** email and not to request repeatedly.
 - Codes and links are minted when the email is sent, not when requested, so an email may arrive a moment after the `200`. Two credential emails in quick succession may be delayed by up to one sweep interval (SD-86, operational).
@@ -500,7 +515,7 @@ The auth, Admin account, approval, configuration, permission-grant (9a), profile
 
 | Area | Status |
 |---|---|
-| Registration, payments, coins, teams, results and every other SRS §15 endpoint not described above | Phase 4+ |
+| Registration, payments, coin spending (balance and history are 9e), teams, results and every other SRS §15 endpoint not described above | Phase 4+ |
 | `Idempotency-Key` on registration submission, payment initiation, redemption confirmation and result import (FR-API-6) | Phase 4 |
 | `CHECKOUT_BLOCKED` extra field `blocking: [{event, code, message}]` (FR-API-20a) | Phase 4 |
 

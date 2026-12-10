@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EXPORT_TOO_MANY } from '../api/audit'
-import { SETTING_KEYS } from '../api/config'
+import { COIN_SETTING_KEYS, SETTING_KEYS } from '../api/config'
 import { grantableBy, HOLDER_ROLES, inAuthority } from './grantRules'
 import type { Role } from '../api/types'
 
@@ -64,8 +64,14 @@ describe('SETTING_KEYS drift (festival/models.py)', () => {
   it('lists exactly the backend SETTING_FIELDS, in order', () => {
     const block = models.split('SETTING_FIELDS: tuple[str, ...] = (')[1]?.split('\n)\n')[0] ?? ''
     const backend = [...block.matchAll(/"(\w+)"/g)].map((m) => m[1])
-    expect(backend.length).toBe(22)
+    // Slice 4.4a: redemption_hold_expiry_minutes joins SETTING_FIELDS, 22 -> 23 (plan 4.4 LG-13).
+    expect(backend.length).toBe(23)
     expect([...SETTING_KEYS]).toEqual(backend)
+  })
+
+  it('lists exactly the backend COIN_SETTING_FIELDS (slice 4.4a)', () => {
+    const block = models.split('COIN_SETTING_FIELDS: tuple[str, ...] = (')[1]?.split(')')[0] ?? ''
+    expect([...block.matchAll(/"(\w+)"/g)].map((m) => m[1])).toEqual([...COIN_SETTING_KEYS])
   })
 })
 

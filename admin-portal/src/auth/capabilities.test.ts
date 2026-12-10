@@ -30,7 +30,8 @@ describe('capabilities mirror', () => {
     const text = Object.values(sources)[0]
     expect(text, 'backend capabilities.py must be readable').toBeTypeOf('string')
     const backend = parseBackend(text as string)
-    expect(Object.keys(backend).length).toBe(14)
+    // Slice 4.4a (deliberate change, plan section 12.2): VIEW_OWN_COINS, a participant's own balance and history.
+    expect(Object.keys(backend).length).toBe(15)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )

@@ -299,7 +299,7 @@ perm = "System (ledger service)"
 api = "GET /api/coins/balance; GET /api/coins/history"
 
 [req."FR-LDG-2"]
-entity = "LedgerEntry; PROPOSED: ParticipantBalance cache (TB-16)"
+entity = "LedgerEntry; PROPOSED: ParticipantBalance cache (TB-16; built as ledger_balance, 4.4a)"
 
 [section."3.3.3"]
 entity = "LedgerEntry (idempotency_key, unique)"
@@ -323,6 +323,7 @@ perm = "Coin Mgr (A above threshold), Admin; reversals need Admin authorisation"
 
 [section."3.3.7"]
 entity = "Hold, LedgerEntry"
+api = "— (hold-expiry job ledger.release_expired_holds, 4.4a)"
 perm = "System (scheduled release of redemption holds)"
 
 [req."FR-LDG-19a"]

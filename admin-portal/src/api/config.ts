@@ -27,19 +27,29 @@ export const SETTING_KEYS = [
   'public_reads_per_ip',
   'public_image_reads_per_ip',
   'public_read_window_minutes',
+  // Slice 4.4a (plan 4.4 LG-13): the redemption hold expiry joins SETTING_FIELDS (22 -> 23).
+  'redemption_hold_expiry_minutes',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]
 export type Settings = Record<SettingKey, number>
 
+/** Slice 4.4a (plan 4.4 LG-13, section 7): the one non-integer setting, in its own tuple on the backend
+ *  (COIN_SETTING_FIELDS). ISO 8601 with an offset, or null for "no expiry". */
+export const COIN_SETTING_KEYS = ['coin_expiry_at'] as const
+export interface CoinSettings {
+  coin_expiry_at: string | null
+}
+export type ConfigValues = Settings & CoinSettings
+
 export interface ConfigResponse {
   ok: true
-  config: Settings
+  config: ConfigValues
   version: number
 }
 
 export const getConfig = () => api.get<ConfigResponse>('/admin/config')
 
 /** `version` is the one that was loaded; `changes` holds only the keys that differ. */
-export const patchConfig = (version: number, reason: string, changes: Partial<Settings>) =>
+export const patchConfig = (version: number, reason: string, changes: Partial<ConfigValues>) =>
   api.patch<ConfigResponse>('/admin/config', { version, reason, ...changes })

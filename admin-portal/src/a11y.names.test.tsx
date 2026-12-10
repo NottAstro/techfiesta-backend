@@ -176,7 +176,8 @@ describe('signed-in pages', () => {
     renderApp('/settings')
     await screen.findByLabelText('Reason')
     expectAllNamed()
-    expect(document.querySelectorAll(CONTROLS).length).toBe(23)
+    // 23 integer settings + the coin expiry date-time + its "No expiry" checkbox + the reason (slice 4.4a: was 22 + 1)
+    expect(document.querySelectorAll(CONTROLS).length).toBe(26)
   })
 
   it('the scan-or-enter demo', async () => {
