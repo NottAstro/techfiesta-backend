@@ -1,17 +1,27 @@
+/* The TechFiesta'27 palette, shared with the public website (techfiesta-ui `src/styles/base.css`): a near-black
+   navy base, lilac for links and focus, and sun yellow for actions. Every text pairing is checked for WCAG 2.2 AA
+   contrast in `contrast.test.ts`; keep colours as 6-digit hex so that test can read them. */
 :root {
-  --color-bg: #ffffff;
-  --color-surface: #f5f6f8;
-  --color-text: #14181f;
-  --color-muted: #4a5260;
-  --color-border: #767f8e;
-  --color-accent: #1a4fd6;
-  --color-accent-text: #ffffff;
-  --color-danger: #b00020;
+  color-scheme: dark;
+  --color-bg: #090b1a; /* ink: the page */
+  --color-surface: #121536; /* ink-2: header, navigation, cards */
+  --color-surface-2: #1b1f4b; /* ink-3: hover and selected rows */
+  --color-input-bg: #0d1026; /* form fields */
+  --color-text: #eceefb; /* paper */
+  --color-muted: #b3b8da;
+  --color-border: #7c83b8;
+  --color-accent: #a8b2ff; /* lilac: links, secondary buttons, focus ring */
+  --color-accent-text: #090b1a;
+  --color-action: #ffc93c; /* sun: primary buttons and the current page */
+  --color-action-text: #090b1a;
+  --color-brand: #5b4bdb; /* royal: decorative bands only, never text */
+  --color-danger: #ff9aa9;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 1rem;
   --space-4: 1.5rem;
-  --radius: 0.375rem;
+  --radius: 0.5rem;
   --tap-min: 2.75rem; /* 44px touch target */
-  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-body: 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Syne', 'Manrope', system-ui, sans-serif;
 }

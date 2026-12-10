@@ -8,7 +8,8 @@
   min-width: 0;
   padding: var(--space-3);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-surface-2);
+  border-top: 3px solid var(--color-brand);
   border-radius: var(--radius);
 }
 .card h2 {
@@ -20,6 +21,7 @@
 }
 .big {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 2rem;
   font-weight: 700;
   line-height: 1.2;
@@ -49,6 +51,7 @@
 }
 .num {
   font-weight: 700;
+  color: var(--color-action);
 }
 .cardLink {
   display: inline-flex;

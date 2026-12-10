@@ -1,3 +1,18 @@
+/* The public website's typefaces (SIL OFL 1.1), served from this origin: see public/fonts/README.md. */
+@font-face {
+  font-family: 'Manrope';
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+  src: url(/fonts/manrope.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Syne';
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+  src: url(/fonts/syne.woff2) format('woff2');
+}
 *,
 *::before,
 *::after {
@@ -9,6 +24,19 @@ body {
   color: var(--color-text);
   background: var(--color-bg);
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+::selection {
+  background: var(--color-action);
+  color: var(--color-action-text);
 }
 main {
   max-width: 28rem;
@@ -27,6 +55,8 @@ input {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   font: inherit;
+  background: var(--color-input-bg);
+  color: var(--color-text);
 }
 input[aria-invalid='true'] {
   border-color: var(--color-danger);
@@ -34,12 +64,16 @@ input[aria-invalid='true'] {
 button {
   min-height: var(--tap-min);
   padding: 0 var(--space-3);
-  border: 1px solid var(--color-accent);
+  border: 1px solid var(--color-action);
   border-radius: var(--radius);
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  background: var(--color-action);
+  color: var(--color-action-text);
   font: inherit;
+  font-weight: 700;
   cursor: pointer;
+}
+button:hover:not(:disabled) {
+  filter: brightness(1.08);
 }
 button:disabled {
   opacity: 0.6;
@@ -48,6 +82,12 @@ button:disabled {
 :focus-visible {
   outline: 3px solid var(--color-accent);
   outline-offset: 2px;
+}
+/* A page heading receives focus from script (tabindex="-1") so screen readers announce the new page; it is not a
+   control, so it shows no ring. Every interactive element keeps the ring above. */
+h1[tabindex='-1']:focus-visible,
+h2[tabindex='-1']:focus-visible {
+  outline: none;
 }
 .field {
   margin-bottom: var(--space-3);
@@ -65,6 +105,8 @@ select {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   font: inherit;
+  background: var(--color-input-bg);
+  color: var(--color-text);
 }
 textarea[aria-invalid='true'],
 select[aria-invalid='true'] {
@@ -75,6 +117,11 @@ dialog {
   width: calc(100% - 2rem);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+dialog::backdrop {
+  background: rgba(6, 7, 18, 0.75);
 }
 .hint {
   color: var(--color-muted);
@@ -89,6 +136,7 @@ dialog {
 }
 .button-secondary {
   background: transparent;
+  border-color: var(--color-accent);
   color: var(--color-accent);
 }
 .id-document {
@@ -223,4 +271,11 @@ summary {
 fieldset {
   min-width: 0;
   max-width: 100%;
+  border: 1px solid var(--color-surface-2);
+  border-radius: var(--radius);
+}
+legend {
+  padding: 0 var(--space-1);
+  color: var(--color-muted);
+  font-weight: 700;
 }

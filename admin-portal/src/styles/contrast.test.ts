@@ -41,6 +41,12 @@ describe('token colour contrast (WCAG 2.2 AA)', () => {
     ['links and secondary buttons on page', 'color-accent', 'color-bg'],
     ['links and secondary buttons on surface', 'color-accent', 'color-surface'],
     ['primary button label on accent', 'color-accent-text', 'color-accent'],
+    // The TechFiesta'27 palette: sun-yellow primary buttons and figures, and form fields on their own fill.
+    ['primary button label on action', 'color-action-text', 'color-action'],
+    ['figures (action colour) on surface', 'color-action', 'color-surface'],
+    ['body text in a form field', 'color-text', 'color-input-bg'],
+    ['body text on the hover surface', 'color-text', 'color-surface-2'],
+    ['muted text (table headers) on the hover surface', 'color-muted', 'color-surface-2'],
     ['error text on page', 'color-danger', 'color-bg'],
     ['error text on surface', 'color-danger', 'color-surface'],
   ]
@@ -56,6 +62,11 @@ describe('token colour contrast (WCAG 2.2 AA)', () => {
   it('the focus ring (accent) is at least 3:1 against the page and the surface', () => {
     expect(ratio(token('color-accent'), bg)).toBeGreaterThanOrEqual(3)
     expect(ratio(token('color-accent'), surface)).toBeGreaterThanOrEqual(3)
+  })
+  it('primary buttons and form-field edges are at least 3:1 against what surrounds them', () => {
+    expect(ratio(token('color-action'), bg)).toBeGreaterThanOrEqual(3)
+    expect(ratio(token('color-action'), surface)).toBeGreaterThanOrEqual(3)
+    expect(ratio(token('color-border'), token('color-input-bg'))).toBeGreaterThanOrEqual(3)
   })
 })
 
