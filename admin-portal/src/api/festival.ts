@@ -48,5 +48,11 @@ export interface PublicFestDay {
 }
 export interface PublicFest {
   days: PublicFestDay[]
+  /** The published festival information (CONVENTIONS section 7, 4.1 additions); null when not set. */
+  name?: string | null
+  edition?: string | null
+  start?: string | null
+  end?: string | null
 }
-export const getFestDays = async (): Promise<PublicFestDay[]> => (await api.get<{ ok: true; fest: PublicFest }>('/fest')).fest.days
+export const getPublicFest = async (): Promise<PublicFest> => (await api.get<{ ok: true; fest: PublicFest }>('/fest')).fest
+export const getFestDays = async (): Promise<PublicFestDay[]> => (await getPublicFest()).days

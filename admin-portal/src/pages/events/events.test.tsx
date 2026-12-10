@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('../dashboard/Cards', async () => (await import('../dashboard/cardsStub')).stubCards)
 import type { Role } from '../../api/types'
 import { envelope, installFetch, setCsrfCookie } from '../../test/fetchMock'
 import { evReply, meAs, rows } from '../../test/events'

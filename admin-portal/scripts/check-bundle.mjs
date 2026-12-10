@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-const FORBIDDEN = ['/dev/scan', 'Scan or enter (demo)']
+const FORBIDDEN = ['/dev/scan', 'Scan or enter (demo)', 'Demonstration environment']
 const root = new URL('../dist', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 
 function* files(dir) {

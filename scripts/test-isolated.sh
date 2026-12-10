@@ -22,10 +22,15 @@
 #             first Admin, then runs scripts/runtime_walk.py over real HTTP. Stops both processes afterwards.
 #     serve   like walk, but the backend listens on 127.0.0.1:8000 (the Vite dev proxy target) and one account
 #             per role is seeded (scripts/seed_demo_accounts.py, per-run test-only password written to
-#             .test-runs/<run>/demo-credentials.txt). Keeps running until .test-runs/<run>/stop exists, then
-#             cleans up. For real-browser checks of the Admin Portal with `npm run dev`.
+#             .test-runs/<run>/demo-credentials.txt), then demonstration content is loaded through the
+#             real API (scripts/seed_demo_content.py, summary in .test-runs/<run>/demo-content.txt). Keeps
+#             running until .test-runs/<run>/stop exists, then cleans up. For real-browser checks and the
+#             demonstration of the Admin Portal with `npm run dev` (docs/demo/).
 #   Extra pytest args (after --) apply to the main suite, e.g. a node id or -k expression.
 #   TF_ISOLATED_UNSET_CACHE_URL=1 runs the main suite with TF_CACHE_URL unset (exercises the conftest default).
+#   TF_ISOLATED_LANE=N (0-7, default 0) runs on its own disposable lane, so runs can go in parallel (SD-117):
+#   lane N uses PostgreSQL 55433+10N, Redis 56380+10N, the walk port 18080+N and containers suffixed "-laneN".
+#   Lane 0 keeps the original values. `serve` is lane 0 only (the Vite proxy targets port 8000).
 #
 # Output: .test-runs/<timestamp>-<run>/ (git-ignored): preflight.txt, *.log, *-junit.xml, summary.txt.
 set -euo pipefail
@@ -41,10 +46,14 @@ cd "$REPO"
 RUN="$(date +%Y%m%dT%H%M%S)-$(openssl rand -hex 3)"
 OUT="$REPO/.test-runs/$RUN"
 mkdir -p "$OUT"
-PG_PORT=55433
-REDIS_PORT=56380
-DB_CT=techfiesta-test-db
-REDIS_CT=techfiesta-test-redis
+LANE="${TF_ISOLATED_LANE:-0}"
+case "$LANE" in [0-7]) ;; *) echo "TF_ISOLATED_LANE must be a single digit 0-7" >&2; exit 2 ;; esac
+if [[ "$MODE" == "serve" && "$LANE" != "0" ]]; then echo "serve runs on lane 0 only" >&2; exit 2; fi
+PG_PORT=$((55433 + 10 * LANE))
+REDIS_PORT=$((56380 + 10 * LANE))
+LANE_SUFFIX=""; [[ "$LANE" != "0" ]] && LANE_SUFFIX="-lane$LANE"
+DB_CT="techfiesta-test-db$LANE_SUFFIX"
+REDIS_CT="techfiesta-test-redis$LANE_SUFFIX"
 LABEL_RUN="techfiesta.run=$RUN"
 
 # Docker on Windows: stop Git Bash from rewriting /paths in docker arguments. Only docker gets this.
@@ -191,9 +200,9 @@ from django.db import connections
 d = settings.DATABASES["default"]
 flat = repr(dict(os.environ)) + repr(settings.DATABASES) + settings.CELERY_BROKER_URL
 checks = {
-    "database host/port is the disposable server": (d["HOST"], str(d["PORT"])) == ("127.0.0.1", "55433"),
+    "database host/port is the disposable server": (d["HOST"], str(d["PORT"])) == ("127.0.0.1", "'"$PG_PORT"'"),
     "single database alias": list(settings.DATABASES) == ["default"],
-    "broker is the disposable Redis": settings.CELERY_BROKER_URL.startswith("redis://127.0.0.1:56380/"),
+    "broker is the disposable Redis": settings.CELERY_BROKER_URL.startswith("redis://127.0.0.1:'"$REDIS_PORT"'/"),
     "no development port anywhere (55432/56379)": "55432" not in flat and "56379" not in flat,
     "no connection opened by the probe": connections["default"].connection is None,
 }
@@ -222,7 +231,7 @@ runpy.run_path(target, run_name="__main__") if mode == "path" else runpy.run_mod
 }
 
 run_walk() {
-  local port="${WALK_PORT:-18080}" admin_email="walk-admin-$RUN@example.test" code=""
+  local port="${WALK_PORT:-$((18080 + LANE))}" admin_email="walk-admin-$RUN@example.test" code=""
   VENV_PY="$REPO/backend/.venv/Scripts/python.exe"
   [[ -x "$VENV_PY" ]] || VENV_PY="$REPO/backend/.venv/bin/python"
   if port_busy "$port"; then echo "refusing: port $port is already in use" >&2; STATUS=2; return; fi
@@ -271,6 +280,11 @@ run_walk() {
       scripts/seed_demo_accounts.py >"$OUT/demo-accounts.txt" 2>&1 || { log "seeding failed"; STATUS=1; return; }
     { echo "Disposable stack only. Password for every demo account: $demo_password"; cat "$OUT/demo-accounts.txt"; } \
       >"$OUT/demo-credentials.txt"
+    # Demonstration content through the real API, bound to this live run (demo review H1 and M1).
+    isolated TF_DEMO_SEED=disposable-only "TF_DEMO_PASSWORD=$demo_password" "TF_DEMO_RUN_DIR=.test-runs/$RUN" \
+      "$VENV_PY" scripts/seed_demo_content.py >"$OUT/demo-content.txt" 2>&1 \
+      || { log "demo content seeding failed (see .test-runs/$RUN/demo-content.txt)"; STATUS=1; return; }
+    log "serve: demo content loaded through the API (summary in .test-runs/$RUN/demo-content.txt)"
     log "serve: backend on http://127.0.0.1:$port (Vite: cd admin-portal && npm run dev, then http://127.0.0.1:5173)"
     log "serve: demo accounts and password in .test-runs/$RUN/demo-credentials.txt; create .test-runs/$RUN/stop to end"
     while [[ ! -e "$OUT/stop" ]]; do sleep 2; done

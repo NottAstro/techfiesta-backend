@@ -5,6 +5,7 @@ import { MemoryRouter, useNavigate } from 'react-router'
 import { AuthProvider } from './auth/AuthProvider'
 import { App } from './App'
 import { describe, expect, it, vi } from 'vitest'
+vi.mock('./pages/dashboard/Cards', async () => (await import('./pages/dashboard/cardsStub')).stubCards)
 import { fetchOwnHistory, ownHistoryQuery } from './api/audit'
 import { Dialog } from './components/Dialog'
 import { Field } from './components/Field'

@@ -50,10 +50,16 @@ export function AppShell() {
         >
           Menu
         </button>
+        <span className={styles.product}>TechFiesta Admin Portal</span>
         <span className={styles.who}>
           {account.name} ({ROLE_LABELS[account.role]})
         </span>
         <SignOutButton />
+        {import.meta.env.DEV && (
+          <p className={styles.demo}>
+            Demonstration environment: every name and record here is sample data.
+          </p>
+        )}
       </header>
       <nav id="primary-nav" aria-label="Main" className={`${styles.nav} ${open ? styles.navOpen : ''}`}>
         <ul>

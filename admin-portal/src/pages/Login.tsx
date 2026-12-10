@@ -109,9 +109,11 @@ export function Login() {
   const disabled = busy || wait > 0
   return (
     <main>
+      <p>TechFiesta Admin Portal</p>
       <h1 ref={headingRef} tabIndex={-1}>
         Sign in
       </h1>
+      <p>For festival staff. Participants sign in on the festival website.</p>
       <div role="status">{live}</div>
       <form onSubmit={onSubmit} noValidate>
         <div className="field">

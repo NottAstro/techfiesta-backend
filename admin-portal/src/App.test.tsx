@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('./pages/dashboard/Cards', async () => (await import('./pages/dashboard/cardsStub')).stubCards)
 import { api } from './api/client'
 import { App } from './App'
 import { AuthProvider } from './auth/AuthProvider'
@@ -40,14 +41,13 @@ describe('boot', () => {
   it('shows name and role for a signed-in staff member', async () => {
     installFetch({ 'GET /api/auth/me': me(fakeAccount({ role: 'EVENT_COORDINATOR' })) })
     renderApp('/')
-    expect(await screen.findByText('Test Admin')).toBeInTheDocument()
-    expect(screen.getByText('Role: Event Coordinator')).toBeInTheDocument()
+    expect(await screen.findByText('Signed in as Test Admin (Event Coordinator)')).toBeInTheDocument()
   })
 
   it('stores nothing in web storage', async () => {
     installFetch({ 'GET /api/auth/me': me(fakeAccount()) })
     renderApp('/')
-    await screen.findByText('Test Admin')
+    await screen.findByText('Signed in as Test Admin (Admin)')
     expect(window.localStorage.length).toBe(0)
     expect(window.sessionStorage.length).toBe(0)
   })

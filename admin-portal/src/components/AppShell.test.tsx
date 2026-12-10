@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useNavigate } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('../pages/dashboard/Cards', async () => (await import('../pages/dashboard/cardsStub')).stubCards)
 import { App } from '../App'
 import { AuthProvider } from '../auth/AuthProvider'
 import { installFetch } from '../test/fetchMock'

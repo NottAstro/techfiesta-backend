@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+vi.mock('../dashboard/Cards', async () => (await import('../dashboard/cardsStub')).stubCards)
 import type { Role } from '../../api/types'
 import { installBlobSpies } from '../../test/blobs'
 import { fakeImage, fakeSponsor, fakeTier, IMAGE_URL, one, page } from '../../test/content'

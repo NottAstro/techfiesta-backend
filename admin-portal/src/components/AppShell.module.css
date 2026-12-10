@@ -21,6 +21,18 @@
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }
+.demo {
+  flex: 0 0 100%;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+.product {
+  font-weight: 700;
+}
 .who {
   flex: 1;
 }

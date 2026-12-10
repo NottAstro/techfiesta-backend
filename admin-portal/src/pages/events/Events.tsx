@@ -111,6 +111,12 @@ function EventList({ role }: { role: Role }) {
       {!admin && <p>These are the events assigned to you.</p>}
       {admin && (
         <p>
+          Events that are not archived make up the current festival’s catalogue; published ones appear on the
+          public website. Archived events are kept as history: choose them with the Archive filter.
+        </p>
+      )}
+      {admin && (
+        <p>
           <button type="button" onClick={() => setCreating(true)}>
             New event
           </button>{' '}
