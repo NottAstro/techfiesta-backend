@@ -292,22 +292,22 @@ def seed_content(s: Seeder) -> None:
     faqs = (
         (
             "Who can take part?",
-            "**Students** of any campus can join. External participants register with an ID document.",
+            "Who can take part in each event will be announced with its details.",
             "Registration",
         ),
         (
             "How do I register for an event?",
-            "Sign in, open the event page and press **Register**.\n\n1. Pick the event\n2. Confirm your details\n3. Pay, if the event has a fee",
+            "Registration is **not open yet**. It will open on the festival website once event details are confirmed.",
             "Registration",
         ),
         (
             "What are TechFiesta coins?",
-            "Coins are earned by taking part and can be shown on your **coin history**. They have no cash value.",
+            "TechFiesta coins are the festival's reward points. Details will be announced.",
             "Coins",
         ),
         (
             "Where do I find the schedule?",
-            "The schedule lists every session by festival day. Timings are **provisional** until announced.",
+            "The schedule will be published on the Schedule page once timings are confirmed.",
             "Schedule",
         ),
     )
