@@ -75,6 +75,7 @@ def signup_nmims(data: dict, *, source_address: str | None) -> Account:
                 sap_id=data["sap"],
                 mobile=data["phone"],
                 campus=data["campus"],
+                campus_other=data.get("campus_other", ""),  # OD-14: "Other" with a typed name
                 programme=data.get("program", ""),
                 year_of_study=data["year"],
                 consent_at=timezone.now(),

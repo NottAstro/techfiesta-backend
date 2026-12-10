@@ -139,10 +139,11 @@ def test_a_name_is_unique_ignoring_case_on_create_and_rename(url, key, model):
     client = admin_client()
     _create(client, url, "Test Entry")
     assert refused(_create(client, url, "TEST entry"))["errors"] == {"name": "That name is already in use."}
-    other = _create(client, url, "Other").json()[key]
+    # "Second Entry", not "Other": a campus may not be called "Other" (OD-14, test_campus_other_reserved.py).
+    other = _create(client, url, "Second Entry").json()[key]
     clash = send(client, "PATCH", f"{url}/{other['id']}", {"name": " test ENTRY ", "reason": "x"})
     assert refused(clash)["errors"] == {"name": "That name is already in use."}
-    own = send(client, "PATCH", f"{url}/{other['id']}", {"name": "OTHER", "reason": "case only"})
+    own = send(client, "PATCH", f"{url}/{other['id']}", {"name": "SECOND ENTRY", "reason": "case only"})
     assert own.status_code == 200  # a case-only change of its own name is allowed
     assert model.objects.count() == 2
 

@@ -227,10 +227,14 @@ def _apply_direct(locked: Account, data: dict) -> list[str]:
             fields.append(name)
             setattr(locked, column, data[name])
             columns.append(column)
-    if "campus" in data and data["campus"].pk != locked.campus_id:
-        fields.append("campus")
-        locked.campus = data["campus"]
-        columns.append("campus")
+    if (
+        "campus" in data
+    ):  # a listed campus, or none with a typed name (OD-14): one field, "campus", when audited
+        new_campus, new_other = data["campus"], data.get("campus_other", "")
+        if (new_campus.pk if new_campus else None, new_other) != (locked.campus_id, locked.campus_other):
+            fields.append("campus")
+            locked.campus, locked.campus_other = new_campus, new_other
+            columns.extend(["campus", "campus_other"])
     if columns:
         locked.save(update_fields=[*columns, "updated_at"])
     return fields

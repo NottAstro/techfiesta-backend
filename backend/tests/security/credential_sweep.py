@@ -132,6 +132,7 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "mobile": FREE,
         "institution_name": FREE,
         "city": FREE,
+        "campus_other": FREE,  # OD-14: the campus name a student typed with "Other"
         "programme": FREE,
         "year_of_study": FIXED,
         "security_state": FIXED,

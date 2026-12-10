@@ -14,6 +14,7 @@ from rest_framework import serializers
 
 from apps.access.selectors import permission_entries
 from apps.audit.service import client_address
+from apps.festival import registry
 from apps.festival.models import Campus
 
 from .models import Account, AccountState, OtpPurpose, ParticipantType, Role, YearOfStudy
@@ -24,6 +25,37 @@ SAP_PATTERN = re.compile(r"^\d{8,12}$")  # FR-TEAM-3
 EMAIL_TAKEN = "An account with this email already exists."
 SAP_TAKEN = "That SAP ID already has an account."
 CAMPUS_NOT_LISTED = "Choose your campus from the list."
+# OD-14 (owner, 2026-12-10): besides the Admin-maintained list, the form always offers "Other" (SRS §4.5,
+# "campuses + Other"); the student then types the campus name in `campusOther`. "Other" is a fixed choice and
+# never a list entry (apps.festival.catalogue refuses that name for a campus).
+CAMPUS_OTHER = "Other"
+TYPE_CAMPUS = "Type your campus name."
+CAMPUS_OTHER_MAX_LENGTH = 100
+
+
+def is_campus_other(value: str) -> bool:
+    return value.strip().casefold() == CAMPUS_OTHER.casefold()
+
+
+def resolve_campus(attrs: dict) -> dict:
+    """Turn `campus` (a listed Campus, or CAMPUS_OTHER) and `campusOther` into the account's `campus` and
+    `campus_other`. A typed name is used only with "Other"; a typed name that is itself an active listed
+    campus files the student under that campus. Without `campus`, `campusOther` alone is dropped."""
+    typed = attrs.pop("campusOther", None)
+    if "campus" not in attrs:
+        return attrs
+    if isinstance(attrs["campus"], Campus):
+        attrs["campus_other"] = ""
+        return attrs
+    if typed is None or len(typed.strip()) < 2:
+        raise serializers.ValidationError({"campusOther": TYPE_CAMPUS})
+    try:
+        name = registry.clean_text("campusOther", typed, max_length=CAMPUS_OTHER_MAX_LENGTH)
+    except registry.ValueProblems as problem:
+        raise serializers.ValidationError(problem.errors) from None
+    listed = Campus.objects.filter(name__iexact=name, is_active=True).first()
+    attrs["campus"], attrs["campus_other"] = (listed, "") if listed else (None, name)
+    return attrs
 
 
 def normalise_phone(raw: str) -> str:
@@ -86,9 +118,11 @@ class NmimsSignupSerializer(serializers.Serializer):
             raise serializers.ValidationError("A 10-digit Indian mobile number.")
         return phone
 
-    def validate_campus(self, value: str) -> Campus:
-        # FR-TEAM-3: "From the Admin-maintained campus list". Free text ("Other") cannot be stored until OD-14
-        # decides it, so a name not on the active list is refused.
+    def validate_campus(self, value: str) -> Campus | str:
+        # FR-TEAM-3: "From the Admin-maintained campus list", or "Other" with a typed name (OD-14, resolved in
+        # `validate`). Any other name not on the active list is refused.
+        if is_campus_other(value):
+            return CAMPUS_OTHER
         campus = Campus.objects.filter(name__iexact=value, is_active=True).first()
         if campus is None:
             raise serializers.ValidationError(CAMPUS_NOT_LISTED)
@@ -99,6 +133,9 @@ class NmimsSignupSerializer(serializers.Serializer):
         if problems:
             raise serializers.ValidationError(problems[0])
         return value
+
+    def validate(self, attrs):
+        return resolve_campus(attrs)
 
 
 class LoginSerializer(serializers.Serializer):
@@ -133,7 +170,11 @@ def account_payload(account: Account) -> dict:
         "email": account.email,
         "sap": account.sap_id,
         "phone": account.mobile,
-        "campus": account.campus.name if account.campus_id else None,
+        # OD-14: "Other" plus the typed name when the campus is not on the list (the shape the form sends).
+        "campus": CAMPUS_OTHER
+        if account.campus_other
+        else (account.campus.name if account.campus_id else None),
+        "campusOther": account.campus_other,
         "institution": account.institution_name,
         "city": account.city,
         "program": account.programme,
@@ -381,7 +422,8 @@ def _refuse_unknown(serializer: serializers.Serializer, *, extra_refused=()) -> 
 
 class ProfileUpdateSerializer(serializers.Serializer):
     """`PATCH /api/auth/profile`: Team A's names. `institution` and `city` are not self-editable (P-3
-    interim), nor is anything else not listed. `campusOther` is accepted and ignored, as at signup."""
+    interim), nor is anything else not listed. `campusOther` is the typed campus name with `campus: "Other"`
+    (OD-14), as at signup; sent without `campus` it means nothing and is dropped."""
 
     name = serializers.CharField(max_length=200, required=False)
     phone = serializers.CharField(max_length=32, required=False)
@@ -425,8 +467,7 @@ class ProfileUpdateSerializer(serializers.Serializer):
             raise serializers.ValidationError({"current": "Enter your current password."})
         if not held and "current" in attrs:  # it only authorises an email or SAP ID change: refuse it alone
             raise serializers.ValidationError({"current": NOT_ACCEPTED})
-        attrs.pop("campusOther", None)  # accepted and ignored (FR-TEAM-3; OD-14 open)
-        return attrs
+        return resolve_campus(attrs)  # OD-14: "Other" plus a typed name, or a listed campus
 
 
 class ProfileOtpVerifySerializer(serializers.Serializer):

@@ -89,6 +89,16 @@ def _parse(changes: Mapping[str, Any], reason: Any, *, creating: bool) -> dict[s
     return parsed
 
 
+CAMPUS_OTHER_RESERVED = "“Other” is always offered on its own; choose another name."
+
+
+def _refuse_reserved(model, parsed: Mapping[str, Any]) -> None:
+    """OD-14 (owner, 2026-12-10): the sign-up form always offers "Other" beside the campus list, with a box
+    for the campus name, so no campus may be called "Other" (any case). Event categories are not affected."""
+    if model is Campus and "name" in parsed and parsed["name"].casefold() == "other":
+        raise CatalogueValidationError({"name": CAMPUS_OTHER_RESERVED})
+
+
 def _values(entry) -> dict[str, Any]:
     return {field: getattr(entry, field) for field in EDITABLE}
 
@@ -146,6 +156,7 @@ def create_entry(
 ):
     _only_catalogue(model)
     parsed = _parse({"name": name, "display_order": display_order}, reason, creating=True)
+    _refuse_reserved(model, parsed)
     if not isinstance(actor, Account) or actor.pk is None:
         raise CatalogueValidationError({}, "The change must be made by a saved account.")
     with transaction.atomic():
@@ -181,6 +192,7 @@ def update_entry(
 ):
     _only_catalogue(model)
     parsed = _parse(changes, reason, creating=False)
+    _refuse_reserved(model, parsed)
     if not isinstance(actor, Account) or actor.pk is None:
         raise CatalogueValidationError({}, "The change must be made by a saved account.")
     with transaction.atomic():

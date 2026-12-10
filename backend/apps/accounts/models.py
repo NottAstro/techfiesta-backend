@@ -131,6 +131,11 @@ class Account(AbstractBaseUser):
     campus = models.ForeignKey(  # NMIMS only (FR-TEAM-3); list content from OD-14
         "festival.Campus", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # OD-14 (owner, 2026-12-10): an NMIMS student whose campus is not on the list chooses "Other" and types
+    # its name here (Team A's `campusOther`); `campus` is then empty. Empty for every other account. Also a
+    # database default, so rows inserted outside the ORM (raw-SQL test probes, or the previous release during
+    # a deploy) stay valid.
+    campus_other = models.CharField(max_length=100, blank=True, default="", db_default="")
     id_document_ref = models.CharField(max_length=255, blank=True, default="")  # external only (FR-TEAM-9/10)
     consent_at = models.DateTimeField(null=True, blank=True)  # TB-64 (NFR-PRIV-2)
     consent_version = models.CharField(max_length=32, blank=True, default="")
@@ -189,6 +194,12 @@ class Account(AbstractBaseUser):
             models.CheckConstraint(
                 condition=Q(campus__isnull=True) | Q(participant_type=ParticipantType.NMIMS),
                 name="accounts_account_campus_only_nmims",
+            ),
+            # OD-14: a typed campus name only for an NMIMS student without a listed campus.
+            models.CheckConstraint(
+                condition=Q(campus_other="")
+                | (Q(participant_type=ParticipantType.NMIMS) & Q(campus__isnull=True)),
+                name="accounts_account_campus_other_only_unlisted_nmims",
             ),
             models.CheckConstraint(
                 condition=Q(unique_user_id__isnull=True) | Q(unique_user_id__regex=UNIQUE_USER_ID_PATTERN),

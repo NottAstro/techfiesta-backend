@@ -115,7 +115,7 @@ def test_AT_ACC_08_a_sap_id_that_is_not_8_to_12_digits_is_refused(sap):
         ({"phone": "5876543210"}, "phone"),
         ({"phone": "98765"}, "phone"),
         ({"campus": "Somewhere Else"}, "campus"),
-        ({"campus": "Other", "campusOther": "My College"}, "campus"),
+        ({"campus": "Other", "campusOther": ""}, "campusOther"),  # OD-14: "Other" needs the typed name
         ({"year": "6"}, "year"),
         ({"year": ""}, "year"),
         ({"password": "short"}, "password"),

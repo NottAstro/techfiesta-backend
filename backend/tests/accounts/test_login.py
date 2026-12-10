@@ -272,9 +272,10 @@ def test_me_returns_the_account_its_state_and_live_permissions_only():
     api = Api()
     api.login(person.email)
     me = api.get("/api/auth/me").json()["account"]
+    # campusOther: OD-14, the typed campus name when campus is "Other".
     assert set(me) == {
         "unique_user_id", "role", "permissions", "state", "security_state", "participant_type", "name",
-        "email", "sap", "phone", "campus", "institution", "city", "program", "year",
+        "email", "sap", "phone", "campus", "campusOther", "institution", "city", "program", "year",
     }  # fmt: skip
     assert (me["role"], me["state"], me["security_state"]) == ("VOLUNTEER", "ACTIVE", "NONE")
     # Plan 4.3 section 12.1 (H M-1): `/me` permission entries gain `scope` (null for an unscoped grant).

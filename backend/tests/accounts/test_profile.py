@@ -139,7 +139,7 @@ def test_a_request_that_changes_nothing_is_refused_and_writes_no_audit_record():
         ({"phone": "5876543210"}, "phone"),  # first digit must be 6-9
         ({"year": "6"}, "year"),
         ({"campus": "Nowhere Campus"}, "campus"),
-        ({"campus": "Other"}, "campus"),  # "Other" is refused until OD-14 decides it
+        ({"campus": "Other"}, "campusOther"),  # OD-14: "Other" needs the typed campus name
     ],
 )
 def test_invalid_values_are_refused_with_the_field(body, field):
