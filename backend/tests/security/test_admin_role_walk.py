@@ -90,6 +90,11 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-faq-entries": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-faq-entry": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY, "DELETE": ADMIN_ONLY},
     "admin-content-image": {"GET": ADMIN_ONLY},
+    # Slice 4.7b1 (ED-35, ED-C16; merged at integration): announcements are Admin only (MANAGE_ANNOUNCEMENTS).
+    "admin-announcements": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-announcement": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
+    "admin-announcement-unpublish": {"POST": ADMIN_ONLY},
+    "admin-announcement-deliveries": {"GET": ADMIN_ONLY},
     "admin-accounts": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-account-lookup": {"GET": ADMIN_ONLY},
     "admin-account-suspend": {"POST": ADMIN_ONLY},
