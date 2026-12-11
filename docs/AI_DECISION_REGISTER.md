@@ -325,3 +325,33 @@ Full design: `docs/phase-4/4.13-ACCOMMODATION-PRODUCT-DESIGN.md`. SRS §12 gover
   - Audit rows keep ids and the purpose only.
 - **Class B: AI-RECOMMENDED — PENDING OWNER REVIEW.**
 - **Implemented:** `wip/4.13-accommodation`, commits `2fdff36` and `cd1c3fd`; verified at `f1795bd` (main 5475 passed, 1 not applicable; race 261/261; walk with every migration round trip).
+
+### Owner decisions of 11 December 2026, 22:10 IST: ED-C19, ED-C6 and ED-C1 APPROVED as recommended
+
+**ED-C19 — DECIDED, option (c): the team confirmation rule.**
+- A team that is ready (every member accepted, at least the minimum size) **confirms at payment**: QR and Base Coins as 4.6b.
+- **Until roster lock the leader may still add, remove and replace members** (FR-TEAM-41, literal).
+- If a removal or a withdrawal takes a confirmed team **below its minimum size**, the team returns to `PENDING_TEAM_CONFIRMATION`.
+- The removed member gets the FR-REG-36 steps that ED-09 defines: Base Coins reversed, QR invalidated, notified.
+- The team re-confirms when it is back at the minimum.
+- **At roster lock, every registration still in `PENDING_TEAM_CONFIRMATION` becomes `VOID`** (FR-TEAM-43, literal).
+- The added CONFIRMED → PENDING_TEAM_CONFIRMATION transition is recorded for the SRS v1.5 errata (ED-C9).
+- This replaces the 4.6c plan's B-1 and the review's option (b).
+- **Unblocks** 4.6c1 CP-3, after 4.6b1.
+
+**ED-C6 — DECIDED, option (a): scoped coin expiry by cohort.**
+- A "campaign or coin group" is an **Admin-only cohort of participants defined by stored attributes** (participant type, campus), never a named list.
+- Applying an expiry to a cohort needs a reason and a dry run (affected count and total). It is audited.
+- It uses the ED-12 sweep: balance minus active holds, plus linked expiry.
+- Per-source coin lots (option b) are rejected, because they contradict FR-TOP-26.
+- The expiry timestamps remain Admin settings.
+- **Unblocks** AT-TOP-11f in 4.11b.
+
+**ED-C1 — DECIDED, option (i): purge details for 4.15b.**
+- `source_address` stays in audit rows as documented security data, and TB-49 is unchanged: no audit redaction path. Staff reason fields carry a "no personal or health data" hint.
+- Backup expiry is the hosting provider's point-in-time-recovery window, documented when production hosting is chosen.
+- `personal_data_retention_days` is an Admin setting, and the purge refuses while it is unset.
+- The pre-purge export goes to private storage and is deleted after 30 days.
+- An Admin handling rule for downloaded copies goes into the runbook.
+- **The retention period itself** remains the institution's value (ED-C14 privacy approval). The system enforces the fail-closed gate.
+- **Unblocks** 4.15b.
