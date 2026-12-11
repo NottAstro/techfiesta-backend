@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "apps.festival",
     "apps.ledger",
     "apps.events",
+    "apps.predictions",
     "apps.content",
     "apps.access",
     "apps.notifications",
@@ -212,6 +213,10 @@ CELERY_BEAT_SCHEDULE = {
     "retention-id-documents": {"task": "accounts.delete_due_id_documents", "schedule": 3600.0},
     # 4.4a LG-18 (FR-LDG-19): release the redemption holds whose expiry has passed; never waits (SKIP LOCKED)
     "release-expired-holds": {"task": "ledger.release_expired_holds", "schedule": 60.0},
+    # 4.10 PR-20 (FR-PRD-5, FR-PRD-15): close the markets whose time has passed; resume any unapplied
+    # settlement or void. Neither touches a hold except through a declared resolution (AT-PRD-16).
+    "close-due-markets": {"task": "predictions.close_due_markets", "schedule": 60.0},
+    "apply-prediction-resolutions": {"task": "predictions.apply_resolutions", "schedule": 60.0},
 }
 
 # --- Email: the only outbound channel (FR-CNT-12) ---------------------------------------------------------

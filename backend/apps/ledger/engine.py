@@ -519,6 +519,7 @@ class Session:
         reverses: int | None = None,
         new_hold: HoldKind | None = None,
         resolve: HoldInfo | None = None,
+        audit_hold: HoldInfo | None = None,
     ) -> tuple[Entry, HoldInfo | None]:
         seq = (state.last_seq or 0) + 1
         balance_after = state.balance + effects.balance
@@ -611,7 +612,7 @@ class Session:
                 raise
         assert row is not None  # noqa: S101  (the loop either broke after an insert or raised)
 
-        self._audit(ctx, row, created_hold or (resolve if resolve else None), settings)
+        self._audit(ctx, row, created_hold or resolve or audit_hold, settings)
         hold_result = _hold(created_hold) if created_hold is not None else None
         return _entry(row), hold_result
 
@@ -672,6 +673,8 @@ class Session:
         reason: str,
     ) -> Entry:
         entry_type, spec = self._type(type, modes)
+        if spec.link_required:  # 4.10 PR-14: a link-required credit (PREDICTION_BONUS) has its own posting
+            raise LedgerMisuse(f"{entry_type} needs a link; use its own posting call.")
         ctx = self._begin(
             participant=participant,
             entry_type=entry_type,
@@ -840,6 +843,41 @@ class Session:
     def release(self, *, hold_id: int, correlation_id: uuid.UUID) -> Entry:
         """PREDICTION_RETURN or REDEMPTION_RETURN: the hold ends and moves no coins."""
         return self._resolve(hold_id, settle=False, correlation_id=correlation_id)
+
+    def bonus(self, *, hold_id: int, amount: int, correlation_id: uuid.UUID) -> Entry:
+        """`PREDICTION_BONUS` for a released PREDICTION hold (4.10 PR-14, FR-PRD-16): a credit linked to the
+        hold's entry, keyed by the hold (`PREDICTION_BONUS:hold:<id>:<participant>`), so one hold has at most
+        one bonus (`ledger_entry_one_bonus` is the guarantee). It is a MINTING path (4.10 review M-4): SYSTEM
+        only, and an AST guard confines its callers to `predictions/settlement.py`. A payout, so it is judged
+        by no account-state or cut-off rule (SD-115, SD-114 (2)). The hold must already be RELEASED."""
+        self._live()
+        if self.actor.kind != SYSTEM:
+            raise LedgerMisuse("A prediction bonus is posted by the SYSTEM actor only.")
+        hold = self.lock_hold(hold_id)
+        if hold.kind != HoldKind.PREDICTION.value:
+            raise LedgerMisuse("A bonus follows a PREDICTION hold.")
+        entry_type, spec = self._type(EntryType.PREDICTION_BONUS, {Mode.CREDIT})
+        ctx = self._begin(
+            participant=hold.participant_id,
+            entry_type=entry_type,
+            spec=spec,
+            amount=amount,
+            source=Source(hold.source_type, hold.source_id),
+            key_source=Source("hold", str(hold.id)),
+            reason="",
+            correlation_id=correlation_id,
+        )
+        existing = self._replay(ctx, _find_by_key(ctx.key), linked=hold.hold_entry_id, direction=None)
+        if existing is not None:
+            return _entry(existing, replayed=True)
+        if hold.state != HoldState.RELEASED.value:
+            raise LedgerMisuse("A bonus follows the release of the hold; this hold is not RELEASED.")
+        settings = _read_settings()
+        state = self._state(ctx.participant)
+        entry, _ = self._write(
+            ctx, state, settings, _Effects(balance=ctx.amount), linked=hold.hold_entry_id, audit_hold=hold
+        )
+        return entry
 
     def reverse(
         self,

@@ -71,6 +71,15 @@ Use `on_commit` enqueueing and record the email in the email log *before* enqueu
 - **Retry:** a bounded `retry_on_conflict` for deadlock (40P01) and serialization (40001) failures, re-running the whole transaction. Never partial retries.
 - **Isolation:** PostgreSQL's default READ COMMITTED plus explicit row locks. Any stronger isolation is decided per use case and documented.
 
+### 2.2a Prediction settlement (slice 4.10; `docs/phase-4/4.10-CP0-ADOPTION.md`)
+
+Batch settlement at G1, G3 and G12, one participant per transaction (FR-PRD-15), never one transaction for a market:
+
+1. A declaration (`service.declare`) takes the Admin `FOR SHARE` (G1), for a settle the event `FOR SHARE` (G8), then the market `FOR NO KEY UPDATE` (G12), and only records the resolution on a CLOSED market (immutable once set; a replay is 200).
+2. `settlement.apply_participant` runs `engine.lock(participants=[p], actor=SYSTEM)` (G1 and G3, the ledger's one lock per block), then the market `FOR NO KEY UPDATE`, then the participant's ACTIVE stakes `FOR NO KEY UPDATE` ascending, then the holds inside the engine. Nothing holding a market or stake row waits at G1 or G3.
+3. A stake takes the market `FOR SHARE` after its participant's G1 and G3, so it conflicts with a close, an edit or a declaration, never with another stake. Opening a market takes the event's gate `FOR SHARE` before the market, the blocker-creator rule of the 4.3 plan section 5.5.
+4. Two apply runs on one market take the same participants in the same ascending order: the second waits at G3, then skips what is resolved. `Session.bonus()` (a minting path) is called only from `predictions/settlement.py`, by an AST guard.
+
 ### 2.3 Dependencies and test design
 - **OD-05 (hold accounting) must be decided first.** The balance row's meaning depends on it.
 - **Tests:** two real connections or threads race for the last place, last stock unit and same balance (AT-REG-03f, AT-RDM-09, AT-PAY-10); an advisory-locked job refuses a second concurrent run; deadlock retry converges; `lock_timeout` surfaces as a clean error.

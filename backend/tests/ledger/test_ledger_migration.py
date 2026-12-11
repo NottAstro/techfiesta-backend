@@ -29,9 +29,10 @@ def _runtime_privileges(table: str) -> dict[str, bool]:
 def _restore_leaf(executor: MigrationExecutor) -> None:
     """Deliberate change (4.4b plan section 11.3): the tests used to restore `0002_composite_keys` by name;
     with `0003` and `0004` present that would leave the schema behind, so they restore the `ledger` leaf
-    node."""
+    node. Deliberate change (4.10 plan, review M-5): `predictions` depends on `ledger`, so unapplying the
+    ledger also unapplies `predictions`; the leaf of EVERY app is restored."""
     executor.loader.build_graph()
-    executor.migrate(executor.loader.graph.leaf_nodes("ledger"))
+    executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 def _exists(table: str) -> bool:

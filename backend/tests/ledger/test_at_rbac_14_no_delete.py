@@ -61,9 +61,12 @@ def test_AT_RBAC_14_even_the_owner_role_cannot_update_delete_or_truncate_an_entr
         # statement triggers are disabled too.
         cursor.execute("ALTER TABLE ledger_adjustmentrequest DISABLE TRIGGER ledger_request_no_truncate")
         cursor.execute("ALTER TABLE ledger_reversalrequest DISABLE TRIGGER ledger_request_no_truncate")
+        # Deliberate change (4.10 plan, review M-5): `predictions_stake` references entries and holds, so it
+        # joins the group and its statement trigger is disabled too.
+        cursor.execute("ALTER TABLE predictions_stake DISABLE TRIGGER predictions_stake_no_truncate")
     group = (
         "TRUNCATE ledger_ledgerentry, ledger_hold, ledger_balance,"
-        " ledger_adjustmentrequest, ledger_reversalrequest"
+        " ledger_adjustmentrequest, ledger_reversalrequest, predictions_stake"
     )
     assert sqlstate(group) == RESTRICT_VIOLATION
 
@@ -76,7 +79,9 @@ def test_AT_RBAC_14_holds_and_balances_are_never_deleted_or_truncated_even_by_th
     assert sqlstate("DELETE FROM ledger_hold WHERE id = %s", [placed.id]) == RESTRICT_VIOLATION
     assert sqlstate("DELETE FROM ledger_balance WHERE participant_id = %s", [a.pk]) == RESTRICT_VIOLATION
     all_immediate()
-    assert sqlstate("TRUNCATE ledger_hold") == RESTRICT_VIOLATION
+    # Deliberate change (4.10 plan, review M-5): `predictions_stake` references `ledger_hold`, so a lone
+    # TRUNCATE of it is refused by PostgreSQL itself (0A000); the group reaches the statement triggers.
+    assert sqlstate("TRUNCATE ledger_hold, predictions_stake") == RESTRICT_VIOLATION
     assert sqlstate("TRUNCATE ledger_balance") == RESTRICT_VIOLATION
 
 

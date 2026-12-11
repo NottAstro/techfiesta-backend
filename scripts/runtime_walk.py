@@ -647,6 +647,59 @@ def main() -> int:
         "400 errors.slots 'Only an Admin ...'",
     )
 
+    print("== predictions: a market on the live event is opened, staked on, closed, refused a settlement and voided (slice 4.10)")
+    market_body = {
+        "event_id": event.get("id"),
+        "question": "Walk: which side wins?",
+        "description": "",
+        "min_stake": 10,
+        "max_stake": 100,
+        "opens_at": later(-0.01),
+        "closes_at": later(1),
+        "outcomes": [{"label": "Walk Alpha", "bonus_rate": "1.50"}, {"label": "Walk Beta", "bonus_rate": "2.00"}],
+    }
+    status, market_created = admin.call("POST", "/admin/predictions/markets", market_body)
+    market = market_created.get("market", {})
+    check("Admin creates a prediction market on the live event: 201 DRAFT (FR-PRD-2)", status == 201 and market.get("state") == "DRAFT", status, market_created, "201 DRAFT")
+    market_ref = market.get("id")
+    expect("the participant signs in again: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
+    expect("a participant cannot create a market: 403 FORBIDDEN (FR-PRD-3)", coin_user.call("POST", "/admin/predictions/markets", market_body), 403, "FORBIDDEN")
+    opened = expect("Admin opens it: 200", admin.call("POST", f"/admin/predictions/markets/{market_ref}/open", {"revision": market.get("revision")}), 200)
+    market = opened.get("market", {})
+    check("  the market is OPEN", market.get("state") == "OPEN", 200, opened, "OPEN")
+    status, listed = coin_user.call("GET", "/predictions/markets")
+    check("the participant sees the open market (FR-PRD-21)", status == 200 and market_ref in [row.get("id") for row in listed.get("results", [])], status, listed, "200, the market listed")
+    stake_key = f"walk-stake-{run}"
+    stake_body = {"outcome": 1, "amount": 30, "basis_version": market.get("basis_version")}
+    status, staked, _ = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", stake_body, headers={"Idempotency-Key": stake_key})
+    check("the participant stakes 30 on outcome 1: 201 ACTIVE (AT-PRD-01)", status == 201 and staked.get("stake", {}).get("state") == "ACTIVE" and staked.get("replayed") is False, status, staked, "201 ACTIVE")
+    status, again, _ = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", stake_body, headers={"Idempotency-Key": stake_key})
+    check("the same key and body replays the stake: 201, replayed true, one stake only", status == 201 and again.get("replayed") is True and again.get("stake", {}).get("id") == staked.get("stake", {}).get("id"), status, again, "201 replayed")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the stake holds 30 coins: confirmed 200, held 30, available 170", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds"), balance.get("available_balance")) == (200, 30, 170), status, balance, "200, 200/30/170")
+    expect("the participant cannot stake again with a stale basis version: 409", coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", {**stake_body, "basis_version": 99}, headers={"Idempotency-Key": f"walk-stale-{run}"})[:2], 409)
+    closed = expect("Admin closes the market with a reason: 200", admin.call("POST", f"/admin/predictions/markets/{market_ref}/close", {"revision": market.get("revision"), "reason": "Runtime walk: closing"}), 200)
+    market = closed.get("market", {})
+    status, refused_settle = admin.call("POST", f"/admin/predictions/markets/{market_ref}/settle", {"revision": market.get("revision"), "winning_outcome": 1})
+    check("Admin settles while the event is LIVE: 409 errors.event (AT-PRD-06)", status == 409 and "event" in refused_settle.get("errors", {}), status, refused_settle, "409 errors.event")
+    status, refused_stake = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", {**stake_body, "amount": 10}, headers={"Idempotency-Key": f"walk-closed-{run}"})[:2]
+    check("a stake on the closed market: 409 MARKET_CLOSED (AT-PRD-04)", status == 409 and refused_stake.get("code") == "MARKET_CLOSED", status, refused_stake, "409 MARKET_CLOSED")
+    status, voided = admin.call("POST", f"/admin/predictions/markets/{market_ref}/void", {"revision": market.get("revision"), "reason": "Runtime walk: voiding"})
+    check("Admin voids the market: 202 (the stake is returned in the background, FR-PRD-7)", status == 202, status, voided, "202")
+    final_state = None
+    for _ in range(40):
+        status, detail = admin.call("GET", f"/admin/predictions/markets/{market_ref}")
+        final_state = detail.get("market", {}).get("state")
+        if final_state == "VOIDED":
+            break
+        time.sleep(1)
+    check("the worker applies the void: the market reaches VOIDED", final_state == "VOIDED", status, detail, "VOIDED")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the stake came back in full: confirmed 200, held 0 (AT-PRD-09)", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds")) == (200, 0), status, balance, "200, 200/0")
+    status, mine = coin_user.call("GET", "/predictions/mine?state=settled")
+    check("the stake reads RETURNED in the participant's own list (FR-PRD-21)", status == 200 and [r.get("state") for r in mine.get("results", [])] == ["RETURNED"], status, mine, "200, RETURNED")
+    coin_user.call("POST", "/auth/logout")
+
     # Slice 4.2b: an archived event leaves the public feed (a PUBLISHED event may be archived; a LIVE one may not).
     gone_slug = f"walk-archived-{run}"
     status, created = admin.call("POST", "/admin/events", {**event_body, "title": "Walk Archived", "slug": gone_slug})

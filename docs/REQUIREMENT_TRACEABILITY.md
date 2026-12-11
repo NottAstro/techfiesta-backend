@@ -35,12 +35,19 @@
 | **Held at Partial: FR-RBAC-4** | 4.4b plan section 1 (TD-24): every 4.4b Coin Manager action is audited with the five facts; the pool (4.9), top-up exception (4.11a) and inventory (4.12) actions are still to come and must each re-prove it. |
 | **Held at Partial: FR-RBAC-5** | 4.4b review M-3: both halves are proven for the manual credit, debit, adjustment and reversal paths, and an AST guard plus the ledger_verify converse check confine correction postings to the approval workflow; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that must each go through it before the requirement is Tested. |
 | **Held at Partial: FR-LDG-17** | 4.4b review M-3: a Coin Manager's reversal is held for an Admin and a direct reversal is refused (AT-PAY-16), proven for the 4.4b paths; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that must each re-prove it. |
+| **Held at Partial: FR-PRD-1** | 4.10 plan section 1 (TD-24): the Event Coin and Gamification SRS v1.1 was never supplied, so 'carried forward unchanged in substance' cannot be checked. |
+| **Held at Partial: FR-PRD-2** | 4.10 review M-7: the market fields are built, but 'eligibility rules' is the FR-PRD-14 restriction only, and its registration checker is slices 4.6a and 4.6b's. |
+| **Held at Partial: FR-PRD-5** | 4.10 adoption (SD-120 C3): markets close at their time and `close_open_markets(event)` closes the rest, but the call belongs inside the event's move to RESULTS_PENDING, which slice 4.6f builds. |
+| **Held at Partial: FR-PRD-14** | 4.10 plan PR-10: the per-market restriction (default on, B-18 (a)) is enforced through a hook, and the registration checker that fills it is slices 4.6a and 4.6b's. |
+| **Held at Partial: FR-PRD-19** | 4.10 plan section 1: every prediction hold ends in a terminal state and none expires; 'the system must report any hold that has not' is the active-holds report, FR-ANL-14, slice 4.14a. |
+| **Held at Partial: FR-PRD-21** | 4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a and 4.6b; until it exists every participant is eligible. |
+| **Held at Partial: FR-LDG-19** | 4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but 'returning the stock to inventory' is FR-RDM-14, slice 4.12. |
 | **Held at Partial (acceptance test): AT-SEC-01** | SD-96/R-1 implemented (header trusted only with TF_TRUSTED_PROXY_COUNT >= 1), but production terminates TLS at a proxy: rejection of plain HTTP reaching the app directly, and a proxy that overwrites X-Forwarded-Proto, depend on deployment topology; held until the Phase 7 deployment check. |
 | **Held at Partial (acceptance test): AT-RBAC-20** | AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8. |
 | **Held at Partial (acceptance test): AT-PAY-09** | 4.4a review M-7: the engine's atomic posting is proven at the engine, but the AT's 'failure during a business event' needs a real event, which exists from slice 4.6b; held until a consumer re-proves it. |
 | **Held at Partial (acceptance test): AT-TOP-11b** | 4.4a review M-7: the null expiry and the spendable result are proven at the API; the portal warning the AT also expects is proven by Vitest, which srs_trace does not read. |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 133 `Tested`; 73 `Partial`; 446 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 149 `Tested`; 79 `Partial`; 424 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -164,7 +171,7 @@
 | FR-LDG-17 | 3.3.6 (L825) | Reversal of an already-settled transaction must require Admin authorisation regardless of amount. | — | Coin Ledger | LedgerEntry; AdjustmentRequest, ReversalRequest (TB-15; built as ledger_adjustmentrequest and ledger_reversalrequest, 4.4b) | POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:ref/approve (and reject, cancel); POST /api/admin/coins/reversals and .../reversals/:ref/approve (and reject, cancel); GET /api/admin/coins/adjustments, /reversals, /participants/:unique_user_id (and /history), /entries/:transaction_id (4.4b) | Coin Mgr (A above threshold), Admin; reversals need Admin authorisation (capabilities VIEW_COIN_LEDGER, ADJUST_COINS, APPROVE_COIN_ADJUSTMENTS) | AT-PAY-16 | Partial |
 | FR-LDG-18 | 3.3.6 (L827) | A reversal must be possible even where the coins concerned have already been spent. | — | Coin Ledger | LedgerEntry; AdjustmentRequest, ReversalRequest (TB-15; built as ledger_adjustmentrequest and ledger_reversalrequest, 4.4b) | POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:ref/approve (and reject, cancel); POST /api/admin/coins/reversals and .../reversals/:ref/approve (and reject, cancel); GET /api/admin/coins/adjustments, /reversals, /participants/:unique_user_id (and /history), /entries/:transaction_id (4.4b) | Coin Mgr (A above threshold), Admin; reversals need Admin authorisation (capabilities VIEW_COIN_LEDGER, ADJUST_COINS, APPROVE_COIN_ADJUSTMENTS) | No SRS AT | Partial |
 | FR-LDG-19 | 3.3.7 (L852) | Hold expiry must be configurable per hold type, not as one global value, because the two types have very different lifetimes: | B-29 (unconfirmed) | Coin Ledger | Hold, LedgerEntry | — (hold-expiry job ledger.release_expired_holds, 4.4a) | System (scheduled release of redemption holds) | AT-PAY-18, AT-PRD-16 | Partial |
-| FR-LDG-19a | 3.3.7 (L859) | Where a prediction market is never settled, Admin must resolve it by voiding it (FR-PRD-7), which returns every stake in full. | B-29 (unconfirmed) | Predictions | PredictionMarket, Hold | GET /api/admin/reports/*; PROPOSED: market void action (TB-36) | Admin | AT-PRD-17 | Pending |
+| FR-LDG-19a | 3.3.7 (L859) | Where a prediction market is never settled, Admin must resolve it by voiding it (FR-PRD-7), which returns every stake in full. | B-29 (unconfirmed) | Predictions | PredictionMarket, Hold | GET /api/admin/reports/*; PROPOSED: market void action (TB-36) | Admin | AT-PRD-17 | Partial |
 | FR-LDG-20 | 3.3.7 (L863) | Every hold must reach a terminal state. | — | Coin Ledger | Hold, LedgerEntry | GET /api/admin/reports/* (active holds) | Admin | No SRS AT | Partial |
 | FR-AUD-1 | 3.4.1 (L869) | The system must retain an immutable audit record for every one of the following: | — | Audit | AuditLog | — | System | AT-SQ-29, AT-AUD-01 | Partial |
 | FR-AUD-2 | 3.4.2 (L888) | Every audit record must carry: | — | Audit | AuditLog | — | System | AT-AUD-02, AT-AUD-03 | Partial |
@@ -501,27 +508,27 @@
 | Req ID | § (line) | Summary | Origin | Module | DB entity | API | Permission / role | Acceptance tests | Status |
 |---|---|---|---|---|---|---|---|---|---|
 | FR-PRD-1 | 9.1 (L2327) | The prediction mechanism specified in Event Coin & Gamification System SRS v1.1 is carried forward into this document unchanged in substance. | A-40 | Predictions | PredictionMarket, Stake | — | — | No SRS AT | Pending |
-| FR-PRD-2 | 9.2 (L2333) | Admin must be able to create a prediction market against an event, defining: | — | Predictions | PredictionMarket; PROPOSED: MarketOutcome (TB-27) | PROPOSED: market CRUD (TB-36); GET /api/predictions/markets | Admin | No SRS AT | Pending |
-| FR-PRD-3 | 9.2 (L2347) | Only Admin must be able to set or change a prediction bonus. | — | Predictions | PredictionMarket; PROPOSED: MarketOutcome (TB-27) | PROPOSED: market CRUD (TB-36); GET /api/predictions/markets | Admin; Coin Mgr may propose (needs Admin approval) | AT-PRD-13 | Pending |
-| FR-PRD-4 | 9.2 (L2349) | A market's bonus basis, once a stake has been placed against it, must not be changed. | — | Predictions | PredictionMarket; PROPOSED: MarketOutcome (TB-27) | PROPOSED: market CRUD (TB-36); GET /api/predictions/markets | Admin | AT-PRD-12 | Pending |
-| FR-PRD-5 | 9.3 (L2367) | A market must close automatically at its configured close time, and in any case must be closed before the event it concerns reaches `RESULTS_PENDING`. | — | Predictions | PredictionMarket (state) | — (scheduled close); PROPOSED: market void action (TB-36) | System; Admin (void) | AT-PRD-04 | Pending |
-| FR-PRD-6 | 9.3 (L2369) | A market must not be settled before the underlying event reaches `ADMIN_FINALIZED` (§5.9). | — | Predictions | PredictionMarket (state) | — (scheduled close); PROPOSED: market void action (TB-36) | System; Admin (void) | AT-PRD-06 | Pending |
-| FR-PRD-7 | 9.3 (L2371) | Admin must be able to void a market — because the event was cancelled, the outcome was ambiguous, or the market was misconfigured. | — | Predictions | PredictionMarket (state) | — (scheduled close); PROPOSED: market void action (TB-36) | System; Admin (void) | AT-PRD-09 | Pending |
-| FR-PRD-8 | 9.4 (L2375) | A participant must be able to stake coins on one outcome of an `OPEN` market, within the configured minimum and maximum. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Participant (own) | No SRS AT | Pending |
-| FR-PRD-9 | 9.4 (L2377) | Placing a stake must write a `PREDICTION_HOLD` entry debiting the stake from available balance, in the same transaction as the stake record. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Participant (own) | AT-PRD-01 | Pending |
-| FR-PRD-10 | 9.4 (L2379) | A stake must be refused where the participant's available balance (confirmed minus active holds, FR-LDG-11) is below the stake amount. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Participant (own) | AT-PRD-02 | Pending |
-| FR-PRD-11 | 9.4 (L2381) | The per-participant maximum must be enforced as a total across all stakes by that participant on that market, not per individual stake. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Participant (own) | AT-PRD-03 | Pending |
-| FR-PRD-12 | 9.4 (L2383) | A participant must not stake on more than one outcome of the same market, unless Admin has configured the market to permit it. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Participant (own) | No SRS AT | Pending |
-| FR-PRD-13 | 9.4 (L2385) | A stake cannot be withdrawn or amended once placed. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Participant (own) | AT-PRD-05 | Pending |
-| FR-PRD-14 | 9.4 (L2387) | A participant must not be able to stake on a market concerning an event in which they are a registered participant, where Admin has set that restriction on the market. | B-18 (unconfirmed) | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Admin configures per market; System enforces | No SRS AT | Pending |
-| FR-PRD-15 | 9.5 (L2391) | On settlement Admin declares the winning outcome. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS) | PROPOSED: market settle action (TB-36) | Admin | AT-PRD-07, AT-PRD-08 | Pending |
-| FR-PRD-16 | 9.5 (L2399) | Every settlement entry must carry a `linked_transaction_id` pointing at the `PREDICTION_HOLD` it resolves, and the market's bonus basis version. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS) | PROPOSED: market settle action (TB-36) | Admin | AT-PRD-07 | Pending |
-| FR-PRD-17 | 9.5 (L2401) | Bonus amounts must be whole coins. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS) | PROPOSED: market settle action (TB-36) | Admin | AT-PRD-11 | Pending |
-| FR-PRD-18 | 9.5 (L2403) | Settlement must be idempotent. Re-running settlement for an already-settled market must change no balance. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS) | PROPOSED: market settle action (TB-36) | Admin | AT-PRD-10 | Pending |
-| FR-PRD-19 | 9.5 (L2405) | Every `PREDICTION_HOLD` must reach a terminal state — loss on settlement, or return on a winning outcome or a void. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS) | PROPOSED: market settle action (TB-36) | Admin | AT-PRD-15, AT-PRD-16 | Pending |
-| FR-PRD-20 | 9.5 (L2407) | A settlement must be reversible only by Admin, with a mandatory reason, by appending linked reversal entries. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS) | PROPOSED: market settle action (TB-36) | Admin | No SRS AT | Pending |
-| FR-PRD-21 | 9.6 (L2411) | A participant must be able to see: open markets they are eligible for, their own active stakes with amounts and chosen outcomes, their settled stakes with outcomes and… | — | Predictions | Stake, PredictionMarket | GET /api/predictions/markets; GET /api/predictions/mine | Participant (own) | No SRS AT | Pending |
-| FR-PRD-22 | 9.6 (L2413) | A participant must not be able to see other participants' individual stakes. | — | Predictions | Stake, PredictionMarket | GET /api/predictions/markets; GET /api/predictions/mine | Participant (own) | AT-PRD-14 | Pending |
+| FR-PRD-2 | 9.2 (L2333) | Admin must be able to create a prediction market against an event, defining: | — | Predictions | PredictionMarket; PROPOSED: MarketOutcome (TB-27) | PROPOSED: market CRUD (TB-36); GET /api/predictions/markets | Admin | No SRS AT | Partial |
+| FR-PRD-3 | 9.2 (L2347) | Only Admin must be able to set or change a prediction bonus. | — | Predictions | PredictionMarket; PROPOSED: MarketOutcome (TB-27) | PROPOSED: market CRUD (TB-36); GET /api/predictions/markets | Admin; Coin Mgr may propose (needs Admin approval) | AT-PRD-13 | Tested |
+| FR-PRD-4 | 9.2 (L2349) | A market's bonus basis, once a stake has been placed against it, must not be changed. | — | Predictions | PredictionMarket; PROPOSED: MarketOutcome (TB-27) | PROPOSED: market CRUD (TB-36); GET /api/predictions/markets | Admin | AT-PRD-12 | Tested |
+| FR-PRD-5 | 9.3 (L2367) | A market must close automatically at its configured close time, and in any case must be closed before the event it concerns reaches `RESULTS_PENDING`. | — | Predictions | PredictionMarket (state) | — (scheduled close); PROPOSED: market void action (TB-36) | System; Admin (void) | AT-PRD-04 | Partial |
+| FR-PRD-6 | 9.3 (L2369) | A market must not be settled before the underlying event reaches `ADMIN_FINALIZED` (§5.9). | — | Predictions | PredictionMarket (state) | — (scheduled close); PROPOSED: market void action (TB-36) | System; Admin (void) | AT-PRD-06 | Tested |
+| FR-PRD-7 | 9.3 (L2371) | Admin must be able to void a market — because the event was cancelled, the outcome was ambiguous, or the market was misconfigured. | — | Predictions | PredictionMarket (state) | — (scheduled close); PROPOSED: market void action (TB-36) | System; Admin (void) | AT-PRD-09 | Tested |
+| FR-PRD-8 | 9.4 (L2375) | A participant must be able to stake coins on one outcome of an `OPEN` market, within the configured minimum and maximum. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Participant (own) | No SRS AT | Tested |
+| FR-PRD-9 | 9.4 (L2377) | Placing a stake must write a `PREDICTION_HOLD` entry debiting the stake from available balance, in the same transaction as the stake record. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Participant (own) | AT-PRD-01 | Tested |
+| FR-PRD-10 | 9.4 (L2379) | A stake must be refused where the participant's available balance (confirmed minus active holds, FR-LDG-11) is below the stake amount. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Participant (own) | AT-PRD-02 | Tested |
+| FR-PRD-11 | 9.4 (L2381) | The per-participant maximum must be enforced as a total across all stakes by that participant on that market, not per individual stake. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Participant (own) | AT-PRD-03 | Tested |
+| FR-PRD-12 | 9.4 (L2383) | A participant must not stake on more than one outcome of the same market, unless Admin has configured the market to permit it. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Participant (own) | No SRS AT | Tested |
+| FR-PRD-13 | 9.4 (L2385) | A stake cannot be withdrawn or amended once placed. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Participant (own) | AT-PRD-05 | Tested |
+| FR-PRD-14 | 9.4 (L2387) | A participant must not be able to stake on a market concerning an event in which they are a registered participant, where Admin has set that restriction on the market. | B-18 (unconfirmed) | Predictions | Stake, Hold, LedgerEntry (PREDICTION_HOLD) | POST /api/predictions/markets/:id/stake | Admin configures per market; System enforces | No SRS AT | Partial |
+| FR-PRD-15 | 9.5 (L2391) | On settlement Admin declares the winning outcome. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS) | PROPOSED: market settle action (TB-36) | Admin | AT-PRD-07, AT-PRD-08 | Tested |
+| FR-PRD-16 | 9.5 (L2399) | Every settlement entry must carry a `linked_transaction_id` pointing at the `PREDICTION_HOLD` it resolves, and the market's bonus basis version. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS) | PROPOSED: market settle action (TB-36) | Admin | AT-PRD-07 | Tested |
+| FR-PRD-17 | 9.5 (L2401) | Bonus amounts must be whole coins. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS) | PROPOSED: market settle action (TB-36) | Admin | AT-PRD-11 | Tested |
+| FR-PRD-18 | 9.5 (L2403) | Settlement must be idempotent. Re-running settlement for an already-settled market must change no balance. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS) | PROPOSED: market settle action (TB-36) | Admin | AT-PRD-10 | Tested |
+| FR-PRD-19 | 9.5 (L2405) | Every `PREDICTION_HOLD` must reach a terminal state — loss on settlement, or return on a winning outcome or a void. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS) | PROPOSED: market settle action (TB-36) | Admin | AT-PRD-15, AT-PRD-16 | Partial |
+| FR-PRD-20 | 9.5 (L2407) | A settlement must be reversible only by Admin, with a mandatory reason, by appending linked reversal entries. | — | Predictions | Stake, Hold, LedgerEntry (PREDICTION_RETURN / BONUS / LOSS) | PROPOSED: market settle action (TB-36) | Admin | No SRS AT | Tested |
+| FR-PRD-21 | 9.6 (L2411) | A participant must be able to see: open markets they are eligible for, their own active stakes with amounts and chosen outcomes, their settled stakes with outcomes and… | — | Predictions | Stake, PredictionMarket | GET /api/predictions/markets; GET /api/predictions/mine | Participant (own) | No SRS AT | Partial |
+| FR-PRD-22 | 9.6 (L2413) | A participant must not be able to see other participants' individual stakes. | — | Predictions | Stake, PredictionMarket | GET /api/predictions/markets; GET /api/predictions/mine | Participant (own) | AT-PRD-14 | Tested |
 
 ### §10 Coin Top-ups and Expiry
 
@@ -1060,21 +1067,21 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 
 | AT ID | Line | Test (abridged) | Req (as cited) | Status |
 |---|---|---|---|---|
-| AT-PRD-01 | L4065 | Stake placed on an open market | FR-PRD-9 | Pending |
-| AT-PRD-02 | L4066 | Stake exceeding available balance | FR-PRD-10 | Pending |
-| AT-PRD-03 | L4067 | Stakes totalling above the per-participant maximum | FR-PRD-11 | Pending |
-| AT-PRD-04 | L4068 | Stake attempted on a closed market | FR-PRD-5 | Pending |
-| AT-PRD-05 | L4069 | Attempt to withdraw or amend a placed stake | FR-PRD-13 | Pending |
-| AT-PRD-06 | L4070 | Market settled before the event is `ADMIN_FINALIZED` | FR-PRD-6 | Pending |
-| AT-PRD-07 | L4071 | Winning stake settled | FR-PRD-15, FR-PRD-16 | Pending |
-| AT-PRD-08 | L4072 | Losing stake settled | FR-PRD-15 | Pending |
-| AT-PRD-09 | L4073 | Market voided | FR-PRD-7 | Pending |
-| AT-PRD-10 | L4074 | Settlement re-run on a settled market | FR-PRD-18 | Pending |
-| AT-PRD-11 | L4075 | Bonus calculation yields a fraction | FR-PRD-17 | Pending |
-| AT-PRD-12 | L4076 | Bonus basis changed after a stake was placed | FR-PRD-4 | Pending |
-| AT-PRD-13 | L4077 | Coin Manager attempts to change a prediction bonus | FR-PRD-3 | Pending |
-| AT-PRD-14 | L4078 | Participant views the market | FR-PRD-22 | Pending |
-| AT-PRD-15 | L4079 | Every hold after settlement | FR-PRD-19 | Pending |
+| AT-PRD-01 | L4065 | Stake placed on an open market | FR-PRD-9 | Tested |
+| AT-PRD-02 | L4066 | Stake exceeding available balance | FR-PRD-10 | Tested |
+| AT-PRD-03 | L4067 | Stakes totalling above the per-participant maximum | FR-PRD-11 | Tested |
+| AT-PRD-04 | L4068 | Stake attempted on a closed market | FR-PRD-5 | Tested |
+| AT-PRD-05 | L4069 | Attempt to withdraw or amend a placed stake | FR-PRD-13 | Tested |
+| AT-PRD-06 | L4070 | Market settled before the event is `ADMIN_FINALIZED` | FR-PRD-6 | Tested |
+| AT-PRD-07 | L4071 | Winning stake settled | FR-PRD-15, FR-PRD-16 | Tested |
+| AT-PRD-08 | L4072 | Losing stake settled | FR-PRD-15 | Tested |
+| AT-PRD-09 | L4073 | Market voided | FR-PRD-7 | Tested |
+| AT-PRD-10 | L4074 | Settlement re-run on a settled market | FR-PRD-18 | Tested |
+| AT-PRD-11 | L4075 | Bonus calculation yields a fraction | FR-PRD-17 | Tested |
+| AT-PRD-12 | L4076 | Bonus basis changed after a stake was placed | FR-PRD-4 | Tested |
+| AT-PRD-13 | L4077 | Coin Manager attempts to change a prediction bonus | FR-PRD-3 | Tested |
+| AT-PRD-14 | L4078 | Participant views the market | FR-PRD-22 | Tested |
+| AT-PRD-15 | L4079 | Every hold after settlement | FR-PRD-19 | Tested |
 
 ### §17.10 Top-ups and expiry
 
@@ -1215,8 +1222,8 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-CHL-20 | L4217 | Attempt approved at 19:00 | FR-CHL-11c, FR-CHL-11d | Pending |
 | AT-CHL-21 | L4218 | Attempt approved so late that the configured window would be clamped below the usable minimum | FR-CHL-11e | Pending |
 | AT-CHL-22 | L4219 | Order of operations traced for an approved attempt | FR-CHL-11b | Pending |
-| AT-PRD-16 | L4220 | Prediction hold left while its market is unsettled for days | FR-LDG-19, FR-PRD-19 | Pending |
-| AT-PRD-17 | L4221 | Market never settled | FR-LDG-19a | Pending |
+| AT-PRD-16 | L4220 | Prediction hold left while its market is unsettled for days | FR-LDG-19, FR-PRD-19 | Tested |
+| AT-PRD-17 | L4221 | Market never settled | FR-LDG-19a | Partial |
 | AT-TOP-15 | L4222 | Coins in circulation exceed the coin value of remaining stock | FR-TOP-6a | Pending |
 | AT-TOP-16 | L4223 | Stock-aware guard enabled and its threshold crossed | FR-TOP-6b | Pending |
 | AT-TOP-17 | L4224 | Stock-aware guard left at its default | FR-TOP-6b | Pending |

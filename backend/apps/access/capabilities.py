@@ -45,6 +45,11 @@ class Capability(StrEnum):
     VIEW_COIN_LEDGER = "VIEW_COIN_LEDGER"  # "View any participant's coin history"
     ADJUST_COINS = "ADJUST_COINS"  # "Manual credit", "Manual debit", and the request half of the two `A` rows
     APPROVE_COIN_ADJUSTMENTS = "APPROVE_COIN_ADJUSTMENTS"  # the approval half of the two `A` rows
+    # Slice 4.10 (PR-18; SRS §2.4 "Change coin rules", §2.2.2 "Coin Manager may not change prediction bonuses
+    # without Admin approval"; FR-PRD-3). Admin runs every market route; a participant stakes and reads their
+    # own. A Coin Manager has neither (AT-PRD-13).
+    MANAGE_PREDICTIONS = "MANAGE_PREDICTIONS"
+    PLACE_PREDICTIONS = "PLACE_PREDICTIONS"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -70,6 +75,9 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.VIEW_COIN_LEDGER: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.ADJUST_COINS: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.APPROVE_COIN_ADJUSTMENTS: _ADMIN,
+    # Slice 4.10 (PR-18). No named permission confers either (FR-RBAC-3a).
+    Capability.MANAGE_PREDICTIONS: _ADMIN,
+    Capability.PLACE_PREDICTIONS: frozenset({Role.PARTICIPANT}),
 }
 
 

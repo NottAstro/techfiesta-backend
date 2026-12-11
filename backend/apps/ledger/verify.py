@@ -19,6 +19,9 @@ to check is the cache and the holds against the entries:
   every MANUAL_CREDIT, MANUAL_DEBIT, ADJUSTMENT and REVERSAL entry is the applied entry of exactly one
   APPLIED request, so a correction posted by any path that skips the approval workflow is found (FR-RBAC-5,
   FR-LDG-17).
+* 4.10 (PR-14, review M-4): each PREDICTION_BONUS links a PREDICTION_HOLD entry of the same participant whose
+  hold is RELEASED, and at most one bonus links a hold entry. That a bonus belongs to a market that has a
+  winning stake is `predictions_verify`'s converse check; the ledger knows no business module.
 
 It runs in one snapshot (`read_snapshot`), 500 participants per batch, and returns messages that name internal
 ids only (no reference, key or personal value).
@@ -77,6 +80,7 @@ def problems(
             found.extend(_balances(cursor, batch))
             found.extend(_holds(cursor, batch))
             found.extend(_reversals(cursor, batch))
+            found.extend(_bonuses(cursor, batch))
             found.extend(_adjustment_requests(cursor, batch))
             found.extend(_reversal_requests(cursor, batch))
             if strict_corrections:
@@ -217,6 +221,35 @@ def _reversals(cursor, ids: list[int]) -> list[str]:
                 out.append(f"{where}: the reversal goes the same way as the entry it reverses")
         elif target_type != "TOPUP_CREDIT":
             out.append(f"{where}: a top-up reversal of something other than a top-up credit")
+    return out
+
+
+def _bonuses(cursor, ids: list[int]) -> list[str]:
+    """4.10 PR-14: a PREDICTION_BONUS follows the release of its own participant's PREDICTION hold, once."""
+    cursor.execute(
+        """
+        SELECT b.id, b.participant_id, he.type, he.participant_id, h.state,
+               (SELECT count(*) FROM ledger_ledgerentry o
+                 WHERE o.linked_entry_id = b.linked_entry_id AND o.type = 'PREDICTION_BONUS')
+          FROM ledger_ledgerentry b
+          LEFT JOIN ledger_ledgerentry he ON he.id = b.linked_entry_id
+          LEFT JOIN ledger_hold h ON h.hold_entry_id = he.id
+         WHERE b.participant_id = ANY(%s) AND b.type = 'PREDICTION_BONUS'
+        """,
+        [ids],
+    )
+    out: list[str] = []
+    for entry_id, pid, linked_type, linked_owner, hold_state, bonuses in cursor.fetchall():
+        where = f"entry {entry_id} (participant {pid})"
+        if linked_type != EntryType.PREDICTION_HOLD.value:
+            out.append(f"{where}: a prediction bonus that does not link a PREDICTION_HOLD entry")
+            continue
+        if linked_owner != pid:
+            out.append(f"{where}: a prediction bonus linked to another participant's hold")
+        if hold_state != HoldState.RELEASED.value:
+            out.append(f"{where}: a prediction bonus whose hold is {hold_state}, not RELEASED")
+        if bonuses != 1:
+            out.append(f"{where}: {bonuses} prediction bonuses link its hold entry, not 1")
     return out
 
 

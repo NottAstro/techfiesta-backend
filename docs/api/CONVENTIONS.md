@@ -59,12 +59,13 @@ A **committee decision** (C-n) was made by the engineering committee under the o
 | Status | Used for |
 |---|---|
 | 200 / 201 | Success / created (signups, staff account creation) |
+| 202 | Accepted: a coin request waits for an Admin (section 9f), or a prediction market's settlement or void was accepted and is being applied (section 9g) |
 | 400 | Invalid input and refused credentials (`VALIDATION_FAILED`, `OTP_*`, `*_TOKEN_*`, `PASSWORD_MISMATCH`) |
 | 401 | Not signed in (`AUTHENTICATION_REQUIRED`, header `WWW-Authenticate: Session`); and the sign-in-time refusals `INVALID_CREDENTIALS`, `PASSWORD_SETUP_PENDING`, `TEMPORARY_PASSWORD_EXPIRED`. **A 401 does not always mean "session expired"** — read `code` |
 | 403 | Signed in but refused (`FORBIDDEN`, `ACCOUNT_NOT_ACTIVE`, `APPROVAL_PENDING`, `APPROVAL_REJECTED`, `PASSWORD_CHANGE_REQUIRED`) and CSRF failure (`FORBIDDEN`) |
 | 404 | `NOT_FOUND` |
 | 405 | `METHOD_NOT_ALLOWED` |
-| 409 | Conflict, always carried by `VALIDATION_FAILED` (the catalogue has no conflict code; IMP-01): stale config `version`, or "would leave no active Admin" (`errors.account`). From the first coin-spending route (slice 4.6b onward): `INSUFFICIENT_COINS` (`errors.amount`) and `COIN_SPENDING_CLOSED` |
+| 409 | Conflict, always carried by `VALIDATION_FAILED` (the catalogue has no conflict code; IMP-01): stale config `version`, or "would leave no active Admin" (`errors.account`). From the first coin-spending route (slice 4.6b onward): `INSUFFICIENT_COINS` (`errors.amount`) and `COIN_SPENDING_CLOSED`. On `POST /api/predictions/markets/<id>/stake` (slice 4.10, section 9g): `MARKET_CLOSED`, `STAKE_LIMIT_EXCEEDED` (`errors.amount`), `ELIGIBILITY_FAILED` (`errors.market`), `INSUFFICIENT_COINS` and `COIN_SPENDING_CLOSED`, as well as `VALIDATION_FAILED` with `errors.outcome`, `errors.basis_version` or `errors.idempotency_key` |
 | 415 | Unsupported content type, `VALIDATION_FAILED` |
 | 429 | `RATE_LIMITED`, with a `Retry-After` header (seconds left in the current window or lock) |
 | 500 | `SERVER_ERROR` (unexpected fault; includes any unmapped database integrity error) |
@@ -93,7 +94,8 @@ Catalogue = SRS §15.5 (47 codes) + TB-37 (4) + TB-67 (1) = 52. `backend/apps/co
 | `RESET_TOKEN_INVALID` / `RESET_TOKEN_EXPIRED` | `errors.reset_token` | reset/complete |
 | `SETUP_TOKEN_INVALID` / `SETUP_TOKEN_EXPIRED` | `errors.setup_token` | password/setup |
 | `PASSWORD_MISMATCH` | `new_password` and `new_password_confirm` differ (`errors.new_password_confirm`) | reset/complete, password/setup |
-| `DUPLICATE_REGISTRATION`, `EVENT_FULL`, `CHECKOUT_BLOCKED`, `RESERVATION_EXPIRED`, `ORDER_ALREADY_PAID`, `REGISTRATION_CLOSED`, `ELIGIBILITY_FAILED`, `TEAM_SIZE_INVALID`, `MEMBER_NOT_FOUND`, `MEMBER_NOT_ACTIVE`, `MEMBER_ALREADY_ON_TEAM`, `TEAM_TYPE_MISMATCH`, `ROSTER_LOCKED`, `NOT_TEAM_LEADER`, `PAYMENT_REQUIRED`, `PAYMENT_NOT_CONFIRMED`, `INSUFFICIENT_COINS`, `COIN_SPENDING_CLOSED`, `OUT_OF_STOCK`, `VENDOR_SUSPENDED`, `ATTEMPT_LIMIT_REACHED`, `OUTSIDE_OPERATING_WINDOW`, `TERMINAL_MISMATCH`, `DUPLICATE_SUBMISSION`, `CHALLENGE_DEADLINE_PASSED`, `CHALLENGE_ALREADY_RESOLVED`, `MARKET_CLOSED`, `STAKE_LIMIT_EXCEEDED`, `ALREADY_ACCOMMODATED`, `GENDER_MIX_NOT_ALLOWED` | Reserved by SRS §15.5 (Phase 4+); no live endpoint returns them |
+| `MARKET_CLOSED`, `STAKE_LIMIT_EXCEEDED`, `ELIGIBILITY_FAILED` | A stake on a market that is not open (409); the participant's total on the market would pass its maximum (409, `errors.amount` says what is still allowed); a participant registered for the event staking where the market forbids it (409, `errors.market`) | `POST /api/predictions/markets/<id>/stake` (slice 4.10) |
+| `DUPLICATE_REGISTRATION`, `EVENT_FULL`, `CHECKOUT_BLOCKED`, `RESERVATION_EXPIRED`, `ORDER_ALREADY_PAID`, `REGISTRATION_CLOSED`, `TEAM_SIZE_INVALID`, `MEMBER_NOT_FOUND`, `MEMBER_NOT_ACTIVE`, `MEMBER_ALREADY_ON_TEAM`, `TEAM_TYPE_MISMATCH`, `ROSTER_LOCKED`, `NOT_TEAM_LEADER`, `PAYMENT_REQUIRED`, `PAYMENT_NOT_CONFIRMED`, `INSUFFICIENT_COINS`, `COIN_SPENDING_CLOSED`, `OUT_OF_STOCK`, `VENDOR_SUSPENDED`, `ATTEMPT_LIMIT_REACHED`, `OUTSIDE_OPERATING_WINDOW`, `TERMINAL_MISMATCH`, `DUPLICATE_SUBMISSION`, `CHALLENGE_DEADLINE_PASSED`, `CHALLENGE_ALREADY_RESOLVED`, `ALREADY_ACCOMMODATED`, `GENDER_MIX_NOT_ALLOWED` | Reserved by SRS §15.5 (Phase 4+); no live endpoint returns them |
 
 ## 4. Account states and client routing — LIVE (allowlists: OD-37 OPEN)
 `GET /api/auth/me` returns the account (see 6.1). Route the user from `state` and `security_state`.
@@ -494,6 +496,27 @@ Staff only: anonymous 401; a role without the route's capability 403 `FORBIDDEN`
 - **Errors.** 400 `VALIDATION_FAILED` (a field missing or malformed; `errors` per field). 404 `NOT_FOUND` (unknown participant, entry or request). **409** with `errors.state` when the request is no longer PENDING_APPROVAL (refetch the list); with `errors.transaction_id` when the entry cannot be reversed (a reversal, a top-up or expiry entry, an entry that moved no coins, already reversed, or a reversal already waiting); with `errors.linked_transaction_id` when the linked entry belongs to someone else or moved no coins; and `INSUFFICIENT_COINS` (`errors.amount`) for a debit larger than the available balance. 503 with `Retry-After` on a database timeout.
 - **Reasons.** The request's `reason` is the text the participant sees on the entry in their coin history (SD-116); show staff "The participant sees this reason" beside the field. Rejection and cancellation reasons and approval notes are staff-only.
 
+## 9g. Predictions (slice 4.10) — LIVE-PENDING (TD-55; SD-120)
+Plan `docs/phase-4/4.10-PREDICTIONS-CP0-PLAN.md`, as adopted by `docs/phase-4/4.10-CP0-ADOPTION.md`. Participant routes need `PLACE_PREDICTIONS` (a participant; own data only); Admin routes need `MANAGE_PREDICTIONS` (Admin only: a Coin Manager is refused 403, judged before any lookup). Anonymous 401. A market's public `id` is `PM-XXXXXXXX`; a stake's is `PS-XXXXXXXX`; an event's is its `EV-` reference.
+
+| Route | Body or query | Success |
+|---|---|---|
+| `GET /api/predictions/markets?page=&page_size=` | — | Paged, soonest closing first: the OPEN markets inside their window, of a live (PUBLISHED to LIVE) event, that the participant may stake on |
+| `POST /api/predictions/markets/<id>/stake` | `{outcome, amount, basis_version}`, header `Idempotency-Key` (required) | **201** `{replayed, stake, market: {id, mine}}` |
+| `GET /api/predictions/mine?state=active\|settled\|all&page=&page_size=` | — | Paged, newest first: the participant's own stakes |
+| `GET`/`POST /api/admin/predictions/markets` | GET `?state=&event=&unresolved=`; POST every market field | 200 paged rows / **201** `{market}` (DRAFT) |
+| `GET`/`PATCH /api/admin/predictions/markets/<id>` | PATCH the changed fields plus `revision` (and `reason` outside DRAFT) | 200 `{market}` |
+| `POST /api/admin/predictions/markets/<id>/open`, `/close` | `{revision}`; close also `{reason}` | 200 `{market}` |
+| `POST /api/admin/predictions/markets/<id>/settle`, `/void` | `{revision, winning_outcome, note?}`; `{revision, reason}` | **202** `{market, progress}` while applied; 200 for a replay or a market with no stake |
+
+- **Participant market:** `{id, event {id, title}, question, description, outcomes [{outcome, label, bonus_rate, total_staked}], min_stake, max_stake, opens_at, closes_at, multiple_outcomes, basis_version, mine {total_staked, remaining, outcomes}}`. `bonus_rate` is a decimal STRING with two places (`"1.50"`), never a number (OD-07; SD-120 C1): a winning stake comes back in full plus a bonus of its total stake on the market times the rate, rounded up (C2). `total_staked` is null unless the market shows totals (FR-PRD-22). Offer only `mine.remaining` and your available balance.
+- **Stake.** Send the market's current `basis_version` (409 `errors.basis_version` if its rates changed: reload). `Idempotency-Key` (8 to 64 letters, digits, hyphen, underscore) is required: reuse it only to retry the SAME stake (same market, outcome, amount and version; a replay is 201 with `replayed: true`), and use a new one for each new stake. A stake can never be withdrawn or amended: no other method exists on the route.
+- **Errors.** 400 `VALIDATION_FAILED` (a field; `errors.idempotency_key` when the key is missing or malformed; `errors.amount` below the minimum). 404 for an unknown or malformed `<id>` or a DRAFT market. 409: `MARKET_CLOSED` (not open, outside its window, or its event is no longer live), `STAKE_LIMIT_EXCEEDED`, `ELIGIBILITY_FAILED` (`errors.market`), `INSUFFICIENT_COINS` (`errors.amount`), `COIN_SPENDING_CLOSED`, and `VALIDATION_FAILED` with `errors.outcome` (one outcome only on this market), `errors.basis_version` or `errors.idempotency_key`. 403 `ACCOUNT_NOT_ACTIVE` for an inactive participant. 503 with `Retry-After` when the server gave up waiting for a lock: nothing was written.
+- **Stake row** (`mine`): `{id, market {id, question, state, event}, outcome, outcome_label, amount, bonus_rate, basis_version, state (ACTIVE, WON, LOST, RETURNED), placed_at, resolved_at, result {returned, bonus, lost}, transactions {hold, resolution, bonus}}`. `result` shows what settlement did; a later reversal appears in the coin history (9e), not here. The bonus is one entry per participant and market, shown on the participant's first winning stake; the others show 0.
+- **Settlement is not instant.** After an Admin settles or voids, the market stays `CLOSED` while stakes resolve one participant at a time (a few seconds): read each stake's own `state`. The market becomes `SETTLED` or `VOIDED` only when none is `ACTIVE`. A market settles only once its event is `ADMIN_FINALIZED` (409 `errors.event` otherwise); a void has no event condition.
+- **Coin history (9e).** A prediction row's `source_type` is `prediction_stake`, and a `PREDICTION_BONUS` row now has a `linked_transaction_id` (additive): the hold it follows, like the `PREDICTION_RETURN` beside it.
+- **Admin market:** every field, plus `event {id, ref, title, state}`, `exclude_registered` (true by default: a participant registered for the event may not stake, FR-PRD-14), `revision`, `has_stakes`, `progress {stakes, active}`, `resolution {kind, winning_outcome, reason, by, at}`, and per outcome `stakes`, `participants`, `total_staked` and `if_wins {winners, bonus_total}` (the settle preview). Rates may change only before the first stake (FR-PRD-4); an OPEN market changes only `closes_at` and its rates, with a reason.
+
 ## 10. Emails — what users experience
 - **Only the latest** setup link or code works (SD-81, LIVE-PENDING). Requesting a new signup code, reset code or setup link, setting a password, changing security state, or suspending the account makes any earlier, still-unsent or already-sent credential for that purpose stop working. Clients should tell users to use the **newest** email and not to request repeatedly.
 - Codes and links are minted when the email is sent, not when requested, so an email may arrive a moment after the `200`. Two credential emails in quick succession may be delayed by up to one sweep interval (SD-86, operational).
@@ -541,7 +564,7 @@ The auth, Admin account, approval, configuration, permission-grant (9a), profile
 
 | Area | Status |
 |---|---|
-| Registration, payments, coin spending (balance and history are 9e), teams, results and every other SRS §15 endpoint not described above | Phase 4+ |
+| Registration, payments, coin spending other than prediction stakes (balance and history are 9e; predictions are 9g), teams, results and every other SRS §15 endpoint not described above | Phase 4+ |
 | `Idempotency-Key` on registration submission, payment initiation, redemption confirmation and result import (FR-API-6) | Phase 4 |
 | `CHECKOUT_BLOCKED` extra field `blocking: [{event, code, message}]` (FR-API-20a) | Phase 4 |
 

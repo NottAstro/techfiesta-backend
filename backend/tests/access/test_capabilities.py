@@ -46,6 +46,11 @@ SRS_2_4 = {
     Capability.VIEW_COIN_LEDGER: {ADMIN, COIN},  # "View any participant's coin history"
     Capability.ADJUST_COINS: {ADMIN, COIN},  # "Manual credit", "Manual debit", the request half of `A`
     Capability.APPROVE_COIN_ADJUSTMENTS: {ADMIN},  # the approval half of the two `A` rows
+    # Deliberate change (4.10 plan section 7 and 11.3, PR-18): §2.4 "Change coin rules" and §2.2.2 (a Coin
+    # Manager may not change prediction bonuses without Admin approval) give Admin the market routes; a
+    # participant stakes and reads their own (FR-PRD-8, 21). No named permission confers either (FR-RBAC-3a).
+    Capability.MANAGE_PREDICTIONS: {ADMIN},
+    Capability.PLACE_PREDICTIONS: {PART},
 }
 
 

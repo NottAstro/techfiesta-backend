@@ -104,6 +104,17 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-coins-participant": frozenset({"GET"}),
     "admin-coins-participant-history": frozenset({"GET"}),
     "admin-coins-entry": frozenset({"GET"}),
+    # Deliberate change (4.10 plan section 6, 11.3): +9 names (11 name-method pairs), all non-public: three
+    # participant routes and six Admin routes. 88 -> 97 entries.
+    "predictions-markets": frozenset({"GET"}),
+    "predictions-stake": frozenset({"POST"}),
+    "predictions-mine": frozenset({"GET"}),
+    "admin-predictions-markets": frozenset({"GET", "POST"}),
+    "admin-predictions-market": frozenset({"GET", "PATCH"}),
+    "admin-predictions-market-open": frozenset({"POST"}),
+    "admin-predictions-market-close": frozenset({"POST"}),
+    "admin-predictions-market-settle": frozenset({"POST"}),
+    "admin-predictions-market-void": frozenset({"POST"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),

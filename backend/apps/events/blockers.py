@@ -1,9 +1,13 @@
 """The FR-CFG-17 blocker registry (plan §5.5; E-18, E-31).
 
 Later slices register read-only providers per target state (4.6c `teams.pending_confirmation`, 4.8c
-`sidequest.unresolved_flags`, 4.10 `predictions.active_holds`, 4.12 `redemption.active_holds`; all for
-ADMIN_FINALIZED). Providers are evaluated inside the transition, under the event row lock and the event's gate
-row, and fail closed.
+`sidequest.unresolved_flags`, 4.12 `redemption.active_holds`; all for ADMIN_FINALIZED). Slice 4.10
+corrects the 4.3 table (4.10 plan F-2, SD-120 C3): prediction holds are NOT unsettled holds, because a
+market settles only once the event is ADMIN_FINALIZED, so a `predictions.active_holds` provider for
+ADMIN_FINALIZED would deadlock every event with a staked market. Instead `predictions.unresolved_markets` is
+registered for SETTLED, and the event's move to RESULTS_PENDING closes every OPEN market through
+`events.transition_hooks`. Providers are evaluated inside the transition, under the event row lock and the
+event's gate row, and fail closed.
 
 Provider contract (each provider slice proves it with a shared contract test):
 1. Read-only: a provider writes nothing and takes no lock beyond what reading needs.
