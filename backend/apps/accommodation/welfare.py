@@ -21,6 +21,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from django.db import transaction
+from django.db.models import Q
 from django.db.models.functions import Now
 from django.utils import timezone
 
@@ -331,7 +332,46 @@ def purge_due(*, today: date | None = None, limit: int = 200) -> int:
                     metadata={"rows": count, "retention_days": row.welfare_retention_days},
                 )
                 total += count
-    return total
+    return total + purge_hostel_requests(today=today, limit=limit, retention_days=row.welfare_retention_days)
+
+
+def purge_hostel_requests(*, today: date | None, limit: int, retention_days: int) -> int:
+    """CADO-06: PR #4's hostel requests carry the same sensitive text, so the same retention applies. After
+    the stay's end plus `retention_days` the text fields are blanked and one audit row (ids and the retention
+    only) is written for each. The request, its dates and its decision stay. Returns the rows blanked."""
+    from .models import HostelRequest
+
+    cutoff = (today or timezone.localdate()) - timedelta(days=retention_days)
+    fields = ("medical", "accessibility", "emergency_name", "emergency_relation", "emergency_phone")
+    holding = ~(
+        Q(medical="")
+        & Q(accessibility="")
+        & Q(emergency_name="")
+        & Q(emergency_relation="")
+        & Q(emergency_phone="")
+    )
+    ids = list(
+        HostelRequest.objects.filter(holding, check_out__lt=cutoff)
+        .order_by("id")
+        .values_list("pk", flat=True)[:limit]
+    )
+    blanked = 0
+    for pk in ids:
+        with transaction.atomic():
+            request = HostelRequest.objects.select_related("account").filter(pk=pk).first()
+            if request is None:
+                continue
+            HostelRequest.objects.filter(pk=pk).update(**dict.fromkeys(fields, ""))
+            audit.record(
+                AuditAction.ACCOMMODATION_WELFARE_PURGED,
+                actor=audit.SYSTEM,
+                correlation_id=audit.new_correlation_id(),
+                participant=request.account,
+                target=("hostel_request", str(pk)),
+                metadata={"rows": 1, "retention_days": retention_days},
+            )
+            blanked += 1
+    return blanked
 
 
 __all__ = ["WELFARE_NOTICE_VERSION"]

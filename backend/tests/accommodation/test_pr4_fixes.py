@@ -11,7 +11,7 @@ from apps.audit.actions import REASON_REQUIRED, AuditAction
 from apps.festival.models import PlatformSettings
 from tests.access.helpers import signed_in
 from tests.accommodation.test_requests import ADMIN_LIST, URL, body, patch, put
-from tests.accommodation.world import open_booking, set_mode, staff
+from tests.accommodation.world import open_booking, open_requests, staff
 from tests.accounts.auth_api import account
 
 pytestmark = pytest.mark.django_db
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def requests_mode():
-    set_mode("REQUESTS")
+    open_requests()
 
 
 def _request(admin_api):

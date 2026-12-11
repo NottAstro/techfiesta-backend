@@ -45,6 +45,13 @@ def set_mode(mode: str, **fields) -> Settings:
     return set_settings(intake_mode=mode, **fields)
 
 
+def open_requests(**overrides) -> Settings:
+    """REQUESTS mode with its launch-gate values set (CADO-06; test values only)."""
+    values = {"privacy_approval_ref": "TEST-APPROVAL", "welfare_retention_days": 30}
+    values.update(overrides)
+    return set_mode("REQUESTS", **values)
+
+
 def ensure_options() -> None:
     for order, (code, label) in enumerate((("TEST_G1", "Test group one"), ("TEST_G2", "Test group two"))):
         GenderOption.objects.get_or_create(

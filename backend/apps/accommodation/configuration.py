@@ -114,6 +114,17 @@ def booking_blockers(row: Settings, *, active_option_count: int) -> list[str]:
     return blockers
 
 
+def requests_blockers(row: Settings) -> list[str]:
+    """What stops REQUESTS from opening (CADO-06): PR #4's request form also collects medical, accessibility
+    and emergency-contact text, so it needs the same privacy approval and retention period as BOOKING."""
+    blockers = []
+    if not (row.privacy_approval_ref or "").strip():
+        blockers.append("PRIVACY_APPROVAL_UNSET")
+    if row.welfare_retention_days is None:
+        blockers.append("RETENTION_UNSET")
+    return blockers
+
+
 def closed_reason(
     row: Settings, *, now: datetime, active_option_count: int, held: int | None = None
 ) -> str | None:
@@ -256,6 +267,10 @@ def update_settings(
             if not actual:
                 raise invalid_many({"changes": ev.NO_CHANGE_MESSAGE})
             options = GenderOption.objects.filter(active=True).count()
+            if merged["intake_mode"] == "REQUESTS":
+                blockers = requests_blockers(Settings(**merged))
+                if blockers:
+                    raise conflict("intake_mode", "REQUESTS cannot open yet: " + ", ".join(blockers) + ".")
             if merged["intake_mode"] == "BOOKING":
                 blockers = booking_blockers(Settings(**merged), active_option_count=options)
                 if blockers:
@@ -272,7 +287,11 @@ def update_settings(
                 name = _constraint(exc)
                 if name == "accommodation_capacity":
                     raise conflict("capacity", "The capacity may not be lower than the places held.") from exc
-                if name in ("accommodation_open_needs_gender", "accommodation_settings_booking_complete"):
+                if name in (
+                    "accommodation_open_needs_gender",
+                    "accommodation_settings_booking_complete",
+                    "accommodation_settings_requests_complete",
+                ):
                     raise conflict("intake_mode", "BOOKING cannot open without its required values.") from exc
                 raise
             audit.record(
@@ -325,6 +344,7 @@ def settings_payload(row: Settings, *, options_active: int) -> dict[str, Any]:
         },
         "active_gender_options": options_active,
         "booking_blockers": booking_blockers(row, active_option_count=options_active),
+        "requests_blockers": requests_blockers(row),
         "updated_at": row.updated_at.isoformat(),
     }
 

@@ -10,7 +10,7 @@ from apps.accommodation.models import HostelRequest, RequestStatus
 from apps.accounts.models import Role
 from apps.audit.models import AuditLog
 from tests.access.helpers import signed_in
-from tests.accommodation.world import set_mode
+from tests.accommodation.world import open_requests
 from tests.accounts.auth_api import Api, account
 
 pytestmark = pytest.mark.django_db
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.django_db
 @pytest.fixture(autouse=True)
 def _requests_mode():
     """PR #4's flow answers only while the Admin's intake mode is REQUESTS (ED-34; the default is CLOSED)."""
-    set_mode("REQUESTS")
+    open_requests()
 
 
 URL = "/api/accommodation/request"

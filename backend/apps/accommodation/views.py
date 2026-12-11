@@ -176,9 +176,20 @@ def own_payload(row: HostelRequest | None) -> dict | None:
     }
 
 
+# Hardening of Jay Naik's PR #4 hostel list (owner audit requirement, CADO-05): the Admin list and a decision
+# answer carry none of the sensitive fields; only the per-record, audited `StaffWelfareView` serves them.
+SENSITIVE = ("gender", "medical", "accessibility", "emergency_name", "emergency_relation", "emergency_phone")
+
+
+def sensitive_payload(row: HostelRequest) -> dict:
+    return {name: getattr(row, name) for name in SENSITIVE}
+
+
 def staff_payload(row: HostelRequest) -> dict:
     a = row.account
     body = own_payload(row)
+    for name in SENSITIVE:
+        body.pop(name)
     body["participant"] = {
         "id": a.pk,
         "unique_user_id": a.unique_user_id,
@@ -290,6 +301,37 @@ class StaffListView(APIView):
         paginator = EnvelopePageNumberPagination()
         page = paginator.paginate_queryset(_filtered(request.query_params), request, view=self)
         return paginator.get_paginated_response([staff_payload(r) for r in page])
+
+
+class StaffWelfareView(APIView):
+    """`POST /api/admin/accommodation/requests/<id>/welfare {purpose, note}`: one request's gender, medical,
+    accessibility and emergency-contact text. A POST so the reason stays out of access logs; the purpose is
+    required; `Cache-Control: no-store`; audited with ids, the purpose and the note, never a value."""
+
+    permission_classes = [IsAuthenticated, CanManage]
+
+    def post(self, request, pk: int):
+        from . import validation
+
+        data = validation.body_of(request, frozenset({"purpose", "note"}))
+        purpose = validation.purpose(data.get("purpose"))
+        note = validation.note(data.get("note"))
+        with transaction.atomic():
+            row = HostelRequest.objects.select_related("account").filter(pk=pk).first()
+            if row is None:
+                raise ApiError(ErrorCode.NOT_FOUND, "That hostel request no longer exists.", status=404)
+            audit.record(
+                AuditAction.ACCOMMODATION_WELFARE_VIEWED,
+                actor=request.user,
+                participant=row.account,
+                target=("hostel_request", str(row.pk)),
+                correlation_id=audit.new_correlation_id(),
+                source_address=audit.client_address(request),
+                metadata={"accounts": [row.account_id], "purpose": purpose, "note": note},
+            )
+            response = ok({"request": {"id": row.pk, **sensitive_payload(row)}})
+        response["Cache-Control"] = "no-store"
+        return response
 
 
 class StaffSummaryView(APIView):

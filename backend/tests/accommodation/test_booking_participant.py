@@ -20,10 +20,10 @@ from tests.accommodation.world import (
     move,
     nmims,
     open_booking,
+    open_requests,
     post,
     put,
     record_gender,
-    set_mode,
     staff,
     submit,
 )
@@ -281,7 +281,7 @@ def test_writes_answer_only_in_booking_mode_but_reads_stay_available():
     person = external()
     api, response = submit(person)
     ref = response.json()["application"]["ref"]
-    set_mode("REQUESTS")
+    open_requests()
     refused = put(api, f"/api/accommodation/applications/{ref}/welfare/mine", declaration())
     assert refused.status_code == 409 and refused.json()["errors"]["closed_reason"] == "NOT_OPEN"
     assert api.get(f"/api/accommodation/applications/{ref}").status_code == 200

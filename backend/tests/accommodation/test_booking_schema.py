@@ -34,7 +34,8 @@ pytestmark = pytest.mark.django_db
 
 def raw_delete(table: str, pk: int) -> str:
     """The SQLSTATE of a raw DELETE (the ORM would stop at its own PROTECT checks first)."""
-    return sqlstate(lambda: connection.cursor().execute(f"DELETE FROM {table} WHERE id = %s", [pk]))
+    statement = f"DELETE FROM {table} WHERE id = %s"  # noqa: S608  (a fixed table name)
+    return sqlstate(lambda: connection.cursor().execute(statement, [pk]))
 
 
 def test_the_settings_are_a_closed_seeded_singleton_that_cannot_be_deleted_or_skip_a_version():

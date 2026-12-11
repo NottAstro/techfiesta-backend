@@ -83,7 +83,7 @@ CANNOT_ADD = (
 def cannot_add(index: int, internal: ErrorCode) -> ApiError:
     """The ONE refusal for any problem with a person named in `others` (owner audit, ED-35): unknown, not
     active, not eligible, already on an application, or a gender that does not match. The answer never says
-    which, so naming someone reveals nothing about them; `internal` (the real reason) reaches only the audit row.
+    which, so naming someone reveals nothing about them; `internal` (the real reason) reaches only the audit.
     `index` is the person's 0-based place in `others`."""
     refusal = ApiError(
         ErrorCode.VALIDATION_FAILED, CANNOT_ADD, status=409, errors={f"others[{index}]": CANNOT_ADD}

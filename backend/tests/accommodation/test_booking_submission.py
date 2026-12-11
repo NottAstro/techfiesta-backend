@@ -114,7 +114,7 @@ def test_at_acm_03_a_group_mixing_genders_is_refused_without_naming_anyone():
     record_gender(friend, "TEST_G2")
     before = counts()
     api, response = submit(applicant, [identity_of(friend)], gender="TEST_G1")
-    # ED-35 (owner audit): another person's mismatch gets the one generic refusal, never the gender or the person
+    # ED-35 (owner audit): another person's mismatch gets the one generic refusal, never gender or person
     body = cannot_add(response, 0)
     assert "gender" not in body["errors"] and "TEST_G" not in response.content.decode()
     assert AuditLog.objects.get(action="accommodation.submission_refused").metadata == {

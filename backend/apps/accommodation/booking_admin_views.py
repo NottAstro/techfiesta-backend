@@ -207,7 +207,7 @@ class RejectView(APIView):
 
 class WelfareView(APIView):
     """`POST /api/admin/accommodation/applications/<ref>/welfare {purpose, note}`: an Admin read of one
-    application's welfare data. A POST so the reason never travels in a URL (it would reach access logs). Every
+    application's welfare data. A POST so the reason never travels in a URL (access logs). Every
     call is audited and the answer is never cached (ED-33)."""
 
     permission_classes = [IsAuthenticated, CanManage]

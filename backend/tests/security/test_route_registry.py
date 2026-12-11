@@ -174,6 +174,8 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "accommodation-request": frozenset({"GET", "PUT", "DELETE"}),
     "accommodation-requests": frozenset({"GET"}),
     "accommodation-summary": frozenset({"GET"}),
+    # Deliberate change (4.13a CADO-05): the per-record, audited read of a hostel request's sensitive text.
+    "accommodation-request-welfare": frozenset({"POST"}),
     "accommodation-decision": frozenset({"PATCH"}),
     # Deliberate change (4.13a plan section 8.1 and 13.3): the paid booking, +18 routes, all non-public
     # (participant routes need APPLY_ACCOMMODATION, Admin routes MANAGE_ACCOMMODATION).
