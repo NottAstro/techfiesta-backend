@@ -41,6 +41,7 @@ class Template(StrEnum):
     ACCOMMODATION_REJECTED = "accommodation_rejected"  # FR-ACM-16 (4.13a)
     ACCOMMODATION_PAID = "accommodation_paid"  # 4.13a: payment received, awaiting review
     EMAIL_CHANGED = "email_changed"  # OD-42 (ED-02): the security notice to the OLD address
+    ACCOMMODATION_EXPORT_NOTICE = "accommodation_export_notice"  # 4.13b WX-15: to the OTHER Admin
 
 
 class Kind(StrEnum):

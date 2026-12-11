@@ -91,9 +91,8 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-PRD-19",
         "FR-PRD-21",
         "FR-LDG-19",
-        # Deliberate addition (4.13a plan section 1): FR-ACM-9 (the warden export is 4.13b), FR-ACM-12 and
-        # 12c (the form is Team A's) and FR-ACM-14 (the per-flow report is 4.14b).
-        "FR-ACM-9",
+        # Deliberate addition (4.13a plan section 1): FR-ACM-12 and 12c (the form is Team A's) and FR-ACM-14
+        # (the per-flow report is 4.14b). 4.13b releases FR-ACM-9: its warden-export half is built and tested.
         "FR-ACM-12",
         "FR-ACM-12c",
         "FR-ACM-14",

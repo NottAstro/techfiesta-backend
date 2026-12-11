@@ -48,7 +48,6 @@
 | **Held at Partial: FR-PRD-19** | 4.10 plan section 1: every prediction hold ends in a terminal state and none expires; 'the system must report any hold that has not' is the active-holds report, FR-ANL-14, slice 4.14a. |
 | **Held at Partial: FR-PRD-21** | 4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a and 4.6b; until it exists every participant is eligible. |
 | **Held at Partial: FR-LDG-19** | 4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but 'returning the stock to inventory' is FR-RDM-14, slice 4.12. |
-| **Held at Partial: FR-ACM-9** | 4.13a plan section 1: gender stays out of every participant response, email, audit row and log line and appears only to an Admin; the warden-export half is slice 4.13b. |
 | **Held at Partial: FR-ACM-12** | 4.13a plan section 1: the API returns the computed charge and the verbatim notices before payment; the form that shows them is the participant website's (Team A). |
 | **Held at Partial: FR-ACM-12c** | 4.13a plan section 1: the config route carries the 'not pro-rated' statement verbatim; the form that states it is the participant website's (Team A). |
 | **Held at Partial: FR-ACM-14** | 4.13a plan section 1: its own flow, payment records and reconciliation data are proved; the per-flow reconciliation report is slice 4.14b's. |
@@ -63,7 +62,7 @@
 | **Held at Partial (acceptance test): AT-ACM-06** | 4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the participant website's screen (Team A). |
 | **Held at Partial (acceptance test): AT-ACM-08** | 4.13a plan section 1: the payment is its own flow with its own records; the per-flow reconciliation report the AT also expects is slice 4.14b's. |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 207 `Tested`; 123 `Partial`; 322 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 214 `Tested`; 122 `Partial`; 316 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -635,7 +634,7 @@
 | FR-ACM-6 | 12.3 (L2681) | The application must collect gender for every person named on it. | A-50 | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Tested |
 | FR-ACM-7 | 12.3 (L2683) | An accommodation group must be single-gender. | A-50; B-04 (unconfirmed) | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | AT-ACM-03 | Tested |
 | FR-ACM-8 | 12.3 (L2687) | Where gender was not captured at signup, the system must collect it on the accommodation form, and must store it against the participant's profile for reuse (FR-TEAM-3,… | — | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Tested |
-| FR-ACM-9 | 12.3 (L2689) | Gender must be treated as restricted personal data, visible only to Admin and to the warden export (NFR-PRIV-1). | — | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Partial |
+| FR-ACM-9 | 12.3 (L2689) | Gender must be treated as restricted personal data, visible only to Admin and to the warden export (NFR-PRIV-1). | — | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Tested |
 | FR-ACM-10 | 12.4 (L2693) | Admin must be able to configure: | B-04 (unconfirmed) | Accommodation | PROPOSED: AccommodationSettings (TB-26) | GET /api/accommodation/config; PATCH /api/admin/config | Admin | No SRS AT | Tested |
 | FR-ACM-11 | 12.4 (L2705) | Admin must be able to configure whether NMIMS participants may apply. | — | Accommodation | PROPOSED: AccommodationSettings (TB-26) | GET /api/accommodation/config; PATCH /api/admin/config | Admin | No SRS AT | Tested |
 | FR-ACM-12 | 12.4 (L2707) | The total charge must be computed as charge per person × number of people, flat for the whole covered period, and must be shown before payment. | — | Accommodation | AccommodationApplication (charge_per_person, total_charge) | POST /api/accommodation/applications | System | AT-ACM-06 | Partial |
@@ -651,12 +650,12 @@
 | FR-ACM-18 | 12.6 (L2766) | Accommodation payments are non-refundable, both inside and outside the system. | A-52; A-70; A-76 | Accommodation | AccommodationApplication | None (no refund path) | — | AT-ACM-09 | Tested |
 | FR-ACM-19 | 12.6 (L2768) | Where Admin rejects a paid application, the system must: | A-76 | Accommodation | AccommodationApplication | PROPOSED: accommodation decision action (TB-36) | Admin | AT-ACM-10, AT-ACM-10b | Tested |
 | FR-ACM-19a | 12.6 (L2775) | The system must not contain an automated gateway-refund path for accommodation. | A-76 | Accommodation | AccommodationApplication | None (no refund path) | — | AT-ACM-10a | Tested |
-| FR-ACM-20 | 12.7 (L2779) | Admin must be able to export all `CONFIRMED` accommodation applications as a spreadsheet (Excel) for the hostel warden. | A-51 | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Pending |
-| FR-ACM-21 | 12.7 (L2781) | The export must contain one row per person, with: | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Pending |
-| FR-ACM-22 | 12.7 (L2800) | The export must be sortable and groupable by gender and by group, since that is how the warden allocates. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Pending |
-| FR-ACM-23 | 12.7 (L2802) | Each export must be timestamped and audited, recording who generated it and when, because it contains personal data leaving the system. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-13 | Pending |
-| FR-ACM-24 | 12.7 (L2804) | The export must include only `CONFIRMED` applications. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-12 | Pending |
-| FR-ACM-25 | 12.7 (L2806) | Admin must be able to regenerate the export at any time, and must be able to export a delta — applications confirmed since a given date — so the warden can be sent… | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-14 | Partial |
+| FR-ACM-20 | 12.7 (L2779) | Admin must be able to export all `CONFIRMED` accommodation applications as a spreadsheet (Excel) for the hostel warden. | A-51 | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Tested |
+| FR-ACM-21 | 12.7 (L2781) | The export must contain one row per person, with: | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Tested |
+| FR-ACM-22 | 12.7 (L2800) | The export must be sortable and groupable by gender and by group, since that is how the warden allocates. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Tested |
+| FR-ACM-23 | 12.7 (L2802) | Each export must be timestamped and audited, recording who generated it and when, because it contains personal data leaving the system. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-13 | Tested |
+| FR-ACM-24 | 12.7 (L2804) | The export must include only `CONFIRMED` applications. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-12 | Tested |
+| FR-ACM-25 | 12.7 (L2806) | Admin must be able to regenerate the export at any time, and must be able to export a delta — applications confirmed since a given date — so the warden can be sent… | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-14 | Tested |
 
 ### §13 Sponsors, Speakers, Announcements and FAQ
 
@@ -715,7 +714,7 @@
 | FR-ANL-19 | 14.5 (L3022) | The system must report every unrecovered reversal shortfall — reversals that could not reclaim their full amount because the coins were already spent (FR-LDG-18,… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | No SRS AT | Pending |
 | FR-ANL-20 | 14.5 (L3024) | The system must provide an end-of-festival close-out report combining: all three payment flows reconciled; the coin circulation report; all holds resolved or explained;… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-ANL-09 | Pending |
 | FR-ANL-21 | 14.6 (L3028) | Admin must be able to export, as spreadsheet files: registrations (all or per event), participants, payments per flow, the full ledger, attendance, SideQuest attempts,… | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | No SRS AT | Pending |
-| FR-ANL-22 | 14.6 (L3030) | Every export must be audited with the requesting Admin, scope and timestamp (FR-ACM-23 generalised), because exports move personal data out of the system. | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | AT-ANL-08 | Pending |
+| FR-ANL-22 | 14.6 (L3030) | Every export must be audited with the requesting Admin, scope and timestamp (FR-ACM-23 generalised), because exports move personal data out of the system. | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | AT-ANL-08 | Partial |
 | FR-ANL-23 | 14.6 (L3032) | Event Coordinators must be able to export registrations and attendance for their assigned events only (FR-RBAC-6). | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | AT-ANL-07 | Pending |
 | NFR-ANL-1 | 14.6 (L3034) | Reports must remain responsive at festival scale. | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | No SRS AT | Pending |
 
@@ -1160,10 +1159,10 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-ACM-10 | L4139 | Admin rejects a paid application | FR-ACM-19 | Tested |
 | AT-ACM-10a | L4140 | Codebase and templates searched for an accommodation gateway-refund path | FR-ACM-19a | Tested |
 | AT-ACM-10b | L4141 | Rejection email text inspected | FR-ACM-19 step 3 | Tested |
-| AT-ACM-11 | L4142 | Warden export generated | FR-ACM-20, FR-ACM-21, FR-ACM-22 | Pending |
-| AT-ACM-12 | L4143 | Export contents checked | FR-ACM-24 | Pending |
-| AT-ACM-13 | L4144 | Export generated twice | FR-ACM-23 | Pending |
-| AT-ACM-14 | L4145 | Delta export requested | FR-ACM-25 | Partial |
+| AT-ACM-11 | L4142 | Warden export generated | FR-ACM-20, FR-ACM-21, FR-ACM-22 | Tested |
+| AT-ACM-12 | L4143 | Export contents checked | FR-ACM-24 | Tested |
+| AT-ACM-13 | L4144 | Export generated twice | FR-ACM-23 | Tested |
+| AT-ACM-14 | L4145 | Delta export requested | FR-ACM-25 | Tested |
 | AT-ACM-15 | L4146 | Room assignment sought in the system | FR-ACM-1 | Tested |
 
 ### §17.13 Content and notifications

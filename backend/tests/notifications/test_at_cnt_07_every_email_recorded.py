@@ -73,6 +73,7 @@ STALE = {
     "accommodation_rejected": None,
     "accommodation_paid": None,
     "email_changed": None,  # OD-42: never stale (not a credential or decision template)
+    "accommodation_export_notice": None,  # 4.13b WX-15: a security notice, true in every later state
 }
 
 

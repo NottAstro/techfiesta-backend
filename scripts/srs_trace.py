@@ -729,10 +729,7 @@ HELD_PARTIAL: dict[str, str] = {
         "4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but "
         "'returning the stock to inventory' is FR-RDM-14, slice 4.12."
     ),
-    "FR-ACM-9": (
-        "4.13a plan section 1: gender stays out of every participant response, email, audit row and log line and "
-        "appears only to an Admin; the warden-export half is slice 4.13b."
-    ),
+    # 4.13b: FR-ACM-9 is released from HELD_PARTIAL: the warden-export half is built and tested (WX-16, WX-17).
     "FR-ACM-12": (
         "4.13a plan section 1: the API returns the computed charge and the verbatim notices before payment; the "
         "form that shows them is the participant website's (Team A)."

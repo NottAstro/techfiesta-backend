@@ -1,4 +1,6 @@
-import { api } from './client'
+import { api, downloadPost } from './client'
+import type { Download } from './client'
+import { listAudit } from './audit'
 import { buildQuery, pathId } from './query'
 import type { Page } from './types'
 
@@ -92,4 +94,70 @@ export const ARRIVAL_LABEL: Record<string, string> = {
   AFTERNOON: 'Afternoon (12–5 PM)',
   EVENING: 'Evening (5–9 PM)',
   NIGHT: 'Late night (after 9 PM)',
+}
+
+// Slice 4.13b: the warden export. Source: backend/apps/accommodation/export_views.py (POST, Admin only). The file
+// is the response; the audit row is committed before it is released. Nothing welfare-related is in it.
+
+export type ExportScope = 'FULL' | 'DELTA'
+export interface ExportRequest {
+  scope: ExportScope
+  /** ISO 8601 with an offset; a DELTA only. */
+  since?: string
+  reason: string
+}
+
+/** The exact POST body: `since` is sent for a DELTA only. */
+export const exportBody = (r: ExportRequest) => (r.scope === 'DELTA' ? { scope: r.scope, since: r.since, reason: r.reason } : { scope: r.scope, reason: r.reason })
+
+export const exportForWarden = (r: ExportRequest): Promise<Download> => downloadPost('/admin/accommodation/exports', exportBody(r))
+
+/** The overlap the portal subtracts from the last export's snapshot, so a confirmation that committed just after
+ *  that snapshot is not missed (plan WX-9). */
+export const DELTA_OVERLAP_MINUTES = 10
+
+export interface RecentExport {
+  at: string
+  actor: string
+  scope: string
+  rows: number | null
+  snapshotAt: string | null
+}
+
+const asNumber = (v: unknown) => (typeof v === 'number' ? v : null)
+
+/** The last exports, from the audit list (no new route): newest first. */
+export async function recentExports(limit = 10): Promise<RecentExport[]> {
+  const page = await listAudit({ action: 'accommodation.warden_exported' }, 1, limit)
+  return page.results.map((row) => {
+    const m = (typeof row.metadata === 'object' && row.metadata !== null ? row.metadata : {}) as Record<string, unknown>
+    return {
+      at: row.created_at,
+      actor: row.actor.role === 'ADMIN' ? `Admin ${row.actor.id ?? ''}`.trim() : row.actor.role,
+      scope: typeof m.scope === 'string' ? m.scope : '',
+      rows: asNumber(m.rows),
+      snapshotAt: typeof m.snapshot_at === 'string' ? m.snapshot_at : null,
+    }
+  })
+}
+
+/** The date-time to pre-fill: the last export's snapshot minus the overlap, as a local `YYYY-MM-DDTHH:mm`. */
+export function suggestedSince(last: RecentExport | undefined): string {
+  if (!last?.snapshotAt) return ''
+  const when = new Date(new Date(last.snapshotAt).getTime() - DELTA_OVERLAP_MINUTES * 60_000)
+  if (Number.isNaN(when.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(when.getHours())}:${pad(when.getMinutes())}`
+}
+
+/** A local `datetime-local` value as ISO 8601 with the browser's offset (the API requires an offset). */
+export function withOffset(local: string): string | null {
+  const when = new Date(local)
+  if (Number.isNaN(when.getTime())) return null
+  return when.toISOString()
+}
+
+export const exportFilename = (scope: ExportScope, now = new Date()) => {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `warden-export-${scope.toLowerCase()}-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.xlsx`
 }

@@ -23,6 +23,7 @@ import { PageHeading } from '../../components/PageHeading'
 import { Pagination } from '../../components/Pagination'
 import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
+import { WardenExport } from './WardenExport'
 
 // Hostel accommodation requests from the public site. Admin only (MANAGE_ACCOMMODATION).
 
@@ -93,6 +94,7 @@ function HostelRequestsPage() {
       <PageHeading>Hostel requests</PageHeading>
       <p>Hostel accommodation requests sent from the festival site, oldest first. Approve, waitlist or decline each one; the participant sees the status and your note on their hostel page.</p>
       <Toast message={open === null ? toast : ''} />
+      <WardenExport />
       {summary && (
         <dl className="stay-summary" aria-label="Hostel request totals">
           <div><dt>All requests</dt><dd>{summary.total}</dd></div>
