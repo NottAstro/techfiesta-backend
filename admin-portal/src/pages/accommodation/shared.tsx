@@ -17,11 +17,11 @@ export const ACCOMMODATION_LINKS = [
   { to: '/accommodation/applications', label: 'Booking applications', end: false },
   { to: '/accommodation/settings', label: 'Settings', end: true },
   { to: '/accommodation/gender-options', label: 'Gender options', end: true },
+  { to: '/accommodation/welfare', label: 'Emergency lookup', end: true },
 ] as const
 
 export const STATE_LABELS: Record<string, string> = {
   SUBMITTED: 'Submitted, not paid',
-  PENDING_PAYMENT: 'Payment in progress',
   PAID: 'Paid, awaiting review',
   CONFIRMED: 'Confirmed',
   REJECTED: 'Rejected',

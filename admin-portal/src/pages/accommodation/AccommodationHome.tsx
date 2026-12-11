@@ -10,6 +10,7 @@ const SECTIONS = [
   { to: '/accommodation/applications', label: 'Booking applications', text: 'Paid accommodation applications: search, review, confirm or reject, and see capacity.' },
   { to: '/accommodation/settings', label: 'Settings', text: 'The participant intake, the charge, the covered nights, the capacity and the welfare information rules.' },
   { to: '/accommodation/gender-options', label: 'Gender options', text: 'The list of options offered on the booking form.' },
+  { to: '/accommodation/welfare', label: 'Emergency lookup', text: 'Look up one person\u2019s welfare information for an emergency, and record a disclosure made outside the system.' },
 ] as const
 
 export function AccommodationHome() {

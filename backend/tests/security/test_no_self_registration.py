@@ -705,6 +705,18 @@ KNOWN_CREATION_CALLS = {
     },
     "events/slugs.py": {"EventSlugAlias.objects.bulk_create"},
     "events/staff.py": {"EventStaffAssignment.objects.create"},
+    # Slice 4.6a1 (deliberate addition, plan §14.3, TD-38 pattern): checkout creates the order, its
+    # reservation, registration and line item per event and the history row; the expiry path writes the
+    # history row. No Account is made.
+    "registrations/checkout.py": {
+        "CapacityReservation.objects.create",
+        "OrderLineItem.objects.create",
+        "OrderStateChange.objects.create",
+        "Registration.objects.create",
+        "RegistrationOrder.objects.create",
+    },
+    "registrations/expiry.py": {"OrderStateChange.objects.create"},
+    "registrations/payable.py": {"OrderPayment.objects.create"},  # S-5: the one link row of an initiation
     # Slice 4.4a (deliberate addition, plan §12.2, TD-38 pattern): the ledger engine is the only writer of
     # entries and holds (FR-LDG-1). No Account is made. The balance row's raw `INSERT ... ON CONFLICT` in
     # `ledger/locks.py` is not a creation-shaped call (it is SQL text for `ledger_balance`).
@@ -732,6 +744,15 @@ KNOWN_CREATION_CALLS = {
     # outcomes and
     # stakes. No Account is made.
     "predictions/service.py": {"Market.objects.create", "Outcome.objects.create", "Stake.objects.create"},
+    # Slice 4.13a (deliberate addition, plan section 13.3, TD-38 pattern): the accommodation writers. They
+    # create
+    # the accommodation app's own rows only (options, recorded genders, preferences, applications, occupants,
+    # welfare declarations, payment links); no Account is made.
+    "accommodation/genders.py": {"GenderOption.objects.create", "ParticipantGender.objects.create"},
+    "accommodation/payable.py": {"ApplicationPayment.objects.create"},
+    "accommodation/preference.py": {"AccommodationPreference.objects.create"},
+    "accommodation/submission.py": {"Application.objects.create", "Occupant.objects.create"},
+    "accommodation/welfare.py": {"OccupantWelfare.objects.create"},
     "notifications/service.py": {"EmailLog.objects.create"},
     # Slice 4.7a (deliberate addition, plan §12.1, TD-38 pattern): the one writer of template versions. It
     # creates a version row; no Account is made.

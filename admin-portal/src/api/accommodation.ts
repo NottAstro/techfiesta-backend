@@ -8,7 +8,6 @@ export type StayStatus = 'PENDING' | 'APPROVED' | 'WAITLISTED' | 'REJECTED'
 
 export interface HostelRequest {
   id: number
-  gender: 'MALE' | 'FEMALE'
   room_type: 'AC' | 'NON_AC'
   check_in: string
   check_out: string
@@ -16,12 +15,7 @@ export interface HostelRequest {
   arrival: string
   travel_mode: string
   travelling_from: string
-  emergency_name: string
-  emergency_relation: string
-  emergency_phone: string
   food: 'VEG' | 'JAIN'
-  medical: string
-  accessibility: string
   roommates: string
   status: StayStatus
   decision_note: string
@@ -49,7 +43,8 @@ export interface StaySummary {
   ok: true
   total: number
   by_status: Record<StayStatus, number>
-  by_gender: Record<'MALE' | 'FEMALE', number>
+  /** Optional since the owner audit (CADO-05): the staff summary may no longer break down by gender. */
+  by_gender?: Record<'MALE' | 'FEMALE', number>
   by_room_type: Record<'AC' | 'NON_AC', number>
 }
 
@@ -72,8 +67,24 @@ export const listStays = (page: number, pageSize: number, f: StayFilters) =>
     ])}`,
   )
 
+export const showStayWelfare = async (id: number, access: WelfareAccess): Promise<HostelWelfare> =>
+  (await api.post<{ ok: true; request: HostelWelfare }>(`/admin/accommodation/requests/${pathId(id)}/welfare`, access, undefined, { cache: 'no-store' })).request
+
 export const staySummary = () => api.get<StaySummary>('/admin/accommodation/summary')
 
+/** Owner audit CADO-05 (hardening of Jay Naik's HostelRequests page): the staff list carries no gender, medical,
+ *  accessibility or emergency contact; they come from one audited, uncached read per request. */
+export interface HostelWelfare {
+  id: number
+  gender: string
+  medical: string
+  accessibility: string
+  emergency_name: string
+  emergency_relation: string
+  emergency_phone: string
+}
+
+/** The decision needs a non-empty note (the reason). */
 export const decideStay = (id: number, status: StayStatus, note: string) =>
   api.patch<{ ok: true; request: HostelRequest }>(`/admin/accommodation/requests/${pathId(id)}`, { status, note })
 
@@ -99,7 +110,9 @@ export const ARRIVAL_LABEL: Record<string, string> = {
 // Applications are addressed by their public AC- ref, gender options by their immutable code.
 // Where the plan is silent the shapes below are assumptions, listed in the slice report.
 
-export const APPLICATION_STATES = ['SUBMITTED', 'PENDING_PAYMENT', 'PAID', 'CONFIRMED', 'REJECTED', 'EXPIRED', 'COMPLETED'] as const
+/** The stored application states. PENDING_PAYMENT is not stored (awaiting payment is derived), and UNDER_REVIEW
+ *  exists only as the participant's derived "my state" (a PAID application while review is on), so neither is here. */
+export const APPLICATION_STATES = ['SUBMITTED', 'PAID', 'CONFIRMED', 'REJECTED', 'EXPIRED', 'COMPLETED'] as const
 export type ApplicationState = (typeof APPLICATION_STATES)[number]
 
 /** ED-34: which intake the participant API answers. CLOSED is the default; opening either needs the owner's approval. */
@@ -134,6 +147,8 @@ export interface AccommodationSettings {
   places_held: number
   active_gender_options: number
   booking_blockers: BookingBlocker[]
+  /** Why REQUESTS mode cannot open (CADO-06): PRIVACY_APPROVAL_UNSET and/or RETENTION_UNSET. */
+  requests_blockers: BookingBlocker[]
 }
 
 /** The keys a settings PATCH may carry (besides `version` and `reason`). */
@@ -181,6 +196,9 @@ export interface ApplicationRow {
   paid_at: string | null
   confirmed_at: string | null
   hold_expires_at: string | null
+  /** Optional: Admin-only data the list may carry. */
+  gender?: { code: string; label: string }
+  payment_state?: string
 }
 
 export interface CapacitySummary {
@@ -206,6 +224,7 @@ export interface ApplicationPerson {
   email: string | null
   is_applicant: boolean
   identity_kind: string
+  /** SELF, ADMIN or DECLARED_ON_APPLICATION. */
   recorded_gender_source: string | null
   id_document?: { available: boolean }
 }
@@ -278,10 +297,37 @@ export const listApplications = (q: ApplicationQuery) =>
 export const getApplication = async (ref: string): Promise<ApplicationDetail> =>
   (await api.get<{ ok: true; application: ApplicationDetail }>(`${BASE}/applications/${seg(ref)}`)).application
 
-/** Every call is audited by the server (accommodation.welfare_viewed). Callers keep the result in component state
- *  only, never in web storage, and drop it when the view is hidden. */
-export const getApplicationWelfare = async (ref: string): Promise<WelfareDeclaration[]> =>
-  (await api.get<{ ok: true; welfare: WelfareDeclaration[] }>(`${BASE}/applications/${seg(ref)}/welfare`, { cache: 'no-store' })).welfare
+/** Why the Admin is reading welfare information (required) and an optional note of at most 300 characters. */
+export type WelfarePurpose = 'EMERGENCY' | 'ACCOMMODATION_OPERATIONS'
+export const WELFARE_PURPOSES: ReadonlyArray<{ value: WelfarePurpose; label: string }> = [
+  { value: 'EMERGENCY', label: 'Emergency' },
+  { value: 'ACCOMMODATION_OPERATIONS', label: 'Accommodation operations' },
+]
+export interface WelfareAccess {
+  purpose: WelfarePurpose
+  note: string
+}
+
+/** A POST so the reason never travels in a URL. Every call is audited by the server (accommodation.welfare_viewed)
+ *  and answered with no-store; callers keep the result in component state only, never in web storage. */
+export const getApplicationWelfare = async (ref: string, access: WelfareAccess): Promise<WelfareDeclaration[]> =>
+  (await api.post<{ ok: true; welfare: WelfareDeclaration[] }>(`${BASE}/applications/${seg(ref)}/welfare`, access, undefined, { cache: 'no-store' })).welfare
+
+export interface LookupWelfare extends WelfareDeclaration {
+  application_ref: string
+  application_state: ApplicationState
+}
+
+/** Emergency lookup: exactly one Unique User ID per call; the person's current declarations from active applications. */
+export const lookupWelfare = async (uid: string, access: WelfareAccess): Promise<LookupWelfare[]> =>
+  (await api.post<{ ok: true; welfare: LookupWelfare[] }>(`${BASE}/welfare/lookup`, { uid, ...access }, undefined, { cache: 'no-store' })).welfare
+
+/** An audit-only record that information was shared outside the system (for example with a Hostel Warden). */
+export const recordDisclosure = (body: { subject_uid: string; purpose: WelfarePurpose; disclosed_to: string; note?: string }) =>
+  api.post<{ ok: true }>(`${BASE}/welfare/disclosures`, body)
+
+export const correctGender = (accountId: number, body: { gender: string; reason: string }) =>
+  api.post<{ ok: true }>(`${BASE}/participants/${pathId(accountId)}/gender`, body)
 
 export const confirmApplication = (ref: string) => api.post<{ ok: true; replayed?: boolean }>(`${BASE}/applications/${seg(ref)}/confirm`, {})
 

@@ -104,6 +104,12 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-coins-participant": frozenset({"GET"}),
     "admin-coins-participant-history": frozenset({"GET"}),
     "admin-coins-entry": frozenset({"GET"}),
+    # Deliberate change (4.6a1 plan §14.3, §9): +5 participant routes (6 name-method pairs), all non-public.
+    "registrations-validate": frozenset({"POST"}),
+    "registrations": frozenset({"GET", "POST"}),
+    "registration": frozenset({"GET"}),
+    "orders": frozenset({"GET"}),
+    "order": frozenset({"GET"}),
     # Deliberate change (4.12a plan section 13.2, 8.1): +18 routes (participant, stall and staff), all
     # non-public. 88 -> 106 entries.
     "redemptions-scan": frozenset({"POST"}),
@@ -174,7 +180,29 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "accommodation-request": frozenset({"GET", "PUT", "DELETE"}),
     "accommodation-requests": frozenset({"GET"}),
     "accommodation-summary": frozenset({"GET"}),
+    # Deliberate change (4.13a CADO-05): the per-record, audited read of a hostel request's sensitive text.
+    "accommodation-request-welfare": frozenset({"POST"}),
     "accommodation-decision": frozenset({"PATCH"}),
+    # Deliberate change (4.13a plan section 8.1 and 13.3): the paid booking, +18 routes, all non-public
+    # (participant routes need APPLY_ACCOMMODATION, Admin routes MANAGE_ACCOMMODATION).
+    "accommodation-config": frozenset({"GET"}),
+    "accommodation-preference": frozenset({"GET", "PUT"}),
+    "accommodation-quote": frozenset({"GET"}),
+    "accommodation-me": frozenset({"GET"}),
+    "accommodation-applications": frozenset({"GET", "POST"}),
+    "accommodation-application": frozenset({"GET"}),
+    "accommodation-welfare-mine": frozenset({"GET", "PUT"}),
+    "admin-accommodation-settings": frozenset({"GET", "PATCH"}),
+    "admin-accommodation-gender-options": frozenset({"GET", "POST"}),
+    "admin-accommodation-gender-option": frozenset({"PATCH"}),
+    "admin-accommodation-applications": frozenset({"GET"}),
+    "admin-accommodation-application": frozenset({"GET"}),
+    "admin-accommodation-application-confirm": frozenset({"POST"}),
+    "admin-accommodation-application-reject": frozenset({"POST"}),
+    "admin-accommodation-application-welfare": frozenset({"POST"}),
+    "admin-accommodation-welfare-lookup": frozenset({"POST"}),
+    "admin-accommodation-welfare-disclosures": frozenset({"POST"}),
+    "admin-accommodation-participant-gender": frozenset({"POST"}),
     CATCH_ALL: frozenset({"ANY"}),
 }
 

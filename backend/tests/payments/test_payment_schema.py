@@ -20,7 +20,11 @@ from tests.payments.schema_helpers import insert_history, insert_payment, insert
 pytestmark = pytest.mark.django_db
 CHECK_VIOLATION, UNIQUE_VIOLATION, FK_VIOLATION, RESTRICT = "23514", "23505", "23503", "23001"
 # the three tables reference one another, so a TRUNCATE must name them all to reach the refusing trigger
-TRUNCATE_ALL = "TRUNCATE payments_payment, payments_webhookreceipt, payments_paymenthistory"
+# Deliberate change (4.6a1 Phase 2): `registrations_orderpayment` references `payments_payment` too, so it is named as well; so is 4.13a's `accommodation_applicationpayment`.
+TRUNCATE_ALL = (
+    "TRUNCATE payments_payment, payments_webhookreceipt, payments_paymenthistory, registrations_orderpayment,"
+    " accommodation_applicationpayment"
+)
 migration = importlib.import_module("apps.payments.migrations.0001_initial")
 
 

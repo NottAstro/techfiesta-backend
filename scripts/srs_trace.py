@@ -685,6 +685,10 @@ HELD_PARTIAL: dict[str, str] = {
         "(AT-PAY-16), proven for the 4.4b paths; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up "
         "reversals) add reversal paths that must each re-prove it."
     ),
+    "FR-REG-4": (
+        "4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per "
+        "event), but the per-record team association, the Base Coin award and the QR come with 4.6b and 4.6c."
+    ),
     "FR-LDG-9": (
         "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "
         "race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route."
@@ -725,6 +729,22 @@ HELD_PARTIAL: dict[str, str] = {
         "4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but "
         "'returning the stock to inventory' is FR-RDM-14, slice 4.12."
     ),
+    "FR-ACM-9": (
+        "4.13a plan section 1: gender stays out of every participant response, email, audit row and log line and "
+        "appears only to an Admin; the warden-export half is slice 4.13b."
+    ),
+    "FR-ACM-12": (
+        "4.13a plan section 1: the API returns the computed charge and the verbatim notices before payment; the "
+        "form that shows them is the participant website's (Team A)."
+    ),
+    "FR-ACM-12c": (
+        "4.13a plan section 1: the config route carries the 'not pro-rated' statement verbatim; the form that "
+        "states it is the participant website's (Team A)."
+    ),
+    "FR-ACM-14": (
+        "4.13a plan section 1: its own flow, payment records and reconciliation data are proved; the per-flow "
+        "reconciliation report is slice 4.14b's."
+    ),
 }
 
 # Acceptance tests the owner holds at Partial even when a full-scope test cites them, because the test's
@@ -763,6 +783,14 @@ HELD_PARTIAL_ATS: dict[str, str] = {
     "AT-RDM-20": (
         "4.12a plan section 1: no route takes a client time or a batch; 'Not confirmed' with nothing kept for "
         "later is the portal's, proven by Vitest, which srs_trace does not read."
+    ),
+    "AT-ACM-06": (
+        "4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the "
+        "participant website's screen (Team A)."
+    ),
+    "AT-ACM-08": (
+        "4.13a plan section 1: the payment is its own flow with its own records; the per-flow reconciliation "
+        "report the AT also expects is slice 4.14b's."
     ),
 }
 

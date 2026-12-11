@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
-import { confirmApplication, getApplication, getApplicationWelfare, rejectApplication } from '../../api/accommodation'
-import type { ApplicationDetail as Detail, ApplicationPerson, WelfareDeclaration } from '../../api/accommodation'
+import { confirmApplication, correctGender, getApplication, listGenderOptions, getApplicationWelfare, rejectApplication } from '../../api/accommodation'
+import type { ApplicationDetail as Detail, ApplicationPerson, GenderOption, WelfareAccess, WelfareDeclaration } from '../../api/accommodation'
 import type { ExternalRequest } from '../../api/approvals'
 import { formatInstant } from '../../auth/roleLabels'
 import { Dialog } from '../../components/Dialog'
+import { SelectField } from '../../components/Field'
 import { FormError } from '../../components/FormError'
 import { ReasonField } from '../../components/ReasonField'
 import { RetryAfter } from '../../components/RetryAfter'
 import { Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
+import { ApiError } from '../../api/errors'
 import { IdDocument } from '../approvals/IdDocument'
+import { WelfareAccessForm } from './WelfareAccessForm'
 import { AccommodationShell, errorMessage, LoadView, money, stateLabel, useAccommodationLoad, useDelayedToast } from './shared'
 
 // FR-ACM-9 (gender is shown here, to the Admin, and nowhere else), FR-ACM-15, 16, 19: confirm and reject.
@@ -54,7 +57,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 const at = (iso: string | null | undefined) => (iso ? formatInstant(iso) : null)
 
 function DetailBody({ application: a, reload }: { application: Detail; reload: () => void }) {
-  const [dialogue, setDialogue] = useState<'reject' | 'confirm' | { document: ApplicationPerson } | null>(null)
+  const [dialogue, setDialogue] = useState<'reject' | 'confirm' | { document: ApplicationPerson } | { gender: ApplicationPerson } | null>(null)
   const [busy, setBusy] = useState(false)
   const [toast, notify] = useDelayedToast()
   const close = () => setDialogue(null)
@@ -118,6 +121,11 @@ function DetailBody({ application: a, reload }: { application: Detail; reload: (
               <Row label="Email">{p.email ?? 'None'}</Row>
               <Row label="Gender">{a.gender.label}</Row>
               {p.recorded_gender_source && <Row label="Gender recorded by">{p.recorded_gender_source}</Row>}
+              <Row label="Gender correction">
+                <button type="button" className="button-secondary" aria-label={`Correct the gender of ${p.full_name}`} onClick={() => setDialogue({ gender: p })}>
+                  Correct gender
+                </button>
+              </Row>
               {p.id_document !== undefined && (
                 <Row label="ID document">
                   {p.id_document.available ? (
@@ -177,7 +185,7 @@ function DetailBody({ application: a, reload }: { application: Detail; reload: (
       <Toast message={toast} />
       <Dialog
         open={dialogue !== null}
-        title={dialogue === 'reject' ? `Reject application ${a.ref}` : dialogue === 'confirm' ? `Confirm application ${a.ref}` : dialogue === null ? '' : `ID document of ${dialogue.document.full_name}`}
+        title={dialogue === 'reject' ? `Reject application ${a.ref}` : dialogue === 'confirm' ? `Confirm application ${a.ref}` : dialogue === null ? '' : 'gender' in dialogue ? `Correct the gender of ${dialogue.gender.full_name}` : `ID document of ${dialogue.document.full_name}`}
         onClose={() => !busy && close()}
         dismissOnEscape={!busy}
       >
@@ -205,7 +213,19 @@ function DetailBody({ application: a, reload }: { application: Detail; reload: (
             }}
           />
         )}
-        {dialogue !== null && typeof dialogue === 'object' && (
+        {dialogue !== null && typeof dialogue === 'object' && 'gender' in dialogue && (
+          <GenderCorrectForm
+            person={dialogue.gender}
+            onBusy={setBusy}
+            onCancel={close}
+            onDone={() => {
+              close()
+              notify('Gender corrected.')
+              reload()
+            }}
+          />
+        )}
+        {dialogue !== null && typeof dialogue === 'object' && 'document' in dialogue && (
           <>
             <IdDocument request={externalOf(dialogue.document)} onClose={close} />
             <p>
@@ -235,11 +255,12 @@ const externalOf = (p: ApplicationPerson): ExternalRequest => ({
   id_document: null,
 })
 
-/** ED-33: welfare information (medical, accessibility, emergency contact) is shown only after an explicit action.
- *  The audited endpoint is called each time; the answer lives in component state only (never in web storage) and
- *  is dropped on hide and on unmount. */
+/** ED-33: welfare information (medical, accessibility, emergency contact) is shown only after an explicit action that
+ *  states a purpose. The audited endpoint is called each time (a POST, answered no-store); the answer lives in
+ *  component state only (never in web storage) and is dropped on hide and on unmount. */
 function WelfareSection({ application: a }: { application: Detail }) {
-  const [state, setState] = useState<{ kind: 'hidden' } | { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'shown'; items: WelfareDeclaration[] }>({ kind: 'hidden' })
+  const [state, setState] = useState<{ kind: 'hidden' } | { kind: 'asking' } | { kind: 'loading' } | { kind: 'shown'; items: WelfareDeclaration[] }>({ kind: 'hidden' })
+  const [problem, setProblem] = useState<{ message: string; fields: Record<string, string> } | null>(null)
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -247,13 +268,16 @@ function WelfareSection({ application: a }: { application: Detail }) {
       alive.current = false
     }
   }, [])
-  async function show() {
+  async function show(access: WelfareAccess) {
+    setProblem(null)
     setState({ kind: 'loading' })
     try {
-      const items = await getApplicationWelfare(a.ref)
+      const items = await getApplicationWelfare(a.ref, access)
       if (alive.current) setState({ kind: 'shown', items })
     } catch (error) {
-      if (alive.current) setState({ kind: 'error', message: errorMessage(error).message })
+      if (!alive.current) return
+      setProblem({ message: errorMessage(error).message, fields: error instanceof ApiError ? error.errors : {} })
+      setState({ kind: 'asking' })
     }
   }
   const nameOf = (id: number) => a.people.find((p) => p.account_id === id)?.full_name ?? 'Occupant'
@@ -261,20 +285,28 @@ function WelfareSection({ application: a }: { application: Detail }) {
   return (
     <section aria-labelledby="acm-welfare-title">
       <h2 id="acm-welfare-title">Welfare information</h2>
-      <p>Medical information, accessibility requirements and the emergency contact of each person are hidden by default. Showing them is recorded in the audit log, with your name and the application, every time.</p>
-      {state.kind === 'hidden' || state.kind === 'error' ? (
+      <p>Medical information, accessibility requirements and the emergency contact of each person are hidden by default. Showing them needs a purpose, and every time is recorded in the audit log.</p>
+      {state.kind === 'hidden' && (
         <p>
-          <button type="button" className="button-secondary" onClick={() => void show()}>
+          <button type="button" className="button-secondary" onClick={() => setState({ kind: 'asking' })}>
             Show welfare information
           </button>
         </p>
-      ) : null}
-      {state.kind === 'loading' && <Loading label="Loading welfare information…" />}
-      {state.kind === 'error' && (
-        <p role="alert" className="form-error">
-          {state.message}
-        </p>
       )}
+      {state.kind === 'asking' && (
+        <WelfareAccessForm
+          idPrefix="acm-welfare"
+          submitLabel="Show"
+          error={problem?.message ?? null}
+          errors={problem?.fields ?? {}}
+          onSubmit={(access) => void show(access)}
+          onCancel={() => {
+            setProblem(null)
+            setState({ kind: 'hidden' })
+          }}
+        />
+      )}
+      {state.kind === 'loading' && <Loading label="Loading welfare information…" />}
       {state.kind === 'shown' && (
         <>
           <ul className="plain-list">
@@ -299,6 +331,75 @@ function WelfareSection({ application: a }: { application: Detail }) {
         </>
       )}
     </section>
+  )
+}
+
+/** ED-32: an Admin corrects a recorded gender, from the Admin-maintained list, with a reason. Audited without the value. */
+function GenderCorrectForm({ person, onBusy, onCancel, onDone }: { person: ApplicationPerson; onBusy: (b: boolean) => void; onCancel: () => void; onDone: () => void }) {
+  const form = useApiForm(['gender', 'reason', 'state'])
+  const [gender, setGender] = useState('')
+  const [reason, setReason] = useState('')
+  const [local, setLocal] = useState<Record<string, string>>({})
+  const [options, setOptions] = useState<GenderOption[] | null>(null)
+  const [loadProblem, setLoadProblem] = useState<string | null>(null)
+  useEffect(() => {
+    onBusy(form.busy)
+    return () => onBusy(false)
+  }, [form.busy, onBusy])
+  useEffect(() => {
+    let cancelled = false
+    listGenderOptions()
+      .then((o) => !cancelled && setOptions(o.filter((x) => x.active)))
+      .catch((e: unknown) => !cancelled && setLoadProblem(errorMessage(e).message))
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    const errors: Record<string, string> = {}
+    if (gender === '') errors.gender = 'Choose a gender from the list.'
+    if (reason.trim() === '') errors.reason = 'A reason is required.'
+    setLocal(errors)
+    if (Object.keys(errors).length > 0) {
+      form.clearErrors()
+      window.setTimeout(() => form.formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0)
+      return
+    }
+    const ok = await form.run(async () => {
+      await correctGender(person.account_id, { gender, reason: reason.trim() })
+    })
+    if (ok) onDone()
+  }
+
+  return (
+    <form ref={form.formRef} onSubmit={onSubmit} noValidate>
+      <p>Only the values on the Admin list can be chosen. This is refused while the person is on an active application of their own.</p>
+      {loadProblem && <FormError message={loadProblem} />}
+      {options === null && loadProblem === null && <Loading />}
+      {options !== null && (
+        <SelectField
+          id="acm-gender-correct"
+          label="Gender"
+          value={gender}
+          onChange={setGender}
+          error={local.gender ?? form.fieldErrors.gender}
+          options={[{ value: '', label: 'Choose' }, ...options.map((o) => ({ value: o.code, label: o.label }))]}
+        />
+      )}
+      <ReasonField id="acm-gender-reason" value={reason} onChange={setReason} error={local.reason ?? form.fieldErrors.reason} lead="Required. Do not write the gender in the reason." />
+      <FormError message={form.formError ?? form.fieldErrors.state ?? null} />
+      <RetryAfter message={form.retry.message} wait={form.retry.wait} />
+      <p>
+        <button type="submit" disabled={form.disabled || options === null}>
+          Correct gender
+        </button>{' '}
+        <button type="button" className="button-secondary" disabled={form.busy} onClick={onCancel}>
+          Cancel
+        </button>
+      </p>
+    </form>
   )
 }
 

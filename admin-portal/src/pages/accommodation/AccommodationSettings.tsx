@@ -28,6 +28,9 @@ export const READINESS: ReadonlyArray<{ code: BookingBlocker; ready: string; mis
   { code: 'CAPACITY_UNSET', ready: 'The capacity is set.', missing: 'Set the number of places.' },
 ]
 
+/** REQUESTS mode needs only the welfare gate (CADO-06): the privacy approval and the retention period. */
+const REQUESTS_READINESS = READINESS.filter((r) => r.code === 'PRIVACY_APPROVAL_UNSET' || r.code === 'RETENTION_UNSET')
+
 const INTAKE_OPTIONS: ReadonlyArray<{ value: IntakeMode; label: string }> = [
   { value: 'CLOSED', label: 'Closed: participants cannot apply' },
   { value: 'REQUESTS', label: 'Hostel requests: the free request flow' },
@@ -91,6 +94,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setD((s) => ({ ...s, [key]: value }))
 
   const missing = new Set<BookingBlocker>(base.booking_blockers)
+  const requestsMissing = new Set<BookingBlocker>(base.requests_blockers ?? [])
   const bookingBlocked = d.intake === 'BOOKING' && base.intake_mode !== 'BOOKING' && missing.size > 0
 
   /** The keys that differ from what was loaded, in the API's vocabulary; `errors` collects hints. */
@@ -191,6 +195,14 @@ function SettingsForm({ initial }: { initial: Settings }) {
             <li key={item.code}>
               {missing.has(item.code) ? `Not ready: ${item.missing}` : `Ready: ${item.ready}`}
             </li>
+          ))}
+        </ul>
+      </section>
+      <section aria-labelledby="acm-requests-readiness-title">
+        <h2 id="acm-requests-readiness-title">Launch readiness for hostel requests</h2>
+        <ul>
+          {REQUESTS_READINESS.map((item) => (
+            <li key={item.code}>{requestsMissing.has(item.code) ? `Not ready: ${item.missing}` : `Ready: ${item.ready}`}</li>
           ))}
         </ul>
       </section>

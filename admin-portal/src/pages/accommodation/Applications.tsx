@@ -17,6 +17,7 @@ const PAGE_SIZE = 25
 export const PAYMENT_STATES = [
   { value: '', label: 'Any payment state' },
   { value: 'NONE', label: 'No payment started' },
+  { value: 'INITIATED', label: 'Payment started' },
   { value: 'PENDING', label: 'Payment pending' },
   { value: 'SUCCESS', label: 'Payment received' },
   { value: 'FAILED', label: 'Payment failed' },

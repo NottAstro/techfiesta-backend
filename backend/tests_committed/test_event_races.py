@@ -648,7 +648,9 @@ def test_an_event_write_committing_first_refuses_the_exhibit_archive(monkeypatch
 
 
 def _open_with_prerequisite(admin: int):
-    prerequisite = new_event(admin)
+    # Deliberate change (4.6a1, ED-03): a prerequisite must be announced (PUBLISHED) before it opens.
+    prerequisite = ready_event(admin)
+    committed(lambda: _move(admin, prerequisite, "PUBLISHED"))
     event = ready_event(admin, eligibility={"prior_event_ids": [prerequisite]})
     committed(lambda: _move(admin, event, "PUBLISHED"))
     return event, prerequisite
@@ -657,7 +659,7 @@ def _open_with_prerequisite(admin: int):
 def _archive_event(admin: int, pk: int):
     return lambda: (
         service.archive_event(
-            pk, version=1, reason="Race", actor=_actor(admin), correlation_id=uuid.uuid4()
+            pk, version=version_of(pk), reason="Race", actor=_actor(admin), correlation_id=uuid.uuid4()
         ).pk
     )
 
@@ -679,7 +681,7 @@ def test_a_prerequisite_archive_committing_first_refuses_the_opening(monkeypatch
     assert RegisterableEvent.objects.get(pk=event).state == "PUBLISHED"
 
 
-def test_an_opening_committing_first_makes_the_prerequisite_archive_wait_and_then_succeed(
+def test_an_opening_committing_first_makes_the_prerequisite_archive_wait_and_then_be_refused(
     monkeypatch, observer
 ):
     admin = active_admin()
@@ -693,8 +695,11 @@ def test_an_opening_committing_first_makes_the_prerequisite_archive_wait_and_the
         name="lock_event_and_prerequisites",  # `first` holds the event and the prerequisite FOR SHARE
     )
     assert results["first"] == ("ok", "REGISTRATION_OPEN")
-    assert results["second"][0] == "ok"  # archiving a prerequisite of an open event stays allowed
-    assert RegisterableEvent.objects.get(pk=prerequisite).archived_at is not None
+    # Deliberate change (4.6a1, ED-03 (ii)): archiving a prerequisite of an event that has opened is refused
+    # once the opening committed (it used to stay allowed). Its other order (archive first) is the opening's
+    # readiness refusal, in tests_committed/test_registration_races.py.
+    assert results["second"][0] == "refused" and results["second"][2] == "VALIDATION_FAILED"
+    assert RegisterableEvent.objects.get(pk=prerequisite).archived_at is None
 
 
 # --- 11. A Coordinator's write against a demotion or suspension (E-32, H M-3) ---------------------

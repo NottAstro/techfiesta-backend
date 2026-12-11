@@ -12,6 +12,7 @@ urlpatterns = [
     path("api/", include("apps.redemption.urls")),  # redemption, stalls and inventory (4.12a)
     path("api/", include("apps.payments.urls")),  # payment initiation, detail and the gateway webhook (4.5)
     path("api/", include("apps.events.urls")),  # exhibits, events, schedule, staff, lifecycle (4.3)
+    path("api/", include("apps.registrations.urls")),  # checkout, orders, own registrations (4.6a1)
     path("api/", include("apps.predictions.urls")),  # prediction markets and stakes (4.10)
     path("api/", include("apps.content.urls")),  # sponsors, speakers, FAQ, images (4.2a)
     path("api/", include("apps.accounts.urls")),  # /api/auth/* (Task 7)
@@ -19,6 +20,7 @@ urlpatterns = [
     path("api/", include("apps.audit.urls")),  # audit reading (Task 13)
     path("api/", include("apps.notifications.urls")),  # email templates and the email log (4.7a)
     path("api/", include("apps.accommodation.urls")),  # hostel accommodation requests
+    path("api/", include("apps.accommodation.booking_urls")),  # the paid booking (4.13a)
     # Keep last: every unrouted /api/* path gets the NOT_FOUND envelope, whether DEBUG is on or off.
     re_path(r"^api/", core_views.unknown_api_path, name="api-not-found"),
 ]

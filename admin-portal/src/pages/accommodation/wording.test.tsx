@@ -44,11 +44,13 @@ describe('no refund wording', () => {
       `/accommodation/applications/${REF}`,
       {
         [`GET /api/admin/accommodation/applications/${REF}`]: detail(),
-        [`GET /api/admin/accommodation/applications/${REF}/welfare`]: { json: { ok: true, welfare: [{ account_id: 7, medical: { status: 'NONE', description: null }, accessibility: { status: 'DECLARED', description: 'Ground floor room' }, emergency_contact: { name: 'Parent', relationship: 'Mother', phone: '9000000002' } }] } },
+        [`POST /api/admin/accommodation/applications/${REF}/welfare`]: { json: { ok: true, welfare: [{ account_id: 7, medical: { status: 'NONE', description: null }, accessibility: { status: 'DECLARED', description: 'Ground floor room' }, emergency_contact: { name: 'Parent', relationship: 'Mother', phone: '9000000002' } }] } },
       },
       `Application ${REF}`,
     )
     await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+    await user.selectOptions(screen.getByLabelText('Purpose'), 'EMERGENCY')
+    await user.click(screen.getByRole('button', { name: 'Show' }))
     await screen.findByText('Ground floor room')
     await user.click(await screen.findByRole('button', { name: 'Reject application' }))
     await screen.findByRole('dialog')

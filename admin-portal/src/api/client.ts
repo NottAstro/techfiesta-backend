@@ -207,7 +207,7 @@ export async function request<T>(method: HttpMethod, path: string, body?: unknow
 
 export const api = {
   get: <T>(path: string, init?: CallInit) => request<T>('GET', path, undefined, undefined, init),
-  post: <T>(path: string, body?: unknown, headers?: Readonly<Record<string, string>>) => request<T>('POST', path, body, headers),
+  post: <T>(path: string, body?: unknown, headers?: Readonly<Record<string, string>>, init?: CallInit) => request<T>('POST', path, body, headers, init),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   /** DELETE with a JSON body (version and reason): Admin traffic never passes a CDN (slice 4.2a plan 6.1). */

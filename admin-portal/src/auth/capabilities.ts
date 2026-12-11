@@ -29,6 +29,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // Slice 4.4b (plan section 12): the Coins screens, for Admin and Coin Manager only.
   { label: 'Coins', to: '/coins', capability: 'VIEW_COIN_LEDGER' },
   { label: 'Coin requests', to: '/coins/requests', capability: 'ADJUST_COINS' },
+  // Slice 4.10 (plan section 12): the Admin's prediction markets (MANAGE_PREDICTIONS, Admin only: AT-PRD-13).
+  { label: 'Predictions', to: '/predictions', capability: 'MANAGE_PREDICTIONS' },
   // Slice 4.12a (plan 4.12 section 14): the stall screen (Vendor), Inventory and Vendors. The Vendors list is
   // readable with MANAGE_INVENTORY (GET) and writable with MANAGE_VENDORS (Admin only), as the API is.
   { label: 'Stall', to: '/stall', capability: 'OPERATE_STALL' },

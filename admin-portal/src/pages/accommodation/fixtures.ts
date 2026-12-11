@@ -19,6 +19,7 @@ export const fakeSettings = (over: Partial<AccommodationSettings> = {}): Accommo
   places_held: 12,
   active_gender_options: 2,
   booking_blockers: [],
+  requests_blockers: [],
   ...over,
 })
 

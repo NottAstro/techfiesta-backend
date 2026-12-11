@@ -46,6 +46,10 @@ SRS_2_4 = {
     Capability.VIEW_COIN_LEDGER: {ADMIN, COIN},  # "View any participant's coin history"
     Capability.ADJUST_COINS: {ADMIN, COIN},  # "Manual credit", "Manual debit", the request half of `A`
     Capability.APPROVE_COIN_ADJUSTMENTS: {ADMIN},  # the approval half of the two `A` rows
+    # Deliberate change (4.6a1 plan §14.3, §10): §2.4 "Register for an event" and "View registrations: own"
+    # (Participant only; 18 -> 20 capabilities, relative to the integration base).
+    Capability.REGISTER_FOR_EVENTS: {PART},
+    Capability.VIEW_OWN_REGISTRATIONS: {PART},
     # Deliberate change (4.12a plan section 13.2, 9): the §2.4 Redemption rows; 18 -> 22 capabilities.
     Capability.REDEEM_COINS: {PART},  # "Scan to redeem"
     Capability.OPERATE_STALL: {VENDOR},  # "Display stall QR"; "Manage inventory: S" (its own stall)
@@ -54,6 +58,9 @@ SRS_2_4 = {
     # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
     Capability.REQUEST_ACCOMMODATION: {PART},
     Capability.MANAGE_ACCOMMODATION: {ADMIN},
+    # Deliberate change (4.13a plan section 9): the paid booking's participant capability, beside PR #4's
+    # `REQUEST_ACCOMMODATION`, so the intake-mode switch can never let one flow's permission open the other.
+    Capability.APPLY_ACCOMMODATION: {PART},
     # Deliberate change (4.5 plan section 12.2, section 8): a participant pays for their own order; staff
     # never.
     Capability.MAKE_PAYMENTS: {PART},

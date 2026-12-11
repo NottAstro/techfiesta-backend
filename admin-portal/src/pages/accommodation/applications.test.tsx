@@ -35,7 +35,7 @@ describe('navigation', () => {
 })
 
 describe('section landing page and sub-navigation', () => {
-  it('lists the four sub-pages, with one Accommodation item in the main navigation', async () => {
+  it('lists the sub-pages, with one Accommodation item in the main navigation', async () => {
     await open('/accommodation', {}, 'Accommodation')
     const main = screen.getByRole('navigation', { name: 'Main' })
     expect(within(main).getAllByRole('link', { name: /Accommodation|Hostel requests/ }).map((a) => a.textContent)).toEqual(['Accommodation'])
@@ -46,6 +46,7 @@ describe('section landing page and sub-navigation', () => {
       ['Booking applications', '/accommodation/applications'],
       ['Settings', '/accommodation/settings'],
       ['Gender options', '/accommodation/gender-options'],
+      ['Emergency lookup', '/accommodation/welfare'],
     ])
   })
 
@@ -259,8 +260,38 @@ describe('application detail', () => {
     expect(screen.queryByRole('button', { name: 'Confirm application' })).not.toBeInTheDocument()
   })
 
+  // Asks for the welfare information the way the screen requires: a purpose, a note, then Show.
+  async function reveal(user: ReturnType<typeof userEvent.setup>, purpose = 'EMERGENCY', note = 'Student unwell') {
+    await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+    await user.selectOptions(screen.getByLabelText('Purpose'), purpose)
+    if (note !== '') await user.type(screen.getByLabelText('Note (optional)'), note)
+    await user.click(screen.getByRole('button', { name: 'Show' }))
+  }
+
   describe('welfare information', () => {
-    const WELFARE = `GET /api/admin/accommodation/applications/${REF}/welfare`
+    it('asks for a purpose before anything is requested, says the view is logged, and sends purpose and note', async () => {
+      const { user, calls } = await open(PATH, { [URL]: detail(), [WELFARE]: { json: body } }, HEAD)
+      await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+      expect(screen.getByText(/recorded in the audit log: who looked/)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Show' }))
+      expect(screen.getByLabelText('Purpose')).toHaveAccessibleDescription(/Choose why you are looking/)
+      expect(calls.some((c) => c.path.endsWith('/welfare'))).toBe(false)
+      await user.selectOptions(screen.getByLabelText('Purpose'), 'ACCOMMODATION_OPERATIONS')
+      await user.type(screen.getByLabelText('Note (optional)'), '  room allocation ')
+      await user.click(screen.getByRole('button', { name: 'Show' }))
+      await screen.findByText('Asthma, carries an inhaler')
+      const post = calls.find((c) => c.path.endsWith('/welfare'))
+      expect(post?.body).toEqual({ purpose: 'ACCOMMODATION_OPERATIONS', note: 'room allocation' })
+      expect(post?.headers.get('X-CSRFToken')).toBe('tok')
+    })
+
+    it('shows a server error on the purpose field', async () => {
+      const { user } = await open(PATH, { [URL]: detail(), [WELFARE]: { status: 400, json: envelope('VALIDATION_FAILED', 'Invalid.', { purpose: 'Choose a valid purpose.' }) } }, HEAD)
+      await reveal(user)
+      await waitFor(() => expect(screen.getByLabelText('Purpose')).toHaveAccessibleDescription(/Choose a valid purpose\./))
+    })
+
+    const WELFARE = `POST /api/admin/accommodation/applications/${REF}/welfare`
     const body = { ok: true, welfare: [
       { account_id: 7, medical: { status: 'DECLARED', description: 'Asthma, carries an inhaler' }, accessibility: { status: 'NONE', description: null }, emergency_contact: { name: 'Meera Rao', relationship: 'Mother', phone: '9000000002' } },
       { account_id: 8, medical: { status: 'NONE', description: null }, accessibility: { status: 'DECLARED', description: 'Ground floor room' }, emergency_contact: { name: 'Dev Nair', relationship: 'Father', phone: '9000000003' } },
@@ -270,28 +301,28 @@ describe('application detail', () => {
       const { calls } = await open(PATH, { [URL]: detail() }, HEAD)
       await screen.findByText('Bela Nair')
       expect(screen.getByRole('button', { name: 'Show welfare information' })).toBeInTheDocument()
-      expect(screen.getByText(/Showing them is recorded in the audit log/)).toBeInTheDocument()
+      expect(screen.getByText(/every time is recorded in the audit log/)).toBeInTheDocument()
       expect(calls.some((c) => c.path.endsWith('/welfare'))).toBe(false)
       expect(screen.queryByText('Asthma, carries an inhaler')).not.toBeInTheDocument()
     })
 
     it('shows the data only after the action, then hides and drops it; each show calls the audited endpoint again', async () => {
       const { user, calls } = await open(PATH, { [URL]: detail(), [WELFARE]: { json: body } }, HEAD)
-      await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+      await reveal(user)
       expect(await screen.findByText('Asthma, carries an inhaler')).toBeInTheDocument()
       expect(screen.getByText('Ground floor room')).toBeInTheDocument()
       expect(screen.getByText('Meera Rao (Mother), 9000000002')).toBeInTheDocument()
-      expect(calls.filter((c) => c.path.endsWith('/welfare')).map((c) => c.method)).toEqual(['GET'])
+      expect(calls.filter((c) => c.path.endsWith('/welfare')).map((c) => c.method)).toEqual(['POST'])
       await user.click(screen.getByRole('button', { name: 'Hide welfare information' }))
       expect(screen.queryByText('Asthma, carries an inhaler')).not.toBeInTheDocument()
-      await user.click(screen.getByRole('button', { name: 'Show welfare information' }))
+      await reveal(user)
       await screen.findByText('Asthma, carries an inhaler')
       expect(calls.filter((c) => c.path.endsWith('/welfare'))).toHaveLength(2)
     })
 
     it('never writes the data to web storage', async () => {
       const { user } = await open(PATH, { [URL]: detail(), [WELFARE]: { json: body } }, HEAD)
-      await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+      await reveal(user)
       await screen.findByText('Asthma, carries an inhaler')
       for (const store of [window.localStorage, window.sessionStorage]) {
         expect(JSON.stringify({ ...store })).not.toMatch(/Asthma|9000000002/)
@@ -300,9 +331,9 @@ describe('application detail', () => {
 
     it('shows a server refusal and offers the action again', async () => {
       const { user } = await open(PATH, { [URL]: detail(), [WELFARE]: { status: 403, json: envelope('FORBIDDEN', 'You do not have access to this.') } }, HEAD)
-      await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+      await reveal(user)
       expect(await screen.findByText('You do not have access to this.')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Show welfare information' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Show' })).toBeInTheDocument()
     })
   })
 
@@ -314,7 +345,7 @@ describe('application detail', () => {
       'GET /api/auth/me': meAs('ADMIN'),
       [`GET /api/admin/accommodation/applications/${A}`]: { json: { ok: true, application: fakeDetail(A) } },
       [`GET /api/admin/accommodation/applications/${B}`]: { json: { ok: true, application: fakeDetail(B, { people, applicant: { id: 9, full_name: 'Ravi Das', unique_user_id: null } }) } },
-      [`GET /api/admin/accommodation/applications/${A}/welfare`]: {
+      [`POST /api/admin/accommodation/applications/${A}/welfare`]: {
         json: { ok: true, welfare: [{ account_id: 7, medical: { status: 'DECLARED', description: 'Only A has this' }, accessibility: { status: 'NONE', description: null }, emergency_contact: { name: 'X', relationship: 'Y', phone: '9000000002' } }] },
       },
       [`POST /api/admin/accommodation/applications/${B}/reject`]: { json: { ok: true } },
@@ -339,7 +370,7 @@ describe('application detail', () => {
       </MemoryRouter>,
     )
     await screen.findByRole('heading', { level: 1, name: `Application ${A}` })
-    await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+    await reveal(user)
     await screen.findByText('Only A has this')
     await user.click(screen.getByRole('button', { name: 'Jump to B' }))
     await screen.findByRole('heading', { level: 1, name: `Application ${B}` })
@@ -352,17 +383,18 @@ describe('application detail', () => {
     await user.type(within(dialog).getByLabelText('Reason'), 'grounds')
     await user.click(within(dialog).getByRole('button', { name: 'Reject application' }))
     await screen.findByText('Application rejected.')
-    expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([`/api/admin/accommodation/applications/${B}/reject`])
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([`/api/admin/accommodation/applications/${A}/welfare`, `/api/admin/accommodation/applications/${B}/reject`])
   })
 
   it('requests the audited welfare data with cache: no-store, and other reads without a cache setting', async () => {
     const { user, fetchStub } = await open(
       PATH,
-      { [URL]: detail(), [`GET /api/admin/accommodation/applications/${REF}/welfare`]: { json: { ok: true, welfare: [] } } },
+      { [URL]: detail(), [`POST /api/admin/accommodation/applications/${REF}/welfare`]: { json: { ok: true, welfare: [] } } },
       HEAD,
     )
-    await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+    await reveal(user)
     await waitFor(() => expect(fetchStub.mock.calls.some(([u]) => String(u).endsWith('/welfare'))).toBe(true))
+    expect((fetchStub.mock.calls.find(([u]) => String(u).endsWith('/welfare'))?.[1] as RequestInit).method).toBe('POST')
     const init = (suffix: string) => fetchStub.mock.calls.find(([u]) => String(u).endsWith(suffix))?.[1] as RequestInit
     expect(init('/welfare').cache).toBe('no-store')
     expect(init(`/applications/${REF}`).cache).toBeUndefined()

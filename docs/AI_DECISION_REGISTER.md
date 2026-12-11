@@ -256,3 +256,59 @@ Full design: `docs/phase-4/4.13-ACCOMMODATION-PRODUCT-DESIGN.md`. SRS §12 gover
 |---|---|---|
 | ED-C14 | Institutional privacy approval and the retention period for accommodation welfare data (ED-33) | BOOKING cannot open until an Admin records both |
 | ED-C15 | Approval to open accommodation intake (the owner intends BOOKING) | `intake_mode` defaults to `CLOSED` |
+
+### ED-35 — Admin Portal access policy (OWNER REQUIREMENT, 11 December 17:30)
+
+- **Owner requirement (binding):**
+  - The Admin Portal is used only by the **President and Vice President of NMIMS TechFiesta**. Credentials are issued only to these two people.
+  - There are no other administrator accounts, no shared accounts, and no portal access for Tech Heads, Convenors, volunteers or Hostel Wardens.
+  - Student medical, accessibility, gender and emergency-contact information is accessible only to these two.
+  - A Hostel Warden who needs information for an emergency or a hostel operation receives it directly from the President or Vice President, never through system access.
+- **Already in force (verified in code, 11 December):**
+  - Every Admin capability is enforced server-side (`apps/access/capabilities.py`, DRF permission classes, the URL walk and route-registry tests).
+  - `MANAGE_ACCOMMODATION`, which gates every accommodation record including gender and the ED-33 welfare data, is held by the ADMIN role only (FR-ACM-9).
+- **Gap fixed:**
+  - Nothing limited the number of Admin accounts: an Admin could create, promote or reinstate a third.
+  - **SD-121:** at most **two** non-suspended Admin accounts (a code constant, not an Admin setting), enforced under the Admin-set lock on create, promote and reinstate.
+  - Branch `wip/admin-access-policy`.
+- **Welfare access controls (ED-33 amended):**
+  - Every Admin read states a purpose (`EMERGENCY` or `ACCOMMODATION_OPERATIONS`, plus a note) and is audited.
+  - An emergency lookup returns one person per call, rate-limited, with no export.
+  - A **disclosure record** notes when the President or VP shares information with a Warden outside the system (ids, purpose and recipient description only).
+- **Independent security review:** commissioned, covering server-side enforcement on every Admin route, sensitive-data exposure and IDOR.
+- **Class:** owner requirement; the cap and the access controls are Class A implementations of it.
+
+| ID | Decision needed | Interim (built) |
+|---|---|---|
+| ED-C16 | SRS staff roles other than Admin (Coin Manager, Event Coordinator, Volunteer, SideQuest Manager, Vendor) remain in the code because SRS workflows depend on them, for example a Vendor confirming a redemption at its stall. Under ED-35 no credentials are issued for them. Does the President or VP operate those workflows themselves, or will specific vendor or coordinator credentials be authorised later? | No code change. Those roles exist, but accounts are created only by an Admin, so none exist unless the President or VP creates them |
+
+**ED-C16 — DECIDED by the owner, 11 December 17:33: APPROVED WITH RESTRICTIONS (binding).**
+
+1. Only the President and Vice President (Admin) access the full Admin Portal.
+2. Vendor, Event Coordinator, Volunteer, Coin Manager and SideQuest Manager accounts may exist only for their own operational duties.
+3. Each has individual credentials and strictly least-privilege, role-based access.
+4. A Vendor reaches only its assigned stall's redemption operations.
+5. An Event Coordinator reaches only its assigned events' operational functions.
+6. A Volunteer reaches only explicitly assigned tasks.
+7. A Coin Manager or SideQuest Manager reaches only their own module's workflows.
+8. No staff account ever gets full Admin Portal access or any student medical, accessibility, gender or emergency-contact data.
+9. No staff role creates, promotes, reinstates or modifies any account. The President and Vice President have exclusive control of staff accounts.
+10. Every sensitive action is audited, and unauthorised API access is denied server-side.
+
+**Implementation:**
+- **SD-122:** OD-11's Coordinator-managed Volunteers are withdrawn. `MANAGE_VOLUNTEERS` becomes Admin only, and every account route refuses a Coordinator server-side (branch `wip/admin-access-policy`).
+- **Verification:** items 4–7 are checked by the independent security review against the existing scoping (redemption stall ownership, event coordinator scope, module capabilities), and any gap is fixed with the smallest change.
+- **Unchanged:** PROCTOR permission grants by SideQuest Managers and Event Coordinators (FR-RBAC-8) are permission grants, not account actions, and stay as the SRS states.
+
+**ED-C17 — DECIDED by the owner, 11 December 17:38: PROCTOR permission management is Admin-only (binding).**
+- Only the President and Vice President (Admin) may grant, revoke or modify the PROCTOR permission of other users. SideQuest Managers, Event Coordinators and every other staff role may not.
+- Enforced server-side: `GRANT_PROCTOR` becomes Admin-only, and the grant and revoke services refuse non-Admins before any write.
+- Every grant and revocation is audited with the acting Admin, the affected user, the time and a reason.
+- Tests cover every staff role being refused.
+- SideQuest Managers keep their own SideQuest operational workflows (none are built yet).
+- Supersedes the FR-RBAC-8 delegation (OD-31, committee C-1..C-8) as SD-123 (branch `wip/admin-access-policy`).
+- The CADO log's offline-emergency-copy question, provisionally numbered ED-C17 there, is renumbered **ED-C18**: whether any offline copy of welfare data is allowed (default: no).
+
+| ID | Decision needed | Recommendation | Interim |
+|---|---|---|---|
+| ED-C19 | Team confirmation rule (4.6c1 review H-1). The plan's B-1 lets the system confirm a "ready" team and then stops the leader changing a CONFIRMED team before roster lock. FR-TEAM-41 lets a leader change the team until lock, and FR-TEAM-43 says every pending registration becomes VOID at lock. B-1 is a business-rule deviation, not a technical reading | Keep the SRS: a team stays changeable until roster lock, and anything not complete at lock becomes VOID. Do not add an early "confirmed and frozen" state unless the owner wants one | 4.6c1 is not started. The answer is needed before its CP-3 |

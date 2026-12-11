@@ -223,6 +223,24 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "actor_type": FIXED,
         "reason": FREE,
     },
+    # 4.6a1 (deliberate addition, plan section 14.3): the registration records. Every text column is a
+    # reference, a state, a code or a format-checked key (CHECK constraints); none holds free text.
+    "registrations.RegistrationOrder": {
+        "ref": FIXED,
+        "state": FIXED,
+        "request_key": FIXED,
+        "request_hash": FIXED,
+    },
+    "registrations.CapacityReservation": {"state": FIXED, "release_reason": FIXED},
+    "registrations.Registration": {"ref": FIXED, "state": FIXED, "void_reason": FIXED},
+    "registrations.OrderLineItem": {"participation_mode": FIXED},
+    "registrations.OrderPayment": {"target_type": FIXED},  # the order-payment link (a CHECK fixes it)
+    "registrations.OrderStateChange": {
+        "from_state": FIXED,
+        "to_state": FIXED,
+        "cause": FIXED,
+        "actor_type": FIXED,
+    },
     "ledger.Hold": {"ref": FIXED, "kind": FIXED, "state": FIXED, "source_type": FIXED, "source_id": FIXED},
     # 4.4b (deliberate addition, plan section 11.3): the two request tables. References, kinds, directions,
     # states, the role at request, the Idempotency-Key and its hash are fixed-vocabulary or format-checked
@@ -341,6 +359,44 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     },
     "predictions.Outcome": {"label": FREE},
     "predictions.Stake": {"ref": FIXED, "state": FIXED, "request_key": FIXED, "request_hash": FIXED},
+    # 4.13a (deliberate addition, plan section 13.3; TD-38 pattern): the accommodation tables. References,
+    # states,
+    # codes, kinds and answers are fixed-vocabulary or format-checked values; labels, instructions, reasons
+    # and
+    # the welfare declaration (names, relationships, numbers, descriptions) are free text. PR #4's hostel
+    # request joins the sweep with the app.
+    "accommodation.HostelRequest": {
+        "gender": FIXED,
+        "room_type": FIXED,
+        "arrival": FIXED,
+        "travel_mode": FIXED,
+        "travelling_from": FREE,
+        "emergency_name": FREE,
+        "emergency_relation": FREE,
+        "emergency_phone": FREE,
+        "food": FIXED,
+        "medical": FREE,
+        "accessibility": FREE,
+        "roommates": FREE,
+        "status": FIXED,
+        "decision_note": FREE,
+    },
+    "accommodation.Settings": {"intake_mode": FIXED, "instructions": FREE, "privacy_approval_ref": FREE},
+    "accommodation.GenderOption": {"code": FIXED, "label": FREE},
+    "accommodation.ParticipantGender": {"source": FIXED},
+    "accommodation.AccommodationPreference": {"answer": FIXED},
+    "accommodation.Application": {"ref": FIXED, "state": FIXED, "rejection_reason": FREE},
+    "accommodation.Occupant": {"gender_code": FIXED, "identity_kind": FIXED},
+    "accommodation.ApplicationPayment": {"target_type": FIXED},
+    "accommodation.OccupantWelfare": {
+        "medical_status": FIXED,
+        "medical_description": FREE,
+        "accessibility_status": FIXED,
+        "accessibility_description": FREE,
+        "contact_name": FREE,
+        "contact_relationship": FREE,
+        "contact_phone": FREE,
+    },
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".
 # 4.4a (plan §12.2): so does "ledger".
@@ -354,10 +410,12 @@ PROJECT_APP_LABELS = (
     "access",
     "notifications",
     "ledger",
+    "registrations",
     "redemption",  # 4.12a (plan section 13.2)
     "payments",
     "idempotency",
     "predictions",
+    "accommodation",  # 4.13a (plan section 13.3)
 )
 LABEL_COLUMN = {"audit.AuditLog": "action", "notifications.EmailLog": "template"}  # row label in a report
 

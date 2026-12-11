@@ -307,11 +307,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the eight templates (OD-42 added email_changed), password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 8 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the eleven templates (OD-42 added email_changed, 4.13a three accommodation emails), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 11 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 8 templates, password_changed SECURITY",
+        "200, 11 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -742,6 +742,10 @@ def main() -> int:
     check("  the market is OPEN", market.get("state") == "OPEN", 200, opened, "OPEN")
     status, listed = coin_user.call("GET", "/predictions/markets")
     check("the participant sees the open market (FR-PRD-21)", status == 200 and market_ref in [row.get("id") for row in listed.get("results", [])], status, listed, "200, the market listed")
+    # Integration (11 December): earlier sections (4.12a redemption) also spend this participant's coins, so
+    # the stake checks are relative to the balance read just before staking.
+    _, pre = coin_user.call("GET", "/coins/balance")
+    pre_conf, pre_held = pre.get("confirmed_balance"), pre.get("active_holds")
     stake_key = f"walk-stake-{run}"
     stake_body = {"outcome": 1, "amount": 30, "basis_version": market.get("basis_version")}
     status, staked, _ = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", stake_body, headers={"Idempotency-Key": stake_key})
@@ -749,7 +753,7 @@ def main() -> int:
     status, again, _ = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", stake_body, headers={"Idempotency-Key": stake_key})
     check("the same key and body replays the stake: 201, replayed true, one stake only", status == 201 and again.get("replayed") is True and again.get("stake", {}).get("id") == staked.get("stake", {}).get("id"), status, again, "201 replayed")
     status, balance = coin_user.call("GET", "/coins/balance")
-    check("the stake holds 30 coins: confirmed 200, held 30, available 170", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds"), balance.get("available_balance")) == (200, 30, 170), status, balance, "200, 200/30/170")
+    check("the stake holds 30 coins: confirmed unchanged, held +30, available -30", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds"), balance.get("available_balance")) == (pre_conf, pre_held + 30, pre_conf - pre_held - 30), status, balance, f"200, {pre_conf}/{pre_held + 30}/{pre_conf - pre_held - 30}")
     expect("the participant cannot stake again with a stale basis version: 409", coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", {**stake_body, "basis_version": 99}, headers={"Idempotency-Key": f"walk-stale-{run}"})[:2], 409)
     closed = expect("Admin closes the market with a reason: 200", admin.call("POST", f"/admin/predictions/markets/{market_ref}/close", {"revision": market.get("revision"), "reason": "Runtime walk: closing"}), 200)
     market = closed.get("market", {})
@@ -768,7 +772,7 @@ def main() -> int:
         time.sleep(1)
     check("the worker applies the void: the market reaches VOIDED", final_state == "VOIDED", status, detail, "VOIDED")
     status, balance = coin_user.call("GET", "/coins/balance")
-    check("the stake came back in full: confirmed 200, held 0 (AT-PRD-09)", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds")) == (200, 0), status, balance, "200, 200/0")
+    check("the stake came back in full: confirmed and held as before the stake (AT-PRD-09)", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds")) == (pre_conf, pre_held), status, balance, f"200, {pre_conf}/{pre_held}")
     status, mine = coin_user.call("GET", "/predictions/mine?state=settled")
     check("the stake reads RETURNED in the participant's own list (FR-PRD-21)", status == 200 and [r.get("state") for r in mine.get("results", [])] == ["RETURNED"], status, mine, "200, RETURNED")
     coin_user.call("POST", "/auth/logout")
@@ -801,6 +805,55 @@ def main() -> int:
         detail,
         "list without it, detail 404",
     )
+
+    print("== registration checkout: validate, submit once, replay, read, the feed and the Admin counters (slice 4.6a1)")
+    paid_slug = f"walk-paid-{run}"
+    body = expect(
+        "Admin creates a paid event with a capacity of 5: 201",
+        admin.call(
+            "POST",
+            "/admin/events",
+            {
+                "title": "Walk Paid Event",
+                "slug": paid_slug,
+                "category_id": category_id,
+                "fee_type": "PAID",
+                "fee_amount": 25000,
+                "capacity_limit": 5,
+                "registration_opens_at": later(-0.02),
+                "registration_closes_at": later(5),
+            },
+        ),
+        201,
+    )
+    paid = body.get("event", {})
+    for target, expected_state in (("PUBLISHED", "DRAFT"), ("REGISTRATION_OPEN", "PUBLISHED")):
+        expect(
+            f"Admin moves the paid event to {target}: 200",
+            admin.call("POST", f"/admin/events/{paid.get('id')}/transition", {"to": target, "expected_state": expected_state, "reason": "Runtime walk"}),
+            200,
+        )
+    expect("the participant signs in for the checkout: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
+    selection = {"events": [{"event": paid_slug}], "expected_total_amount": 25000}
+    status, dry = coin_user.call("POST", "/registrations/validate", {"events": [{"event": paid_slug}]})
+    check("participant validates the selection: 200, allowed, total 25000, 5 places", status == 200 and dry.get("checkout_allowed") is True and dry.get("total_amount") == 25000 and dry["line_items"][0].get("places_remaining") == 5, status, dry, "200 allowed 25000")
+    expect("submit without an Idempotency-Key: 400 on the key", coin_user.call("POST", "/registrations", selection), 400, "VALIDATION_FAILED")
+    key = f"walk-key-{run}-0001"
+    status, created, _ = coin_user.call_full("POST", "/registrations", selection, headers={"Idempotency-Key": key})
+    order = created.get("order", {})
+    check("participant submits: 201, AWAITING_PAYMENT, no payment yet, one PENDING_PAYMENT registration", status == 201 and order.get("state") == "AWAITING_PAYMENT" and order.get("payment") is None and order["line_items"][0].get("registration_state") == "PENDING_PAYMENT" and created.get("replayed") is False, status, created, "201 order")
+    status, again, _ = coin_user.call_full("POST", "/registrations", selection, headers={"Idempotency-Key": key})
+    check("the same key and body replays the same order: 201, replayed true", status == 201 and again.get("replayed") is True and again.get("order") == order, status, again, "201 replayed")
+    status, blocked, _ = coin_user.call_full("POST", "/registrations", selection, headers={"Idempotency-Key": f"walk-key-{run}-0002"})
+    check("a second key for the same event: 409 CHECKOUT_BLOCKED DUPLICATE_REGISTRATION, with blocking", status == 409 and blocked.get("code") == "CHECKOUT_BLOCKED" and blocked["blocking"][0].get("code") == "DUPLICATE_REGISTRATION", status, blocked, "409 blocked")
+    status, detail = coin_user.call("GET", f"/orders/{order.get('order_id')}")
+    check("the order detail has its history and the child states", status == 200 and detail["order"]["state_history"][0]["to"] == "AWAITING_PAYMENT", status, detail, "200 history")
+    expect("an unknown order ref answers 404", coin_user.call("GET", "/orders/OR-ZZZZZZZZ"), 404, "NOT_FOUND")
+    status, feed = public.call("GET", f"/events/{paid_slug}")
+    check("the public feed shows one place fewer (4 of 5) and the option fields", status == 200 and feed["event"]["places_remaining"] == 4 and feed["event"]["options"] == [], status, feed, "200 4 left")
+    status, staff_view = admin.call("GET", f"/admin/events/{paid.get('id')}")
+    check("the Admin event shows places_reserved = 1", status == 200 and staff_view["event"].get("places_reserved") == 1, status, staff_view, "reserved 1")
+    expect("a staff account cannot submit: 403 FORBIDDEN", admin.call("POST", "/registrations/validate", selection), 403, "FORBIDDEN")
 
     print("== content: sponsors, logo, FAQ and public caching (slice 4.2a)")
     anonymous = Client(args.base, "public")
@@ -944,7 +997,7 @@ def main() -> int:
     expect("the participant signs in again for the payment routes: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
     for target_type in ("REGISTRATION_ORDER", "TOPUP", "ACCOMMODATION_APPLICATION"):
         expect(
-            f"POST /api/payments/initiate for {target_type} with no payable registered: 404",
+            f"POST /api/payments/initiate for {target_type} with an unknown ref: 404",
             coin_user.call_full("POST", "/payments/initiate", {"target_type": target_type, "target_id": "OR-ABCD1234"}, headers={"Idempotency-Key": "walk-key-000001"})[:2],
             404,
             "NOT_FOUND",
@@ -960,6 +1013,57 @@ def main() -> int:
         admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: payment timeout", "payment_pending_timeout_minutes": 45}),
         200,
     )
+
+    # Slice 4.13a (accommodation booking): applications stay CLOSED until an Admin sets every value; BOOKING cannot
+    # open without them (ED-34, ED-33 launch gate, ED-C5). Test-only values below (SD-13).
+    print("== accommodation booking (4.13a)")
+    status, body = coin_user.call("GET", "/accommodation/config")
+    check("config answers CLOSED by default", status == 200 and body.get("accommodation", {}).get("intake_mode") == "CLOSED" and body["accommodation"]["open"] is False, status, body, "CLOSED")
+    expect("a participant on an Admin accommodation route: 403", coin_user.call("GET", "/admin/accommodation/settings"), 403, "FORBIDDEN")
+    status, acc = admin.call("GET", "/admin/accommodation/settings")
+    check("Admin settings: CLOSED with every blocker", status == 200 and acc["settings"]["intake_mode"] == "CLOSED" and "NO_GENDER_OPTIONS" in acc["settings"]["booking_blockers"], status, acc, "CLOSED + blockers")
+    expect("BOOKING is refused while blockers remain: 409", admin.call("PATCH", "/admin/accommodation/settings", {"version": acc["settings"]["version"], "reason": "Runtime walk: too early", "intake_mode": "BOOKING"}), 409, "VALIDATION_FAILED")
+    expect("Admin adds a test-only gender option: 201", admin.call("POST", "/admin/accommodation/gender-options", {"code": "WALK_G1", "label": "Walk option one", "display_order": 1}), 201)
+    status, done = admin.call(
+        "PATCH",
+        "/admin/accommodation/settings",
+        {
+            "version": acc["settings"]["version"],
+            "reason": "Runtime walk: test values",
+            "charge_per_person_paise": 100000,
+            "first_night": "2027-02-18",
+            "last_night": "2027-02-20",
+            "opens_at": "2026-01-01T00:00:00+05:30",
+            "closes_at": "2099-01-01T00:00:00+05:30",
+            "capacity": 5,
+            "privacy_approval_ref": "WALK-APPROVAL",
+            "welfare_retention_days": 30,
+            "nmims_eligible": False,
+        },
+    )
+    check("Admin sets the institutional test values: 200, no blockers", status == 200 and done["settings"]["booking_blockers"] == [], status, done, "200 []")
+    expect("Admin opens BOOKING: 200", admin.call("PATCH", "/admin/accommodation/settings", {"version": done["settings"]["version"], "reason": "Runtime walk: open", "intake_mode": "BOOKING"}), 200)
+    welfare = {"medical": {"status": "NONE", "description": None}, "accessibility": {"status": "NONE", "description": None}, "emergency_contact": {"name": "Walk Contact", "relationship": "Parent", "phone": "9123456780"}}
+    application = {"others": [], "applicant": {"welfare": welfare}, "gender": "WALK_G1", "arrival_date": "2027-02-18", "departure_date": "2027-02-21", "expected_total_paise": 100000, "consent": True, "terms_accepted": True, "notice_version": 1, "welfare_attestation": True}
+    expect("an NMIMS participant is not eligible while NMIMS eligibility is off: 409 ELIGIBILITY_FAILED", coin_user.call_full("POST", "/accommodation/applications", application, headers={"Idempotency-Key": f"walk-acc-{run}-0"})[:2], 409, "ELIGIBILITY_FAILED")
+    status, current = admin.call("GET", "/admin/accommodation/settings")
+    expect("Admin allows NMIMS participants: 200", admin.call("PATCH", "/admin/accommodation/settings", {"version": current["settings"]["version"], "reason": "Runtime walk: NMIMS eligible", "nmims_eligible": True}), 200)
+    expect("a submission without an Idempotency-Key: 400", coin_user.call("POST", "/accommodation/applications", application), 400, "VALIDATION_FAILED")
+    status, created, _ = coin_user.call_full("POST", "/accommodation/applications", application, headers={"Idempotency-Key": f"walk-acc-{run}-1"})
+    ref = created.get("application", {}).get("ref", "")
+    check("POST /accommodation/applications: 201 SUBMITTED, total 100000 computed by the server", status == 201 and created["application"]["state"] == "SUBMITTED" and created["application"]["total_paise"] == 100000, status, created, "201 SUBMITTED")
+    status, again, _ = coin_user.call_full("POST", "/accommodation/applications", application, headers={"Idempotency-Key": f"walk-acc-{run}-1"})
+    check("the same key and body replays: 200 replayed", status == 200 and again.get("replayed") is True and again["application"]["ref"] == ref, status, again, "200 replayed")
+    status, mine = coin_user.call("GET", "/accommodation/me")
+    check("GET /accommodation/me: AWAITING_PAYMENT, no gender in the body", status == 200 and mine["accommodation"]["state"] == "AWAITING_PAYMENT" and "WALK_G1" not in json.dumps(mine), status, mine, "AWAITING_PAYMENT")
+    status, detail = admin.call("GET", f"/admin/accommodation/applications/{ref}")
+    check("Admin detail shows the group gender and no welfare", status == 200 and detail["application"]["gender"]["code"] == "WALK_G1" and "Walk Contact" not in json.dumps(detail), status, detail, "gender, no welfare")
+    expect("Admin welfare read without a purpose: 400", admin.call("POST", f"/admin/accommodation/applications/{ref}/welfare", {}), 400, "VALIDATION_FAILED")
+    status, read = admin.call("POST", f"/admin/accommodation/applications/{ref}/welfare", {"purpose": "ACCOMMODATION_OPERATIONS", "note": "walk"})
+    check("Admin welfare read with a purpose: 200, the declaration", status == 200 and read["welfare"][0]["emergency_contact"]["name"] == "Walk Contact", status, read, "200 welfare")
+    expect("Admin rejecting an unpaid application: 409 (no payment, no decision)", admin.call("POST", f"/admin/accommodation/applications/{ref}/reject", {"reason": "Runtime walk: not paid"}), 409, "VALIDATION_FAILED")
+    expect("confirming an unpaid application: 409 (only a verified payment confirms)", admin.call("POST", f"/admin/accommodation/applications/{ref}/confirm", {}), 409, "VALIDATION_FAILED")
+    expect("the participant cannot cancel or refund: no such route (404)", coin_user.call("POST", f"/accommodation/applications/{ref}/refund", {}), 404, "NOT_FOUND")
 
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
     return 1 if FAILURES else 0
