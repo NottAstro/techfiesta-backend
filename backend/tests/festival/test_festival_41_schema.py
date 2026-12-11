@@ -40,7 +40,8 @@ def test_s_1_the_positive_check_covers_exactly_the_integer_settings():
     )
     assert set(re.findall(r"\(?\"?([a-z_]+)\"? > 0", definition)) == set(SETTING_FIELDS)
     # Deliberate change (4.2a plan §12.1, CS-9): 19 + 3 public-read limits; (4.4a plan §12.2, LG-13): + 1 = 23
-    assert len(SETTING_FIELDS) == 23
+    # (4.6a1 plan §14.3, CK-13): + 1 = 24
+    assert len(SETTING_FIELDS) == 24
     assert not re.search(r"festival_|provisional|social|contact", definition)
 
 

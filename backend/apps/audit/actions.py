@@ -75,6 +75,14 @@ class AuditAction(StrEnum):
     COINS_REVERSAL_REJECTED = "coins.reversal_rejected"
     COINS_REVERSAL_CANCELLED = "coins.reversal_cancelled"
 
+    # Registration (FR-AUD-1 "Registration: Creation"; 4.6a1 CK-21, SD-88): an order, its registrations
+    # and the
+    # lapse of an unpaid hold. The expiry rows are SYSTEM's and carry the fixed reason below.
+    REGISTRATION_ORDER_CREATED = "registration.order_created"
+    REGISTRATION_CREATED = "registration.created"
+    REGISTRATION_ORDER_EXPIRED = "registration.order_expired"
+    REGISTRATION_VOIDED = "registration.voided"
+
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
     CORRECTION = "audit.correction"
@@ -93,6 +101,8 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.EVENT_STATE_CHANGED,  # 4.3, SD-106 (6): every lifecycle transition needs a reason
         AuditAction.EMAIL_TEMPLATE_CHANGED,  # 4.7a, ET-12: every template edit or reset needs a reason
         AuditAction.CORRECTION,
+        AuditAction.REGISTRATION_ORDER_EXPIRED,  # 4.6a1 CK-21: "The unpaid registration hold lapsed."
+        AuditAction.REGISTRATION_VOIDED,
         # 4.4b (AJ-17): the requester's reason, and the reason of a rejection or a cancellation. An approval
         # note is optional.
         AuditAction.COINS_ADJUSTMENT_REQUESTED,

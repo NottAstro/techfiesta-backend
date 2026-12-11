@@ -66,6 +66,8 @@ TB54 = {  # the seeded version-1 values (festival.0001)
     "public_read_window_minutes": 1,
     # Deliberate change (4.4a plan §12.2, LG-13): festival.0004 gives the existing row the column default.
     "redemption_hold_expiry_minutes": 10,
+    # Deliberate change (4.6a1 plan §14.3, CK-13): festival.0006 gives the existing row the column default.
+    "registration_hold_minutes": 20,
 }
 # 4.1 S-2: the keys a snapshot gains beyond the 19 integers, at their defaults (nothing configured yet).
 DEFAULT_FESTIVAL_SNAPSHOT = {
@@ -132,7 +134,8 @@ def test_current_settings_returns_the_single_versioned_row_with_the_tb54_values(
     assert (current.pk, current.version) == (1, 1)
     assert {field: getattr(current, field) for field in SETTING_FIELDS} == TB54
     # Deliberate change (4.4a plan §12.2, LG-13): 22 -> 23, the redemption hold expiry joins the integers.
-    assert len(SETTING_FIELDS) == 23
+    # Deliberate change (4.6a1 plan §14.3, CK-13): 23 -> 24, the registration hold joins the integers.
+    assert len(SETTING_FIELDS) == 24
 
 
 def test_current_settings_reads_the_database_every_time():

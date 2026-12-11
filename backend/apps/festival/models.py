@@ -50,7 +50,12 @@ SETTING_FIELDS: tuple[str, ...] = (
     # 4.4a LG-13 (plan section 3.3): how long a redemption hold lasts before the expiry job releases it
     # (FR-LDG-19, FR-TOP-20); festival.0004.
     "redemption_hold_expiry_minutes",
+    # 4.6a1 CK-13 (FR-REG-13 "Admin-configurable"): how long an unpaid order holds its places; 5 to 1,440
+    # (CHECK `festival_ps_registration_hold_range`); festival.00NN_registration_hold.
+    "registration_hold_minutes",
 )
+MIN_REGISTRATION_HOLD_MINUTES = 5
+MAX_REGISTRATION_HOLD_MINUTES = 1440  # one day
 
 # 4.4a LG-13: the coin settings that are not positive integers. `coin_expiry_at` is nullable (null means no
 # coin expiry, FR-TOP-19b), so it stays out of SETTING_FIELDS, whose `> 0` CHECK would pass it as NULL.
@@ -138,6 +143,9 @@ class PlatformSettings(models.Model):
     public_read_window_minutes = models.IntegerField(db_default=1)
     # 4.4a LG-13: the default of 10 minutes follows the TB-54 precedent (FR-LDG-19 leaves it Admin-defined).
     redemption_hold_expiry_minutes = models.IntegerField(db_default=10)
+    # 4.6a1 CK-13: the unpaid-order hold (FR-REG-13); the default of 20 minutes is the team's (TB-54
+    # precedent).
+    registration_hold_minutes = models.IntegerField(db_default=20)
     # 4.4a LG-13 (FR-TOP-17, 19b, 20): the instant after which participant coin spending closes; null = none.
     coin_expiry_at = models.DateTimeField(null=True, blank=True)
     # 4.4b AJ-15 (SD-114 (3), FR-CFG-12): a Coin Manager adjustment of more than this many coins (strictly,
@@ -208,6 +216,13 @@ class PlatformSettings(models.Model):
                     *[Q(**{f"{f}__isnull": True}) | ~Q(**{f: ""}) for f in INFO_TEXT_FIELDS],
                 ),
                 name="festival_ps_info_not_blank",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    registration_hold_minutes__gte=MIN_REGISTRATION_HOLD_MINUTES,
+                    registration_hold_minutes__lte=MAX_REGISTRATION_HOLD_MINUTES,
+                ),
+                name="festival_ps_registration_hold_range",
             ),
             models.CheckConstraint(
                 condition=Q(coin_expiry_at__isnull=True)

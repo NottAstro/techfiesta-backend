@@ -691,6 +691,17 @@ KNOWN_CREATION_CALLS = {
     },
     "events/slugs.py": {"EventSlugAlias.objects.bulk_create"},
     "events/staff.py": {"EventStaffAssignment.objects.create"},
+    # Slice 4.6a1 (deliberate addition, plan §14.3, TD-38 pattern): checkout creates the order, its
+    # reservation, registration and line item per event and the history row; the expiry path writes the
+    # history row. No Account is made.
+    "registrations/checkout.py": {
+        "CapacityReservation.objects.create",
+        "OrderLineItem.objects.create",
+        "OrderStateChange.objects.create",
+        "Registration.objects.create",
+        "RegistrationOrder.objects.create",
+    },
+    "registrations/expiry.py": {"OrderStateChange.objects.create"},
     # Slice 4.4a (deliberate addition, plan §12.2, TD-38 pattern): the ledger engine is the only writer of
     # entries and holds (FR-LDG-1). No Account is made. The balance row's raw `INSERT ... ON CONFLICT` in
     # `ledger/locks.py` is not a creation-shaped call (it is SQL text for `ledger_balance`).

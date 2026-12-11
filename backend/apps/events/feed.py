@@ -37,6 +37,7 @@ from apps.festival.registry import ValueProblems
 from . import eligibility, lifecycle, slugs, validation
 from .models import (
     EventEligibleCampus,
+    EventOption,
     EventPrerequisite,
     EventState,
     ParentExhibit,
@@ -158,9 +159,17 @@ def public_events(events: list[RegisterableEvent], *, now: datetime) -> list[dic
     ).values_list("event_id", "required_event__ref", "required_event__slug", "required_event__title")
     for event_id, ref, slug, title in prerequisites:
         prior[event_id].append({"id": ref, "slug": slug, "title": title})
+    options: dict[int, list[dict[str, str]]] = defaultdict(list)  # CK-20: active options, shown in order
+    for event_id, title in (
+        EventOption.objects.filter(event_id__in=ids, is_active=True)
+        .order_by("display_order", "title", "id")
+        .values_list("event_id", "title")
+    ):
+        options[event_id].append({"title": title})
     return [
         _public_event(
             event,
+            options=options[event.pk],
             slots=sorted(slots[event.pk], key=_slot_order),
             campuses=sorted(campuses[event.pk]),
             prior_events=sorted(prior[event.pk], key=lambda p: (p["title"], p["id"])),
@@ -174,6 +183,7 @@ def public_events(events: list[RegisterableEvent], *, now: datetime) -> list[dic
 def _public_event(
     event: RegisterableEvent,
     *,
+    options: list[dict[str, str]],
     slots: list[ScheduleSlot],
     campuses: list[str],
     prior_events: list[dict[str, Any]],
@@ -199,6 +209,8 @@ def _public_event(
         "capacity": event.capacity_limit,
         "places_remaining": _places_remaining(event),
         "base_coin_reward": event.base_coin_reward,
+        "option_required": event.option_required,  # 4.6a1 CK-20 (additive)
+        "options": options,
         "slots": [_event_slot(slot, festival_start) for slot in slots],
         "eligibility": {
             "participant_types": _participant_types(event),

@@ -10,6 +10,7 @@ urlpatterns = [
     path("api/", include("apps.ledger.urls")),  # participant balance and history (4.4a)
     path("api/", include("apps.ledger.staff_urls")),  # staff adjustments, approvals, reversals (4.4b)
     path("api/", include("apps.events.urls")),  # exhibits, events, schedule, staff, lifecycle (4.3)
+    path("api/", include("apps.registrations.urls")),  # checkout, orders, own registrations (4.6a1)
     path("api/", include("apps.content.urls")),  # sponsors, speakers, FAQ, images (4.2a)
     path("api/", include("apps.accounts.urls")),  # /api/auth/* (Task 7)
     path("api/", include("apps.access.urls")),  # permission grants (Task 11)

@@ -41,6 +41,8 @@ from . import days, registry
 from .models import (
     COIN_SETTING_FIELDS,
     FESTIVAL_SETTING_FIELDS,
+    MAX_REGISTRATION_HOLD_MINUTES,
+    MIN_REGISTRATION_HOLD_MINUTES,
     SETTING_FIELDS,
     PlatformSettings,
     PlatformSettingsHistory,
@@ -87,7 +89,11 @@ BOUNDS: dict[str, int] = {
     "public_read_window_minutes": MAX_PUBLIC_WINDOW_MINUTES,
     # 4.4a LG-13 (TD-14): one year at most, like the other minute settings.
     "redemption_hold_expiry_minutes": MAX_MINUTES,
+    # 4.6a1 CK-13: one day at most; the lower bound is in MINIMUMS.
+    "registration_hold_minutes": MAX_REGISTRATION_HOLD_MINUTES,
 }
+# A lower bound above 1 (the default floor is "greater than zero"). 4.6a1 CK-13: at least 5 minutes.
+MINIMUMS: dict[str, int] = {"registration_hold_minutes": MIN_REGISTRATION_HOLD_MINUTES}
 # Every setting is classified: test_config_bounds.py asserts set(BOUNDS) == set(SETTING_FIELDS).
 STAFF_TIMEOUT = "session_inactivity_staff_minutes"
 PARTICIPANT_TIMEOUT = "session_inactivity_participant_minutes"
@@ -153,8 +159,11 @@ def _validate_request(changes: Mapping[str, Any], reason: str, actor: object) ->
                 errors[field] = "Must be a whole number."
             elif value <= 0:
                 errors[field] = "Must be greater than zero."
-            elif value > BOUNDS[field]:
-                errors[field] = f"Must be at most {BOUNDS[field]}."
+            elif value < MINIMUMS.get(field, 1) or value > BOUNDS[field]:
+                if field in MINIMUMS:
+                    errors[field] = f"Must be from {MINIMUMS[field]} to {BOUNDS[field]}."
+                else:
+                    errors[field] = f"Must be at most {BOUNDS[field]}."
             else:
                 parsed[field] = value
         else:

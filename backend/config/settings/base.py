@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     "apps.festival",
     "apps.ledger",
     "apps.events",
+    "apps.registrations",
     "apps.content",
     "apps.access",
     "apps.notifications",
@@ -212,6 +213,8 @@ CELERY_BEAT_SCHEDULE = {
     "retention-id-documents": {"task": "accounts.delete_due_id_documents", "schedule": 3600.0},
     # 4.4a LG-18 (FR-LDG-19): release the redemption holds whose expiry has passed; never waits (SKIP LOCKED)
     "release-expired-holds": {"task": "ledger.release_expired_holds", "schedule": 60.0},
+    # 4.6a1 CK-14 (FR-REG-5c, 13): expire the unpaid orders whose hold has lapsed; never waits (SKIP LOCKED)
+    "expire-registration-orders": {"task": "registrations.expire_orders", "schedule": 60.0},
 }
 
 # --- Email: the only outbound channel (FR-CNT-12) ---------------------------------------------------------

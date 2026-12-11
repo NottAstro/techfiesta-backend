@@ -45,6 +45,10 @@ class Capability(StrEnum):
     VIEW_COIN_LEDGER = "VIEW_COIN_LEDGER"  # "View any participant's coin history"
     ADJUST_COINS = "ADJUST_COINS"  # "Manual credit", "Manual debit", and the request half of the two `A` rows
     APPROVE_COIN_ADJUSTMENTS = "APPROVE_COIN_ADJUSTMENTS"  # the approval half of the two `A` rows
+    # Slice 4.6a1 (plan section 10; SRS section 2.4 "Register for an event", "View registrations: own"). No
+    # named permission confers either; checked before any lookup.
+    REGISTER_FOR_EVENTS = "REGISTER_FOR_EVENTS"
+    VIEW_OWN_REGISTRATIONS = "VIEW_OWN_REGISTRATIONS"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -70,6 +74,8 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.VIEW_COIN_LEDGER: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.ADJUST_COINS: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.APPROVE_COIN_ADJUSTMENTS: _ADMIN,
+    Capability.REGISTER_FOR_EVENTS: frozenset({Role.PARTICIPANT}),
+    Capability.VIEW_OWN_REGISTRATIONS: frozenset({Role.PARTICIPANT}),
 }
 
 
