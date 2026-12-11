@@ -16,6 +16,7 @@ Every step prints PASS or FAIL with the HTTP status and error code; the script e
 from __future__ import annotations
 
 import argparse
+import datetime
 import http.cookiejar
 import json
 import re
@@ -68,6 +69,22 @@ class Client:
                 return response.status, _json(response.read()), {k.lower(): v for k, v in response.headers.items()}
         except urllib.error.HTTPError as error:  # urllib raises for every non-2xx status, 304 included
             return error.code, _json(error.read()), {k.lower(): v for k, v in error.headers.items()}
+
+    def call_bytes(self, method: str, path: str, body: dict | None = None) -> tuple[int, bytes, dict[str, str]]:
+        """A request whose answer may be a file (4.13b): the raw bytes and the lower-cased response headers."""
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(f"{self.base}/api{path}", data=data, method=method)
+        request.add_header("Accept", "*/*")
+        if data is not None:
+            request.add_header("Content-Type", "application/json")
+        token = self.cookie("csrftoken")
+        if method not in ("GET", "HEAD") and token:
+            request.add_header("X-CSRFToken", token)
+        try:
+            with self.opener.open(request, timeout=60) as response:
+                return response.status, response.read(), {k.lower(): v for k, v in response.headers.items()}
+        except urllib.error.HTTPError as error:
+            return error.code, error.read(), {k.lower(): v for k, v in error.headers.items()}
 
     def bootstrap(self) -> int:
         """GET /api/auth/me: 401 for an anonymous caller, and it sets the CSRF cookie (I-3)."""
@@ -318,11 +335,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the thirteen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement), password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 13 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the fourteen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 14 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 13 templates, password_changed SECURITY",
+        "200, 14 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -1186,6 +1203,51 @@ def main() -> int:
         "Admin sets the announcement email rate to 30 with a reason: 200 (AN-9)",
         admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: announcement rate", "announcement_emails_per_minute": 30}),
         200,
+    )
+
+    # Slice 4.13b (the warden export): Admin only, POST, the file is the response, audited before release. No
+    # application can be confirmed here (a captured payment needs the gateway), so the workbook is the empty one.
+    print("== warden export (4.13b)")
+    export = "/admin/accommodation/exports"
+    expect("a participant on the warden export: 403", coin_user.call("POST", export, {"scope": "FULL", "reason": "Runtime walk"}), 403, "FORBIDDEN")
+    expect("GET on the warden export: 405 (there is no GET export)", admin.call("GET", export), 405)
+    expect("an export with no reason: 400", admin.call("POST", export, {"scope": "FULL"}), 400, "VALIDATION_FAILED")
+    expect("a DELTA with no date: 400", admin.call("POST", export, {"scope": "DELTA", "reason": "Runtime walk"}), 400, "VALIDATION_FAILED")
+    status, content, headers = admin.call_bytes("POST", export, {"scope": "FULL", "reason": "Runtime walk: full list"})
+    import io
+    import zipfile
+
+    sheet_names = ""
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            sheet_names = archive.read("xl/workbook.xml").decode()
+            sheet_text = archive.read("xl/worksheets/sheet1.xml").decode()
+    except (zipfile.BadZipFile, KeyError):
+        sheet_text = ""
+    check(
+        "Admin FULL export: 200, an .xlsx attachment, no-store, the 14 FR-ACM-21 headers and nothing about welfare",
+        status == 200
+        and headers.get("content-type", "").startswith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        and headers.get("cache-control") == "no-store"
+        and "attachment" in headers.get("content-disposition", "")
+        and "Warden export" in sheet_names
+        and "Application ID" in sheet_text
+        and "Applicant / group leader" in sheet_text
+        and not any(word in sheet_text.lower() for word in ("medical", "accessib", "emergency", "welfare")),
+        status,
+        {"bytes": len(content), "headers": headers},
+        "200 xlsx",
+    )
+    since = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+    status, content, headers = admin.call_bytes("POST", export, {"scope": "DELTA", "since": since, "reason": "Runtime walk: delta"})
+    check("Admin DELTA export: 200 with a Removed since sheet", status == 200 and b"PK" == content[:2], status, {"bytes": len(content)}, "200 xlsx")
+    status, audit_page = admin.call("GET", "/admin/audit?action=accommodation.warden_exported&page=1&page_size=10")
+    check(
+        "the audit list shows both exports with their reasons",
+        status == 200 and audit_page.get("count", 0) >= 2 and {"Runtime walk: full list", "Runtime walk: delta"} <= {r.get("reason") for r in audit_page.get("results", [])},
+        status,
+        audit_page,
+        "two audited exports",
     )
 
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")

@@ -76,6 +76,7 @@ STALE = {
     "topup_confirmed": None,  # 4.11a: a notice about a credited top-up; it never goes stale
     # 4.7b1 AN-14: stale once the recipient is no longer ACTIVE (also: unpublished, expired, opted out).
     "announcement": lambda target: Account.objects.filter(pk=target.pk).update(state=AccountState.SUSPENDED),
+    "accommodation_export_notice": None,  # 4.13b WX-15: a security notice, true in every later state
 }
 
 

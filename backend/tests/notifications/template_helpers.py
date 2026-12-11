@@ -100,6 +100,10 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
         Account.objects.filter(pk=target.pk).update(approval_reason=REJECTION_REASON)
         target.refresh_from_db()
         return target, queue(target, template)
+    if template == Template.ACCOMMODATION_EXPORT_NOTICE:  # 4.13b: the other Admin
+        target = person(name=name, role=Role.ADMIN)
+        exporter = person(name="Export Person", role=Role.ADMIN)
+        return target, queue(target, template, purpose=f"FULL:12:{exporter.pk}")
     if str(template).startswith("accommodation_"):  # 4.13a: the email reads the application at send time
         from tests.accommodation.world import make_application
 

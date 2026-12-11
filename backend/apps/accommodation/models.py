@@ -215,6 +215,9 @@ class Application(models.Model):
     rejection_reason = models.TextField(null=True)  # noqa: DJ001  (NULL until a rejection: CHECK-tied)
     expired_at = models.DateTimeField(null=True)
     completed_at = models.DateTimeField(null=True)
+    # 4.13b WX-6: the permanent group number the warden knows the group by. Assigned once by a trigger when
+    # the application first enters CONFIRMED (`0007_group_number`), never changed, never reused.
+    group_no = models.IntegerField(null=True)
     correlation_id = models.UUIDField()
     created_at = models.DateTimeField(db_default=Now())
 

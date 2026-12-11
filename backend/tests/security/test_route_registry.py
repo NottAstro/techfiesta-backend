@@ -218,6 +218,8 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-accommodation-welfare-lookup": frozenset({"POST"}),
     "admin-accommodation-welfare-disclosures": frozenset({"POST"}),
     "admin-accommodation-participant-gender": frozenset({"POST"}),
+    # Deliberate change (4.13b WX-2): the warden export, one POST, Admin only (MANAGE_ACCOMMODATION).
+    "admin-accommodation-exports": frozenset({"POST"}),
     CATCH_ALL: frozenset({"ANY"}),
 }
 

@@ -133,6 +133,8 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-accommodation-welfare-lookup": {"POST": ADMIN_ONLY},
     "admin-accommodation-welfare-disclosures": {"POST": ADMIN_ONLY},
     "admin-accommodation-participant-gender": {"POST": ADMIN_ONLY},
+    # Slice 4.13b (ED-35; merged at integration): the warden export is Admin only (MANAGE_ACCOMMODATION).
+    "admin-accommodation-exports": {"POST": ADMIN_ONLY},
 }
 
 

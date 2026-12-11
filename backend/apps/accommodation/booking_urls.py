@@ -4,6 +4,7 @@ from django.urls import path
 
 from . import booking_admin_views as admin
 from . import booking_views as participant
+from . import export_views
 
 REF = "<str:ref>"
 
@@ -72,6 +73,11 @@ urlpatterns = [
         "admin/accommodation/welfare/disclosures",
         admin.WelfareDisclosureView.as_view(),
         name="admin-accommodation-welfare-disclosures",
+    ),
+    path(
+        "admin/accommodation/exports",
+        export_views.ExportView.as_view(),
+        name="admin-accommodation-exports",
     ),
     path(
         "admin/accommodation/participants/<int:account_id>/gender",

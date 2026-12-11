@@ -16,7 +16,10 @@ class AccommodationConfig(AppConfig):
         # in its own transaction, and the reconciliation after every migrate asserts it again.
         register_append_only("accommodation_applicationpayment")
 
-        from . import emails  # noqa: F401  (registers the email templates, ET-1, ET-17)
+        from . import (
+            emails,  # noqa: F401  (registers the email templates, ET-1, ET-17)
+            export_notice,  # noqa: F401  (4.13b WX-15: the notice to the other Admin)
+        )
         from .payable import AccommodationPayable
 
         payments_api.register(AccommodationPayable())  # S-1

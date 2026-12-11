@@ -29,7 +29,8 @@ describe('no refund wording', () => {
   })
 
   it('the landing page', async () => {
-    await open('/accommodation', {}, 'Accommodation')
+    // Slice 4.13b (integration): the landing page carries the warden export panel, which reads the last exports.
+    await open('/accommodation', { 'GET /api/admin/audit?action=accommodation.warden_exported&page=1&page_size=10': { json: { ok: true, count: 0, next: null, previous: null, results: [] } } }, 'Accommodation')
     expect(document.body.textContent).not.toMatch(FORBIDDEN)
   })
 

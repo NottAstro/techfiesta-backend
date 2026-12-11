@@ -43,6 +43,7 @@ class Template(StrEnum):
     EMAIL_CHANGED = "email_changed"  # OD-42 (ED-02): the security notice to the OLD address
     TOPUP_CONFIRMED = "topup_confirmed"  # FR-TOP-12 (4.11a TU-17); spec registered by `apps.topups.emails`
     ANNOUNCEMENT = "announcement"  # 4.7b1 AN-11 (FR-CNT-8, FR-CNT-13): registered by the content app
+    ACCOMMODATION_EXPORT_NOTICE = "accommodation_export_notice"  # 4.13b WX-15: to the OTHER Admin
 
 
 class Kind(StrEnum):

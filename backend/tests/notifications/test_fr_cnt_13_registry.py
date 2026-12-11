@@ -60,7 +60,13 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_tho
     # FR-CNT-13 rows; deliberate change for ED-02.
     # 4.13a (adoption L-5): `accommodation_paid` exists but claims no row, because the "Payment confirmed" row
     # is shared with registration and top-up, whose emails are not built yet.
-    assert set(REGISTRY) - named == {"profile_otp", "email_changed", "accommodation_paid"}
+    # 4.13b (WX-15): `accommodation_export_notice` is a security notice to the other Admin, not a trigger row.
+    assert set(REGISTRY) - named == {
+        "profile_otp",
+        "email_changed",
+        "accommodation_paid",
+        "accommodation_export_notice",
+    }
     # Deliberate change (4.13a, 4.11a plan section 13.3, 4.7b1): 13 -> 10 empty rows, the accommodation,
     # top-up and announcement emails are built.
     assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 10  # arrive with their slices
