@@ -1,6 +1,6 @@
-"""Registration routes (slice 4.6a1, plan section 9). Participant routes, plus two staff reads under `/api/admin/` (4.6a2). The ref
-converters admit only a well-formed `OR-` or `RG-` reference, so any other path under `/api/orders/` or
-`/api/registrations/` is the catch-all's 404 (and `%00` never reaches a view)."""
+"""Registration routes (slice 4.6a1, plan section 9): participant routes, plus two staff reads under
+`/api/admin/` (4.6a2). The ref converters admit only a well-formed `OR-` or `RG-` reference, so any other
+path under `/api/orders/` or `/api/registrations/` is the catch-all's 404 (and `%00` never reaches a view)."""
 
 from django.urls import path, register_converter
 

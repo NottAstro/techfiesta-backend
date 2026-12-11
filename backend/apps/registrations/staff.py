@@ -84,9 +84,7 @@ def registrations_of_event(event: RegisterableEvent, *, state: str | None, term:
 def registration_for(actor: Account, ref: str) -> Registration:
     """One registration by reference. A Coordinator outside its scope gets the same 404 as an unknown ref."""
     registration = (
-        Registration.objects.filter(ref=ref)
-        .select_related("event", "order", "option", "participant")
-        .first()
+        Registration.objects.filter(ref=ref).select_related("event", "order", "option", "participant").first()
     )
     if registration is None:
         raise ApiError(ErrorCode.NOT_FOUND, NOT_FOUND, status=404)

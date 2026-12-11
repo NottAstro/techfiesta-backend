@@ -121,6 +121,7 @@ def staff_row_json(registration: Registration) -> dict[str, Any]:
 def staff_event_json(event) -> dict[str, Any]:
     """The event's place counts (taken, reserved, remaining; remaining is null when there is no limit)."""
     limit = event.capacity_limit
+    remaining = None if limit is None else max(limit - event.places_taken - event.places_reserved, 0)
     return {
         "id": event.pk,
         "ref": event.ref,
@@ -129,7 +130,7 @@ def staff_event_json(event) -> dict[str, Any]:
         "capacity_limit": limit,
         "places_taken": event.places_taken,
         "places_reserved": event.places_reserved,
-        "places_remaining": None if limit is None else max(limit - event.places_taken - event.places_reserved, 0),
+        "places_remaining": remaining,
     }
 
 

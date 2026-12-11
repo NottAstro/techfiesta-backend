@@ -173,7 +173,9 @@ def test_the_detail_carries_the_order_history_and_payment_but_not_other_events(w
     assert body["order"]["state"] == "PAID" and [h["to"] for h in body["order"]["state_history"]] == ["PAID"]
     assert body["order"]["payment"] is None and body["fee_amount"] == 10000
     text = str(body)
-    assert world["other"].slug not in text and "line_items" not in body["order"] and "total_amount" not in text
+    assert (
+        world["other"].slug not in text and "line_items" not in body["order"] and "total_amount" not in text
+    )
 
 
 def test_reads_write_nothing_and_use_one_snapshot(world):
