@@ -9,7 +9,10 @@ holds a lock and checks that `second` is blocked by it (or, for the skip-locked 
 releases it and checks one serial outcome and that nothing deadlocked.
 
 IMPLEMENTED (4.11a1a): R1 (the same capture three times), R2 (webhook against the expiry job, both orders),
-R4 (two initiations over the cap), R5 (one Idempotency-Key twice). R3, R6, R7 and R8 are 4.11a1b's.
+R4 (two initiations over the cap), R5 (one Idempotency-Key twice).
+IMPLEMENTED (4.11a1b): R3 (webhook against 4.5's expiry job, both orders), R6 (initiation against an Admin rate
+change, both orders), R7 (a top-up credit, a redemption start and a manual credit for one participant, rounds
+of three at once), R8 (`apply_missed` against the webhook, both orders).
 
 MUTATIONS. Each mutation named below is EXPECTED to fail the race as described: none was run when this file was
 written, and the slice record says which were run."""
@@ -28,15 +31,22 @@ from django.utils import timezone
 
 from apps.accounts.models import Account
 from apps.core.errors import ApiError
+from apps.festival import service as festival_service
 from apps.festival.models import PlatformSettings
-from apps.payments import clock, jobs, webhook
+from apps.ledger import corrections
+from apps.ledger import verify as ledger_verify
+from apps.payments import clock, jobs, reconcile, webhook
 from apps.payments import initiation as payment_initiation
+from apps.payments import locking as payment_locking
 from apps.payments.adapters import fake_simulator as sim
 from apps.payments.models import Payment
-from apps.topups import crediting, expiry, initiation, locking, verify
+from apps.redemption import verify as redemption_verify
+from apps.redemption.services import flow
+from apps.topups import crediting, expiry, initiation, locking, selectors, verify
 from apps.topups.models import TopUp
 from tests.ledger.helpers import make_participant
-from tests_committed.race import Pause, _run, blocked_by, committed
+from tests.redemption.world import make_scene, new_key
+from tests_committed.race import Pause, _run, active_admin, blocked_by, committed
 
 pytestmark = [pytest.mark.django_db, pytest.mark.srs("FR-TOP-9", "FR-TOP-10", scope="infrastructure")]
 
@@ -121,11 +131,11 @@ def start_payment(payer_id: int, ref: str) -> Payment:
     return Payment.objects.get(pk=committed(run))
 
 
-def capture_body(payment: Payment, *, event_id: str | None = None) -> bytes:
+def capture_body(payment: Payment, *, event_id: str | None = None, payment_id: str | None = None) -> bytes:
     return sim.event_body(
         event="payment.captured",
         order_id=payment.gateway_order_id,
-        payment_id=f"pay_{uuid.uuid4().hex[:14]}",
+        payment_id=payment_id or f"pay_{uuid.uuid4().hex[:14]}",
         receipt=payment.ref,
         amount=payment.amount_paise,
         event_id=event_id or f"evt_{uuid.uuid4().hex[:12]}",
@@ -347,6 +357,302 @@ def test_r5_the_same_key_twice_gives_one_top_up_one_pending_note_and_one_replay(
         )
         == 1
     )
+    all_clean(observer)
+
+
+# --- R3: a webhook against 4.5's own expiry job, on a payment past its deadline (AT-PAY-05; C-5, C-8) ----------
+
+
+@pytest.mark.srs("AT-PAY-05", "FR-PAY-11", "FR-TOP-9", "infrastructure", scope="infrastructure")
+@pytest.mark.parametrize("job_first", [True, False])
+def test_r3_a_late_capture_and_the_payments_expiry_job_end_in_the_same_state_as_r2_whichever_is_first(
+    monkeypatch, observer, job_first
+):
+    """Same end state as R2's job-first case. Mutation (expected, not yet run): the job's re-check under the
+    payment lock removed, so the guard trigger refuses the second transition (`report.errors == 1`)."""
+    payer = new_payer()
+    ref = new_topup(payer, window_seconds=1.5)
+    payment = start_payment(payer, ref)
+    time.sleep(2.0)  # the top-up's window (and so the payment's deadline) has passed
+    body = capture_body(payment)
+    pause = Pause()
+    original = payment_locking.lock_payment
+
+    def paused(payment_id, *, skip_locked):
+        row = original(payment_id, skip_locked=skip_locked)
+        pause.stop()  # the payment row is locked now
+        return row
+
+    monkeypatch.setattr(payment_locking, "lock_payment", paused)
+    report = {}
+
+    def job():
+        report["done"] = jobs.expire_due()
+        return report["done"]
+
+    first, second = (job, deliver(body)) if job_first else (deliver(body), job)
+    results = _run(
+        pause,
+        first,
+        second,
+        second_waits=(lambda: blocked_by(observer, pause.pid)) if job_first else None,  # the job never waits
+        what="lock_payment",
+    )
+    monkeypatch.setattr(payment_locking, "lock_payment", original)
+    assert (results["first"][0], results["second"][0]) == ("ok", "ok")
+    reports = [results[name][1] for name in ("first", "second") if hasattr(results[name][1], "errors")]
+    assert all(r.errors == 0 for r in reports)
+    assert jobs.expire_due().errors == 0 and expiry.expire_due().errors == 0  # nothing left to do
+    assert (
+        one(observer, "SELECT state || '/' || close_reason FROM topups_topup WHERE ref = %s", [ref])
+        == "UNFULFILLED/EXPIRED"
+    )
+    assert one(observer, "SELECT state FROM payments_payment WHERE id = %s", [payment.pk]) == "EXPIRED"
+    assert [
+        row[0]
+        for row in observer.execute(
+            "SELECT outcome FROM payments_webhookreceipt WHERE payment_id = %s", [payment.pk]
+        ).fetchall()
+    ] == ["LATE_CAPTURE"]
+    assert credits_of(observer, payer) == 0 and balance_of(observer, payer) == 0
+    all_clean(observer)
+
+
+# --- R6: an initiation against an Admin's rate change (FR-TOP-4; TU-4; AT-TOP-05) ------------------------------
+
+
+def change_rate(rate: int):
+    """A callable changing the rate through the real settings service, as an Admin; returns the new version."""
+    admin = active_admin()
+
+    def run():
+        current = PlatformSettings.objects.get(pk=1)
+        return festival_service.update_settings(
+            {"topup_coins_per_rupee": rate},
+            expected_version=current.version,
+            actor=Account.objects.get(pk=admin),
+            reason="Race",
+            correlation_id=uuid.uuid4(),
+        ).version
+
+    return run
+
+
+def recorded_rate_10() -> None:
+    """Leave rate 10 recorded in a settings version's history (the fixture sets it without a version, so a
+    change to the same value would be refused as no change): through 11 and back."""
+    committed(change_rate(11))
+    committed(change_rate(10))
+
+
+def stored_rate_matches_its_settings_version(observer, ref: str) -> tuple[int, int, int]:
+    """(stored rate, coins, the rate its settings version recorded): the stamp is read once, never mixed."""
+    rate, coins, recorded = observer.execute(
+        "SELECT t.rate_coins_per_rupee, t.coins, (h.after ->> 'topup_coins_per_rupee')::int "
+        "FROM topups_topup t JOIN festival_platformsettingshistory h ON h.version = t.settings_version "
+        "WHERE t.ref = %s",
+        [ref],
+    ).fetchone()
+    return rate, coins, recorded
+
+
+@pytest.mark.srs("FR-TOP-4", "AT-TOP-05", "FR-TOP-10", "infrastructure", scope="infrastructure")
+def test_r6_an_initiation_that_read_the_old_rate_stores_it_whole_and_a_late_one_is_refused_409(
+    monkeypatch, observer
+):
+    """The initiation reads one settings stamp; the Admin's change is not blocked by it (no lock on the
+    settings row) and commits while the initiation is paused after the read. The top-up keeps the OLD rate, with
+    the settings version it read (never a mix of the two), and the next initiation, still carrying the old
+    `expected_coins`, is a 409. Mutation (expected, not yet run): `_insert` re-reading the rate instead of using
+    the stamp stores a rate that disagrees with `settings_version` (or `coins`)."""
+    recorded_rate_10()
+    before = one(observer, "SELECT version FROM festival_platformsettings WHERE id = 1")
+    payer = new_payer()
+    pause = Pause()
+    original = selectors.settings_stamp
+
+    def paused():
+        stamp = original()
+        pause.stop()  # the stamp is read; the payer's ledger locks are held
+        return stamp
+
+    monkeypatch.setattr(selectors, "settings_stamp", paused)
+    results = _run(
+        pause, begin(payer, 10000), change_rate(20), second_waits=None, what="selectors.settings_stamp"
+    )
+    monkeypatch.setattr(selectors, "settings_stamp", original)
+    assert results["first"][0] == "ok" and results["second"][0] == "ok", results
+    ref = results["first"][1].body["topup"]["id"]
+    assert results["second"][1] > before  # the Admin's change committed while the initiation was paused
+    assert stored_rate_matches_its_settings_version(observer, ref) == (10, 1000, 10)
+    assert one(observer, "SELECT settings_version FROM topups_topup WHERE ref = %s", [ref]) == before
+    refused = run_many(begin(payer, 10000))  # the old expected_coins (1000) against the new rate (20)
+    assert refused[0][0] == "refused" and refused[0][1] == 409 and "expected_coins" in refused[0][2], refused
+    assert one(observer, "SELECT count(*) FROM topups_topup WHERE payer_id = %s", [payer]) == 1
+    all_clean(observer)
+
+
+@pytest.mark.srs("FR-TOP-4", "AT-TOP-05", "FR-TOP-10", "infrastructure", scope="infrastructure")
+def test_r6_a_change_committed_first_gives_the_new_rate_whole_to_a_request_that_expects_it(observer):
+    recorded_rate_10()
+    payer = new_payer()
+    new_version = committed(change_rate(20))
+    shown = initiation.parse_request(
+        {
+            "amount_paise": 10000,
+            "expected_coins": 2000,
+            "terms_version": 1,
+            "terms_accepted": True,
+            "coin_expiry_at": None,
+        }
+    )
+    outcome = committed(
+        lambda: initiation.initiate(
+            payer_id=payer,
+            request=shown,
+            idempotency_key=f"key-{uuid.uuid4().hex[:16]}",
+            correlation_id=uuid.uuid4(),
+        )
+    )
+    ref = outcome.body["topup"]["id"]
+    assert stored_rate_matches_its_settings_version(observer, ref) == (20, 2000, 20)
+    assert one(observer, "SELECT settings_version FROM topups_topup WHERE ref = %s", [ref]) == new_version
+    old = run_many(begin(payer, 10000))  # expecting 1000 coins: a mismatch, never a mixed rate
+    assert old[0][0] == "refused" and old[0][1] == 409 and "expected_coins" in old[0][2], old
+    all_clean(observer)
+
+
+# --- R7: a top-up credit, a redemption start and a manual credit for one participant (adoption C-2) ----------
+
+
+@pytest.mark.srs("FR-TOP-9", "FR-LDG-9", "FR-LDG-16", "infrastructure", scope="infrastructure")
+def test_r7_a_top_up_credit_a_redemption_start_and_a_manual_credit_at_once_never_deadlock(observer):
+    """Three workers released together on one participant, over several rounds: the top-up's `acquire` takes
+    the ledger locks (G1 then G3) before the top-up row, as the redemption start and the manual credit take
+    them, so there is no cycle. Both verifiers stay clean. Mutation (expected, attributed to contract test
+    C-2): `acquire` locking the top-up row before `ledger.lock()` gives `LedgerMisuse` here, or a 40P01 in the
+    worker (an `error` result, which `run_many` raises)."""
+    admin = active_admin()
+    for _round in range(4):
+        scene = committed(lambda: make_scene(price=70, stock=5, funds=500))
+        payer = scene.participant.pk
+        unique_id = scene.participant.unique_user_id
+        ref = new_topup(payer)
+        payment = start_payment(payer, ref)
+
+        def start_redemption(scene=scene, payer=payer):
+            return flow.start(
+                participant=Account.objects.get(pk=payer),
+                token=scene.payload,
+                item_ref=scene.item.ref,
+                request_key=new_key(),
+                correlation_id=uuid.uuid4(),
+            ).ref
+
+        def manual_credit(unique_id=unique_id):
+            return corrections.request_adjustment(
+                actor_id=admin,
+                unique_user_id=unique_id,
+                kind="MANUAL_CREDIT",
+                amount=60,
+                reason="Race",
+                direction=None,
+                linked_transaction_id=None,
+                request_key=f"key-{uuid.uuid4().hex[:16]}",
+                correlation_id=uuid.uuid4(),
+            ).status
+
+        results = run_many(deliver(capture_body(payment)), start_redemption, manual_credit)
+        assert results[0] == ("ok", 200) and results[1][0] == "ok" and results[2][0] == "ok", results
+        assert one(observer, "SELECT state FROM topups_topup WHERE ref = %s", [ref]) == "CREDITED"
+        assert (
+            one(
+                observer,
+                "SELECT count(*) FROM ledger_ledgerentry WHERE participant_id = %s AND source_type = 'topup'"
+                " AND type = %s",
+                [payer, crediting.CREDIT],
+            )
+            == 1
+        )
+        assert (
+            one(
+                observer,
+                "SELECT count(*) FROM ledger_ledgerentry WHERE participant_id = %s AND type = 'MANUAL_CREDIT'",
+                [payer],
+            )
+            == 1
+        )
+        all_clean(observer)
+        assert committed(ledger_verify.problems) == []
+        assert committed(redemption_verify.problems) == []
+
+
+# --- R8: an Admin's apply_missed against the webhook on one top-up (OQ-P1; FR-PAY-7) -----------------------------
+
+
+@pytest.mark.srs("FR-PAY-7", "FR-TOP-9", "FR-TOP-10", "infrastructure", scope="infrastructure")
+@pytest.mark.parametrize("webhook_first", [True, False])
+def test_r8_apply_missed_and_the_webhook_for_one_top_up_give_one_credit_and_the_loser_is_a_duplicate(
+    monkeypatch, observer, webhook_first
+):
+    """The first worker pauses holding the top-up's locks (G1, G3, the top-up row); the second is seen blocked
+    behind them. Mutation (expected, not yet run): `apply_missed` crediting directly would credit twice (the
+    AST guard of `crediting.py` fails first)."""
+    payer = new_payer()
+    ref = new_topup(payer)
+    payment = start_payment(payer, ref)
+    admin = active_admin()
+    both = f"pay_{uuid.uuid4().hex[:14]}"
+    captured = sim.capture(gateway_order_id=payment.gateway_order_id, gateway_payment_id=both)
+    assert captured.gateway_payment_id == both
+    body = capture_body(payment, payment_id=both)
+    pause = Pause()
+    original = locking.keep
+
+    def paused(lock, session):
+        original(lock, session)
+        pause.stop()
+
+    monkeypatch.setattr(locking, "keep", paused)
+
+    def apply():
+        return reconcile.apply_missed(
+            payment_ref=payment.ref, actor_id=admin, correlation_id=uuid.uuid4(), reason="Race"
+        ).outcome
+
+    first, second = (deliver(body), apply) if webhook_first else (apply, deliver(body))
+    results = _run(
+        pause,
+        first,
+        second,
+        second_waits=lambda: blocked_by(observer, pause.pid),
+        what="TopupPayable.acquire",
+    )
+    monkeypatch.setattr(locking, "keep", original)
+    assert (results["first"][0], results["second"][0]) == ("ok", "ok"), results
+    winner, loser = (results["first"][1], results["second"][1])
+    if webhook_first:
+        assert winner == 200 and loser == "DUPLICATE", results
+    else:
+        assert winner == "APPLIED" and loser == 200, results
+    assert one(observer, "SELECT state FROM topups_topup WHERE ref = %s", [ref]) == "CREDITED"
+    assert one(observer, "SELECT state FROM payments_payment WHERE id = %s", [payment.pk]) == "SUCCESS"
+    assert credits_of(observer, payer) == 1 and balance_of(observer, payer) == 1000
+    assert (
+        one(
+            observer,
+            "SELECT count(*) FROM notifications_emaillog WHERE account_id = %s AND template = 'topup_confirmed'",
+            [payer],
+        )
+        == 1
+    )
+    outcomes = sorted(
+        row[0]
+        for row in observer.execute(
+            "SELECT outcome FROM payments_webhookreceipt WHERE payment_id = %s", [payment.pk]
+        ).fetchall()
+    )
+    assert outcomes == ["APPLIED", "DUPLICATE"], outcomes
     all_clean(observer)
 
 
