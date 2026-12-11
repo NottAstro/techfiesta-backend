@@ -133,6 +133,16 @@ describe('the Export for warden panel', () => {
     expect(spies.downloads).toHaveLength(0)
   })
 
+  it('says the other Admin is notified and makes no welfare promise', async () => {
+    const { fetchStub } = installFetch({ [AUDIT]: none })
+    render(<WardenExport />)
+    await waitFor(() => expect(fetchStub).toHaveBeenCalled())
+    const text = screen.getByRole('region', { name: 'Export for warden' }).textContent ?? ''
+    expect(text).toMatch(/other Admin is notified/)
+    expect(text).toMatch(/no medical, accessibility or emergency-contact columns/)
+    expect(text).not.toMatch(/safe|secure|protect|guarantee|welfare/i)
+  })
+
   it('has no link, share or email control for the file', async () => {
     const { fetchStub } = installFetch({ [AUDIT]: none })
     render(<WardenExport />)

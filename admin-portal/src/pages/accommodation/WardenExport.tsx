@@ -85,8 +85,8 @@ export function WardenExport() {
     <section aria-labelledby="warden-export-heading" className="warden-export">
       <h2 id="warden-export-heading">Export for warden</h2>
       <p>
-        Personal data for hostel allocation. Give the file only to the warden, outside this system. Do not forward it or print more copies than needed. It contains no
-        medical or emergency information. Each export is recorded, and the other Admin is told.
+        Personal data for hostel allocation. Give the file only to the warden, outside this system. Do not forward it or print more copies than needed. The file has
+        no medical, accessibility or emergency-contact columns. Each export is recorded, and the other Admin is notified by email that it was generated.
       </p>
       <form onSubmit={onSubmit} noValidate>
         <SelectField id="warden-export-scope" label="What to export" value={scope} onChange={(v) => setScope(v as ExportScope)} options={SCOPES} error={errors.scope} />
