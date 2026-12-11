@@ -34,3 +34,4 @@ class RegistrationsConfig(AppConfig):
 
         sources.register("registration", "An event registration's Base Coin reward (4.6b)")
         transitions.install()
+        from . import emails  # noqa: F401  (registers the email templates, ET-1, ET-17)

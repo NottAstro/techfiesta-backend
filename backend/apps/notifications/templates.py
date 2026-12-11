@@ -40,6 +40,8 @@ class Template(StrEnum):
     ACCOMMODATION_CONFIRMED = "accommodation_confirmed"  # FR-ACM-17 (4.13a)
     ACCOMMODATION_REJECTED = "accommodation_rejected"  # FR-ACM-16 (4.13a)
     ACCOMMODATION_PAID = "accommodation_paid"  # 4.13a: payment received, awaiting review
+    REGISTRATION_CONFIRMED = "registration_confirmed"  # FR-REG-20 (4.6b)
+    REGISTRATION_PAYMENT_CONFIRMED = "registration_payment_confirmed"  # 4.6b: the payment was received
     EMAIL_CHANGED = "email_changed"  # OD-42 (ED-02): the security notice to the OLD address
 
 

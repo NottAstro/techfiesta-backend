@@ -19,6 +19,7 @@ from apps.core.errors import ApiError
 from apps.events.models import RegisterableEvent
 from apps.ledger import engine
 from apps.ledger.models import LedgerEntry
+from apps.notifications.models import EmailLog
 from apps.payments.adapters import fake_simulator as sim
 from apps.payments.models import Payment
 from apps.registrations import qr
@@ -124,6 +125,11 @@ def test_one_capture_pays_the_order_confirms_each_child_posts_the_reward_and_min
         ("AWAITING_PAYMENT", "SUBMITTED", "PARTICIPANT"),
         ("PAID", "PAYMENT_SUCCEEDED", "SYSTEM"),
     ]
+    # the emails (outbox rows in the same transaction): one per confirmed child and one for the payment
+    confirmed_rows = EmailLog.objects.filter(template="registration_confirmed")
+    assert sorted(confirmed_rows.values_list("purpose", flat=True)) == sorted(c.ref for c in children)
+    payment_rows = EmailLog.objects.filter(template="registration_payment_confirmed")
+    assert list(payment_rows.values_list("purpose", flat=True)) == [ref]
     # reads (CF-17): the registration shows its QR payload, the order its paid_at
     body = client.get(f"/api/registrations/{children[0].ref}").json()["registration"]
     assert body["state"] == "CONFIRMED" and body["is_paid"] and body["paid_at"] and body["confirmed_at"]
@@ -197,6 +203,8 @@ def test_an_all_free_selection_is_paid_in_the_checkout_itself(shopper):
     children = list(Registration.objects.filter(order__ref=order["order_id"]))
     assert all(c.qr_token and c.confirmed_at and c.is_paid for c in children)
     assert [e.amount for e in rewards(account)] == [15]
+    assert EmailLog.objects.filter(template="registration_confirmed").count() == 2  # one per child
+    assert not EmailLog.objects.filter(template="registration_payment_confirmed").exists()  # nothing was paid
     history = list(
         OrderStateChange.objects.filter(order__ref=order["order_id"])
         .order_by("id")
@@ -239,6 +247,9 @@ def test_a_payer_suspended_before_the_capture_is_paid_but_not_confirmed_and_earn
     assert child.qr_token is None and child.confirmed_at is None and child.base_coins_awarded is None
     assert rewards(account) == [] and Registration.objects.get(order__ref=r2).state == "CONFIRMED"
     assert AuditLog.objects.filter(action="registration.confirmation_held").count() == 1
+    assert not EmailLog.objects.filter(
+        template="registration_confirmed", account=account
+    ).exists()  # held: none
     event.refresh_from_db()
     assert (event.places_taken, event.places_reserved) == (2, 0)
 
@@ -347,6 +358,9 @@ def test_a_fault_while_posting_rolls_the_whole_confirmation_back_and_the_next_de
         rewards(account) == []
         and Registration.objects.filter(order__ref=ref, state="PENDING_PAYMENT").count() == 2
     )
+    assert not EmailLog.objects.filter(
+        template__startswith="registration_"
+    ).exists()  # a rollback queues nothing
     monkeypatch.undo()
     assert webhook(body).status_code == 200
     assert order_of(ref).state == "PAID" and len(rewards(account)) == 2

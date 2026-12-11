@@ -710,6 +710,9 @@ KNOWN_CREATION_CALLS = {
         "RegistrationOrder.objects.create",
     },
     "registrations/expiry.py": {"OrderStateChange.objects.create"},
+    # Deliberate change (4.6b1a, plan 13.4): the history rows of PAID and FAILED.
+    "registrations/confirmation.py": {"OrderStateChange.objects.create"},
+    "registrations/failure.py": {"OrderStateChange.objects.create"},
     "registrations/payable.py": {"OrderPayment.objects.create"},  # S-5: the one link row of an initiation
     # Slice 4.4a (deliberate addition, plan §12.2, TD-38 pattern): the ledger engine is the only writer of
     # entries and holds (FR-LDG-1). No Account is made. The balance row's raw `INSERT ... ON CONFLICT` in

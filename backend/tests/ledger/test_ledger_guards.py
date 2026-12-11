@@ -78,6 +78,9 @@ def test_no_other_model_carries_a_coin_balance_column():
         # redemption (the hold amount, RD-8); neither is a participant's holdings.
         "redemption.InventoryItem.price_coins",
         "redemption.Redemption.price_coins",
+        # Deliberate change (4.6b1a, adoption M-3): the reward a registration was confirmed with (the event's
+        # effective value, FR-CFG-15); the entry in the ledger is the holding.
+        "registrations.Registration.base_coins_awarded",
     }
     found = []
     for model in apps.get_models():

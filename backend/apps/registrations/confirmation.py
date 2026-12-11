@@ -32,6 +32,8 @@ from apps.events.models import RegisterableEvent
 from apps.ledger.engine import Session
 from apps.ledger.sources import Source
 from apps.ledger.types import EntryType
+from apps.notifications.service import queue_email
+from apps.notifications.templates import Template
 
 from . import capacity, qr
 from .models import CapacityReservation, OrderLineItem, OrderStateChange, Registration, RegistrationOrder
@@ -148,6 +150,13 @@ def confirm_locked(
                 new_status=RegistrationState.CONFIRMED.value,
                 metadata={**base, "base_coins_awarded": reward, "ledger_entry": ledger_ref},
             )
+            queue_email(  # the outbox: an EmailLog row in this transaction (a rollback queues nothing)
+                Template.REGISTRATION_CONFIRMED,
+                account=payer,
+                trigger="registration_confirmed",
+                correlation_id=correlation_id,
+                purpose=registration.ref,
+            )
             confirmed += 1
         else:
             Registration.objects.filter(pk=registration.pk).update(
@@ -183,4 +192,12 @@ def confirm_locked(
             "held": held,
         },
     )
+    if order.total_amount > 0:  # a free order has no payment to confirm
+        queue_email(
+            Template.REGISTRATION_PAYMENT_CONFIRMED,
+            account=payer,
+            trigger="registration_payment_confirmed",
+            correlation_id=correlation_id,
+            purpose=order.ref,
+        )
     return {"confirmed": confirmed, "held": held}

@@ -6,19 +6,17 @@ by an AST guard in each direction), and writes only the registrations tables and
 
 * S-2 `resolve`: the payer's own `OR-` ref, else None (an `RG-` ref, another payer's or a malformed one).
 * S-3 `acquire`: G1 the payer `FOR KEY SHARE` (a staff actor `FOR SHARE`), ascending, then G12 the order
-  `FOR NO KEY UPDATE`; nothing else is locked first. 4.6b adds `ledger.lock()` and the order's events for
-  CONFIRM only.
+  `FOR NO KEY UPDATE`; nothing else is locked first. CONFIRM (4.6b1): `ledger.lock()` (G1 + G3), then G8 the
+  order's events ascending, then G12 (`locks.acquire_confirm`).
 * S-4 `quote`: the order's total, until `reservation_expires_at`; RESERVATION_EXPIRED for an EXPIRED or FAILED
   order or once `statement_timestamp()` reaches the expiry; ORDER_ALREADY_PAID for PAID or COMPLETED.
 * S-5 `on_initiated`: one `registrations_orderpayment` row (append-only), nothing else.
-* S-6 and S-7 (`on_success`, `on_failure`) and the SETTING branch of S-8 belong to 4.6b: until it
-registers its
-  transitions they raise `PayableNotReady` (the webhook answers 503, the receipt stays RECEIVED, the jobs
-  skip). Nothing is confirmed or failed here, so no money is applied by this slice.
+* S-6 and S-7 (`on_success`, `on_failure`) and the SETTING branch of S-8 are slice 4.6b1's `transitions.py`,
+  installed from `RegistrationsConfig.ready` through `register_transition` (tests may register probes;
+  registering None restores the real callback). Without any callback they would raise `PayableNotReady`.
 * S-8 `on_expired` with `deadline_source = TARGET`: the payment's deadline was the order's own, so the order
   expires through `expiry.expire_locked` (a no-op if it is not AWAITING_PAYMENT). The payments core has
-  already
-  moved the payment, so no `close_open` is made.
+  already moved the payment, so no `close_open` is made.
 * S-9 `public_ref`: the `OR-` ref.
 
 Every callback reuses `payment.correlation_id` for the rows it writes (FR-AUD-2).

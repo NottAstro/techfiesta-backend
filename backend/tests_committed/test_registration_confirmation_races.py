@@ -275,3 +275,176 @@ def test_race_R8b_a_suspension_before_the_capture_holds_the_registration_and_pos
     )
     assert entries_of(observer, payer) == 0
     clean()
+
+
+def test_race_R7_crossing_confirmations_over_two_shared_events_both_complete(observer):
+    """P selects (E1, E2) and Q selects (E2, E1): the events are locked ascending by id, never in line-item
+    order, so the two captures serialise at the first shared event and neither deadlocks."""
+    _, slugs = make_world(events=2)
+    p, q = committed(lambda: make_participant().pk), committed(lambda: make_participant().pk)
+    order_p, payment_p = ordered(p, slugs, 20000)
+    order_q, payment_q = ordered(q, list(reversed(slugs)), 20000)
+    results: list = []
+
+    def one(body):
+        try:
+            results.append(deliver(body)())
+        finally:
+            connections.close_all()
+
+    threads = [threading.Thread(target=one, args=(capture(x),)) for x in (payment_p, payment_q)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(60)
+    assert results == [200, 200], results
+    for order in (order_p, order_q):
+        assert (
+            scalar(observer, "SELECT state FROM registrations_registrationorder WHERE id = %s", [order.pk])
+            == "PAID"
+        )
+    clean()
+
+
+def test_race_R9_a_gateway_failure_holding_the_order_makes_the_expiry_job_skip_and_one_outcome_remains(
+    monkeypatch, observer
+):
+    from apps.registrations import expiry
+
+    payer, slugs = make_world()
+    order, payment = ordered(payer, slugs, 10000)
+    body = sim.event_body(
+        event="order.failed",
+        order_id=payment.gateway_order_id,
+        receipt=payment.ref,
+        amount=payment.amount_paise,
+        event_id=f"evt_{uuid.uuid4().hex[:12]}",
+    )
+    results = pause_race(
+        monkeypatch,
+        observer,
+        deliver(body),
+        lambda: expiry.expire_order(order_id=order.pk, correlation_id=uuid.uuid4()),
+        owner=locks,
+        name="after_order_locked",
+        second_blocks=False,
+    )
+    assert results["first"][1] == 200 and results["second"][1] is False  # the job skipped the busy order
+    assert (
+        scalar(observer, "SELECT state FROM registrations_registrationorder WHERE id = %s", [order.pk])
+        == "FAILED"
+    )
+    assert (
+        scalar(
+            observer,
+            "SELECT count(*) FROM registrations_orderstatechange WHERE order_id = %s AND to_state = 'FAILED'",
+            [order.pk],
+        )
+        == 1
+    )
+    assert (
+        scalar(
+            observer,
+            "SELECT count(*) FROM registrations_registration WHERE order_id = %s AND state = 'VOID'",
+            [order.pk],
+        )
+        == 1
+    )
+    clean()
+
+
+def test_race_R10_apply_missed_against_the_late_webhook_for_the_same_capture_gives_one_transition(observer):
+    from apps.payments import reconcile
+
+    payer, slugs = make_world(events=2)
+    order, payment = ordered(payer, slugs, 20000)
+    admin = committed(lambda: _admin())
+    sim.capture(gateway_order_id=payment.gateway_order_id, gateway_payment_id="pay_r10_same")
+    body = sim.event_body(
+        event="payment.captured",
+        order_id=payment.gateway_order_id,
+        payment_id="pay_r10_same",
+        receipt=payment.ref,
+        amount=payment.amount_paise,
+        event_id=f"evt_{uuid.uuid4().hex[:12]}",
+    )
+    outcomes: list = []
+
+    def apply():
+        try:
+            try:
+                reconcile.apply_missed(
+                    payment_ref=payment.ref, actor_id=admin, correlation_id=uuid.uuid4(), reason="missed"
+                )
+                outcomes.append("applied")
+            except Exception as exc:  # noqa: BLE001  # the loser may be refused (the payment is no longer open)
+                outcomes.append(type(exc).__name__)
+        finally:
+            connections.close_all()
+
+    def hook():
+        try:
+            outcomes.append(deliver(body)())
+        finally:
+            connections.close_all()
+
+    threads = [threading.Thread(target=apply), threading.Thread(target=hook)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(60)
+    assert (
+        scalar(observer, "SELECT state FROM registrations_registrationorder WHERE id = %s", [order.pk])
+        == "PAID"
+    ), outcomes
+    assert (
+        scalar(
+            observer,
+            "SELECT count(*) FROM registrations_orderstatechange WHERE order_id = %s AND to_state = 'PAID'",
+            [order.pk],
+        )
+        == 1
+    )
+    assert entries_of(observer, payer) == 2  # one entry per child, whichever path won
+    clean()
+
+
+def _admin() -> int:
+    from apps.accounts.models import Role, SecurityState
+    from tests_committed.race import new_staff
+
+    return new_staff(Role.ADMIN, security_state=SecurityState.NONE)
+
+
+def test_race_R11_a_reward_change_waiting_behind_the_confirmation_never_splits_coins_and_the_stored_amount(
+    monkeypatch, observer
+):
+    payer, slugs = make_world(reward=25)
+    order, payment = ordered(payer, slugs, 10000)
+
+    def change_reward():
+        from apps.events.models import RegisterableEvent
+
+        with transaction.atomic():  # the Admin's PATCH takes the event row too
+            RegisterableEvent.objects.filter(slug=slugs[0]).update(base_coin_reward=80)
+        return True
+
+    results = pause_race(
+        monkeypatch,
+        observer,
+        deliver(capture(payment)),
+        change_reward,
+        owner=locks,
+        name="after_events_locked",
+    )
+    assert results["first"][1] == 200 and results["second"][1] is True
+    awarded = scalar(
+        observer, "SELECT base_coins_awarded FROM registrations_registration WHERE order_id = %s", [order.pk]
+    )
+    posted = scalar(
+        observer,
+        "SELECT amount FROM ledger_ledgerentry WHERE participant_id = %s AND type = 'REGISTRATION_REWARD'",
+        [payer],
+    )
+    assert awarded == posted == 25  # the confirmation held the event first: the old value, consistently
+    clean()

@@ -55,5 +55,13 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_tho
     # FR-CNT-13 rows; deliberate change for ED-02.
     # 4.13a (adoption L-5): `accommodation_paid` exists but claims no row, because the "Payment confirmed" row
     # is shared with registration and top-up, whose emails are not built yet.
-    assert set(REGISTRY) - named == {"profile_otp", "email_changed", "accommodation_paid"}
+    # Deliberate change (4.6b): the registration emails claim no row yet (the QR image is 4.6b2; "Payment
+    # confirmed" is shared with top-up, 4.11a), like accommodation_paid.
+    assert set(REGISTRY) - named == {
+        "profile_otp",
+        "email_changed",
+        "accommodation_paid",
+        "registration_confirmed",
+        "registration_payment_confirmed",
+    }
     assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 12  # arrive with their slices

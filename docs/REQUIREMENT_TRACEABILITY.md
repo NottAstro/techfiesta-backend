@@ -63,7 +63,7 @@
 | **Held at Partial (acceptance test): AT-ACM-06** | 4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the participant website's screen (Team A). |
 | **Held at Partial (acceptance test): AT-ACM-08** | 4.13a plan section 1: the payment is its own flow with its own records; the per-flow reconciliation report the AT also expects is slice 4.14b's. |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 216 `Tested`; 127 `Partial`; 309 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 216 `Tested`; 128 `Partial`; 308 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -710,7 +710,7 @@
 | FR-ANL-15 | 14.4 (L2993) | Admin must be able to view any participant's complete coin history: every entry, type, amount, balance after, reason, actor and linked transaction. | — | Analytics | LedgerEntry | GET /api/admin/reports/* | Admin (Coin Mgr may also view coin history, §2.4) | No SRS AT | Pending |
 | FR-ANL-16 | 14.5 (L2997) | The system must provide a payment reconciliation report per flow, listing: | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-PAY-19 | Pending |
 | FR-ANL-16a | 14.5 (L3007) | The `REGISTRATION` flow's reconciliation must additionally report, per order: | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-PAY-23, AT-PAY-24, AT-PAY-25, AT-REG-21, AT-REG-22 | Partial |
-| FR-ANL-17 | 14.5 (L3018) | Admin must be able to resolve a reconciliation discrepancy by applying the missed effect — for example processing a confirmed-but-unapplied top-up, or advancing the… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | PROPOSED: reconciliation resolve action (TB-36) | Admin | AT-PAY-20, AT-PAY-26 | Pending |
+| FR-ANL-17 | 14.5 (L3018) | Admin must be able to resolve a reconciliation discrepancy by applying the missed effect — for example processing a confirmed-but-unapplied top-up, or advancing the… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | PROPOSED: reconciliation resolve action (TB-36) | Admin | AT-PAY-20, AT-PAY-26 | Partial |
 | FR-ANL-18 | 14.5 (L3020) | The system must provide a vendor reconciliation report comparing, per stall: coins debited by redemption against stock dispensed. | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-RDM-14 | Pending |
 | FR-ANL-19 | 14.5 (L3022) | The system must report every unrecovered reversal shortfall — reversals that could not reclaim their full amount because the coins were already spent (FR-LDG-18,… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | No SRS AT | Pending |
 | FR-ANL-20 | 14.5 (L3024) | The system must provide an end-of-festival close-out report combining: all three payment flows reconciled; the coin circulation report; all holds resolved or explained;… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-ANL-09 | Pending |
@@ -1255,9 +1255,9 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-PAY-21 | L4234 | Four paid events selected in one submission | FR-PAY-3a, FR-PAY-3b | Tested |
 | AT-PAY-22 | L4235 | Payment record inspected for a registration order | FR-PAY-3e, FR-DATA-3a | Tested |
 | AT-PAY-23 | L4236 | Order total compared against its line items | FR-DATA-2b, FR-ANL-16a | Partial |
-| AT-PAY-24 | L4237 | Order paid but a child registration left unmarked | FR-ANL-16a | Pending |
+| AT-PAY-24 | L4237 | Order paid but a child registration left unmarked | FR-ANL-16a | Partial |
 | AT-PAY-25 | L4238 | Expired order checked for stale reservations | FR-ANL-16a | Partial |
-| AT-PAY-26 | L4239 | Missed webhook on a paid order resolved by Admin | FR-ANL-17 | Pending |
+| AT-PAY-26 | L4239 | Missed webhook on a paid order resolved by Admin | FR-ANL-17 | Partial |
 | AT-API-01 | L4240 | Staff QR scan attempted with the camera unavailable | FR-API-31b | Pending |
 | AT-API-02 | L4241 | Staff endpoints opened on a mobile browser | FR-API-31a | Pending |
 | AT-SYS-01 | L4242 | Offline queueing sought for any staff action | FR-SYS-9 | Pending |
@@ -1281,7 +1281,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-CHL-23 | L4260 | Pool submitted with fees, then Admin approves | FR-CHL-7a | Pending |
 | AT-CHL-24 | L4261 | SideQuest Manager attempts to approve their own pool | FR-CHL-3, §2.4 | Pending |
 | AT-REG-21 | L4262 | Child registration's paid marker checked after its order's payment confirms | FR-REG-6b, FR-ANL-16a | Tested |
-| AT-REG-22 | L4263 | A child registration seeded as paid with no paid parent order | FR-ANL-16a | Pending |
+| AT-REG-22 | L4263 | A child registration seeded as paid with no paid parent order | FR-ANL-16a | Partial |
 
 ## 3. Normative non-ID content
 
