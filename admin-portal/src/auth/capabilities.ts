@@ -26,6 +26,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // Slice 4.4b (plan section 12): the Coins screens, for Admin and Coin Manager only.
   { label: 'Coins', to: '/coins', capability: 'VIEW_COIN_LEDGER' },
   { label: 'Coin requests', to: '/coins/requests', capability: 'ADJUST_COINS' },
+  // Slice 4.13a (plan section 9): the Accommodation screens, Admin only (MANAGE_ACCOMMODATION).
+  { label: 'Accommodation', to: '/accommodation', capability: 'MANAGE_ACCOMMODATION' },
   {
     label: 'Permissions',
     to: '/permissions',

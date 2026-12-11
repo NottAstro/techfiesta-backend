@@ -9,6 +9,11 @@ const sources = import.meta.glob('../../../backend/apps/access/capabilities.py',
   eager: true,
 }) as Record<string, string>
 
+// Slice 4.13a (deliberate change): the portal is built ahead of the backend's MANAGE_ACCOMMODATION capability
+// (plan 4.13 section 9). While backend/apps/access/capabilities.py lacks it, the mirror may carry it; once the
+// backend has it the two must agree exactly, and this allowance can be deleted.
+const PORTAL_AHEAD: Record<string, string[]> = { MANAGE_ACCOMMODATION: ['ADMIN'] }
+
 const ALL_ROLES = ['ADMIN', 'COIN_MANAGER', 'SIDEQUEST_MANAGER', 'EVENT_COORDINATOR', 'VOLUNTEER', 'VENDOR', 'PARTICIPANT']
 
 function parseBackend(text: string): Record<string, string[]> {
@@ -36,7 +41,8 @@ describe('capabilities mirror', () => {
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )
-    const expected = Object.fromEntries(Object.entries(backend).map(([k, v]) => [k, [...v].sort()]))
+    const ahead = Object.entries(PORTAL_AHEAD).filter(([k]) => !(k in backend))
+    const expected = Object.fromEntries([...Object.entries(backend), ...ahead].map(([k, v]) => [k, [...v].sort()]))
     expect(mirror).toEqual(expected)
   })
 })
@@ -44,8 +50,9 @@ describe('capabilities mirror', () => {
 describe('navItemsFor', () => {
   const home = ['Home', 'My activity']
   const cases: Array<[Role, string[]]> = [
+    // Slice 4.13a (deliberate change): Admin gains 'Accommodation' after 'Coin requests'.
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): Admin gains 'Coins' and 'Coin requests' after 'External approvals'.
-    ['ADMIN', [...home, 'Events', 'Content', 'Staff accounts', 'External approvals', 'Coins', 'Coin requests', 'Permissions', 'Audit log', 'Settings']],
+    ['ADMIN', [...home, 'Events', 'Content', 'Staff accounts', 'External approvals', 'Coins', 'Coin requests', 'Accommodation', 'Permissions', 'Audit log', 'Settings']],
     ['EVENT_COORDINATOR', [...home, 'Events', 'Staff accounts', 'Permissions']],
     ['SIDEQUEST_MANAGER', [...home, 'Permissions']],
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): the Coin Manager gains the two Coins links.

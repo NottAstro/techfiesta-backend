@@ -6,6 +6,10 @@ import { SETUP_PATH, useScrubbedSetupToken } from './auth/setupToken'
 import { safeNext } from './auth/safeNext'
 import { AppShell } from './components/AppShell'
 import { StaffAccounts } from './pages/accounts/StaffAccounts'
+import { AccommodationSettings } from './pages/accommodation/AccommodationSettings'
+import { ApplicationDetail } from './pages/accommodation/ApplicationDetail'
+import { Applications } from './pages/accommodation/Applications'
+import { GenderOptions } from './pages/accommodation/GenderOptions'
 import { ExternalApprovals } from './pages/approvals/ExternalApprovals'
 import { AuditLog } from './pages/audit/AuditLog'
 import { EmailLog } from './pages/audit/EmailLog'
@@ -111,6 +115,10 @@ export function App() {
           <Route path="/approvals" element={<ExternalApprovals />} />
           <Route path="/coins" element={<Coins />} />
           <Route path="/coins/requests" element={<CoinRequests />} />
+          <Route path="/accommodation" element={<Applications />} />
+          <Route path="/accommodation/applications/:ref" element={<ApplicationDetail />} />
+          <Route path="/accommodation/settings" element={<AccommodationSettings />} />
+          <Route path="/accommodation/gender-options" element={<GenderOptions />} />
           <Route path="/permissions" element={<PermissionsPage />} />
           <Route path="/audit" element={<AuditLog />} />
           <Route path="/settings" element={<Settings />} />
