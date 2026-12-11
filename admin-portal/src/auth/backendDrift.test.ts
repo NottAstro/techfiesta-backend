@@ -67,13 +67,17 @@ describe('SETTING_KEYS drift (festival/models.py)', () => {
     // Slice 4.4a: redemption_hold_expiry_minutes joins SETTING_FIELDS, 22 -> 23 (plan 4.4 LG-13).
     // Slice 4.12a: the four redemption limits join, 23 -> 27.
     // Slice 4.5: + payment_pending_timeout_minutes, 27 -> 28 (plan PY-18).
-    expect(backend.length).toBe(28)
+    // Slice 4.11a: + topup_initiations_per_participant and topup_initiation_window_minutes, 28 -> 30 (plan TU-15).
+    expect(backend.length).toBe(30)
     expect([...SETTING_KEYS]).toEqual(backend)
   })
 
   it('lists exactly the backend COIN_SETTING_FIELDS (slice 4.4a)', () => {
     const block = models.split('COIN_SETTING_FIELDS: tuple[str, ...] = (')[1]?.split(')')[0] ?? ''
-    expect([...block.matchAll(/"(\w+)"/g)].map((m) => m[1])).toEqual([...COIN_SETTING_KEYS])
+    const backend = [...block.matchAll(/"(\w+)"/g)].map((m) => m[1])
+    // Slice 4.11a: + topup_coins_per_rupee, topup_min_amount_paise and topup_max_total_paise, 2 -> 5 (plan TU-4, TU-6).
+    expect(backend.length).toBe(5)
+    expect(backend).toEqual([...COIN_SETTING_KEYS])
   })
 })
 
