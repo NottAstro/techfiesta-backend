@@ -71,7 +71,8 @@ TB54 = {  # the seeded version-1 values (festival.0001)
     "redemption_starts_per_participant": 20,
     "redemption_code_misses_per_stall": 30,
     "redemption_limit_window_minutes": 10,
-    # Deliberate change (4.5 PY-18): festival.0007's column default.
+    # Deliberate change (4.5 plan section 12.2, PY-18): festival.0007 gives the existing row the default of
+    # 30.
     "payment_pending_timeout_minutes": 30,
     # Deliberate change (4.13a plan section 13.3, AC-16): festival.0008's column defaults.
     "accommodation_submissions_per_account": 10,
