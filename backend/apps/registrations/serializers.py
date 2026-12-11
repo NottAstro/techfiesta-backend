@@ -97,3 +97,70 @@ def dry_run_json(result: DryRun) -> dict[str, Any]:
         "line_items": [dry_run_line(line) for line in result.evaluation.lines],
         "blocking": [item.as_json() for item in result.evaluation.blocking],
     }
+
+
+def _participant(registration: Registration) -> dict[str, Any]:
+    """NFR-PRIV-1: the name and the Unique User ID, nothing else of the person."""
+    who = registration.participant
+    return {"name": who.full_name, "unique_user_id": who.unique_user_id}
+
+
+def staff_row_json(registration: Registration) -> dict[str, Any]:
+    return {
+        "registration_id": registration.ref,
+        "participant": _participant(registration),
+        "state": registration.state,
+        "option": registration.option.title if registration.option_id is not None else None,
+        "is_paid": registration.is_paid,
+        "void_reason": registration.void_reason,
+        "order_id": registration.order.ref,
+        "created_at": local_iso(registration.created_at),
+    }
+
+
+def staff_event_json(event) -> dict[str, Any]:
+    """The event's place counts (taken, reserved, remaining; remaining is null when there is no limit)."""
+    limit = event.capacity_limit
+    return {
+        "id": event.pk,
+        "ref": event.ref,
+        "slug": event.slug,
+        "title": event.title,
+        "capacity_limit": limit,
+        "places_taken": event.places_taken,
+        "places_reserved": event.places_reserved,
+        "places_remaining": None if limit is None else max(limit - event.places_taken - event.places_reserved, 0),
+    }
+
+
+def staff_detail_json(registration: Registration, item, history: list[OrderStateChange]) -> dict[str, Any]:
+    """One registration for staff. The order is shown only as far as this registration concerns it: its
+    other line items (other events a Coordinator may not see) and its total are left out."""
+    order = registration.order
+    event = registration.event
+    return {
+        "registration_id": registration.ref,
+        "event": {"id": event.pk, "ref": event.ref, "slug": event.slug, "title": event.title},
+        "participant": _participant(registration),
+        "state": registration.state,
+        "option": registration.option.title if registration.option_id is not None else None,
+        "is_paid": registration.is_paid,
+        "fee_amount": item.fee_amount,
+        "mode": item.participation_mode,
+        "void_reason": registration.void_reason,
+        "created_at": local_iso(registration.created_at),
+        "paid_at": local_iso(registration.paid_at),
+        "voided_at": local_iso(registration.voided_at),
+        "order": {
+            "order_id": order.ref,
+            "state": order.state,
+            "reservation_expires_at": local_iso(order.reservation_expires_at),
+            "created_at": local_iso(order.created_at),
+            "expired_at": local_iso(order.expired_at),
+            "payment": payment_json(order),
+            "state_history": [
+                {"from": change.from_state, "to": change.to_state, "at": local_iso(change.created_at)}
+                for change in history
+            ],
+        },
+    }
