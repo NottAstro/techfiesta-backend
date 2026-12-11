@@ -219,47 +219,10 @@ def slug_of(observer, event: int) -> str:
     return observer.execute("SELECT slug FROM events_registerableevent WHERE id = %s", [event]).fetchone()[0]
 
 
-# --- 1. A Coordinator's scoped grant against an unassignment ----------------------------------------------
-
-
-def test_an_unassignment_waits_for_a_scoped_grant_that_already_holds_the_assignment_and_both_complete(
-    monkeypatch, observer
-):
-    """Mutation caught: read the Coordinator's assignment without `FOR SHARE` (the unassignment would not be
-    seen to wait, and the grant could be written against an assignment that is ending)."""
-    admin, coordinator, holder = active_admin(), _staff(Role.EVENT_COORDINATOR), _staff(Role.VOLUNTEER)
-    event = new_event(admin)
-    assignment = assign(admin, event, coordinator)
-    results = pause_race(
-        monkeypatch,
-        observer,
-        grant(coordinator, holder, event),
-        unassign(admin, event, assignment),
-        owner=scope,
-        name="is_assigned_under_share_lock",  # `first` holds the assignment row FOR SHARE (G9)
-    )
-    assert results["first"][0] == "ok" and results["second"][0] == "ok"
-    assert grants_of(observer, holder) == [(event, False)]  # the grant was made while the assignment stood
-    assert live_assignments(observer, event) == 0
-
-
-def test_a_scoped_grant_that_waits_for_an_unassignment_is_refused_after_it_commits(monkeypatch, observer):
-    """Mutation caught: judge the assignment from the pre-check, before the unassignment committed."""
-    admin, coordinator, holder = active_admin(), _staff(Role.EVENT_COORDINATOR), _staff(Role.VOLUNTEER)
-    event = new_event(admin)
-    assignment = assign(admin, event, coordinator)
-    results = pause_race(
-        monkeypatch,
-        observer,
-        unassign(admin, event, assignment),
-        grant(coordinator, holder, event),
-        owner=lifecycle,
-        name="require_editable",  # `first` holds the assignment row FOR NO KEY UPDATE (G9)
-    )
-    assert results["first"][0] == "ok"
-    assert results["second"] == ("refused", 403, "FORBIDDEN")
-    assert grants_of(observer, holder) == []
-    assert live_assignments(observer, event) == 0
+# --- 1. A Coordinator's scoped grant against an unassignment: removed, ED-C17 (SD-123) -----------------
+# Deliberate change: the two tests (an unassignment against a Coordinator's own scoped grant) proved the
+# assignment lock a Coordinator's grant took; a Coordinator may no longer grant, so it cannot arise.
+# The Admin's scoped grant against the same event locks is covered by sections 2 and 3 below.
 
 
 # --- 2. The 10.3 pair: a scoped grant to X against X's own schedule edit -----------------------------------

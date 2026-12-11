@@ -231,9 +231,7 @@ def test_a_demotion_revokes_the_grants_it_cannot_keep_and_leaves_the_ones_it_can
 def test_a_grant_committed_before_the_suspension_never_counts_for_the_suspended_account(
     monkeypatch, observer
 ):
-    manager, admin, volunteer = (
-        active_admin()
-    )  # ED-C17 (SD-123): was a SideQuest Manager, active_admin(), _staff(Role.VOLUNTEER)
+    manager, admin, volunteer = active_admin(), active_admin(), _staff(Role.VOLUNTEER)
     results = _on_grant_locks(monkeypatch, observer, _grant(manager, volunteer), suspend(volunteer, admin))
     assert results["first"][0] == "ok" and results["second"][0] == "ok"
     assert _as(volunteer).state == AccountState.SUSPENDED
@@ -244,9 +242,7 @@ def test_a_grant_committed_before_the_suspension_never_counts_for_the_suspended_
 
 
 def test_a_suspension_committed_first_makes_the_waiting_grant_refuse(monkeypatch, observer):
-    manager, admin, volunteer = (
-        active_admin()
-    )  # ED-C17 (SD-123): was a SideQuest Manager, active_admin(), _staff(Role.VOLUNTEER)
+    manager, admin, volunteer = active_admin(), active_admin(), _staff(Role.VOLUNTEER)
     results = _on_target_lock(monkeypatch, observer, suspend(volunteer, admin), _grant(manager, volunteer))
     assert results["first"][0] == "ok"
     assert results["second"] == ("refused", 400, "VALIDATION_FAILED")
@@ -258,9 +254,7 @@ def test_a_grantor_suspended_first_makes_its_waiting_grant_refuse_and_nothing_de
     monkeypatch, observer
 ):
     """The suspension locks the grantor row FOR UPDATE; the grant takes it FOR SHARE and judges it after."""
-    manager, admin, volunteer = (
-        active_admin()
-    )  # ED-C17 (SD-123): was a SideQuest Manager, active_admin(), _staff(Role.VOLUNTEER)
+    manager, admin, volunteer = active_admin(), active_admin(), _staff(Role.VOLUNTEER)
     results = _on_target_lock(monkeypatch, observer, suspend(manager, admin), _grant(manager, volunteer))
     assert results["first"][0] == "ok"
     assert results["second"] == ("refused", 403, "FORBIDDEN")
@@ -270,9 +264,7 @@ def test_a_grantor_suspended_first_makes_its_waiting_grant_refuse_and_nothing_de
 def test_a_grant_holding_the_grantor_row_lets_the_suspension_of_the_grantor_wait_then_succeed(
     monkeypatch, observer
 ):
-    manager, admin, volunteer = (
-        active_admin()
-    )  # ED-C17 (SD-123): was a SideQuest Manager, active_admin(), _staff(Role.VOLUNTEER)
+    manager, admin, volunteer = active_admin(), active_admin(), _staff(Role.VOLUNTEER)
     results = _on_grant_locks(monkeypatch, observer, _grant(manager, volunteer), suspend(manager, admin))
     assert results["first"][0] == "ok" and results["second"][0] == "ok"
     assert _as(manager).state == AccountState.SUSPENDED
