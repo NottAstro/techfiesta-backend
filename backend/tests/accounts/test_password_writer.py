@@ -93,6 +93,7 @@ DYNAMIC_ALLOWED = {
     # reviewed `**changes` dict for `Settings` and `GenderOption` rows, which have none of the watched fields.
     ("accommodation", "configuration.py"),
     ("accommodation", "genders.py"),
+    ("accommodation", "welfare.py"),  # blanks a hostel request's text fields (no watched field)
 }
 VALUE_CONTAINERS = {"defaults", "create_defaults"}  # update_or_create / get_or_create value dictionaries
 

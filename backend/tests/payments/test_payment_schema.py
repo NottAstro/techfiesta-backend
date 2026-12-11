@@ -19,8 +19,13 @@ from tests.payments.schema_helpers import insert_history, insert_payment, insert
 
 pytestmark = pytest.mark.django_db
 CHECK_VIOLATION, UNIQUE_VIOLATION, FK_VIOLATION, RESTRICT = "23514", "23505", "23503", "23001"
-# the three tables reference one another, so a TRUNCATE must name them all to reach the refusing trigger
-TRUNCATE_ALL = "TRUNCATE payments_payment, payments_webhookreceipt, payments_paymenthistory"
+# the three tables reference one another, so a TRUNCATE must name them all to reach the refusing trigger.
+# Deliberate change (4.13a plan section 13.3): the accommodation payment link table references `payments_payment`
+# (FR-DATA-3a), so a TRUNCATE must name it too, as it will for each payable's link table.
+TRUNCATE_ALL = (
+    "TRUNCATE payments_payment, payments_webhookreceipt, payments_paymenthistory, "
+    "accommodation_applicationpayment"
+)
 migration = importlib.import_module("apps.payments.migrations.0001_initial")
 
 

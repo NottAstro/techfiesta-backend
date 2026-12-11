@@ -11,7 +11,8 @@ from apps.payments.payables import TargetType
 from .models import Application, Occupant, ParticipantGender
 from .types import REF_PATTERN, UNIQUE_USER_ID_REGEX
 
-PAYMENT_STATES = ("INITIATED", "PENDING", "SUCCESS", "FAILED", "CANCELLED", "EXPIRED")
+# 4.5's payment states, read from its vocabulary (only the payments core names the success state).
+PAYMENT_STATES = tuple(state.value for state in payments_api.PayState)
 
 
 def applications_of(account_id: int) -> list[Application]:

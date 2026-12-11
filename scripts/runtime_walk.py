@@ -307,11 +307,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the eight templates (OD-42 added email_changed), password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 8 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the eleven templates (OD-42 added email_changed, 4.13a three accommodation emails), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 11 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 8 templates, password_changed SECURITY",
+        "200, 11 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -980,7 +980,7 @@ def main() -> int:
             "charge_per_person_paise": 100000,
             "first_night": "2027-02-18",
             "last_night": "2027-02-20",
-            "opens_at": "2027-01-01T00:00:00+05:30",
+            "opens_at": "2026-01-01T00:00:00+05:30",
             "closes_at": "2099-01-01T00:00:00+05:30",
             "capacity": 5,
             "privacy_approval_ref": "WALK-APPROVAL",

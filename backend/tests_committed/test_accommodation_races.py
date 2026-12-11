@@ -23,6 +23,7 @@ from apps.accommodation import expiry, locks, submission, verify
 from apps.accommodation.models import Application, Occupant, Settings
 from apps.accounts.models import Account
 from apps.core.errors import ApiError
+from apps.idempotency import records
 from tests.accommodation.world import (
     CHARGE,
     FIRST_NIGHT,
@@ -90,7 +91,7 @@ def submit_as(applicant_pk: int, other_pks=()):
             welfare_raw=[declaration() for _ in range(1 + len(others))],
             welfare_attested=True,
             key=f"race{uuid.uuid4().hex[:16]}",
-            body_hash=uuid.uuid4().hex,
+            body_hash=records.request_hash({"race": uuid.uuid4().hex}),
             correlation_id=uuid.uuid4(),
         )
         return outcome.ref
@@ -125,9 +126,9 @@ def test_r1_two_applicants_two_places_left_exactly_one_is_accepted(monkeypatch, 
 
 @pytest.mark.srs("AT-ACM-05", "FR-DATA-14")
 def test_r3_one_person_named_by_two_concurrent_applications_is_accepted_once(monkeypatch, observer):
-    """R3 (AT-ACM-05). Two applicants name the same person together. One 201, one 409 `ALREADY_ACCOMMODATED`,
-    never a 500. Mutation, expected: the pre-check removed, so the partial unique index refuses the loser,
-    still mapped to the same 409 (the index layer)."""
+    """R3 (AT-ACM-05). Two applicants name the same person together. One 201, one generic 409 on `others[0]`
+    (ED-35; the audit holds `ALREADY_ACCOMMODATED`), never a 500. Mutation, expected: the pre-check removed, so
+    the partial unique index refuses the loser, still mapped to the same 409 (the index layer)."""
     a, b, shared = make_people(3)
     open_with_capacity_for(6)
     results = pause_race(
@@ -141,7 +142,9 @@ def test_r3_one_person_named_by_two_concurrent_applications_is_accepted_once(mon
     outcomes = sorted(r[0] for r in (results["first"], results["second"]))
     assert outcomes == ["ok", "refused"], results
     loser = results["first"] if results["first"][0] == "refused" else results["second"]
-    assert loser[1:] == (409, "ALREADY_ACCOMMODATED")
+    # ED-35: naming a person who is already accommodated gives the one generic refusal, never a 500
+    assert loser[1:] == (409, "VALIDATION_FAILED")
+    assert list(results.get("first_errors") or results.get("second_errors")) == ["others[0]"]
     assert (
         committed(lambda: Occupant.objects.filter(account_id=shared, released_at__isnull=True).count()) == 1
     )
@@ -186,9 +189,14 @@ def test_r4_the_payments_job_and_the_hold_sweep_expire_one_application_once(monk
     from apps.audit.models import AuditLog
     from apps.payments import clock as payments_clock
     from apps.payments import jobs
-    from tests.payments.schema_helpers import insert_payment
+    from tests.payments.schema_helpers import insert_history, insert_payment
 
     (owner,) = make_people(1)
+    # application ids far above the payment races' probe target ids (they count payments by target id alone)
+    observer.execute(
+        "SELECT setval(pg_get_serial_sequence('accommodation_application', 'id'), 900000 + %s)",
+        [int(uuid.uuid4().int % 90000)],
+    )
 
     def make():
         from tests.accommodation.world import make_application
@@ -201,6 +209,7 @@ def test_r4_the_payments_job_and_the_hold_sweep_expire_one_application_once(monk
             target_id=row.pk,
             expires_at=(timezone.now() + timedelta(minutes=5)).isoformat(),
         )
+        insert_history(pid, 1, None, "INITIATED")  # a payment verified by `payments_verify` has its history
         return row.pk, row.ref, pid
 
     pk, ref, pid = committed(make)
