@@ -146,6 +146,12 @@ def test_production_puts_only_the_plaintext_rejection_in_front():
 def test_the_allowlists_are_exactly_the_approved_names():
     assert SECURITY_STATE_ALLOWED_VIEWS == SECURITY_ALLOWED  # FR-RBAC-14p's four rows = six URL names (I-4)
     assert ACCOUNT_STATE_ALLOWED_VIEWS == ACCOUNT_ALLOWED  # SD-26's eight names
+    # Deliberate addition (OD-37 / ED-01 review L-2c): the URL walk derives its allowed set from the code, so
+    # the extras are pinned here by literal route names; an added name must fail this test.
+    assert dict(ACCOUNT_STATE_EXTRA_VIEWS) == {
+        AccountState.PENDING_OTP: frozenset({"auth-otp-verify", "auth-otp-resend"}),
+        AccountState.REJECTED: frozenset({"auth-signup-external"}),
+    }
     assert SECURITY_STATE_ALLOWED_VIEWS < ACCOUNT_STATE_ALLOWED_VIEWS
 
 

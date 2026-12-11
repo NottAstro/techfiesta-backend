@@ -105,7 +105,9 @@ def _bind_to_own_email(request, email: object) -> None:
     if (
         account.is_authenticated
         and account.state in (AccountState.PENDING_OTP, AccountState.REJECTED)
-        and throttles.normalise(email) != throttles.normalise(account.email)
+        # Normalised as storage and lookup are (`.strip().lower()`, `email__iexact`), not casefolded: casefold
+        # would equate "a@straße.de" with "a@strasse.de", which the lookup does not.
+        and str(email).strip().lower() != account.email.strip().lower()
     ):
         raise _state_refusal(account)
 
@@ -166,7 +168,7 @@ class OtpVerifyView(APIView):
         account = signup_service.verify_signup_otp(
             data["email"], data["otp"], source_address=client_address(request)
         )
-        if request.user.is_authenticated:
+        if request.user.is_authenticated and request.user.pk == account.pk:  # only the caller's own account
             _end_calling_session(request)  # OD-37: the client signs in again (I-11), NMIMS and external alike
         return ok({"account": {"state": account.state, "unique_user_id": account.unique_user_id}})
 

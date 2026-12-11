@@ -358,7 +358,7 @@ def test_a_pending_otp_account_in_a_restricted_security_state_is_refused_first()
 def test_a_missing_csrf_token_is_refused_for_a_signed_in_pending_account(path, sent):
     api, person = _signed_in_nmims_pending(sent)
     response = api.post(path, {"email": person.email, "otp": "000000"}, csrf=False)
-    assert response.status_code == 403
+    assert refused(response, 403, "FORBIDDEN")["message"] == "CSRF verification failed."
     assert Account.objects.get(pk=person.pk).state == AccountState.PENDING_OTP
 
 
@@ -372,3 +372,48 @@ def test_a_missing_email_on_reapplication_is_the_ordinary_validation_error_and_t
     )
     assert "email" in answer["errors"]
     assert _audit_count() == before_audit
+
+
+def test_a_missing_csrf_token_is_refused_on_reapplication_from_a_rejected_session():
+    api, person = _signed_in_rejected()
+    before_audit = _audit_count()
+    response = api.client.post(SIGNUP_EXTERNAL, _external_form(person.email))  # no X-CSRFToken header
+    assert refused(response, 403, "FORBIDDEN")["message"] == "CSRF verification failed."
+    assert Account.objects.get(pk=person.pk).state == AccountState.REJECTED
+    assert _audit_count() == before_audit
+
+
+@pytest.mark.parametrize("path", [VERIFY, RESEND])
+def test_the_binding_compares_like_storage_not_casefolded_pending_otp(path, sent):
+    api, person = _signed_in_nmims_pending(sent)
+    Account.objects.filter(pk=person.pk).update(email="a@strasse.de")
+    before_cache, before_audit = _cache_snapshot(), _audit_count()
+    body = {"email": "a@stra\u00dfe.de", **({"otp": "000000"} if path == VERIFY else {})}
+    _gate_refusal(api.post(path, body), AccountState.PENDING_OTP)  # casefold would have let it through
+    assert _cache_snapshot() == before_cache and _audit_count() == before_audit
+
+
+def test_the_binding_compares_like_storage_not_casefolded_rejected():
+    api, person = _signed_in_rejected()
+    Account.objects.filter(pk=person.pk).update(email="a@strasse.de")
+    before_cache, before_audit = _cache_snapshot(), _audit_count()
+    _gate_refusal(_post_external(api, "a@stra\u00dfe.de", "wrong password"), AccountState.REJECTED)
+    assert _cache_snapshot() == before_cache and _audit_count() == before_audit
+
+
+def test_a_signed_in_active_caller_verifying_another_account_keeps_their_own_session(sent):
+    other = Account.objects.get(email=_signup_nmims_email(sent))
+    caller = account()
+    api = Api()
+    assert api.login(caller.email).status_code == 200
+    response = api.post(VERIFY, {"email": other.email, "otp": last_code()})
+    assert response.status_code == 200, response.content
+    assert Account.objects.get(pk=other.pk).state == AccountState.ACTIVE
+    assert api.get("/api/auth/me").status_code == 200  # the caller's session is not ended
+    assert AccountSession.objects.filter(account=caller).exists()
+
+
+def _signup_nmims_email(sent) -> str:
+    body = nmims_body()
+    assert sent(lambda: Api().post(SIGNUP_NMIMS, body)).status_code == 201
+    return body["email"]
