@@ -12,6 +12,9 @@ import { AuditLog } from './pages/audit/AuditLog'
 import { EmailLog } from './pages/audit/EmailLog'
 import { CoinRequests } from './pages/coins/CoinRequests'
 import { Coins } from './pages/coins/Coins'
+import { AnnouncementDetail } from './pages/announcements/AnnouncementDetail'
+import { CreateAnnouncement, EditAnnouncement } from './pages/announcements/AnnouncementForm'
+import { Announcements } from './pages/announcements/Announcements'
 import { MarketDetail } from './pages/predictions/MarketDetail'
 import { CreateMarket, EditMarket } from './pages/predictions/MarketForm'
 import { Predictions } from './pages/predictions/Predictions'
@@ -119,6 +122,10 @@ export function App() {
           <Route path="/accommodation" element={<HostelRequests />} />
           <Route path="/coins" element={<Coins />} />
           <Route path="/coins/requests" element={<CoinRequests />} />
+          <Route path="/announcements" element={<Announcements />} />
+          <Route path="/announcements/new" element={<CreateAnnouncement />} />
+          <Route path="/announcements/:ref" element={<AnnouncementDetail />} />
+          <Route path="/announcements/:ref/edit" element={<EditAnnouncement />} />
           <Route path="/predictions" element={<Predictions />} />
           <Route path="/predictions/new" element={<CreateMarket />} />
           <Route path="/predictions/:ref" element={<MarketDetail />} />

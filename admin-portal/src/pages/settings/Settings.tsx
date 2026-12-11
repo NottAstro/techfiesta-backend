@@ -48,6 +48,7 @@ const LABELS: Record<SettingKey | 'coin_expiry_at' | 'manual_adjustment_approval
   redemption_code_misses_per_stall: 'Unknown codes per stall',
   redemption_limit_window_minutes: 'Redemption limit window (minutes)',
   payment_pending_timeout_minutes: 'Payment pending timeout (minutes)',
+  announcement_emails_per_minute: 'Announcement emails per minute (1 to 100)',
   coin_expiry_at: 'Coin expiry',
   manual_adjustment_approval_threshold: 'Approval threshold (coins)',
 }
@@ -67,6 +68,8 @@ const GROUPS: Array<{ title: string; keys: SettingKey[] }> = [
   { title: 'Redemption limits', keys: ['redemption_scans_per_participant', 'redemption_starts_per_participant', 'redemption_code_misses_per_stall', 'redemption_limit_window_minutes'] },
   // Slice 4.5 (PY-18, FR-PAY-11): 5 to 1,440 minutes; the server refuses anything else.
   { title: 'Payments', keys: ['payment_pending_timeout_minutes'] },
+  // Slice 4.7b1 (AN-9, FR-CNT-11): the rate at which an announcement email is queued; 1 to 100 a minute.
+  { title: 'Email', keys: ['announcement_emails_per_minute'] },
 ]
 
 const WHOLE_NUMBER = /^-?\d+$/
