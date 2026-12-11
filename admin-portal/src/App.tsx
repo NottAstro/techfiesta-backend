@@ -12,6 +12,9 @@ import { AuditLog } from './pages/audit/AuditLog'
 import { EmailLog } from './pages/audit/EmailLog'
 import { CoinRequests } from './pages/coins/CoinRequests'
 import { Coins } from './pages/coins/Coins'
+import { MarketDetail } from './pages/predictions/MarketDetail'
+import { CreateMarket, EditMarket } from './pages/predictions/MarketForm'
+import { Predictions } from './pages/predictions/Predictions'
 import { Inventory } from './pages/inventory/Inventory'
 import { Stall } from './pages/stall/Stall'
 import { Vendors } from './pages/vendors/Vendors'
@@ -116,6 +119,10 @@ export function App() {
           <Route path="/accommodation" element={<HostelRequests />} />
           <Route path="/coins" element={<Coins />} />
           <Route path="/coins/requests" element={<CoinRequests />} />
+          <Route path="/predictions" element={<Predictions />} />
+          <Route path="/predictions/new" element={<CreateMarket />} />
+          <Route path="/predictions/:ref" element={<MarketDetail />} />
+          <Route path="/predictions/:ref/edit" element={<EditMarket />} />
           <Route path="/stall" element={<Stall />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/vendors" element={<Vendors />} />

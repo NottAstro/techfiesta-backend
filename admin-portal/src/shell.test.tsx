@@ -19,7 +19,8 @@ import { renderApp } from './test/render'
 const me = (role: Role): Handler => ({ json: { ok: true, account: fakeAccount({ role }) } })
 
 // Slice 4.4b (deliberate change, plan 4.4b section 11.3): 'Coins' and 'Coin requests' follow 'External approvals'.
-const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Content', 'Staff accounts', 'External approvals', 'Hostel requests', 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Permissions', 'Audit log', 'Settings']
+// Slice 4.10 (deliberate change, plan 4.10 section 12): 'Predictions' follows 'Coin requests', Admin only (AT-PRD-13).
+const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Content', 'Staff accounts', 'External approvals', 'Hostel requests', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Permissions', 'Audit log', 'Settings']
 const BASIC = ['Home', 'My activity']
 const cases: Array<[Role, string[]]> = [
   ['ADMIN', ADMIN_LINKS],
