@@ -747,6 +747,10 @@ KNOWN_CREATION_CALLS = {
     "accommodation/preference.py": {"AccommodationPreference.objects.create"},
     "accommodation/submission.py": {"Application.objects.create", "Occupant.objects.create"},
     "accommodation/welfare.py": {"OccupantWelfare.objects.create", "WelfareAccessNote.objects.create"},
+    # Slice 4.11a (deliberate addition, plan section 13.3, TD-38 pattern): initiation is the one writer of
+    # top-ups and the payable's `on_initiated` the one writer of the payment link. No Account is made.
+    "topups/initiation.py": {"TopUp.objects.create"},
+    "topups/payable.py": {"TopUpPayment.objects.create"},
     "notifications/service.py": {"EmailLog.objects.create"},
     # Slice 4.7a (deliberate addition, plan §12.1, TD-38 pattern): the one writer of template versions. It
     # creates a version row; no Account is made.

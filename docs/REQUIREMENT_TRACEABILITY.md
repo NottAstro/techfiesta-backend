@@ -24,7 +24,7 @@
 | **Held at Partial: FR-TEAM-18** | AUD-08: the SRS gives it no acceptance test. The only full-scope evidence (the AT-ACC-15 test in test_profile_reverification.py, which also cites FR-TEAM-18) proves the Unique User ID stays the same through an email change. 'Displayed on the participant's dashboard' (Team A) and 'safe to share with a team leader' are not yet proven. |
 | **Held at Partial: FR-RBAC-6** | 4.3 plan H M-4: AT-RBAC-02 proves a Coordinator cannot view or modify foreign events on the event, schedule, staff and blocker routes; the registrations view (4.6a), check-in (4.6e), results (4.6f) and exports (4.14, FR-ANL-23) must each re-prove it before it is Tested. |
 | **Held at Partial: NFR-PRIV-3** | 4.15a (RT-13): retention jobs SD-90/SD-92 built in 4.15a; export, purge and the Admin-configurable period are 4.15b (SD-94). |
-| **Held at Partial: FR-CNT-13** | 4.7a ET-19: the templates and registry for five of the 18 trigger rows exist (OTP for signup, OTP for password reset, password changed, staff initial credentials, external approval or rejection); the other 13 triggers arrive with their slices (AT-CNT-05 is 4.6b's). Released when every row of FR_CNT_13_TRIGGERS names a registered template. |
+| **Held at Partial: FR-CNT-13** | 4.7a ET-19, 4.11a TU-17: the templates and registry for six of the 18 trigger rows exist (OTP for signup, OTP for password reset, password changed, staff initial credentials, external approval or rejection, top-up confirmed with terms); the other 12 triggers arrive with their slices (AT-CNT-05 is 4.6b's). Released when every row of FR_CNT_13_TRIGGERS names a registered template. |
 | **Held at Partial: FR-CNT-1** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: sponsors, speakers, the FAQ, the festival information, the event feed and the schedule are served read-only from the system of record; only announcements (slice 4.7b) are not yet, so the requirement is not fully evidenced. |
 | **Held at Partial: FR-CNT-2** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: the boundary is proven for the content built so far (festival information, sponsors, speakers, FAQ, the event feed and the schedule); only announcements (slice 4.7b) must still be added to the same boundary test. |
 | **Held at Partial: FR-API-10** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the schedule included, is cacheable with strong ETags and 304s; announcements (slice 4.7b) must join it, and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6). |
@@ -34,8 +34,10 @@
 | **Held at Partial: FR-LDG-18** | 4.4b plan section 1 (TD-24): the shortfall of a clamped reversal is recorded on the entry and shown to staff; 'surfaced in reconciliation (section 14.5)' is FR-ANL-19, slice 4.14. |
 | **Held at Partial: FR-RBAC-4** | 4.4b plan section 1 (TD-24): every 4.4b Coin Manager action is audited with the five facts; 4.12a audits every stock adjustment with its actor, reason, counters and time; the pool (4.9) and top-up exception (4.11a) actions are still to come and must each re-prove it. |
 | **Held at Partial: FR-RBAC-5** | 4.4b review M-3: both halves are proven for the manual credit, debit, adjustment and reversal paths, and an AST guard plus the ledger_verify converse check confine correction postings to the approval workflow; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that must each go through it before the requirement is Tested. |
-| **Held at Partial: FR-PAY-7** | 4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or registrations' are consumer effects: 4.6b (confirmations, registrations) and 4.11a (coins) must each re-prove them. |
-| **Held at Partial: FR-PAY-11** | 4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, proven per slice by the payable contract suite (4.6b for registration orders, 4.11a, 4.13). |
+| **Held at Partial: FR-PAY-7** | 4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or registrations' are consumer effects: 4.11a re-proved the coins for the TOPUP flow (AT-TOP-04, race R1); 4.6b (confirmations, registrations) must still re-prove its own. |
+| **Held at Partial: FR-PAY-11** | 4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, proven per slice by the payable contract suite: re-proved for TOPUP by 4.11a (C-1 to C-7, race R2), still to come for registration orders (4.6b) and accommodation (4.13). |
+| **Held at Partial: FR-TOP-5** | 4.11a adoption M-5 (OD-01): ACTIVE is required to start a top-up and the TOPUP flow runs end to end with the signed fake gateway, but the live-gateway clause is FR-PAY-4's, which stays Partial until a real gateway is chosen. |
+| **Held at Partial: FR-TOP-22** | 4.11a plan section 1 (TD-24): the API terms (four statements, the expiry date) and the confirmation email are proven; 'the top-up screen must state' is Team A's screen (Phase 5). |
 | **Held at Partial: FR-LDG-17** | 4.4b review M-3: a Coin Manager's reversal is held for an Admin and a direct reversal is refused (AT-PAY-16), proven for the 4.4b paths; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that must each re-prove it. |
 | **Held at Partial: FR-REG-4** | 4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per event), but the per-record team association, the Base Coin award and the QR come with 4.6b and 4.6c. |
 | **Held at Partial: FR-LDG-9** | 4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route. |
@@ -62,8 +64,9 @@
 | **Held at Partial (acceptance test): AT-RDM-20** | 4.12a plan section 1: no route takes a client time or a batch; 'Not confirmed' with nothing kept for later is the portal's, proven by Vitest, which srs_trace does not read. |
 | **Held at Partial (acceptance test): AT-ACM-06** | 4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the participant website's screen (Team A). |
 | **Held at Partial (acceptance test): AT-ACM-08** | 4.13a plan section 1: the payment is its own flow with its own records; the per-flow reconciliation report the AT also expects is slice 4.14b's. |
+| **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 207 `Tested`; 123 `Partial`; 322 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 222 `Tested`; 127 `Partial`; 303 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -550,23 +553,23 @@
 
 | Req ID | § (line) | Summary | Origin | Module | DB entity | API | Permission / role | Acceptance tests | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| FR-TOP-1 | 10.1 (L2420) | The rupee-to-coin conversion rate must be an Admin-configurable setting of the form "₹1 = ___ coins". | A-41 | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | No SRS AT | Pending |
-| FR-TOP-2 | 10.1 (L2422) | This specification deliberately does not fix the rate. | A-41 | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | No SRS AT | Pending |
-| FR-TOP-3 | 10.1 (L2424) | The system must refuse to open top-ups while the conversion rate is unset. | — | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | AT-TOP-01 | Pending |
-| FR-TOP-4 | 10.1 (L2426) | Changing the rate must not revalue coins already issued (FR-CFG-14). | — | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | AT-CFG-06 | Pending |
-| FR-TOP-5 | 10.2 (L2430) | A participant with an `ACTIVE` account must be able to purchase coins with real money through the payment gateway, as its own payment flow (FR-PAY-2). | — | Top-ups | Payment; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/payments/initiate | Participant (ACTIVE) | No SRS AT | Pending |
-| FR-TOP-6 | 10.2 (L2432) | Admin must be able to configure a minimum top-up amount and a maximum total top-up per participant, both defaulting to no limit. | B-05 (unconfirmed) | Top-ups | Payment; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | AT-TOP-14 | Pending |
+| FR-TOP-1 | 10.1 (L2420) | The rupee-to-coin conversion rate must be an Admin-configurable setting of the form "₹1 = ___ coins". | A-41 | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | No SRS AT | Partial |
+| FR-TOP-2 | 10.1 (L2422) | This specification deliberately does not fix the rate. | A-41 | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | No SRS AT | Partial |
+| FR-TOP-3 | 10.1 (L2424) | The system must refuse to open top-ups while the conversion rate is unset. | — | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | AT-TOP-01 | Tested |
+| FR-TOP-4 | 10.1 (L2426) | Changing the rate must not revalue coins already issued (FR-CFG-14). | — | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | AT-CFG-06 | Tested |
+| FR-TOP-5 | 10.2 (L2430) | A participant with an `ACTIVE` account must be able to purchase coins with real money through the payment gateway, as its own payment flow (FR-PAY-2). | — | Top-ups | Payment; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/payments/initiate | Participant (ACTIVE) | No SRS AT | Partial |
+| FR-TOP-6 | 10.2 (L2432) | Admin must be able to configure a minimum top-up amount and a maximum total top-up per participant, both defaulting to no limit. | B-05 (unconfirmed) | Top-ups | Payment; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | AT-TOP-14 | Tested |
 | FR-TOP-6a | 10.2.1 (L2440) | The dashboard must report coins in circulation against the coin value of remaining inventory (§14.4), so organisers can see whether outstanding coins are still spendable. | B-26 (unconfirmed) | Analytics | LedgerEntry, InventoryItem | GET /api/admin/reports/* | Admin | AT-TOP-15 | Pending |
 | FR-TOP-6b | 10.2.1 (L2442) | Admin must be able to set a stock-aware top-up guard: a threshold at which top-ups close automatically because the coin value of remaining inventory has fallen below… | B-26 (unconfirmed) | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | AT-TOP-16, AT-TOP-17 | Pending |
 | FR-TOP-6c | 10.2.1 (L2444) | Admin must be able to close top-ups manually at any time, independently of the guard. | B-26 (unconfirmed) | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | No SRS AT | Pending |
-| FR-TOP-7 | 10.2.1 (L2448) | The top-up flow must be: | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | No SRS AT | Pending |
-| FR-TOP-8 | 10.2.1 (L2470) | `TOPUP_PENDING` must have no effect on the participant's balance. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-02 | Pending |
-| FR-TOP-9 | 10.2.1 (L2472) | Coins must be credited only on a signature-verified webhook reporting `SUCCESS` (FR-PAY-5, FR-PAY-6). | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-03 | Pending |
-| FR-TOP-10 | 10.2.1 (L2474) | Top-up webhook processing must be idempotent. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-04 | Pending |
-| FR-TOP-11 | 10.2.1 (L2476) | The coin amount credited must be computed from the rate stored on the `TOPUP_PENDING` record, not from the rate current at the time the webhook arrives. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-05 | Pending |
-| FR-TOP-12 | 10.2.1 (L2478) | The participant must receive an email confirmation of every successful top-up, stating the amount paid, the coins credited, the rate applied, and the Transaction ID. | — | Top-ups | PROPOSED: EmailLog (TB-12), TopUp (TB-14) | — (confirmation email) | System | No SRS AT | Pending |
-| FR-TOP-13 | 10.3 (L2482) | Top-ups are non-refundable. There is no participant-initiated refund path, and the system must not provide one. | A-42; A-70 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-06 | Pending |
-| FR-TOP-14 | 10.3 (L2484) | A participant must not be able to convert coins back into money, in whole or in part, whether the coins were purchased or earned. | A-42 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-07 | Pending |
+| FR-TOP-7 | 10.2.1 (L2448) | The top-up flow must be: | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | No SRS AT | Tested |
+| FR-TOP-8 | 10.2.1 (L2470) | `TOPUP_PENDING` must have no effect on the participant's balance. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-02 | Tested |
+| FR-TOP-9 | 10.2.1 (L2472) | Coins must be credited only on a signature-verified webhook reporting `SUCCESS` (FR-PAY-5, FR-PAY-6). | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-03 | Tested |
+| FR-TOP-10 | 10.2.1 (L2474) | Top-up webhook processing must be idempotent. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-04 | Tested |
+| FR-TOP-11 | 10.2.1 (L2476) | The coin amount credited must be computed from the rate stored on the `TOPUP_PENDING` record, not from the rate current at the time the webhook arrives. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-05 | Tested |
+| FR-TOP-12 | 10.2.1 (L2478) | The participant must receive an email confirmation of every successful top-up, stating the amount paid, the coins credited, the rate applied, and the Transaction ID. | — | Top-ups | PROPOSED: EmailLog (TB-12), TopUp (TB-14) | — (confirmation email) | System | No SRS AT | Tested |
+| FR-TOP-13 | 10.3 (L2482) | Top-ups are non-refundable. There is no participant-initiated refund path, and the system must not provide one. | A-42; A-70 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-06 | Tested |
+| FR-TOP-14 | 10.3 (L2484) | A participant must not be able to convert coins back into money, in whole or in part, whether the coins were purchased or earned. | A-42 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-07 | Tested |
 | FR-TOP-15 | 10.3 (L2486) | `TOPUP_REVERSAL` must exist only for gateway-side exceptions handled by Coin Manager or Admin — a duplicate charge, a gateway-initiated chargeback, or a payment the… | A-70 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-08 | Pending |
 | FR-TOP-16 | 10.3 (L2488) | A `TOPUP_REVERSAL` must not drive the balance negative (FR-LDG-10). | — | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-09 | Partial |
 | FR-TOP-17 | 10.4 (L2492) | Coin expiry must be governed solely by an Admin-configured expiry timestamp. | A-43; A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | No SRS AT | Partial |
@@ -580,11 +583,11 @@
 | FR-TOP-20b | 10.4 (L2517) | Every expiry configuration change must be audited with before and after values, the acting Admin and a mandatory reason, because it changes the value of coins… | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11c | Tested |
 | FR-TOP-20c | 10.4 (L2519) | An extension must be applied before the expiry job has run. | B-39 (unconfirmed) | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11d | Pending |
 | FR-TOP-21 | 10.4 (L2521) | A participant must be able to see their balance and, where an expiry timestamp is configured, when it applies. | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | GET /api/coins/balance | Participant (own) | No SRS AT | Tested |
-| FR-TOP-22 | 10.4.1 (L2525) | The top-up screen and the top-up confirmation email must both state, in plain language, that: | A-44 | Top-ups | PROPOSED: TopUp terms acknowledgement (TB-14) | POST /api/topups/initiate | Participant | AT-TOP-12, AT-TOP-18 | Pending |
-| FR-TOP-23 | 10.4.1 (L2532) | The participant must acknowledge these terms before the payment is initiated. | A-44 | Top-ups | PROPOSED: TopUp terms acknowledgement (TB-14) | POST /api/topups/initiate | Participant | AT-TOP-13 | Pending |
-| FR-TOP-24 | 10.5 (L2538) | The ledger must distinguish coins credited by purchase (`TOPUP_CREDIT`) from coins credited by earning (all reward types), through the transaction type already recorded… | — | Top-ups | LedgerEntry (transaction type) | GET /api/admin/reports/* | Admin | No SRS AT | Pending |
+| FR-TOP-22 | 10.4.1 (L2525) | The top-up screen and the top-up confirmation email must both state, in plain language, that: | A-44 | Top-ups | PROPOSED: TopUp terms acknowledgement (TB-14) | POST /api/topups/initiate | Participant | AT-TOP-12, AT-TOP-18 | Partial |
+| FR-TOP-23 | 10.4.1 (L2532) | The participant must acknowledge these terms before the payment is initiated. | A-44 | Top-ups | PROPOSED: TopUp terms acknowledgement (TB-14) | POST /api/topups/initiate | Participant | AT-TOP-13 | Tested |
+| FR-TOP-24 | 10.5 (L2538) | The ledger must distinguish coins credited by purchase (`TOPUP_CREDIT`) from coins credited by earning (all reward types), through the transaction type already recorded… | — | Top-ups | LedgerEntry (transaction type) | GET /api/admin/reports/* | Admin | No SRS AT | Tested |
 | FR-TOP-25 | 10.5 (L2540) | Reconciliation must report purchased and earned coins separately (§14.4), because purchased coins correspond to real money received and earned coins do not. | — | Top-ups | LedgerEntry (transaction type) | GET /api/admin/reports/* | Admin | No SRS AT | Pending |
-| FR-TOP-26 | 10.5 (L2542) | Spending must not distinguish between purchased and earned coins. | — | Top-ups | LedgerEntry (transaction type) | All coin-spending endpoints | System | No SRS AT | Pending |
+| FR-TOP-26 | 10.5 (L2542) | Spending must not distinguish between purchased and earned coins. | — | Top-ups | LedgerEntry (transaction type) | All coin-spending endpoints | System | No SRS AT | Tested |
 
 ### §11 Redemption and Vendor Portal
 
@@ -753,7 +756,7 @@
 | FR-API-23 | 15.4.2 (L3209) | `POST /api/webhooks/payment` must verify the gateway signature before trusting any field (FR-PAY-6), must be idempotent (FR-PAY-7), and must return success to the… | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | No SRS AT | Tested |
 | FR-API-24 | 15.4.2 (L3211) | No participant-facing endpoint must be able to mark a payment successful. | — | Payments | Payment | POST /api/payments/initiate; GET /api/payments/:id (cannot mark success) | Participant (own) | No SRS AT | Tested |
 | FR-API-25 | 15.4.3 (L3230) | `GET /api/coins/balance` must return confirmed balance, total active holds, and available balance as distinct values (FR-LDG-11), so the frontend never offers a… | — | Coin Ledger | LedgerEntry, Hold | GET /api/coins/balance | Participant (own) | No SRS AT | Tested |
-| FR-API-26 | 15.4.3 (L3232) | `POST /api/topups/initiate` must return the terms required by FR-TOP-22 and must require their acknowledgement in the request. | — | Top-ups | PROPOSED: TopUp (TB-14) | POST /api/topups/initiate | Participant (own) | No SRS AT | Pending |
+| FR-API-26 | 15.4.3 (L3232) | `POST /api/topups/initiate` must return the terms required by FR-TOP-22 and must require their acknowledgement in the request. | — | Top-ups | PROPOSED: TopUp (TB-14) | POST /api/topups/initiate | Participant (own) | No SRS AT | Tested |
 | FR-API-27 | 15.4.4 (L3245) | `POST /api/redemptions` must be refused where available balance is insufficient, stock is zero, the vendor is suspended, or the configured coin expiry has passed — each… | — | Redemption | Redemption, Hold, InventoryItem, Vendor | POST /api/redemptions | Participant (own) | No SRS AT | Partial |
 | FR-API-31a | 15.4a (L3280) | Staff endpoints used on the day — check-in scanning, lab check-in, attempt start, redemption confirmation — must be usable from a mobile web browser on a volunteer's own… | B-28 (unconfirmed) | API (cross-cutting) | — | Staff endpoints (§15.4a) | Staff (role-checked) | AT-API-02 | Pending |
 | FR-API-31b | 15.4a (L3282) | Every staff endpoint that scans or looks up a participant must degrade to manual key entry (SAP ID or Unique User ID), so a failed camera or an unreadable code never… | B-28 (unconfirmed) | API (cross-cutting) | — | Staff endpoints (§15.4a) | Staff (role-checked) | AT-API-01 | Pending |
@@ -910,7 +913,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-CFG-03 | L3889 | Festival dates unset | FR-SYS-6, FR-API-17 | Tested |
 | AT-CFG-04 | L3890 | Admin creates a Parent Exhibit with 5 sub-events, each with its own cap | FR-CFG-2, FR-CFG-4 | Tested |
 | AT-CFG-05 | L3891 | Admin changes a Base Coin reward after coins were issued | FR-CFG-14 | Pending |
-| AT-CFG-06 | L3892 | Admin changes the conversion rate after top-ups exist | FR-TOP-4 | Pending |
+| AT-CFG-06 | L3892 | Admin changes the conversion rate after top-ups exist | FR-TOP-4 | Tested |
 | AT-CFG-07 | L3893 | Any configuration change | FR-CFG-13 | Partial |
 | AT-CFG-08 | L3894 | Event with an open-ended slot (`end: null`) | FR-CFG-7, FR-API-14 | Tested |
 | AT-CFG-09 | L3895 | Registration attempted on an event in `PUBLISHED` | FR-CFG-18 | Tested |
@@ -1103,13 +1106,13 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 
 | AT ID | Line | Test (abridged) | Req (as cited) | Status |
 |---|---|---|---|---|
-| AT-TOP-01 | L4085 | Top-up attempted with the conversion rate unset | FR-TOP-3 | Pending |
-| AT-TOP-02 | L4086 | `TOPUP_PENDING` recorded | FR-TOP-8 | Pending |
-| AT-TOP-03 | L4087 | Top-up webhook confirms success | FR-TOP-9 | Pending |
-| AT-TOP-04 | L4088 | Top-up webhook delivered twice | FR-TOP-10 | Pending |
-| AT-TOP-05 | L4089 | Rate changed between initiation and webhook | FR-TOP-11 | Pending |
-| AT-TOP-06 | L4090 | Refund requested for a top-up | FR-TOP-13 | Pending |
-| AT-TOP-07 | L4091 | Coins offered for conversion back to money | FR-TOP-14 | Pending |
+| AT-TOP-01 | L4085 | Top-up attempted with the conversion rate unset | FR-TOP-3 | Tested |
+| AT-TOP-02 | L4086 | `TOPUP_PENDING` recorded | FR-TOP-8 | Tested |
+| AT-TOP-03 | L4087 | Top-up webhook confirms success | FR-TOP-9 | Tested |
+| AT-TOP-04 | L4088 | Top-up webhook delivered twice | FR-TOP-10 | Tested |
+| AT-TOP-05 | L4089 | Rate changed between initiation and webhook | FR-TOP-11 | Tested |
+| AT-TOP-06 | L4090 | Refund requested for a top-up | FR-TOP-13 | Tested |
+| AT-TOP-07 | L4091 | Coins offered for conversion back to money | FR-TOP-14 | Tested |
 | AT-TOP-08 | L4092 | `TOPUP_REVERSAL` attempted by a participant | FR-TOP-15 | Pending |
 | AT-TOP-09 | L4093 | `TOPUP_REVERSAL` where coins were already spent | FR-TOP-16 | Pending |
 | AT-TOP-10 | L4094 | Expiry sweep runs | FR-TOP-18 | Pending |
@@ -1120,9 +1123,9 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-TOP-11d | L4099 | Admin extends the expiry after coins were already expired by a run | FR-TOP-20c | Pending |
 | AT-TOP-11e | L4100 | Coin Manager attempts to set or extend an expiry | FR-TOP-20a | Tested |
 | AT-TOP-11f | L4101 | Expiry applied to one campaign or coin group | FR-TOP-20 | Pending |
-| AT-TOP-12 | L4102 | Top-up screen and confirmation email inspected | FR-TOP-22 | Pending |
-| AT-TOP-13 | L4103 | Top-up initiated without acknowledging the terms | FR-TOP-23 | Pending |
-| AT-TOP-14 | L4104 | Top-up above the configured per-participant maximum | FR-TOP-6 | Pending |
+| AT-TOP-12 | L4102 | Top-up screen and confirmation email inspected | FR-TOP-22 | Partial |
+| AT-TOP-13 | L4103 | Top-up initiated without acknowledging the terms | FR-TOP-23 | Tested |
+| AT-TOP-14 | L4104 | Top-up above the configured per-participant maximum | FR-TOP-6 | Tested |
 
 ### §17.11 Redemption and inventory
 
@@ -1243,7 +1246,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-TOP-15 | L4222 | Coins in circulation exceed the coin value of remaining stock | FR-TOP-6a | Pending |
 | AT-TOP-16 | L4223 | Stock-aware guard enabled and its threshold crossed | FR-TOP-6b | Pending |
 | AT-TOP-17 | L4224 | Stock-aware guard left at its default | FR-TOP-6b | Pending |
-| AT-TOP-18 | L4225 | Top-up disclosure text inspected | FR-TOP-22 | Pending |
+| AT-TOP-18 | L4225 | Top-up disclosure text inspected | FR-TOP-22 | Tested |
 | AT-RDM-16 | L4226 | Operator enters a participant's redemption code | FR-RDM-12a | Pending |
 | AT-RDM-17 | L4227 | Same redemption code entered twice | FR-RDM-12b | Pending |
 | AT-RDM-18 | L4228 | Redemption code after its hold expires | FR-RDM-12b | Pending |

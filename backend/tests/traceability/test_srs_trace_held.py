@@ -97,6 +97,11 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-ACM-12",
         "FR-ACM-12c",
         "FR-ACM-14",
+        # Deliberate addition (4.11a plan section 1, adoption M-5): FR-TOP-5 (the live-gateway clause is
+        # FR-PAY-4's, OD-01) and FR-TOP-22 ("the top-up screen must state" is Team A's). The FR-PAY-7 and
+        # FR-PAY-11 reasons are reworded, FR-CNT-13's now names six built rows. 26 -> 28 holds.
+        "FR-TOP-5",
+        "FR-TOP-22",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)
@@ -121,6 +126,8 @@ def test_the_held_acceptance_test_table_is_the_aud_08_list_and_names_only_define
         # report is 4.14b's).
         "AT-ACM-06",
         "AT-ACM-08",
+        # Deliberate change (4.11a plan section 13.3): + AT-TOP-12 (the screen half is Team A's). 8 -> 9.
+        "AT-TOP-12",
     }
     assert all(srs_trace.HELD_PARTIAL_ATS.values())
     assert set(srs_trace.HELD_PARTIAL_ATS) <= set(srs_doc.ats)

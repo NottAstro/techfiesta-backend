@@ -73,6 +73,7 @@ STALE = {
     "accommodation_rejected": None,
     "accommodation_paid": None,
     "email_changed": None,  # OD-42: never stale (not a credential or decision template)
+    "topup_confirmed": None,  # 4.11a: a notice about a credited top-up; it never goes stale
 }
 
 

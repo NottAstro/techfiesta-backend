@@ -104,6 +104,9 @@ BOUNDS: dict[str, int] = {
     "redemption_limit_window_minutes": MAX_MINUTES,
     # 4.5 PY-18 (TD-14): 5 minutes to one day (the lower bound is MINIMUMS and the CHECK).
     "payment_pending_timeout_minutes": MAX_PAYMENT_TIMEOUT,
+    # 4.11a TU-15 (TD-14): the top-up initiation limit and its window.
+    "topup_initiations_per_participant": MAX_COUNT,
+    "topup_initiation_window_minutes": MAX_MINUTES,
 }
 # A lower bound above zero, for the settings that have one (4.5 PY-18, 4.6a1 CK-13); every other setting only
 # needs > 0.
@@ -288,6 +291,9 @@ def _cross_field_errors(
         errors["festival_end_date"] = problem
     if after[STAFF_TIMEOUT] >= after[PARTICIPANT_TIMEOUT]:  # NFR-SEC-3
         errors[STAFF_TIMEOUT] = "Must be shorter than the participant inactivity timeout."
+    low, high = after["topup_min_amount_paise"], after["topup_max_total_paise"]
+    if low is not None and high is not None and low > high:  # 4.11a TU-6: the minimum <= the maximum
+        errors["topup_min_amount_paise"] = "Must not be more than the maximum total per participant."
     if registry.DAY_LABELS in parsed and "festival_end_date" not in errors:
         sent = parsed[registry.DAY_LABELS]
         # count is at least 1 here: labels sent with no days were refused earlier, before the no-op check

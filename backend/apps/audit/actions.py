@@ -148,6 +148,12 @@ class AuditAction(StrEnum):
     PREDICTIONS_MARKET_VOIDED = "predictions.market_voided"
     PREDICTIONS_RESOLUTION_APPLIED = "predictions.resolution_applied"
 
+    # Top-ups (FR-AUD-1 "Top-up"; 4.11a TU-23, SD-88): references, states and counts only, never a name, an
+    # email, a mobile number, a SAP ID or a campus. None needs a reason.
+    TOPUPS_INITIATED = "topups.initiated"
+    TOPUPS_CREDITED = "topups.credited"
+    TOPUPS_CLOSED = "topups.closed"
+
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
     CORRECTION = "audit.correction"

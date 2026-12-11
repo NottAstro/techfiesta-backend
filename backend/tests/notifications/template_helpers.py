@@ -109,6 +109,15 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
         )
         application = make_application(target, state=state)
         return target, queue(target, template, purpose=application.ref)
+    if (
+        template == Template.TOPUP_CONFIRMED
+    ):  # 4.11a: the email belongs to a CREDITED top-up (read by its provider)
+        from tests.topups.world import credited_topup_with_email
+
+        target = person(name=name)
+        row = queue(target, template)
+        credited_topup_with_email(target, row)
+        return target, row
     target = person(name=name)  # external_approved, password_changed
     return target, queue(target, template)
 

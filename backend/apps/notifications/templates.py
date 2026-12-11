@@ -41,6 +41,7 @@ class Template(StrEnum):
     ACCOMMODATION_REJECTED = "accommodation_rejected"  # FR-ACM-16 (4.13a)
     ACCOMMODATION_PAID = "accommodation_paid"  # 4.13a: payment received, awaiting review
     EMAIL_CHANGED = "email_changed"  # OD-42 (ED-02): the security notice to the OLD address
+    TOPUP_CONFIRMED = "topup_confirmed"  # FR-TOP-12 (4.11a TU-17); spec registered by `apps.topups.emails`
 
 
 class Kind(StrEnum):
@@ -404,7 +405,7 @@ FR_CNT_13_TRIGGERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Registration voided at roster lock", ()),
     ("Registration cancelled by Admin", ()),
     ("Payment confirmed (registration, top-up or accommodation)", ()),
-    ("Top-up confirmed, with terms", ()),
+    ("Top-up confirmed, with terms", (str(Template.TOPUP_CONFIRMED),)),  # 4.11a TU-17
     # 4.13a (adoption L-5): the "Payment confirmed" row stays empty, because registration and top-up have no
     # such email yet; `accommodation_paid` exists but does not claim the shared row.
     (

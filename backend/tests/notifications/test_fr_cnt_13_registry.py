@@ -23,6 +23,8 @@ BUILT_IN_4_7A = {
     "External account approval or rejection",
     # Deliberate change (4.13a plan section 13.3): the accommodation confirmation and rejection emails.
     "Accommodation confirmed or rejected",
+    # Deliberate change (4.11a plan section 13.3, TU-17): the top-up confirmation email.
+    "Top-up confirmed, with terms",
 }
 
 
@@ -56,4 +58,6 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_tho
     # 4.13a (adoption L-5): `accommodation_paid` exists but claims no row, because the "Payment confirmed" row
     # is shared with registration and top-up, whose emails are not built yet.
     assert set(REGISTRY) - named == {"profile_otp", "email_changed", "accommodation_paid"}
-    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 12  # arrive with their slices
+    # Deliberate change (4.13a, 4.11a plan section 13.3): 13 -> 11 empty rows, the accommodation and top-up
+    # confirmation emails are built.
+    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 11  # arrive with their slices
