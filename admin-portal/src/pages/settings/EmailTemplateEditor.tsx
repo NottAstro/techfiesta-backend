@@ -99,9 +99,13 @@ function Editor({ initial }: { initial: TemplateDetail }) {
     form.formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }, [previewErrors, form.formRef])
 
+  // The delayed toast is cleared on unmount so it cannot fire after the page (or a test's jsdom) is gone.
+  const toastTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(toastTimer.current), [])
   function notify(text: string) {
     setToast('')
-    window.setTimeout(() => setToast(text), 50)
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(text), 50)
   }
 
   const reloadBase = useCallback(async () => {

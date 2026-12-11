@@ -66,6 +66,8 @@ TB54 = {  # the seeded version-1 values (festival.0001)
     "public_read_window_minutes": 1,
     # Deliberate change (4.4a plan §12.2, LG-13): festival.0004 gives the existing row the column default.
     "redemption_hold_expiry_minutes": 10,
+    # Deliberate change (4.6a1 plan §14.3, CK-13): festival.0006 gives the existing row the column default.
+    "registration_hold_minutes": 20,
     # Deliberate change (4.12a plan §13.2, RD-15): festival.0006's column defaults.
     "redemption_scans_per_participant": 60,
     "redemption_starts_per_participant": 20,
@@ -145,8 +147,8 @@ def test_current_settings_returns_the_single_versioned_row_with_the_tb54_values(
     # Deliberate change (4.4a plan §12.2, LG-13): 22 -> 23, the redemption hold expiry joins the integers.
     # Deliberate change (4.12a plan §13.2, RD-15): 23 -> 27, the four redemption limits join the integers.
     # Deliberate change (4.5 plan section 12.2, PY-18): + the payment pending timeout, 27 -> 28.
-    # Deliberate change (4.13a plan section 13.3, AC-16): + the two accommodation submission limits, 28 -> 30.
-    assert len(SETTING_FIELDS) == 30
+    # Deliberate change (4.6a1 CK-13 + 1; 4.13a AC-16 + 2): 28 -> 31.
+    assert len(SETTING_FIELDS) == 31
 
 
 def test_current_settings_reads_the_database_every_time():

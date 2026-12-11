@@ -685,6 +685,10 @@ HELD_PARTIAL: dict[str, str] = {
         "(AT-PAY-16), proven for the 4.4b paths; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up "
         "reversals) add reversal paths that must each re-prove it."
     ),
+    "FR-REG-4": (
+        "4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per "
+        "event), but the per-record team association, the Base Coin award and the QR come with 4.6b and 4.6c."
+    ),
     "FR-LDG-9": (
         "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "
         "race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route."

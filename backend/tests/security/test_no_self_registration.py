@@ -417,8 +417,9 @@ def test_anonymous_account_creation_is_refused_401_for_every_role_and_creates_no
 
 
 @pytest.mark.srs("FR-RBAC-2", "FR-RBAC-7")
-@pytest.mark.parametrize("caller", [r for r in Role.values if r not in (Role.ADMIN, Role.EVENT_COORDINATOR)])
-def test_every_role_other_than_admin_and_coordinator_is_refused_403_for_every_requested_role(caller):
+# Deliberate change, ED-C16 (SD-122): the Coordinator joins the refused roles (was exempt under OD-11).
+@pytest.mark.parametrize("caller", [r for r in Role.values if r != Role.ADMIN])
+def test_every_role_other_than_admin_is_refused_403_for_every_requested_role(caller):
     api = _signed_in(caller)
     rows = Account.objects.count()
     for n, role in enumerate(Role.values):
@@ -428,22 +429,15 @@ def test_every_role_other_than_admin_and_coordinator_is_refused_403_for_every_re
 
 
 @pytest.mark.srs("FR-RBAC-2", "FR-RBAC-7")
-def test_a_coordinator_may_create_volunteers_only(sent):
-    """OD-11 / SD-10 (decided 2026-12-06): an Event Coordinator may create Volunteer accounts, by setup link
-    only. This is a decided exception to FR-RBAC-2's "must be created by Admin" (its purpose, no
-    self-registration, is preserved); every other role stays Admin-only, which this test proves."""
+def test_a_coordinator_may_create_no_account_at_all(sent):
+    """ED-C16 (SD-122, 2026-12-11) supersedes OD-11 / SD-10: an Event Coordinator may no longer create even
+    Volunteers; FR-RBAC-2's "must be created by Admin" now holds without exception."""
     api = _signed_in(Role.EVENT_COORDINATOR)
     rows = Account.objects.count()
-    for n, role in enumerate(r for r in Role.values if r != Role.VOLUNTEER):
-        response = _create(api, role, n)
-        if role == Role.PARTICIPANT:
-            refused(response, 400, "VALIDATION_FAILED")  # not a staff role at all
-        else:
-            refused(response, 403, "FORBIDDEN")
+    for n, role in enumerate(Role.values):
+        refused(sent(lambda role=role, n=n: _create(api, role, n)), 403, "FORBIDDEN")
     assert Account.objects.count() == rows
-    created = sent(lambda: _create(api, Role.VOLUNTEER, 99))
-    assert created.status_code == 201 and created.json()["account"]["role"] == Role.VOLUNTEER
-    assert Account.objects.count() == rows + 1
+    assert not AuditLog.objects.filter(action=AuditAction.ACCOUNT_CREATED).exists()
 
 
 @pytest.mark.srs("FR-RBAC-2", "FR-RBAC-7")
@@ -559,7 +553,7 @@ def test_a_signed_in_caller_who_is_not_an_admin_elevates_nobody_through_any_rout
     the Event Coordinator (OD-11) through `POST /api/admin/accounts`."""
     victims = {r: account(role=r) for r in (Role.ADMIN, Role.VOLUNTEER, Role.PARTICIPANT, Role.COIN_MANAGER)}
     caller = account(role=caller_role)
-    coordinator = caller_role == Role.EVENT_COORDINATOR
+    coordinator = False  # ED-C16 (SD-122): no role but the Admin may create or change an account (was OD-11)
 
     def sign_in() -> Api:
         api = Api()
@@ -705,6 +699,18 @@ KNOWN_CREATION_CALLS = {
     },
     "events/slugs.py": {"EventSlugAlias.objects.bulk_create"},
     "events/staff.py": {"EventStaffAssignment.objects.create"},
+    # Slice 4.6a1 (deliberate addition, plan §14.3, TD-38 pattern): checkout creates the order, its
+    # reservation, registration and line item per event and the history row; the expiry path writes the
+    # history row. No Account is made.
+    "registrations/checkout.py": {
+        "CapacityReservation.objects.create",
+        "OrderLineItem.objects.create",
+        "OrderStateChange.objects.create",
+        "Registration.objects.create",
+        "RegistrationOrder.objects.create",
+    },
+    "registrations/expiry.py": {"OrderStateChange.objects.create"},
+    "registrations/payable.py": {"OrderPayment.objects.create"},  # S-5: the one link row of an initiation
     # Slice 4.4a (deliberate addition, plan §12.2, TD-38 pattern): the ledger engine is the only writer of
     # entries and holds (FR-LDG-1). No Account is made. The balance row's raw `INSERT ... ON CONFLICT` in
     # `ledger/locks.py` is not a creation-shaped call (it is SQL text for `ledger_balance`).

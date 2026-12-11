@@ -13,7 +13,7 @@ Programme restrictions match free text, ignoring case after whitespace normalisa
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -249,16 +249,27 @@ def _year_message(years: Sequence[str]) -> str:
     return f"Open to {' or '.join(labels)} students only."
 
 
+def default_prior_message(missing: Sequence[int]) -> str:
+    """The 4.3 text: names every missing prerequisite by title, hidden ones included. 4.6a's checkout passes
+    its own `describe_prior` so a hidden event is never named (CK-9; 4.2b K-3)."""
+    titles = list(
+        RegisterableEvent.objects.filter(pk__in=missing).order_by("title").values_list("title", flat=True)
+    )
+    return f"Needs a confirmed registration in: {', '.join(titles)}."
+
+
 def evaluate(
     event: RegisterableEvent,
     account: Account,
     *,
     confirmed_event_ids: Collection[int],
     config: Eligibility | None = None,
+    describe_prior: Callable[[Sequence[int]], str] = default_prior_message,
 ) -> list[Failure]:
     """One `Failure` per unmet constraint (empty = eligible). `confirmed_event_ids` are the events in which
     the participant holds a confirmed registration; 4.6a supplies them. `config` may be passed to avoid
-    re-reading the join tables for every team member."""
+    re-reading the join tables for every team member. `describe_prior` words the unmet-prerequisite message
+    from the missing event ids (4.6a1 CK-9)."""
     config = config or load(event)
     failures: list[Failure] = []
     kind = account.participant_type
@@ -296,14 +307,7 @@ def evaluate(
             )
     missing = sorted(set(config.prior_event_ids) - set(confirmed_event_ids))
     if missing:
-        titles = list(
-            RegisterableEvent.objects.filter(pk__in=missing).order_by("title").values_list("title", flat=True)
-        )
-        failures.append(
-            Failure(
-                "prior_registration", "events", f"Needs a confirmed registration in: {', '.join(titles)}."
-            )
-        )
+        failures.append(Failure("prior_registration", "events", describe_prior(missing)))
     return failures
 
 

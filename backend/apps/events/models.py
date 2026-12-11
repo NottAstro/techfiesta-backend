@@ -266,6 +266,8 @@ class EventOption(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint("event", Lower("title"), name="events_option_event_title_ci_unique"),
+            # 4.6a1 (plan section 4): the target of the registration's composite key (option_id, event_id).
+            models.UniqueConstraint(fields=["id", "event"], name="events_option_owner_key"),
             models.CheckConstraint(condition=~Q(title=""), name="events_option_title_not_empty"),
         ]
 

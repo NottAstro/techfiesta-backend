@@ -33,6 +33,8 @@ export const listGrants = (accountId: number, page: number, pageSize: number) =>
 export interface GrantBody {
   account_id: number
   permission: GrantablePermission
+  /** ED-C17 (SD-123): required; recorded in the audit log. */
+  reason: string
   expires_at?: string
   /** Plan 6.4: omit for the whole platform (Admin only); an Event Coordinator must always send one. */
   scope?: { type: 'EVENT'; event_id: number }
@@ -45,8 +47,8 @@ export const grantPermission = (body: GrantBody) =>
     ...(body.scope ? { scope: { type: 'EVENT', event_id: pathId(body.scope.event_id) } } : {}),
   })
 
-export const revokePermission = (grantId: number, reason?: string) =>
+export const revokePermission = (grantId: number, reason: string) =>
   api.post<{ ok: true; grant: Grant }>('/admin/permissions/revoke', {
     grant_id: pathId(grantId),
-    ...(reason ? { reason } : {}),
+    reason,
   })

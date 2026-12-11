@@ -341,7 +341,7 @@ class Migration(migrations.Migration):
         ('accounts', '0005_account_campus_other'),
         ('accommodation', '0001_initial'),
         ('payments', '0002_composite_keys'),  # L-8: the link table's key targets pay_target_key
-        ('festival', '0008_accommodation_limits'),
+        ('festival', '0009_accommodation_limits'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

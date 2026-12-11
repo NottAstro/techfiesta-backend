@@ -54,9 +54,8 @@ def handle_exception(exc: Exception, context: dict[str, Any]) -> Response:
     path = getattr(request, "path", "") or ""
     if isinstance(exc, ApiError):
         set_rollback()
-        response = Response(
-            with_auth_shape(error_body(exc.code, exc.message, exc.errors), path), status=exc.status
-        )
+        body = {**exc.extra, **error_body(exc.code, exc.message, exc.errors)}
+        response = Response(with_auth_shape(body, path), status=exc.status)
         if exc.status == 401:
             response["WWW-Authenticate"] = "Session"  # as DRF does for its own 401 (TB-41)
         return response

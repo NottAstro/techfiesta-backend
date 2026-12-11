@@ -52,6 +52,8 @@ TB54_CURRENT = {
     # Deliberate change (4.4a plan §12.2, LG-13): festival.0004's column default; TB54_INITIAL (version 1) is
     # unchanged, the migration rewrites no history.
     "redemption_hold_expiry_minutes": 10,
+    # Deliberate change (4.6a1 plan §14.3, CK-13): festival.0006's column default; version 1 is unchanged.
+    "registration_hold_minutes": 20,
     # Deliberate change (4.12a plan §13.2, RD-15): festival.0006's column defaults; TB54_INITIAL is unchanged.
     "redemption_scans_per_participant": 60,
     "redemption_starts_per_participant": 20,

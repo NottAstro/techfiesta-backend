@@ -42,7 +42,9 @@ from .models import (
     COIN_SETTING_FIELDS,
     FESTIVAL_SETTING_FIELDS,
     MAX_PAYMENT_TIMEOUT,
+    MAX_REGISTRATION_HOLD_MINUTES,
     MIN_PAYMENT_TIMEOUT,
+    MIN_REGISTRATION_HOLD_MINUTES,
     SETTING_FIELDS,
     PlatformSettings,
     PlatformSettingsHistory,
@@ -90,6 +92,8 @@ BOUNDS: dict[str, int] = {
     "public_read_window_minutes": MAX_PUBLIC_WINDOW_MINUTES,
     # 4.4a LG-13 (TD-14): one year at most, like the other minute settings.
     "redemption_hold_expiry_minutes": MAX_MINUTES,
+    # 4.6a1 CK-13: one day at most; the lower bound is in MINIMUMS.
+    "registration_hold_minutes": MAX_REGISTRATION_HOLD_MINUTES,
     # 4.13a AC-16 (TD-14): the accommodation submission limit and its window.
     "accommodation_submissions_per_account": MAX_ACCOMMODATION_SUBMISSIONS,
     "accommodation_submission_window_minutes": MAX_MINUTES,
@@ -101,8 +105,12 @@ BOUNDS: dict[str, int] = {
     # 4.5 PY-18 (TD-14): 5 minutes to one day (the lower bound is MINIMUMS and the CHECK).
     "payment_pending_timeout_minutes": MAX_PAYMENT_TIMEOUT,
 }
-# A lower bound above zero, for the settings that have one (4.5 PY-18); every other setting only needs > 0.
-MINIMUMS: dict[str, int] = {"payment_pending_timeout_minutes": MIN_PAYMENT_TIMEOUT}
+# A lower bound above zero, for the settings that have one (4.5 PY-18, 4.6a1 CK-13); every other setting only
+# needs > 0.
+MINIMUMS: dict[str, int] = {
+    "payment_pending_timeout_minutes": MIN_PAYMENT_TIMEOUT,
+    "registration_hold_minutes": MIN_REGISTRATION_HOLD_MINUTES,
+}
 # Every setting is classified: test_config_bounds.py asserts set(BOUNDS) == set(SETTING_FIELDS).
 STAFF_TIMEOUT = "session_inactivity_staff_minutes"
 PARTICIPANT_TIMEOUT = "session_inactivity_participant_minutes"

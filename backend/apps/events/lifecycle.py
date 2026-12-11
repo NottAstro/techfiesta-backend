@@ -50,6 +50,14 @@ LATER_SLICE_TARGETS = frozenset({S.RESULTS_PENDING, S.ADMIN_FINALIZED, S.SETTLED
 FROZEN_STATES = frozenset({S.ADMIN_FINALIZED, S.SETTLED})  # SD-106 (4): every edit frozen
 STRUCTURAL_FROZEN_STATES = frozenset({S.RESULTS_PENDING, S.ADMIN_FINALIZED, S.SETTLED})
 ARCHIVABLE_STATES = frozenset({S.DRAFT, S.PUBLISHED})
+# ED-03 (4.6a1): the states in which an event has opened for registration at least once; its prerequisites
+# must then stay publicly visible (announced).
+OPEN_OR_LATER_STATES = frozenset(
+    {S.REGISTRATION_OPEN, S.REGISTRATION_CLOSED, S.LIVE, S.RESULTS_PENDING, S.ADMIN_FINALIZED, S.SETTLED}
+)
+UNANNOUNCED_PREREQUISITE_MESSAGE = (
+    "A prerequisite event is not announced yet. Publish it first, or remove it as a prerequisite."
+)
 ARCHIVED_MESSAGE = "This event is archived. Restore it first."
 FROZEN_MESSAGE = "This event is finalised and can no longer be changed."
 CHANGED_MESSAGE = "The event changed while the request was running. Reload it and try again."
@@ -101,8 +109,12 @@ def _open_problems(event: RegisterableEvent, now: datetime) -> dict[str, str]:
     prerequisites = EventPrerequisite.objects.filter(event_id=event.pk).values_list(
         "required_event_id", flat=True
     )
-    if RegisterableEvent.objects.filter(pk__in=list(prerequisites), archived_at__isnull=False).exists():
+    prerequisite_ids = list(prerequisites)
+    if RegisterableEvent.objects.filter(pk__in=prerequisite_ids, archived_at__isnull=False).exists():
         problems["eligibility.prior_event_ids"] = "A prerequisite event is archived. Remove it or restore it."
+    elif RegisterableEvent.objects.filter(pk__in=prerequisite_ids, state=S.DRAFT).exists():
+        # ED-03 (SD-120 refinement of 4.6a OQ-1 (a)): nobody can satisfy a prerequisite they cannot see.
+        problems["eligibility.prior_event_ids"] = UNANNOUNCED_PREREQUISITE_MESSAGE
     if event.allow_external and EventEligibleCampus.objects.filter(event_id=event.pk).exists():
         problems["eligibility.campus_ids"] = "A campus restriction admits NMIMS students only."
     return problems

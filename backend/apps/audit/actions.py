@@ -37,6 +37,8 @@ class AuditAction(StrEnum):
     # 4.15a retention (NFR-PRIV-3, SD-90, SD-92): written by the scheduled jobs, actor SYSTEM, no reason
     PENDING_CHANGES_DELETED = "identity.pending_changes_deleted"
     ID_DOCUMENTS_DELETED = "identity.id_documents_deleted"
+    # Audit finding 8 (2026-12-11): an Admin opened an applicant's ID document; ids only, no reason.
+    ID_DOCUMENT_VIEWED = "identity.id_document_viewed"
 
     # Access (FR-AUD-1 "Access")
     ROLE_ASSIGNED = "access.role_assigned"
@@ -75,6 +77,13 @@ class AuditAction(StrEnum):
     COINS_REVERSAL_REJECTED = "coins.reversal_rejected"
     COINS_REVERSAL_CANCELLED = "coins.reversal_cancelled"
 
+    # Registration (FR-AUD-1 "Registration: Creation"; 4.6a1 CK-21, SD-88): an order, its registrations
+    # and the
+    # lapse of an unpaid hold. The expiry rows are SYSTEM's and carry the fixed reason below.
+    REGISTRATION_ORDER_CREATED = "registration.order_created"
+    REGISTRATION_CREATED = "registration.created"
+    REGISTRATION_ORDER_EXPIRED = "registration.order_expired"
+    REGISTRATION_VOIDED = "registration.voided"
     # Accommodation (FR-AUD-1 "Accommodation"; 4.13a plan section 10). Metadata is refs and counts only:
     # never a
     # person's gender, identity, name, email, mobile, college or stay dates (SD-88, FR-ACM-9).
@@ -153,10 +162,14 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.ACCOUNT_SUSPENDED,
         AuditAction.ACCOUNT_REINSTATED,  # OD-29
         AuditAction.ROLE_ASSIGNED,
+        AuditAction.PERMISSION_GRANTED,  # ED-C17 (SD-123): both carry a reason
+        AuditAction.PERMISSION_REVOKED,
         AuditAction.CONFIG_CHANGED,
         AuditAction.EVENT_STATE_CHANGED,  # 4.3, SD-106 (6): every lifecycle transition needs a reason
         AuditAction.EMAIL_TEMPLATE_CHANGED,  # 4.7a, ET-12: every template edit or reset needs a reason
         AuditAction.CORRECTION,
+        AuditAction.REGISTRATION_ORDER_EXPIRED,  # 4.6a1 CK-21: "The unpaid registration hold lapsed."
+        AuditAction.REGISTRATION_VOIDED,
         # 4.13a: a settings change, a rejection and an Admin's gender correction each state a reason.
         AuditAction.ACCOMMODATION_SETTINGS_CHANGED,
         AuditAction.ACCOMMODATION_REJECTED,

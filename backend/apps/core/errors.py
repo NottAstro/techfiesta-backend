@@ -93,13 +93,22 @@ class ApiError(Exception):
     """
 
     def __init__(
-        self, code: ErrorCode, message: str, *, status: int, errors: dict[str, str] | None = None
+        self,
+        code: ErrorCode,
+        message: str,
+        *,
+        status: int,
+        errors: dict[str, str] | None = None,
+        extra: dict | None = None,
     ) -> None:
         super().__init__(message)
         self.code = ErrorCode(code)
         self.message = message
         self.status = status
         self.errors = dict(errors or {})
+        # 4.6a1 CK-22 (FR-API-20a): additional top-level keys of the body, for example `blocking`. They never
+        # replace the four envelope keys.
+        self.extra = dict(extra or {})
 
 
 def error_body(code: ErrorCode | str, message: str, errors: dict[str, str] | None = None) -> dict:

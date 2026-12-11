@@ -19,12 +19,16 @@ import { renderApp } from './test/render'
 const me = (role: Role): Handler => ({ json: { ok: true, account: fakeAccount({ role }) } })
 
 // Slice 4.4b (deliberate change, plan 4.4b section 11.3): 'Coins' and 'Coin requests' follow 'External approvals'.
-const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Content', 'Staff accounts', 'External approvals', 'Hostel requests', 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Permissions', 'Audit log', 'Settings']
+// Slice 4.13a (deliberate change): PR #4's 'Hostel requests' item is the one 'Accommodation' section item.
+// Slice 4.10 (deliberate change, plan 4.10 section 12): 'Predictions' follows 'Coin requests', Admin only (AT-PRD-13).
+const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Content', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Permissions', 'Audit log', 'Settings']
 const BASIC = ['Home', 'My activity']
 const cases: Array<[Role, string[]]> = [
   ['ADMIN', ADMIN_LINKS],
-  ['EVENT_COORDINATOR', [...BASIC, 'Events', 'Staff accounts', 'Permissions']],
-  ['SIDEQUEST_MANAGER', [...BASIC, 'Permissions']],
+  // Deliberate change, ED-C16 (SD-122): no Staff accounts link for a Coordinator (MANAGE_VOLUNTEERS is Admin only).
+  // Deliberate change, ED-C17 (SD-123): the Permissions link (GRANT_PROCTOR) is Admin only now.
+  ['EVENT_COORDINATOR', [...BASIC, 'Events']],
+  ['SIDEQUEST_MANAGER', [...BASIC]],
   ['COIN_MANAGER', [...BASIC, 'Coins', 'Coin requests', 'Inventory', 'Vendors']], // slice 4.4b plan section 11.3
   ['VOLUNTEER', BASIC],
   ['VENDOR', [...BASIC, 'Stall']], // slice 4.12a
@@ -51,11 +55,12 @@ describe('navigation per role', () => {
     expect(await screen.findByRole('heading', { name: 'No access' })).toBeInTheDocument()
   })
 
-  it('a SideQuest Manager on /permissions sees the staff search (N-8)', async () => {
+  // Deliberate change, ED-C17 (SD-123): was "a SideQuest Manager on /permissions sees the staff search (N-8)".
+  it('a SideQuest Manager on /permissions sees "No access"', async () => {
     installFetch({ 'GET /api/auth/me': me('SIDEQUEST_MANAGER') })
     renderApp('/permissions')
-    expect(await screen.findByRole('heading', { name: 'Permissions' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Search staff by name or email')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No access' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Search staff by name or email')).not.toBeInTheDocument()
   })
 
   it('a restricted session never reaches the shell', async () => {

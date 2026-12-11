@@ -289,13 +289,16 @@ def test_aud30_a_demoted_suspended_or_restricted_actors_queued_operations_are_re
 
 def test_aud30_the_audit_actor_role_is_the_re_read_role_not_the_request_start_one():
     """Mutation: pass the request-start actor to `audit.record` (it would read `ADMIN`)."""
+    # Deliberate change, ED-C16 (SD-122): a Coordinator may no longer suspend a Volunteer, so the re-read now
+    # refuses the Admin-looking stale instance and records nothing.
     stale = _stale(Role.EVENT_COORDINATOR)
     Account.objects.filter(pk=stale.pk).update(role=Role.EVENT_COORDINATOR)
     stale.role = Role.ADMIN  # the instance the request started with says Admin; the row says Coordinator
     target = account(role=Role.VOLUNTEER)
-    _suspend(target, stale)  # a Coordinator may suspend a Volunteer
-    entry = _audits(AuditAction.ACCOUNT_SUSPENDED).get(target_id=str(target.pk))
-    assert entry.actor_role == Role.EVENT_COORDINATOR
+    with pytest.raises(ApiError) as raised:
+        _suspend(target, stale)
+    assert (raised.value.status, str(raised.value.code)) == (403, "FORBIDDEN")
+    assert not _audits(AuditAction.ACCOUNT_SUSPENDED).filter(target_id=str(target.pk)).exists()
 
 
 def test_aud30_scope_is_judged_on_the_re_read_role():
@@ -370,9 +373,11 @@ def test_aud30_staff_creation_audit_actor_role_is_the_re_read_role():
     stale = _stale(Role.EVENT_COORDINATOR)
     stale.role = Role.ADMIN  # the instance says Admin; the row says Coordinator
     data = {"email": "new.vol@example.test", "name": "New Volunteer", "role": Role.VOLUNTEER}
-    created = staff_accounts.create_staff_account(data, actor=stale, source_address=None)
-    entry = _audits(AuditAction.ACCOUNT_CREATED).get(target_id=str(created.pk))
-    assert entry.actor_role == Role.EVENT_COORDINATOR
+    # Deliberate change, ED-C16 (SD-122): the re-read Coordinator may not create; refused, nothing recorded.
+    with pytest.raises(ApiError) as raised:
+        staff_accounts.create_staff_account(data, actor=stale, source_address=None)
+    assert (raised.value.status, str(raised.value.code)) == (403, "FORBIDDEN")
+    assert not _audits(AuditAction.ACCOUNT_CREATED).exists()
 
 
 def test_aud30_a_current_admin_still_acts_normally():

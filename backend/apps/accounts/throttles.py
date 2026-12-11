@@ -85,6 +85,14 @@ PASSWORD_CHANGE_FAILURES_PER_ACCOUNT = Scope(
 # /64). Their limits are Admin-editable like every other (TB-54); the window setting is shared.
 PUBLIC_JSON_READS = Scope("public-json", "public_reads_per_ip", "public_read_window_minutes")
 PUBLIC_IMAGE_READS = Scope("public-image", "public_image_reads_per_ip", "public_read_window_minutes")
+# 4.6a1 ED-05 (A-M6): created checkout orders per account, which bounds hoarding by repeated resubmission
+# after
+# an unpaid expiry (no cooldown, a team control). Sized by the login-failure per-account settings, so there is
+# no new setting (the Task 9 precedent); fails closed like every scope here (SD-40).
+CHECKOUT_SUBMISSIONS_PER_ACCOUNT = Scope(
+    "checkout-account", "login_failures_per_account", "login_failure_window_minutes"
+)
+
 # 4.12a (RD-15, NFR-SEC-8, SD-40): the redemption scopes, Admin-editable and fail-closed like the others.
 # Scans
 # and starts are counted per participant, code misses per stall; one window setting is shared.

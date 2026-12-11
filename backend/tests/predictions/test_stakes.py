@@ -264,10 +264,14 @@ def test_a_registered_participant_may_not_stake_where_the_market_restricts_it(wo
 @pytest.mark.srs("FR-PRD-14", scope="infrastructure")
 def test_a_registrations_app_cannot_be_installed_without_filling_the_fr_prd_14_hook():
     """Guard (4.10 PR-10, review L-3): when 4.6a or 4.6b adds a `registrations` app it must call
-    `eligibility.register_checker()`, or this fails."""
+    `eligibility.register_checker()`, or this fails. Deliberate change (4.6a1): the app exists, and its
+    `AppConfig.ready()` registers the checker (behaviour in tests/registrations/test_prd14_hook.py)."""
+    import inspect
+
     from django.apps import apps
 
-    if any(config.label == "registrations" for config in apps.get_app_configs()):
+    config = next((c for c in apps.get_app_configs() if c.label == "registrations"), None)
+    if config is not None and "register_checker(" not in inspect.getsource(type(config).ready):
         pytest.fail(
             "A registrations app is installed: register the FR-PRD-14 checker (predictions.eligibility)."
         )

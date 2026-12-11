@@ -45,6 +45,10 @@ class Capability(StrEnum):
     VIEW_COIN_LEDGER = "VIEW_COIN_LEDGER"  # "View any participant's coin history"
     ADJUST_COINS = "ADJUST_COINS"  # "Manual credit", "Manual debit", and the request half of the two `A` rows
     APPROVE_COIN_ADJUSTMENTS = "APPROVE_COIN_ADJUSTMENTS"  # the approval half of the two `A` rows
+    # Slice 4.6a1 (plan section 10; SRS section 2.4 "Register for an event", "View registrations: own"). No
+    # named permission confers either; checked before any lookup.
+    REGISTER_FOR_EVENTS = "REGISTER_FOR_EVENTS"
+    VIEW_OWN_REGISTRATIONS = "VIEW_OWN_REGISTRATIONS"
     # Slice 4.13a (plan section 9): SRS section 12. §2.4 has no accommodation row; §2.2 lets a participant
     # apply, and every staff action of §12 names Admin (ED-C13: no separate permission).
     APPLY_ACCOMMODATION = "APPLY_ACCOMMODATION"
@@ -70,12 +74,13 @@ _ADMIN = frozenset({Role.ADMIN})
 
 CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.CREATE_STAFF_ACCOUNT: _ADMIN,
-    Capability.MANAGE_VOLUNTEERS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),  # OD-11
+    Capability.MANAGE_VOLUNTEERS: _ADMIN,  # OD-11 superseded by ED-C16 (SD-122): Admin only
     Capability.APPROVE_EXTERNAL: _ADMIN,
-    Capability.GRANT_PROCTOR: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR}),
+    # ED-C17 (SD-123, 2026-12-11): only an Admin grants or revokes PROCTOR; supersedes the FR-RBAC-8
+    # delegation to the SideQuest Manager and the Event Coordinator.
+    Capability.GRANT_PROCTOR: _ADMIN,
     Capability.GRANT_ANY: _ADMIN,
-    # Admin, plus the Event Coordinator's Volunteer setup-link reissue (SD-79); scope stays in the service.
-    Capability.ISSUE_CREDENTIALS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
+    Capability.ISSUE_CREDENTIALS: _ADMIN,  # SD-79; the Coordinator reissue ended (ED-C16, SD-122)
     Capability.CONFIGURE_PLATFORM: _ADMIN,
     Capability.VIEW_FULL_AUDIT: _ADMIN,
     Capability.VIEW_OWN_HISTORY: frozenset(Role.values),
@@ -89,6 +94,8 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.VIEW_COIN_LEDGER: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.ADJUST_COINS: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.APPROVE_COIN_ADJUSTMENTS: _ADMIN,
+    Capability.REGISTER_FOR_EVENTS: frozenset({Role.PARTICIPANT}),
+    Capability.VIEW_OWN_REGISTRATIONS: frozenset({Role.PARTICIPANT}),
     Capability.APPLY_ACCOMMODATION: frozenset({Role.PARTICIPANT}),  # 4.13a: the paid booking (BOOKING mode)
     Capability.REDEEM_COINS: frozenset({Role.PARTICIPANT}),
     Capability.OPERATE_STALL: frozenset({Role.VENDOR}),

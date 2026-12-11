@@ -103,12 +103,15 @@ def lock_event(event_id: int, mode: str = NO_KEY_UPDATE) -> RegisterableEvent | 
     return RegisterableEvent.objects.get(pk=event_id)
 
 
-def lock_event_and_prerequisites(event_id: int, prerequisite_ids: Iterable[int]) -> RegisterableEvent | None:
+def lock_event_and_prerequisites(
+    event_id: int, prerequisite_ids: Iterable[int], *, event_mode: str = NO_KEY_UPDATE
+) -> RegisterableEvent | None:
     """-> REGISTRATION_OPEN (E-33): the event `FOR NO KEY UPDATE` and each prerequisite event `FOR SHARE`, all
-    in one ascending-pk pass (all are G8 rows)."""
+    in one ascending-pk pass (all are G8 rows). 4.6a1 ED-03 uses it too for an edit that adds a prerequisite
+    to an event that has opened."""
     _in_transaction()
     for pk in sorted({event_id, *prerequisite_ids}):
-        lock_rows(RegisterableEvent, [pk], NO_KEY_UPDATE if pk == event_id else SHARE)
+        lock_rows(RegisterableEvent, [pk], event_mode if pk == event_id else SHARE)
     return RegisterableEvent.objects.filter(pk=event_id).first()
 
 

@@ -180,7 +180,9 @@ describe('signed-in pages', () => {
     // Slice 4.4b (plan section 12): + the approval threshold input and its "No threshold" checkbox, 26 -> 28.
     // Slice 4.12a: + the four redemption limits, 28 -> 32.
     // Slice 4.5: + the payment pending timeout, 32 -> 33.
-    expect(document.querySelectorAll(CONTROLS).length).toBe(33)
+    // Slice 4.6a1: + the unpaid registration hold, 33 -> 34.
+    // Slice 4.13a: the two accommodation limits join the settings controls, 34 -> 36.
+    expect(document.querySelectorAll(CONTROLS).length).toBe(36)
   })
 
   it('the scan-or-enter demo', async () => {

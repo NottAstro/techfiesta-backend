@@ -173,26 +173,18 @@ def test_admin_creation_setup_link_issue_and_consumption_are_audited_without_the
 
 
 @pytest.mark.srs("FR-RBAC-14m")
-def test_a_coordinators_volunteer_creation_is_audited_with_the_coordinator_as_actor(sent):
+def test_a_coordinators_volunteer_creation_is_refused_and_leaves_no_audit_row(sent):
+    # Deliberate change, ED-C16 (SD-122, supersedes OD-11): was "audited with the Coordinator as actor".
     coordinator = account(role=Role.EVENT_COORDINATOR)
+    accounts = Account.objects.count()
     response = sent(
         lambda: _signed_in(coordinator).post(
             ADMIN_ACCOUNTS, {"name": "Vol Unteer", "email": "vol@techfiesta.test", "role": Role.VOLUNTEER}
         )
     )
-    assert response.status_code == 201
-    created = Account.objects.get(pk=response.json()["account"]["id"])
-    made, issued = _entries(created, AuditAction.ACCOUNT_CREATED, AuditAction.SETUP_LINK_ISSUED)
-    _check(
-        made,
-        action=AuditAction.ACCOUNT_CREATED,
-        actor=coordinator,
-        target=created,
-        metadata={"role": "VOLUNTEER", "mechanism": "setup_link"},
-    )
-    _check(issued, action=AuditAction.SETUP_LINK_ISSUED, actor=coordinator, target=created)
-    assert coordinator.role == Role.EVENT_COORDINATOR and made.actor_role == "EVENT_COORDINATOR"
-    _no_credential_in_any_audit_row(_token())
+    assert response.status_code == 403
+    assert Account.objects.count() == accounts
+    assert not AuditLog.objects.filter(action=AuditAction.ACCOUNT_CREATED).exists()
 
 
 @pytest.mark.srs("FR-RBAC-14m")

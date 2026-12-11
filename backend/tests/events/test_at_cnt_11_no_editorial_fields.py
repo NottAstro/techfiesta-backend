@@ -43,6 +43,8 @@ EVENT_KEYS = {
     "capacity",
     "places_remaining",
     "base_coin_reward",
+    "option_required",  # Deliberate change (4.6a1 plan §14.3, CK-20): additive
+    "options",
     "slots",
     "eligibility",
     "registration_state",
@@ -127,8 +129,7 @@ def test_AT_CNT_11_no_key_anywhere_names_an_editorial_field_or_an_internal_value
         "places_reserved",
         "winner_coin_reward",
         "requires_sidequest_linkage",
-        "option_required",
-        "options",
+        # `option_required` and `options` left this list: 4.6a1 CK-20 publishes them (additive, plan §14.3).
         "staff",
         "state",
         "campus_ids",

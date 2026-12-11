@@ -43,6 +43,8 @@ EVENT_KEYS = [
     "capacity",
     "places_remaining",
     "base_coin_reward",
+    "option_required",  # Deliberate change (4.6a1 plan §14.3, CK-20)
+    "options",
     "slots",
     "eligibility",
     "registration_state",
@@ -124,6 +126,8 @@ def test_a_team_paid_capped_event_carries_every_listed_field_with_its_value():
         "capacity": 20,
         "places_remaining": 12,
         "base_coin_reward": 40,
+        "option_required": False,
+        "options": [],
         "slots": [
             {
                 "day": 1,
@@ -190,6 +194,8 @@ def test_a_solo_free_uncapped_event_shows_nulls_empty_lists_and_no_exhibit():
         "capacity": None,
         "places_remaining": None,
         "base_coin_reward": 0,
+        "option_required": False,
+        "options": [],
         "slots": [],
         "eligibility": {
             "participant_types": ["NMIMS", "EXTERNAL"],

@@ -55,12 +55,13 @@ class ScopeSerializer(serializers.Serializer):
 
 
 class GrantSerializer(_StrictSerializer):
-    """`POST /api/admin/permissions/grant`: `{account_id, permission, expires_at?, scope?}`. `EVENT_MANAGE`
-    and every unknown permission fail the choice check (FR-RBAC-3a). `scope` is null or an event
-    (FR-RBAC-3c)."""
+    """`POST /api/admin/permissions/grant`: `{account_id, permission, reason, expires_at?, scope?}`.
+    `EVENT_MANAGE` and every unknown permission fail the choice check (FR-RBAC-3a).
+    `scope` is null or an event (FR-RBAC-3c)."""
 
     account_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
     permission = serializers.ChoiceField(choices=GrantablePermission.values)
+    reason = serializers.CharField(max_length=2000)  # ED-C17 (SD-123): required, as for every account action
     expires_at = serializers.DateTimeField(required=False, allow_null=True, default=None)
     scope = ScopeSerializer(required=False, allow_null=True, default=None)
 
@@ -71,10 +72,10 @@ class GrantSerializer(_StrictSerializer):
 
 
 class RevokeSerializer(_StrictSerializer):
-    """`POST /api/admin/permissions/revoke`: `{grant_id, reason?}`."""
+    """`POST /api/admin/permissions/revoke`: `{grant_id, reason}` (ED-C17: required)."""
 
     grant_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
-    reason = serializers.CharField(max_length=2000, required=False, allow_blank=True, default="")
+    reason = serializers.CharField(max_length=2000)
 
 
 def _iso(value: datetime | None) -> str | None:
