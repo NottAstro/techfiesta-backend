@@ -321,11 +321,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the eleven templates (OD-42 added email_changed, 4.13a three accommodation emails), password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 11 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the thirteen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.6b1 two registration emails), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 13 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 11 templates, password_changed SECURITY",
+        "200, 13 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -874,6 +874,7 @@ def main() -> int:
     status, started, _ = coin_user.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": order.get("order_id")}, headers={"Idempotency-Key": f"walk-pay-{run}-0001"})
     payment_ref = (started.get("payment") or {}).get("id", "")
     check("the participant starts the payment for the order: 201 with a payment reference", status == 201 and payment_ref.startswith("PY-"), status, started, "201 PY-ref")
+    base_coins = coin_user.call("GET", "/coins/balance")[1].get("confirmed_balance")  # earlier sections moved it
     check("the fake gateway captures: the signed webhook is accepted", settle(args.base, payment_ref, "captured"), 200, {}, "settle ok")
     status, paid_order = coin_user.call("GET", f"/orders/{order.get('order_id')}")
     child = (paid_order.get("order") or {}).get("line_items", [{}])[0]
@@ -882,11 +883,11 @@ def main() -> int:
     registration = mine.get("registration", {})
     check("the registration shows its QR payload, 40 Base Coins and is_paid", status == 200 and registration.get("state") == "CONFIRMED" and registration.get("is_paid") is True and registration.get("base_coins_awarded") == 40 and str((registration.get("qr") or {}).get("payload", "")).startswith("R1."), status, {"state": registration.get("state")}, "QR present")
     status, balance = coin_user.call("GET", "/coins/balance")
-    check("the balance shows the 40 coin reward", status == 200 and balance.get("confirmed_balance") == 40, status, balance, "40")
+    check("the balance shows the 40 coin reward", status == 200 and balance.get("confirmed_balance") == base_coins + 40, status, balance, "40")
     settle(args.base, payment_ref, "captured")  # a second delivery of the same capture
     status, balance = coin_user.call("GET", "/coins/balance")
     status2, again_order = coin_user.call("GET", f"/orders/{order.get('order_id')}")
-    check("a second capture changes nothing: still 40 coins, one history row for PAID", status == 200 and balance.get("confirmed_balance") == 40 and [h["to"] for h in again_order["order"]["state_history"]].count("PAID") == 1, status2, again_order, "unchanged")
+    check("a second capture changes nothing: still 40 coins, one history row for PAID", status == 200 and balance.get("confirmed_balance") == base_coins + 40 and [h["to"] for h in again_order["order"]["state_history"]].count("PAID") == 1, status2, again_order, "unchanged")
     status, staff_view = admin.call("GET", f"/admin/events/{paid.get('id')}")
     check("the Admin event shows places_taken 1 and places_reserved 0", status == 200 and staff_view["event"].get("places_taken") == 1 and staff_view["event"].get("places_reserved") == 0, status, staff_view, "taken 1 reserved 0")
 
@@ -902,7 +903,7 @@ def main() -> int:
     check("an all-free selection is PAID in the 201: no payment, the registration CONFIRMED", status == 201 and free_order["order"]["state"] == "PAID" and free_order["order"]["payment"] is None and free_order["order"]["line_items"][0]["registration_state"] == "CONFIRMED", status, free_order, "201 PAID")
     expect("initiating payment for the free order: 409 ORDER_ALREADY_PAID", coin_user.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": free_order["order"]["order_id"]}, headers={"Idempotency-Key": f"walk-pay-{run}-0002"})[:2], 409, "ORDER_ALREADY_PAID")
     status, balance = coin_user.call("GET", "/coins/balance")
-    check("the free registration's 15 coins are credited: balance 55", status == 200 and balance.get("confirmed_balance") == 55, status, balance, "55")
+    check("the free registration's 15 coins are credited: 55 above the start", status == 200 and balance.get("confirmed_balance") == base_coins + 55, status, balance, "55")
     failing_slug = f"walk-fail-{run}"
     open_event(failing_slug, 12000, 5)
     status, failing, _ = coin_user.call_full("POST", "/registrations", {"events": [{"event": failing_slug}], "expected_total_amount": 12000}, headers={"Idempotency-Key": f"walk-key-{run}-0004"})

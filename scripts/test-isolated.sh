@@ -236,7 +236,8 @@ run_walk() {
   [[ -x "$VENV_PY" ]] || VENV_PY="$REPO/backend/.venv/bin/python"
   if port_busy "$port"; then echo "refusing: port $port is already in use" >&2; STATUS=2; return; fi
   WALK_ENV=(DJANGO_SETTINGS_MODULE=config.settings.dev "TF_CREDENTIAL_HMAC_KEY=testonly-hmac-$(rnd 24)"
-            "TF_PRIVATE_MEDIA_ROOT=$OUT/private-media" "TF_SETUP_LINK_BASE_URL=http://127.0.0.1:5173/setup-password")
+            "TF_PRIVATE_MEDIA_ROOT=$OUT/private-media" "TF_SETUP_LINK_BASE_URL=http://127.0.0.1:5173/setup-password"
+            "TF_PAYMENT_WEBHOOK_SECRETS=testonly-whsec-$(rnd 24)")  # 4.6b1: the walk plays the fake gateway
   log "walk: migrate the disposable database (owner role), check privileges, add a neutral test campus"
   # `set -e` does not apply inside a subshell on the left of `||`, so the steps are chained explicitly.
   ( cd backend \
