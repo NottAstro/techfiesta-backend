@@ -17,10 +17,11 @@ from apps.core.db.snapshot import read_snapshot
 from apps.core.errors import ApiError, ErrorCode
 from apps.core.pagination import EnvelopePageNumberPagination
 
-from . import checkout, selectors, serializers
+from . import checkout, selectors, serializers, staff
 from . import selection as payload
 
 CanRegister = requires(Capability.REGISTER_FOR_EVENTS, "Only a participant may register for events.")
+CanViewStaff = requires(Capability.VIEW_EVENTS, "Only an Admin or an Event Coordinator may do this.")
 CanViewOwn = requires(Capability.VIEW_OWN_REGISTRATIONS, "Only a participant has registrations.")
 KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$", re.ASCII)
 KEY_MESSAGE = "An Idempotency-Key of 8 to 64 letters, digits, - or _ is required."
@@ -117,3 +118,39 @@ class OrderView(APIView):
             items = selectors.line_items_of([order.pk])[order.pk]
             body = serializers.order_json(order, items, history=selectors.history_of(order.pk))
         return Response({"ok": True, "order": body})
+
+
+class StaffEventRegistrationsView(APIView):
+    """`GET /api/admin/events/<id>/registrations?state=&q=&page=`: an event's registrations for staff (plan
+    22). Capability first, then the event (404), then scope (403 for a Coordinator's foreign event)."""
+
+    permission_classes = [IsAuthenticated, CanViewStaff]
+
+    def get(self, request, pk: int):
+        state = staff.parse_state(request.query_params.get("state"))
+        term = staff.parse_search(request.query_params.get("q"))
+        paginator = EnvelopePageNumberPagination()
+        with read_snapshot():
+            event = staff.event_for(request.user, pk)
+            page = paginator.paginate_queryset(
+                staff.registrations_of_event(event, state=state, term=term), request, view=self
+            )
+            rows = [serializers.staff_row_json(r) for r in page]
+            summary = serializers.staff_event_json(event)
+        response = paginator.get_paginated_response(rows)
+        response.data["event"] = summary
+        return response
+
+
+class StaffRegistrationView(APIView):
+    """`GET /api/admin/registrations/<RG-ref>`: one registration for staff, in one snapshot."""
+
+    permission_classes = [IsAuthenticated, CanViewStaff]
+
+    def get(self, request, ref: str):
+        with read_snapshot():
+            registration = staff.registration_for(request.user, ref)
+            item = selectors.line_item_of_registration(registration.pk)
+            history = selectors.history_of(registration.order_id)
+            body = serializers.staff_detail_json(registration, item, history)
+        return Response({"ok": True, "registration": body})

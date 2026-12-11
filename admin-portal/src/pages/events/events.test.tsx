@@ -24,7 +24,7 @@ describe('capability-gated navigation', () => {
   })
 
   it.each(['VOLUNTEER', 'SIDEQUEST_MANAGER', 'COIN_MANAGER'] as Role[])('%s sees "No access" on every events page and no event request is made', async (role) => {
-    for (const path of ['/events', '/events/12', '/events/12/schedule', '/events/12/staff', '/events/exhibits']) {
+    for (const path of ['/events', '/events/12', '/events/12/schedule', '/events/12/staff', '/events/12/registrations', '/events/exhibits']) {
       const { calls } = installFetch({ 'GET /api/auth/me': meAs(role) })
       const view = renderApp(path)
       expect(await screen.findByRole('heading', { name: 'No access' })).toBeInTheDocument()

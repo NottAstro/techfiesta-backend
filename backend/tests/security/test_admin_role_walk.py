@@ -73,6 +73,10 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-event-blockers": {"GET": ADMIN_EC},
     "admin-event-staff": {"GET": ADMIN_EC, "POST": ADMIN_EC},
     "admin-event-staff-remove": {"POST": ADMIN_EC},
+    # 4.6a2 (plan 22; ED-35, ED-C16): staff registration reads are VIEW_EVENTS (Admin; a Coordinator scoped to
+    # its assigned events in the service). No other role.
+    "admin-event-registrations": {"GET": ADMIN_EC},
+    "admin-registration": {"GET": ADMIN_EC},
     "admin-predictions-markets": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-predictions-market": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-predictions-market-open": {"POST": ADMIN_ONLY},
