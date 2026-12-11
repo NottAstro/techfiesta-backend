@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "apps.accommodation",
     "apps.idempotency",  # 4.5 PY-13 (TB-17): the general Idempotency-Key record
     "apps.payments",  # 4.5: the payments core
+    "apps.topups",  # 4.11a: coin top-ups (a payable on the 4.5 seam)
 ]
 # django.contrib.admin is deliberately not installed (Phase 1 assumption A5): §16.2 Account defines no
 # is_staff / is_superuser fields, and the Admin Portal is the only administrative UI (FR-SYS-2).
@@ -223,6 +224,8 @@ CELERY_BEAT_SCHEDULE = {
     "reprocess-received-payments": {"task": "payments.reprocess_received", "schedule": 60.0},
     # 4.10 PR-20 (FR-PRD-5, FR-PRD-15): close the markets whose time has passed; resume any unapplied
     # settlement or void. Neither touches a hold except through a declared resolution (AT-PRD-16).
+    # 4.11a (TU-16, FR-PAY-11): close the top-ups past their window, and those left open after the coin expiry
+    "expire-due-topups": {"task": "topups.expire_due", "schedule": 60.0},
     "close-due-markets": {"task": "predictions.close_due_markets", "schedule": 60.0},
     "apply-prediction-resolutions": {"task": "predictions.apply_resolutions", "schedule": 60.0},
 }

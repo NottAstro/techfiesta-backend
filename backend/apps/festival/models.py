@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Func, Q, Value
-from django.db.models.functions import Lower, Now
+from django.db.models.functions import Lower, Mod, Now
 from django.db.models.lookups import Exact, LessThanOrEqual
 
 # The editable TB-54 values (decision 1.12), as stored on PlatformSettings. Code constants are not columns.
@@ -58,14 +58,30 @@ SETTING_FIELDS: tuple[str, ...] = (
     # 4.5 PY-18 (FR-PAY-11, FR-CFG-12): how long a started payment may stay unconfirmed; 5 to 1,440;
     # festival.0007 (renumbered at integration after 4.12a's 0006).
     "payment_pending_timeout_minutes",
+    # 4.11a TU-15 (NFR-SEC-8, SD-40): the top-up initiation limit per participant and its window;
+    # festival.0008 (renumbered at integration: CADO-02 gives it 0010).
+    "topup_initiations_per_participant",
+    "topup_initiation_window_minutes",
 )
 
 # 4.4a LG-13: the coin settings that are not positive integers. `coin_expiry_at` is nullable (null means no
 # coin expiry, FR-TOP-19b), so it stays out of SETTING_FIELDS, whose `> 0` CHECK would pass it as NULL.
 # 4.4b AJ-15 (SD-114 (3)): `manual_adjustment_approval_threshold` is also nullable (null means unset: every
 # Coin Manager adjustment waits for Admin approval; 0 makes every one wait too).
-COIN_SETTING_FIELDS: tuple[str, ...] = ("coin_expiry_at", "manual_adjustment_approval_threshold")
+# 4.11a TU-4, TU-6 (FR-TOP-1, 2, 6): the top-up rate (whole coins per rupee, null = unset = top-ups
+# closed), the minimum per top-up and the maximum total per participant (null = no limit, B-05), in
+# whole rupees of paise.
+COIN_SETTING_FIELDS: tuple[str, ...] = (
+    "coin_expiry_at",
+    "manual_adjustment_approval_threshold",
+    "topup_coins_per_rupee",
+    "topup_min_amount_paise",
+    "topup_max_total_paise",
+)
 MAX_ADJUSTMENT_THRESHOLD = 1_000_000_000  # TD-14: the same ceiling as one coin amount (ledger MAX_AMOUNT)
+MIN_TOPUP_RATE, MAX_TOPUP_RATE = 1, 10_000  # coins per rupee (B-1)
+MIN_TOPUP_PAISE, MAX_TOPUP_PAISE = 100, 1_000_000_000  # whole rupees, up to the payments ceiling (TU-5, TU-6)
+TOPUP_PAISE_STEP = 100
 
 # 4.1 S-1: the calendar, info and social-link columns. NOT part of SETTING_FIELDS, which generates
 # the `> 0` CHECK `festival_ps_values_positive` and must stay exactly the integer columns (19 in Phase 2,
@@ -157,11 +173,20 @@ class PlatformSettings(models.Model):
     # PENDING before the expiry job moves it to EXPIRED. The default of 30 follows the TB-54 precedent; the
     # range 5 to 1,440 is the CHECK `festival_ps_payment_timeout_range`.
     payment_pending_timeout_minutes = models.IntegerField(db_default=30)
+    # 4.11a TU-15: top-up initiations per participant over one window; defaults 10 per 60 minutes (TB-54).
+    topup_initiations_per_participant = models.IntegerField(db_default=10)
+    topup_initiation_window_minutes = models.IntegerField(db_default=60)
     # 4.4a LG-13 (FR-TOP-17, 19b, 20): the instant after which participant coin spending closes; null = none.
     coin_expiry_at = models.DateTimeField(null=True, blank=True)
     # 4.4b AJ-15 (SD-114 (3), FR-CFG-12): a Coin Manager adjustment of more than this many coins (strictly,
     # per request) waits for an Admin; null = unset = every one waits. 0 to 10^9.
     manual_adjustment_approval_threshold = models.BigIntegerField(null=True, blank=True)
+    # 4.11a TU-4 (FR-TOP-1 to 4): "1 rupee = N coins", a whole number of coins from 1 to 10,000; null = unset,
+    # and top-ups are refused until an Admin sets it (FR-TOP-3). Nothing is seeded.
+    topup_coins_per_rupee = models.IntegerField(null=True, blank=True)
+    # 4.11a TU-6 (FR-TOP-6, B-05, TB-60): whole rupees in paise; null = no limit.
+    topup_min_amount_paise = models.BigIntegerField(null=True, blank=True)
+    topup_max_total_paise = models.BigIntegerField(null=True, blank=True)
 
     # 4.1 (S-1): calendar, info and social links. Json-native snapshots are built in service.py (S-2).
     festival_start_date = models.DateField(null=True, blank=True)  # FR-SYS-4; plain dates (DP-8)
@@ -250,6 +275,46 @@ class PlatformSettings(models.Model):
                     payment_pending_timeout_minutes__lte=MAX_PAYMENT_TIMEOUT,
                 ),
                 name="festival_ps_payment_timeout_range",
+            ),
+            # 4.11a TU-4, TU-6: every branch tests its nullable column with IS NULL, so no CHECK evaluates to
+            # NULL and lets a row through.
+            models.CheckConstraint(
+                condition=Q(topup_coins_per_rupee__isnull=True)
+                | Q(
+                    topup_coins_per_rupee__gte=MIN_TOPUP_RATE,
+                    topup_coins_per_rupee__lte=MAX_TOPUP_RATE,
+                ),
+                name="festival_ps_topup_rate_range",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    (
+                        Q(topup_min_amount_paise__isnull=True)
+                        | (
+                            Q(
+                                topup_min_amount_paise__gte=MIN_TOPUP_PAISE,
+                                topup_min_amount_paise__lte=MAX_TOPUP_PAISE,
+                            )
+                            & Q(Exact(Mod(F("topup_min_amount_paise"), TOPUP_PAISE_STEP), 0))
+                        )
+                    )
+                    & (
+                        Q(topup_max_total_paise__isnull=True)
+                        | (
+                            Q(
+                                topup_max_total_paise__gte=MIN_TOPUP_PAISE,
+                                topup_max_total_paise__lte=MAX_TOPUP_PAISE,
+                            )
+                            & Q(Exact(Mod(F("topup_max_total_paise"), TOPUP_PAISE_STEP), 0))
+                        )
+                    )
+                    & (
+                        Q(topup_min_amount_paise__isnull=True)
+                        | Q(topup_max_total_paise__isnull=True)
+                        | Q(topup_min_amount_paise__lte=F("topup_max_total_paise"))
+                    )
+                ),
+                name="festival_ps_topup_amounts",
             ),
             models.CheckConstraint(
                 condition=Q(

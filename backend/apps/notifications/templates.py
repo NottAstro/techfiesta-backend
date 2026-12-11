@@ -38,6 +38,7 @@ class Template(StrEnum):
     EXTERNAL_REJECTED = "external_rejected"  # FR-TEAM-13
     PASSWORD_CHANGED = "password_changed"  # noqa: S105  (a template name) FR-TEAM-15h
     EMAIL_CHANGED = "email_changed"  # OD-42 (ED-02): the security notice to the OLD address
+    TOPUP_CONFIRMED = "topup_confirmed"  # FR-TOP-12 (4.11a TU-17); spec registered by `apps.topups.emails`
 
 
 class Kind(StrEnum):
@@ -401,7 +402,7 @@ FR_CNT_13_TRIGGERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Registration voided at roster lock", ()),
     ("Registration cancelled by Admin", ()),
     ("Payment confirmed (registration, top-up or accommodation)", ()),
-    ("Top-up confirmed, with terms", ()),
+    ("Top-up confirmed, with terms", (str(Template.TOPUP_CONFIRMED),)),  # 4.11a TU-17
     ("Accommodation confirmed or rejected", ()),
     ("Challenge assigned", ()),
     ("Challenge completion deadline approaching", ()),

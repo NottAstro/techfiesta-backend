@@ -28,7 +28,12 @@ from .models import (
     FESTIVAL_SETTING_FIELDS,
     MAX_ADJUSTMENT_THRESHOLD,
     MAX_FESTIVAL_DAYS,
+    MAX_TOPUP_PAISE,
+    MAX_TOPUP_RATE,
+    MIN_TOPUP_PAISE,
+    MIN_TOPUP_RATE,
     SETTING_FIELDS,
+    TOPUP_PAISE_STEP,
 )
 
 DAY_LABELS = "day_labels"  # a pseudo-setting: one label per derived day (FestivalDay rows)
@@ -279,6 +284,32 @@ def _parse_adjustment_threshold(name: str, raw: Any) -> int | None:
     return raw
 
 
+def _parse_topup_rate(name: str, raw: Any) -> int | None:
+    """4.11a TU-4, B-1 (FR-TOP-1, 2): whole coins per rupee from 1 to 10,000, or null (unset: top-ups are
+    refused, FR-TOP-3). A JSON integer only: a boolean, a float and a string are refused, not coerced."""
+    if raw is None:
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise ValueProblems({name: "Must be a whole number of coins per rupee, or null."})
+    if not MIN_TOPUP_RATE <= raw <= MAX_TOPUP_RATE:
+        raise ValueProblems({name: f"Must be from {MIN_TOPUP_RATE} to {MAX_TOPUP_RATE}, or null."})
+    return raw
+
+
+def _parse_topup_amount(name: str, raw: Any) -> int | None:
+    """4.11a TU-5, TU-6 (FR-TOP-6, B-05): paise, a multiple of 100 (whole rupees) from 100 to 10^9, or null
+    (no limit). A JSON integer only."""
+    if raw is None:
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise ValueProblems({name: "Must be a whole number of paise, or null."})
+    if not MIN_TOPUP_PAISE <= raw <= MAX_TOPUP_PAISE:
+        raise ValueProblems({name: f"Must be from {MIN_TOPUP_PAISE} to {MAX_TOPUP_PAISE} paise, or null."})
+    if raw % TOPUP_PAISE_STEP:
+        raise ValueProblems({name: "Must be a whole number of rupees (a multiple of 100 paise), or null."})
+    return raw
+
+
 SPECS: dict[str, FieldSpec] = {
     **{name: FieldSpec("integer", None) for name in SETTING_FIELDS},
     "festival_start_date": FieldSpec("date", _parse_date, _date_json),
@@ -289,6 +320,9 @@ SPECS: dict[str, FieldSpec] = {
     "social_links": FieldSpec("links", _parse_social_links),
     "coin_expiry_at": FieldSpec("datetime", _parse_coin_expiry, _coin_expiry_json),
     "manual_adjustment_approval_threshold": FieldSpec("integer", _parse_adjustment_threshold),
+    "topup_coins_per_rupee": FieldSpec("integer", _parse_topup_rate),
+    "topup_min_amount_paise": FieldSpec("integer", _parse_topup_amount),
+    "topup_max_total_paise": FieldSpec("integer", _parse_topup_amount),
     DAY_LABELS: FieldSpec("labels", _parse_day_labels),
 }
 assert set(SPECS) == set(EDITABLE)  # noqa: S101  (a registry gap is a programming error, caught at import)
