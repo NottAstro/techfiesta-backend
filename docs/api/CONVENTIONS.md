@@ -706,6 +706,18 @@ The auth, Admin account, approval, configuration, permission-grant (9a), profile
 - **Export cap.** An export over the row cap is refused (`400`; narrow `from`/`to`). Known limitation: rows sharing one timestamp cannot be split by a date range, so more same-timestamp rows than the cap cannot be exported.
 - Debt, not built: the export is a plain `GET` with no rate limit; `created_at` is trusted as stored.
 
+## 9q. Vendor settlement, reconciliation and exports (slice 4.12b1) — LIVE-PENDING (plan `docs/phase-4/4.12b1-SETTLEMENT-CP0-PLAN.md`; CADO-10)
+Read-only reports over the redemption data; nothing here changes stock or coins. Every success has `ok: true`. A stall sees only its own figures (the stall comes from the session; no stall or participant parameter is accepted). Figures are all-time, in whole coins and whole units. The shift operator (FR-RDM-5, 12d) is slice 4.12b2: until then the stall account alone is recorded.
+
+| Route | Capability | Notes |
+|---|---|---|
+| `GET /api/vendor/settlement` | `OPERATE_STALL` | `{settlement {stall {ref, stall_name}, redemptions_completed, coins_redeemed, coins_reversed, items_dispensed {total, by_category [{category, units}], by_item [{item {ref, name}, units}]}, stock [{item, scope, stock_remaining, reserved, low_stock, out_of_stock}]}}`. No participant value. A suspended stall may still read it |
+| `GET /api/admin/redemption/settlement` | `MANAGE_INVENTORY` (Admin, Coin Manager) | `{results [{stall {ref, stall_name, state}, …the same figures}], totals}` |
+| `GET /api/admin/redemption/reconciliation?divergent=&vendor=` | `MANAGE_INVENTORY` | `{results [{stall, item, redemptions_completed, coins_redeemed, coins_debited, coins_reversed, coins_net, units_dispensed, expected_coins, difference_coins, written_off_units, corrected_down_units, corrected_up_units, flags, divergent, adjusted}], summary {stalls, rows, divergent_rows, adjusted_rows, unattributed_debits}}`. `stall` is null for adjustments of a shared pool. `flags`: `COINS_WITHOUT_STOCK`, `STOCK_WITHOUT_COINS`, `AMOUNT_MISMATCH` (each makes the row `divergent`; tolerance zero) and `STOCK_ADJUSTED` (listed and flagged, not divergent). `divergent` is `true` or `false`, `vendor` a `VN-` reference; anything else is 400 `errors.<name>`. The summary counts all rows whatever the filters say |
+| `GET /api/admin/redemption/export/settlement`, `GET /api/admin/redemption/export/inventory` | `MANAGE_VENDORS` (Admin only) | A CSV attachment (`text/csv; charset=utf-8`, UTF-8 with a byte-order mark, every field quoted, spreadsheet formulas neutralised), `Cache-Control: no-store`, `nosniff`. Each download is audited (`redemption.settlement_exported`, `redemption.inventory_exported`). A failure is the JSON envelope |
+
+Anonymous 401; any other role 403 before any lookup.
+
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.
 - **A breaking change needs an SRS change** and is announced to Team A first. Anything marked LIVE-PENDING or OPEN above may change before it is final; the owner decides when this draft is shared.
