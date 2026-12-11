@@ -135,3 +135,32 @@ def test_the_events_option_key_migration_round_trips():
     with connection.cursor() as cursor:
         cursor.execute("SELECT count(*) FROM pg_constraint WHERE conname = 'events_option_owner_key'")
         assert cursor.fetchone()[0] == 1
+
+
+def _refuses_0004_reverse():
+    executor = MigrationExecutor(connection)
+    try:
+        with pytest.raises(RuntimeError, match="confirmation data exists"):
+            executor.migrate([("registrations", "0003_order_payment_link")])
+    finally:
+        _restore_leaf(executor)
+
+
+@pytest.mark.srs("FR-DATA-6", scope="infrastructure")
+@pytest.mark.parametrize("kind", ["confirmed", "failed", "zero_total"])
+def test_the_0004_reverse_refuses_while_confirmation_data_exists(shopper, kind):
+    """TD-42, review L-4: a CONFIRMED row (and its PAID order), a FAILED order, or a ZERO_TOTAL history row."""
+    from tests.payments.helpers import capture_event, deliver, webhook
+    from tests.registrations.test_confirmation import start
+
+    _, client = shopper
+    if kind == "zero_total":
+        assert checkout(client, [make_event(fee=0)], 0).status_code == 201
+    else:
+        payment, _ = start(client, [make_event(fee=10000)], 10000)
+        if kind == "confirmed":
+            assert deliver(payment).status_code == 200
+        else:
+            assert webhook(capture_event(payment, event="order.failed")).status_code == 200
+    all_immediate()
+    _refuses_0004_reverse()

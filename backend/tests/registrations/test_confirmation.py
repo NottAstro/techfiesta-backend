@@ -493,3 +493,55 @@ def test_apply_missed_confirms_through_the_same_callback_with_the_admin_as_the_a
 
 def make_participant_client():
     return client_for(make_participant())
+
+
+@pytest.mark.srs("FR-PAY-7", scope="infrastructure")
+def test_confirm_with_skip_locked_returns_none_when_an_event_is_busy_and_the_amount_has_two_decimals(shopper):
+    """Review L-1 (a busy event row is a skip) and L-2 (49,950 paise reads Rs 499.50)."""
+    from django.db import transaction
+
+    from apps.payments.payables import Purpose
+    from apps.registrations import emails, locks
+
+    assert emails._rupees(49950) == "Rs 499.50" and emails._rupees(100) == "Rs 1.00"
+    account, client = shopper
+    event = make_event(fee=10000)
+    payment, ref = start(client, [event], 10000)
+    order = order_of(ref)
+    from apps.registrations import locks as registration_locks
+
+    real = registration_locks._lock_one
+    registration_locks._lock_one = lambda table, pk, mode, *, skip_locked: (
+        False if table == "events_registerableevent" else real(table, pk, mode, skip_locked=skip_locked)
+    )
+    try:
+        with transaction.atomic():
+            assert locks.acquire_confirm(order.pk, actor_id=None, skip_locked=True) is None
+            transaction.set_rollback(True)
+    finally:
+        registration_locks._lock_one = real
+    assert Purpose.CONFIRM and order_of(ref).state == "AWAITING_PAYMENT"
+
+
+@pytest.mark.srs("FR-REG-19", scope="infrastructure")
+def test_only_a_qr_key_collision_is_retried(monkeypatch):
+    from django.db import IntegrityError
+
+    from apps.registrations import confirmation
+
+    class Other(IntegrityError):
+        pass
+
+    calls = {"n": 0}
+
+    def boom(*args, **kwargs):
+        calls["n"] += 1
+        raise Other("not the token key")
+
+    monkeypatch.setattr(confirmation, "constraint_name", lambda exc: "some_other_constraint")
+    monkeypatch.setattr(
+        confirmation.Registration.objects, "filter", lambda **kw: type("Q", (), {"update": boom})()
+    )
+    with pytest.raises(IntegrityError):
+        confirmation._confirm_with_token(1, instant=timezone.now(), reward=0)
+    assert calls["n"] == 1  # re-raised at once, never retried

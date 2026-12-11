@@ -25,6 +25,7 @@ from typing import Any
 
 from django.db import IntegrityError, transaction
 
+from apps.accounts.integrity import constraint_name
 from apps.accounts.models import Account, AccountState
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
@@ -70,8 +71,9 @@ def _confirm_with_token(registration_id: int, *, instant: datetime, reward: int)
                     updated_at=instant,
                 )
             return token
-        except IntegrityError:
-            if attempt == TOKEN_ATTEMPTS - 1:
+        except IntegrityError as exc:
+            # review L-3: only a token collision is retried; any other violation is a real fault
+            if constraint_name(exc) != "registrations_registration_qr_key" or attempt == TOKEN_ATTEMPTS - 1:
                 raise
     raise AssertionError("unreachable")  # pragma: no cover
 

@@ -68,6 +68,11 @@ def _order(ctx: RenderContext) -> RegistrationOrder:
     return order  # type: ignore[return-value]
 
 
+def _rupees(paise: int) -> str:
+    """Rupees and paise, two decimals (review L-2): 49,950 paise is "Rs 499.50"."""
+    return f"Rs {paise // 100:,}.{paise % 100:02d}"
+
+
 def _titles(order: RegistrationOrder) -> str:
     items = OrderLineItem.objects.filter(order_id=order.pk).select_related("event").order_by("position")
     return ", ".join(rendering.safe_name(item.event.title) or "An event" for item in items)
@@ -93,7 +98,7 @@ PAYMENT_BODY = (
 PAYMENT_PROVIDERS: dict[str, Provider] = {
     **COMMON,
     "order_ref": lambda ctx: _order(ctx).ref,
-    "amount": lambda ctx: f"Rs {_order(ctx).total_amount // 100:,}",
+    "amount": lambda ctx: _rupees(_order(ctx).total_amount),
     "events": lambda ctx: _titles(_order(ctx)),
 }
 

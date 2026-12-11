@@ -36,6 +36,10 @@ def _inconsistent(order: RegistrationOrder) -> bool:
     return not (items > 0 and active == items and pending == items)
 
 
+# A payer who is no longer a PARTICIPANT cannot occur (review L-5): checkout needs REGISTER_FOR_EVENTS held by
+# PARTICIPANT and no Phase 2 path changes a role (ED-C16 item 9), so ledger.lock() never raises LedgerMisuse.
+
+
 def success(*, lock: TargetLock, payment: PaymentView) -> Applied | NotApplied:
     """S-6 (CONFIRM): PAID, or `NotApplied(reason)` (CF-5)."""
     if lock.purpose is not Purpose.CONFIRM:

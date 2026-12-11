@@ -144,3 +144,20 @@ def test_a_failed_order_with_a_live_child_is_found_and_held_registrations_are_li
         ]
     )
     assert any("paid but held" in n for n in verify.notices())
+
+
+@pytest.mark.srs("FR-ANL-16a", scope="infrastructure")
+def test_a_held_registration_of_a_reinstated_payer_is_still_listed_with_the_account_state(shopper):
+    """Review M-1: no account-state filter; the message shows the state now."""
+    account, client, order, _, _ = paid_world(shopper)
+    planted(
+        [
+            (
+                "UPDATE registrations_registration SET state = 'PENDING_TEAM_CONFIRMATION', confirmed_at = NULL, "
+                "base_coins_awarded = NULL, qr_token = NULL WHERE order_id = %s",
+                [order.pk],
+            )
+        ]
+    )
+    assert account.state == AccountState.ACTIVE  # reinstated (never suspended here): the row must still show
+    assert any("paid but held (the account is ACTIVE)" in n for n in verify.notices())

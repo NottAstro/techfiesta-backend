@@ -142,7 +142,7 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             [
                 greeting,
                 "",
-                f"Your payment of Rs 100 for order {row.purpose} has been received.",
+                f"Your payment of Rs 100.00 for order {row.purpose} has been received.",
                 "",
                 "Events: Walk Event.",
                 "",
