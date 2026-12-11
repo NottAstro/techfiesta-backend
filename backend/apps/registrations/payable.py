@@ -52,15 +52,19 @@ from .types import OrderState
 # 4.6b registers its transitions here; each takes `(lock=, payment=)`. Tests register probes.
 # kinds: "success" -> Applied | NotApplied; "failure" -> None; "expired_setting" -> None
 TRANSITIONS: dict[str, Callable[..., object]] = {}
+DEFAULTS: dict[str, Callable[..., object]] = {}  # the real callbacks, set by `transitions.install()` (4.6b1)
 TRANSITION_KINDS = frozenset({"success", "failure", "expired_setting"})
 
 
 def register_transition(kind: str, fn: Callable[..., object] | None) -> None:
-    """Install (or, with None, remove) one of 4.6b's callbacks."""
+    """Install one of 4.6b's callbacks. With None the real callback is restored (tests register probes)."""
     if kind not in TRANSITION_KINDS:
         raise ValueError(f"Unknown transition {kind!r}.")
     if fn is None:
-        TRANSITIONS.pop(kind, None)
+        if kind in DEFAULTS:
+            TRANSITIONS[kind] = DEFAULTS[kind]
+        else:
+            TRANSITIONS.pop(kind, None)
     else:
         TRANSITIONS[kind] = fn
 
@@ -80,7 +84,10 @@ class RegistrationOrderPayable:
     def acquire(
         self, *, target_id: int, purpose: Purpose, actor_id: int | None, skip_locked: bool
     ) -> TargetLock | None:
-        order = locks.acquire_target(target_id, actor_id=actor_id, skip_locked=skip_locked)
+        if purpose is Purpose.CONFIRM:  # 4.6b CF-3: ledger.lock() (G1, G3), G8 the events, G12
+            order = locks.acquire_confirm(target_id, actor_id=actor_id, skip_locked=skip_locked)
+        else:
+            order = locks.acquire_target(target_id, actor_id=actor_id, skip_locked=skip_locked)
         if order is None:
             return None
         return target_locked(

@@ -254,11 +254,13 @@ def test_an_options_event_needs_its_choice_and_each_event_is_registered_independ
 
 
 @pytest.mark.srs("FR-REG-5", "FR-REG-9", "FR-API-30")
-def test_totals_zero_total_refused_mixed_free_and_paid_accepted_and_a_changed_total_is_409(shopper):
+def test_totals_zero_total_paid_at_once_mixed_free_and_paid_accepted_and_a_changed_total_is_409(shopper):
     _, client = shopper
     free, paid = make_event(fee=0), make_event(fee=7000)
-    zero = refused(checkout(client, [free], 0))
-    assert "events" in zero["errors"] and tables_empty()  # CK-2: INTERIM until 4.6b
+    # Deliberate change (4.6b1a, CF-13): CK-2's interim refusal of an all-free selection is gone; it is PAID
+    # at once (AT-REG-03j has the full proof). A locked total above 0 against expected 0 is still a 409.
+    wrong_zero = refused(checkout(client, [free, paid], 0), 409)
+    assert wrong_zero["errors"].keys() == {"expected_total_amount"} and tables_empty()
     wrong = refused(checkout(client, [free, paid], 1), 409)
     assert wrong["errors"].keys() == {"expected_total_amount"} and tables_empty()
     ok = checkout(client, [free, paid], 7000)

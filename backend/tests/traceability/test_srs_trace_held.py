@@ -97,6 +97,8 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-ACM-12",
         "FR-ACM-12c",
         "FR-ACM-14",
+        # Deliberate addition (4.6b plan section 1, TD-24): FR-REG-6b (team branch of step 4 is 4.6c).
+        "FR-REG-6b",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)
@@ -110,7 +112,7 @@ def test_the_held_acceptance_test_table_is_the_aud_08_list_and_names_only_define
     assert set(srs_trace.HELD_PARTIAL_ATS) == {
         "AT-RBAC-20",
         "AT-SEC-01",
-        "AT-PAY-09",
+        # Deliberate change (4.6b1a): AT-PAY-09 leaves the hold (a real business event now re-proves it).
         "AT-TOP-11b",
         # Deliberate change (4.12a plan section 13.2): + AT-RDM-15, 16, 19, 20. 4 -> 8 held acceptance tests.
         "AT-RDM-15",

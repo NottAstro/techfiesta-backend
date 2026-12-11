@@ -27,3 +27,10 @@ class RegistrationsConfig(AppConfig):
         eligibility.register_checker(selectors.participant_is_registered)
         # S-1: the `REGISTRATION_ORDER` payable (the payments core never imports this app).
         payable.register()
+        # 4.6b1: the confirmation callbacks (S-6, S-7, S-8 SETTING) and the ledger source of the reward.
+        from apps.ledger import sources
+
+        from . import transitions
+
+        sources.register("registration", "An event registration's Base Coin reward (4.6b)")
+        transitions.install()

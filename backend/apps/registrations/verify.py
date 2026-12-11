@@ -15,6 +15,17 @@ to one;
 * each order has a history row for its current state;
 * no AWAITING_PAYMENT order has a SUCCESS payment (listed whether or not its callback applied it).
 
+4.6b1 (plan 4.6b section 5.8; AT-PAY-24, AT-REG-22, AT-PAY-25 at infrastructure scope; FR-ANL-16a):
+
+* PAID: every reservation CONVERTED with `resolved_at = paid_at`, every child `is_paid` with `paid_at =
+  order.paid_at` and a state in {CONFIRMED, PENDING_TEAM_CONFIRMATION, CHECKED_IN, CANCELLED};
+* PAID with a total above 0 has exactly one SUCCESS payment for exactly the total (a zero total has none);
+* FAILED: every reservation RELEASED `ORDER_FAILED`, every child VOID `ORDER_FAILED`;
+* a child marked paid on an order that is neither PAID nor COMPLETED;
+* a CONFIRMED or CHECKED_IN child with `base_coins_awarded > 0` has exactly one `REGISTRATION_REWARD` entry
+  with its key and amount, one with 0 has none, and no reward exists for a child that never confirmed;
+* `places_taken` equals the event's converted places that are still held.
+
 `notices()` (ED-05) is not a problem: payers with repeated unpaid expiries, so staff can act on hoarding. It
 runs in one snapshot, 500 orders per batch, and returns messages naming `OR-`/`EV-` references and counts
 only.
@@ -51,6 +62,15 @@ def _event_problems(cursor) -> list[str]:
             found.append(f"event {ref}: places_reserved {reserved} is below its {live} live reservations")
         if limit is not None and taken + reserved > limit:
             found.append(f"event {ref}: taken {taken} + reserved {reserved} exceeds the limit {limit}")
+    cursor.execute(
+        "SELECT e.ref, e.places_taken, (SELECT count(*) FROM registrations_capacityreservation r "
+        "JOIN registrations_registration g ON g.capacity_reservation_id = r.id WHERE r.event_id = e.id "
+        "AND r.state = 'CONVERTED' AND g.state NOT IN ('CANCELLED', 'VOID')) FROM events_registerableevent e "
+        "ORDER BY e.id"
+    )
+    for ref, taken, converted in cursor.fetchall():
+        if taken != converted:
+            found.append(f"event {ref}: places_taken {taken} differs from its {converted} converted places")
     return found
 
 
@@ -120,6 +140,60 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "WHERE o.id = ANY(%s) AND o.state = 'AWAITING_PAYMENT' AND p.state = 'SUCCESS'",
     ),
     (
+        "PAID but a reservation is not CONVERTED at paid_at, or a child is not paid at paid_at",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) "
+        "AND o.state IN ('PAID', 'COMPLETED') AND (EXISTS (SELECT 1 FROM registrations_capacityreservation r "
+        "WHERE r.order_id = o.id AND (r.state <> 'CONVERTED' OR r.resolved_at IS DISTINCT FROM o.paid_at)) "
+        "OR EXISTS (SELECT 1 FROM registrations_registration g WHERE g.order_id = o.id AND ("
+        "NOT g.is_paid OR g.paid_at IS DISTINCT FROM o.paid_at OR g.state NOT IN "
+        "('CONFIRMED', 'PENDING_TEAM_CONFIRMATION', 'CHECKED_IN', 'CANCELLED'))))",
+    ),
+    (
+        "PAID with a total above 0 but not exactly one SUCCESS payment for the total",
+        "SELECT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) AND o.state IN "
+        "('PAID', 'COMPLETED') AND o.total_amount > 0 AND (SELECT count(*) FROM registrations_orderpayment l "
+        "JOIN payments_payment p ON p.id = l.payment_id WHERE l.order_id = o.id AND p.state = 'SUCCESS' "
+        "AND p.amount_paise = o.total_amount) <> 1",
+    ),
+    (
+        "PAID with a zero total but a payment exists",
+        "SELECT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) AND o.state IN "
+        "('PAID', 'COMPLETED') AND o.total_amount = 0 AND EXISTS ("
+        "SELECT 1 FROM registrations_orderpayment l WHERE l.order_id = o.id)",
+    ),
+    (
+        "FAILED but a reservation is not RELEASED ORDER_FAILED or a registration is not VOID ORDER_FAILED",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) "
+        "AND o.state = 'FAILED' AND (EXISTS (SELECT 1 FROM registrations_capacityreservation r "
+        "WHERE r.order_id = o.id AND (r.state <> 'RELEASED' OR r.release_reason IS DISTINCT FROM "
+        "'ORDER_FAILED')) OR EXISTS (SELECT 1 FROM registrations_registration g WHERE g.order_id = o.id "
+        "AND (g.state <> 'VOID' OR g.void_reason IS DISTINCT FROM 'ORDER_FAILED')))",
+    ),
+    (
+        "a registration is marked paid on an order that is not PAID or COMPLETED",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_registration g ON g.order_id = o.id "
+        "WHERE o.id = ANY(%s) AND o.state NOT IN ('PAID', 'COMPLETED') AND g.is_paid",
+    ),
+    (
+        "a confirmed registration's Base Coin reward entry is missing, repeated or different",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_registration g ON g.order_id = o.id "
+        "WHERE o.id = ANY(%s) AND g.state IN ('CONFIRMED', 'CHECKED_IN') AND ("
+        "(g.base_coins_awarded > 0 AND (SELECT count(*) FROM ledger_ledgerentry e WHERE e.type = "
+        "'REGISTRATION_REWARD' AND e.source_type = 'registration' AND e.source_id = g.ref "
+        "AND e.participant_id = g.participant_id AND e.amount = g.base_coins_awarded) <> 1) "
+        "OR (g.base_coins_awarded = 0 AND EXISTS (SELECT 1 FROM ledger_ledgerentry e WHERE e.type = "
+        "'REGISTRATION_REWARD' AND e.source_type = 'registration' AND e.source_id = g.ref)))",
+    ),
+    (
+        "a Base Coin reward exists for a registration that never confirmed",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_registration g ON g.order_id = o.id "
+        "WHERE o.id = ANY(%s) AND g.confirmed_at IS NULL AND EXISTS (SELECT 1 FROM ledger_ledgerentry e "
+        "WHERE e.type = 'REGISTRATION_REWARD' AND e.source_type = 'registration' AND e.source_id = g.ref)",
+    ),
+    (
         "no history row for the current state",
         "SELECT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) AND NOT EXISTS ("
         "SELECT 1 FROM registrations_orderstatechange h WHERE h.order_id = o.id AND h.to_state = o.state)",
@@ -146,8 +220,19 @@ def notices(threshold: int = REPEATED_EXPIRY_THRESHOLD) -> list[str]:
     "value)."""
     with read_snapshot(), connection.cursor() as cursor:
         cursor.execute(
-            "SELECT o.payer_id, count(*) FROM registrations_registrationorder o WHERE o.state = 'EXPIRED' "
+            "SELECT o.payer_id, count(*) FROM registrations_registrationorder o "
+            "WHERE o.state IN ('EXPIRED', 'FAILED') "
             "GROUP BY o.payer_id HAVING count(*) >= %s ORDER BY count(*) DESC, o.payer_id",
             [threshold],
         )
-        return [f"payer #{payer}: {count} unpaid expiries" for payer, count in cursor.fetchall()]
+        found = [f"payer #{payer}: {count} unpaid expiries" for payer, count in cursor.fetchall()]
+        # B-1 (ED-21): paid registrations held back because the account was not ACTIVE when payment arrived.
+        cursor.execute(
+            "SELECT g.ref FROM registrations_registration g "
+            "JOIN accounts_account a ON a.id = g.participant_id "
+            "WHERE g.state = 'PENDING_TEAM_CONFIRMATION' AND a.state <> 'ACTIVE' ORDER BY g.id"
+        )
+        found.extend(
+            f"registration {row[0]}: paid but held (the account is not active)" for row in cursor.fetchall()
+        )
+        return found

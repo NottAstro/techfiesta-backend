@@ -119,12 +119,16 @@ def test_reservation_checks_and_null_variants(world, column, value):
 def test_registration_checks(world):
     registration = world[2]
     for sql in (
-        "UPDATE registrations_registration SET state = 'NOPE' WHERE id = %s",
         "UPDATE registrations_registration SET is_paid = true WHERE id = %s",  # paid_at NULL
         "UPDATE registrations_registration SET state = 'VOID' WHERE id = %s",  # no voided_at
         "UPDATE registrations_registration SET voided_at = statement_timestamp() WHERE id = %s",  # not VOID
     ):
         assert state_of(sql, [registration.pk]) == CHECK
+    # Deliberate change (4.6b1a, CF-16): an unlisted state is refused by the edge trigger before the CHECK.
+    assert (
+        state_of("UPDATE registrations_registration SET state = 'NOPE' WHERE id = %s", [registration.pk])
+        == RESTRICT
+    )
 
 
 def test_the_guard_triggers_hold_every_immutable_column_and_forbid_delete(world):

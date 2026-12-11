@@ -9,6 +9,7 @@ from typing import Any
 
 from django.utils import timezone
 
+from . import qr
 from .checkout import DryRun
 from .evaluate import Line
 from .models import OrderStateChange, Registration, RegistrationOrder
@@ -57,11 +58,20 @@ def order_json(
     if history is not None:  # the detail (FR-API-20c)
         body["created_at"] = local_iso(order.created_at)
         body["expired_at"] = local_iso(order.expired_at)
+        body["paid_at"] = local_iso(order.paid_at)  # 4.6b CF-17
+        body["failed_at"] = local_iso(order.failed_at)
         body["state_history"] = [
             {"from": change.from_state, "to": change.to_state, "at": local_iso(change.created_at)}
             for change in history
         ]
     return body
+
+
+def qr_json(registration: Registration) -> dict[str, Any] | None:
+    """The check-in payload, only while CONFIRMED or CHECKED_IN (FR-REG-19, 20); computed, never stored."""
+    if registration.state not in ("CONFIRMED", "CHECKED_IN") or not registration.qr_token:
+        return None
+    return {"payload": qr.payload(event_ref=registration.event.ref, token=registration.qr_token)}
 
 
 def registration_json(registration: Registration) -> dict[str, Any]:
@@ -74,6 +84,10 @@ def registration_json(registration: Registration) -> dict[str, Any]:
         "option": registration.option.title if registration.option_id is not None else None,
         "is_paid": registration.is_paid,
         "void_reason": registration.void_reason,
+        "paid_at": local_iso(registration.paid_at),  # 4.6b CF-17
+        "confirmed_at": local_iso(registration.confirmed_at),
+        "base_coins_awarded": registration.base_coins_awarded,
+        "qr": qr_json(registration),
         "created_at": local_iso(registration.created_at),
     }
 
