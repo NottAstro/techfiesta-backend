@@ -7,6 +7,7 @@ import { safeNext } from './auth/safeNext'
 import { AppShell } from './components/AppShell'
 import { StaffAccounts } from './pages/accounts/StaffAccounts'
 import { ExternalApprovals } from './pages/approvals/ExternalApprovals'
+import { HostelRequests } from './pages/accommodation/HostelRequests'
 import { AuditLog } from './pages/audit/AuditLog'
 import { EmailLog } from './pages/audit/EmailLog'
 import { CoinRequests } from './pages/coins/CoinRequests'
@@ -109,6 +110,7 @@ export function App() {
           <Route path="/content/faq/:id" element={<FaqEditor />} />
           <Route path="/accounts" element={<StaffAccounts />} />
           <Route path="/approvals" element={<ExternalApprovals />} />
+          <Route path="/accommodation" element={<HostelRequests />} />
           <Route path="/coins" element={<Coins />} />
           <Route path="/coins/requests" element={<CoinRequests />} />
           <Route path="/permissions" element={<PermissionsPage />} />

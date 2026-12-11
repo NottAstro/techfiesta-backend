@@ -6,6 +6,7 @@ const PATHS: Record<string, string> = {
   '/content': 'M5 4h10l4 4v12H5zM14.5 4v4.5H19M8.5 12.5h7M8.5 16h7',
   '/accounts': 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 4.5a3.2 3.2 0 0 1 0 6.2M18.5 14.8c1.6.8 2.7 2.6 3 5.2',
   '/approvals': 'M12 3 4.5 6v5.5c0 4.6 3.1 8.1 7.5 9.5 4.4-1.4 7.5-4.9 7.5-9.5V6zM8.7 12.2l2.4 2.4 4.4-4.6',
+  '/accommodation': 'M3 20V9.5L12 4l9 5.5V20M3 20h18M7 20v-5.5h10V20M7 14.5V12h4v2.5',
   '/coins': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM14.8 9.2c-.5-1-1.6-1.6-2.8-1.6-1.6 0-2.8.9-2.8 2.2 0 3 5.8 1.5 5.8 4.4 0 1.3-1.3 2.2-3 2.2-1.3 0-2.5-.6-3-1.7M12 6v1.6M12 16.4V18',
   '/coins/requests': 'M4 7h12M12.5 3.5 16 7l-3.5 3.5M20 17H8M11.5 13.5 8 17l3.5 3.5',
   '/permissions': 'M7.5 10.5V7.5a4.5 4.5 0 0 1 9 0v3M5 10.5h14V21H5zM12 14.5v3',
@@ -37,7 +38,7 @@ export function BrandMark() {
 export const NAV_GROUPS: { title: string; routes: string[] }[] = [
   { title: 'Overview', routes: ['/', '/my-activity'] },
   { title: 'Festival', routes: ['/events', '/content'] },
-  { title: 'People', routes: ['/accounts', '/approvals'] },
+  { title: 'People', routes: ['/accounts', '/approvals', '/accommodation'] },
   { title: 'Coins', routes: ['/coins', '/coins/requests'] },
   { title: 'Admin', routes: ['/permissions', '/audit', '/settings'] },
 ]

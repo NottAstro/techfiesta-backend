@@ -45,6 +45,9 @@ class Capability(StrEnum):
     VIEW_COIN_LEDGER = "VIEW_COIN_LEDGER"  # "View any participant's coin history"
     ADJUST_COINS = "ADJUST_COINS"  # "Manual credit", "Manual debit", and the request half of the two `A` rows
     APPROVE_COIN_ADJUSTMENTS = "APPROVE_COIN_ADJUSTMENTS"  # the approval half of the two `A` rows
+    # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
+    REQUEST_ACCOMMODATION = "REQUEST_ACCOMMODATION"
+    MANAGE_ACCOMMODATION = "MANAGE_ACCOMMODATION"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -70,6 +73,8 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.VIEW_COIN_LEDGER: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.ADJUST_COINS: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.APPROVE_COIN_ADJUSTMENTS: _ADMIN,
+    Capability.REQUEST_ACCOMMODATION: frozenset({Role.PARTICIPANT}),
+    Capability.MANAGE_ACCOMMODATION: _ADMIN,
 }
 
 
