@@ -66,13 +66,16 @@ def new_payer() -> int:
 
 
 def request_for(amount_paise: int = 10000) -> initiation.Request:
+    shown = PlatformSettings.objects.values_list("coin_expiry_at", flat=True).get(
+        pk=1
+    )  # as the terms show it
     return initiation.parse_request(
         {
             "amount_paise": amount_paise,
             "expected_coins": amount_paise // 100 * 10,
             "terms_version": 1,
             "terms_accepted": True,
-            "coin_expiry_at": None,
+            "coin_expiry_at": None if shown is None else timezone.localtime(shown).isoformat(),
         }
     )
 
@@ -185,8 +188,21 @@ def balance_of(observer, payer_id: int) -> int:
     return row[0] if row else 0
 
 
-def all_clean() -> None:
-    assert committed(verify.problems) == []
+def all_clean(observer) -> None:
+    """`topups_verify` finds nothing, apart from check 4 on entries that are not top-ups' own: other race
+    modules post `TOPUP_CREDIT` as a generic credit with a probe source. Top-up-sourced credits are checked
+    here directly."""
+    found = [line for line in committed(verify.problems) if "top-up credit entry" not in line]
+    assert found == []
+    assert (
+        one(
+            observer,
+            "SELECT count(*) FROM ledger_ledgerentry e WHERE e.type = %s AND e.source_type = 'topup' AND NOT EXISTS "
+            "(SELECT 1 FROM topups_topup t WHERE t.ref = e.source_id AND t.state = 'CREDITED' AND t.credit_entry_id = e.id)",
+            [crediting.CREDIT],
+        )
+        == 0
+    )
 
 
 # --- R1: the same capture, delivered three times at once (AT-TOP-04; FR-TOP-10; C-8) ---------------------------
@@ -221,7 +237,7 @@ def test_r1_the_same_capture_three_times_at_once_gives_one_credit_one_email_and_
         )
         == 1
     )
-    all_clean()
+    all_clean(observer)
 
 
 # --- R2: a webhook against the expiry job, both orders (AT-PAY-05; C-5, C-8) ------------------------------------
@@ -279,7 +295,7 @@ def test_r2_a_late_capture_and_the_topup_expiry_job_end_in_one_state_whichever_h
         ).fetchall()
     ] == ["LATE_CAPTURE"]
     assert credits_of(observer, payer) == 0 and balance_of(observer, payer) == 0
-    all_clean()
+    all_clean(observer)
 
 
 # --- R4: two initiations whose sum exceeds the maximum (AT-TOP-14; TU-6; K-9) ----------------------------------
@@ -305,7 +321,7 @@ def test_r4_two_initiations_that_each_fit_alone_but_not_together_give_one_201_an
         )
         == 1
     )
-    all_clean()
+    all_clean(observer)
 
 
 # --- R5: one Idempotency-Key twice, on two connections (FR-API-6; TU-15) --------------------------------------
@@ -331,7 +347,7 @@ def test_r5_the_same_key_twice_gives_one_top_up_one_pending_note_and_one_replay(
         )
         == 1
     )
-    all_clean()
+    all_clean(observer)
 
 
 assert TopUp  # imported for the type of the committed rows these races read
