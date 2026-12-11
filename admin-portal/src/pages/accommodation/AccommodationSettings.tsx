@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { getAccommodationSettings, patchAccommodationSettings } from '../../api/accommodation'
-import type { AccommodationSettings as Settings, OpenBlocker, SettingsChanges } from '../../api/accommodation'
+import type { AccommodationSettings as Settings, BookingBlocker, IntakeMode, SettingsChanges } from '../../api/accommodation'
 import { ApiError } from '../../api/errors'
 import { Field, SelectField } from '../../components/Field'
 import { FormError } from '../../components/FormError'
@@ -17,17 +17,30 @@ import { AccommodationShell, LoadView, useAccommodationLoad, useDelayedToast } f
 // FR-ACM-10, 11 (and plan section 14, "Settings tab"). Every change carries the settings version and a reason.
 // Validation here is a hint only: the server decides.
 
-export const BLOCKER_TEXT: Record<OpenBlocker, string> = {
-  NO_GENDER_OPTIONS: 'Add at least one gender option: the values come from the hostel office.',
-  CHARGE_UNSET: 'Set the charge per person.',
-  NIGHTS_UNSET: 'Set the first and last night.',
-}
+/** The launch-readiness list (ED-33, ED-C5, FR-ACM-10): every condition BOOKING needs, in the order shown. */
+export const READINESS: ReadonlyArray<{ code: BookingBlocker; ready: string; missing: string }> = [
+  { code: 'NO_GENDER_OPTIONS', ready: 'Gender options are set.', missing: 'Add at least one gender option: the values come from the hostel office.' },
+  { code: 'PRIVACY_APPROVAL_UNSET', ready: 'The privacy approval reference is recorded.', missing: 'Record the institution’s privacy approval reference.' },
+  { code: 'RETENTION_UNSET', ready: 'The welfare retention period is set.', missing: 'Set how many days welfare information is kept.' },
+  { code: 'CHARGE_UNSET', ready: 'The charge per person is set.', missing: 'Set the charge per person.' },
+  { code: 'NIGHTS_UNSET', ready: 'The covered nights are set.', missing: 'Set the first and last covered night.' },
+  { code: 'WINDOW_UNSET', ready: 'The application window is set.', missing: 'Set when applications open and close.' },
+  { code: 'CAPACITY_UNSET', ready: 'The capacity is set.', missing: 'Set the number of places.' },
+]
+
+const INTAKE_OPTIONS: ReadonlyArray<{ value: IntakeMode; label: string }> = [
+  { value: 'CLOSED', label: 'Closed: participants cannot apply' },
+  { value: 'REQUESTS', label: 'Hostel requests: the free request flow' },
+  { value: 'BOOKING', label: 'Booking: paid accommodation' },
+]
 
 const WHOLE = /^\d+$/
-const INPUTS = ['open', 'charge_per_person_paise', 'first_night', 'last_night', 'opens_at', 'closes_at', 'capacity', 'nmims_eligible', 'instructions', 'review_required', 'reason', 'version']
+const INPUTS = ['intake_mode', 'privacy_approval_ref', 'welfare_retention_days', 'charge_per_person_paise', 'first_night', 'last_night', 'opens_at', 'closes_at', 'capacity', 'nmims_eligible', 'instructions', 'review_required', 'reason', 'version']
 
 interface Draft {
-  open: boolean
+  intake: IntakeMode
+  privacy: string
+  retention: string
   charge: string
   firstNight: string
   lastNight: string
@@ -40,7 +53,9 @@ interface Draft {
 }
 
 const draftOf = (s: Settings): Draft => ({
-  open: s.open,
+  intake: s.intake_mode,
+  privacy: s.privacy_approval_ref,
+  retention: s.welfare_retention_days === null ? '' : String(s.welfare_retention_days),
   charge: s.charge_per_person_paise === null ? '' : rupees(s.charge_per_person_paise),
   firstNight: s.first_night ?? '',
   lastNight: s.last_night ?? '',
@@ -75,13 +90,20 @@ function SettingsForm({ initial }: { initial: Settings }) {
   const form = useApiForm(INPUTS)
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setD((s) => ({ ...s, [key]: value }))
 
-  const turningOn = d.open && !base.open
-  const blocked = base.open_blockers.length > 0 && !base.open
+  const missing = new Set<BookingBlocker>(base.booking_blockers)
+  const bookingBlocked = d.intake === 'BOOKING' && base.intake_mode !== 'BOOKING' && missing.size > 0
 
   /** The keys that differ from what was loaded, in the API's vocabulary; `errors` collects hints. */
   function changes(errors: Record<string, string>): SettingsChanges {
     const c: SettingsChanges = {}
-    if (d.open !== base.open) c.open = d.open
+    if (d.intake !== base.intake_mode) {
+      c.intake_mode = d.intake
+    }
+    if (d.privacy.trim() !== base.privacy_approval_ref) c.privacy_approval_ref = d.privacy.trim()
+    if (d.retention.trim() === '') {
+      if (base.welfare_retention_days !== null) c.welfare_retention_days = null
+    } else if (!WHOLE.test(d.retention.trim()) || Number(d.retention.trim()) < 1) errors.welfare_retention_days = 'Enter a whole number of days, at least 1.'
+    else if (Number(d.retention.trim()) !== base.welfare_retention_days) c.welfare_retention_days = Number(d.retention.trim())
     if (d.charge.trim() === '') {
       if (base.charge_per_person_paise !== null) errors.charge_per_person_paise = 'Enter the charge per person in whole rupees.'
     } else {
@@ -157,37 +179,30 @@ function SettingsForm({ initial }: { initial: Settings }) {
       <p>
         {base.places_held} {base.places_held === 1 ? 'place is' : 'places are'} held right now.
       </p>
+      <section aria-labelledby="acm-readiness-title">
+        <h2 id="acm-readiness-title">Launch readiness for booking</h2>
+        <ul id="acm-readiness">
+          {READINESS.map((item) => (
+            <li key={item.code}>
+              {missing.has(item.code) ? `Not ready: ${item.missing}` : `Ready: ${item.ready}`}
+            </li>
+          ))}
+        </ul>
+      </section>
       <form ref={form.formRef} onSubmit={onSubmit} noValidate>
         {conflict && <ConflictNotice keys={[]} />}
         <fieldset>
-          <legend>Opening</legend>
-          <div className="field">
-            <label htmlFor="acm-open">
-              <input
-                id="acm-open"
-                type="checkbox"
-                checked={d.open}
-                disabled={blocked && !d.open}
-                aria-invalid={errorOf('open') ? true : undefined}
-                aria-describedby={[errorOf('open') ? 'acm-open-error' : '', blocked ? 'acm-open-hint' : ''].filter(Boolean).join(' ') || undefined}
-                onChange={(e) => set('open', e.target.checked)}
-              />{' '}
-              Applications are open
-            </label>
-            {blocked && (
-              <ul id="acm-open-hint" className="hint">
-                {base.open_blockers.map((b) => (
-                  <li key={b}>{BLOCKER_TEXT[b] ?? b}</li>
-                ))}
-              </ul>
-            )}
-            {turningOn && <p className="hint">Opening makes the application form available to participants.</p>}
-            {errorOf('open') && (
-              <p id="acm-open-error" className="field-error">
-                {errorOf('open')}
-              </p>
-            )}
-          </div>
+          <legend>Intake</legend>
+          <SelectField
+            id="acm-intake"
+            label="Participant intake"
+            value={d.intake}
+            onChange={(v) => set('intake', v as IntakeMode)}
+            error={errorOf('intake_mode')}
+            options={INTAKE_OPTIONS}
+          />
+          {bookingBlocked && <p className="hint">Booking cannot open until every item in the launch readiness list is ready. The server checks this when you save.</p>}
+          <p className="hint">Changing the intake needs a reason and is recorded in the audit log. Only the chosen intake is offered to participants.</p>
           <Field id="acm-opens-at" label="Applications open at" type="datetime-local" value={d.opensAt} onChange={(v) => set('opensAt', v)} error={errorOf('opens_at')} hint="Indian Standard Time (UTC+05:30). Leave empty for no start time." />
           <Field id="acm-closes-at" label="Applications close at" type="datetime-local" value={d.closesAt} onChange={(v) => set('closesAt', v)} error={errorOf('closes_at')} hint="Indian Standard Time (UTC+05:30). Leave empty for no end time." />
         </fieldset>
@@ -196,7 +211,12 @@ function SettingsForm({ initial }: { initial: Settings }) {
           <Field id="acm-charge" label="Charge per person (rupees)" value={d.charge} onChange={(v) => set('charge', v)} error={errorOf('charge_per_person_paise')} autoComplete="off" inputMode="numeric" hint="A flat charge in whole rupees for the covered nights, per person." />
           <Field id="acm-first-night" label="First covered night" type="date" value={d.firstNight} onChange={(v) => set('firstNight', v)} error={errorOf('first_night')} />
           <Field id="acm-last-night" label="Last covered night" type="date" value={d.lastNight} onChange={(v) => set('lastNight', v)} error={errorOf('last_night')} hint="At most 31 nights, set against the festival dates." />
-          <Field id="acm-capacity" label="Capacity (places)" value={d.capacity} onChange={(v) => set('capacity', v)} error={errorOf('capacity')} autoComplete="off" inputMode="numeric" hint={`Leave empty for no limit. It cannot be set below the ${base.places_held} places held.`} />
+          <Field id="acm-capacity" label="Capacity (places)" value={d.capacity} onChange={(v) => set('capacity', v)} error={errorOf('capacity')} autoComplete="off" inputMode="numeric" hint={`Needed before booking can open. It cannot be set below the ${base.places_held} places held.`} />
+        </fieldset>
+        <fieldset>
+          <legend>Welfare information</legend>
+          <Field id="acm-privacy" label="Privacy approval reference" value={d.privacy} onChange={(v) => set('privacy', v)} error={errorOf('privacy_approval_ref')} autoComplete="off" hint="The institution's approval for collecting medical, accessibility and emergency contact details, for example a memo number. Booking cannot open without it." />
+          <Field id="acm-retention" label="Welfare retention (days)" value={d.retention} onChange={(v) => set('retention', v)} error={errorOf('welfare_retention_days')} autoComplete="off" inputMode="numeric" hint="Days after the last covered night before welfare information is deleted." />
         </fieldset>
         <fieldset>
           <legend>Who may apply and how</legend>

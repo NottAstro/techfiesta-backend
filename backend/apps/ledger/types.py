@@ -105,11 +105,14 @@ class TypeSpec:
 
 T = EntryType
 _OWN_EARN = (T.REGISTRATION_REWARD, T.REFERRAL_REWARD, T.QUEST_REWARD, T.CHALLENGE_REWARD)
-_PAYOUT = (T.WINNER_REWARD, T.LEADERBOARD_REWARD, T.PREDICTION_BONUS)
+_PAYOUT = (T.WINNER_REWARD, T.LEADERBOARD_REWARD)
 
 TYPE_TABLE: dict[EntryType, TypeSpec] = {
     **{t: TypeSpec(Mode.CREDIT, Group.OWN_EARN) for t in _OWN_EARN},
     **{t: TypeSpec(Mode.CREDIT, Group.PAYOUT) for t in _PAYOUT},
+    # 4.10 PR-14, FR-PRD-16: a bonus is linked to the PREDICTION_HOLD it follows and is posted only through
+    # `Session.bonus()` (`credit()` refuses a link-required type). ledger.0005 widens the linked-shape CHECK.
+    T.PREDICTION_BONUS: TypeSpec(Mode.CREDIT, Group.PAYOUT, link_required=True),
     T.TOPUP_CREDIT: TypeSpec(Mode.CREDIT, Group.OTHER),
     T.MANUAL_CREDIT: TypeSpec(Mode.CREDIT, Group.CORRECTION, reason_required=True),
     T.CHALLENGE_ACCEPT_FEE: TypeSpec(Mode.DEBIT, Group.SPEND),

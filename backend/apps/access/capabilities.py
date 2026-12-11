@@ -45,6 +45,22 @@ class Capability(StrEnum):
     VIEW_COIN_LEDGER = "VIEW_COIN_LEDGER"  # "View any participant's coin history"
     ADJUST_COINS = "ADJUST_COINS"  # "Manual credit", "Manual debit", and the request half of the two `A` rows
     APPROVE_COIN_ADJUSTMENTS = "APPROVE_COIN_ADJUSTMENTS"  # the approval half of the two `A` rows
+    # Slice 4.12a (plan section 9; FR-RDM-4, 6, 10, 23, 24): the §2.4 Redemption rows. No named permission
+    # confers any of them.
+    REDEEM_COINS = "REDEEM_COINS"  # "Scan to redeem" (Participant)
+    OPERATE_STALL = "OPERATE_STALL"  # "Display stall QR", "Manage inventory: S" (Vendor, its own stall)
+    MANAGE_INVENTORY = "MANAGE_INVENTORY"  # items, stock adjustments and the stock view (Coin Manager, Admin)
+    MANAGE_VENDORS = "MANAGE_VENDORS"  # stalls, scope, threshold and assignments (Admin)
+    # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
+    REQUEST_ACCOMMODATION = "REQUEST_ACCOMMODATION"
+    MANAGE_ACCOMMODATION = "MANAGE_ACCOMMODATION"
+    # Slice 4.5 (plan section 8): a participant pays for their own order (SRS 15.4.2 payments; FR-PAY-1).
+    MAKE_PAYMENTS = "MAKE_PAYMENTS"
+    # Slice 4.10 (PR-18; SRS §2.4 "Change coin rules", §2.2.2 "Coin Manager may not change prediction bonuses
+    # without Admin approval"; FR-PRD-3). Admin runs every market route; a participant stakes and reads their
+    # own. A Coin Manager has neither (AT-PRD-13).
+    MANAGE_PREDICTIONS = "MANAGE_PREDICTIONS"
+    PLACE_PREDICTIONS = "PLACE_PREDICTIONS"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -70,6 +86,16 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.VIEW_COIN_LEDGER: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.ADJUST_COINS: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.APPROVE_COIN_ADJUSTMENTS: _ADMIN,
+    Capability.REDEEM_COINS: frozenset({Role.PARTICIPANT}),
+    Capability.OPERATE_STALL: frozenset({Role.VENDOR}),
+    Capability.MANAGE_INVENTORY: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
+    Capability.MANAGE_VENDORS: _ADMIN,
+    Capability.REQUEST_ACCOMMODATION: frozenset({Role.PARTICIPANT}),
+    Capability.MANAGE_ACCOMMODATION: _ADMIN,
+    Capability.MAKE_PAYMENTS: frozenset({Role.PARTICIPANT}),  # 4.5; staff are refused
+    # Slice 4.10 (PR-18). No named permission confers either (FR-RBAC-3a).
+    Capability.MANAGE_PREDICTIONS: _ADMIN,
+    Capability.PLACE_PREDICTIONS: frozenset({Role.PARTICIPANT}),
 }
 
 

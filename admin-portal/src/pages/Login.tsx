@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '../api/errors'
 import { presentError } from '../api/messages'
 import { SignOutButton } from '../components/SignOutButton'
+import { BrandMark } from '../components/navIcons'
 import { useAuth } from '../auth/AuthProvider'
 import { ROUTES, routeFor } from '../auth/routeFor'
 import { safeNext } from '../auth/safeNext'
@@ -109,7 +110,10 @@ export function Login() {
   const disabled = busy || wait > 0
   return (
     <main>
-      <p>TechFiesta Admin Portal</p>
+      <p className="login-brand">
+        <BrandMark />
+        TechFiesta Admin Portal
+      </p>
       <h1 ref={headingRef} tabIndex={-1}>
         Sign in
       </h1>

@@ -37,6 +37,7 @@ class Template(StrEnum):
     EXTERNAL_APPROVED = "external_approved"  # FR-TEAM-12
     EXTERNAL_REJECTED = "external_rejected"  # FR-TEAM-13
     PASSWORD_CHANGED = "password_changed"  # noqa: S105  (a template name) FR-TEAM-15h
+    EMAIL_CHANGED = "email_changed"  # OD-42 (ED-02): the security notice to the OLD address
 
 
 class Kind(StrEnum):
@@ -226,6 +227,12 @@ ALARM_BODY = (
     "If you did not change it, reset your password immediately and contact the organisers.\n"
 )
 
+EMAIL_CHANGED_BODY = (
+    "The email address of your Techfiesta '26 account was changed on {{ changed_at }}.\n\n"
+    "Messages for the account now go to the new address.\n\n"
+    "If you did not make this change, contact the organisers immediately.\n"
+)
+
 REGISTRY: dict[str, TemplateSpec] = {}
 
 
@@ -342,6 +349,29 @@ register(
         subject="Techfiesta '26: your password was changed",
         body=ALARM_BODY,
         providers={**COMMON, "changed_at": lambda ctx: _local(ctx.row.created_at)},
+    )
+)
+
+register(
+    TemplateSpec(
+        key=str(Template.EMAIL_CHANGED),
+        label="Email address changed",
+        trigger="Email change confirmed: notice to the previous address (OD-42; not an FR-CNT-13 row)",
+        kind=Kind.SECURITY,
+        # Only `changed_at`: no greeting or name (an attacker who holds the account can set the name), and no
+        # part of either address, link or code.
+        placeholders=(
+            Placeholder(
+                "changed_at",
+                "When the email address was changed (Asia/Kolkata).",
+                "01 Jan 2027, 10:00 IST",
+                required=True,
+                numeric=True,
+            ),
+        ),
+        subject="Techfiesta '26: your email address was changed",
+        body=EMAIL_CHANGED_BODY,
+        providers={"changed_at": lambda ctx: _local(ctx.row.created_at)},
     )
 )
 

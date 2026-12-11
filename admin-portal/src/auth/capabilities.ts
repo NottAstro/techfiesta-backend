@@ -23,11 +23,17 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Content', to: '/content', capability: 'MANAGE_CONTENT' },
   { label: 'Staff accounts', to: '/accounts', capability: 'MANAGE_VOLUNTEERS' },
   { label: 'External approvals', to: '/approvals', capability: 'APPROVE_EXTERNAL' },
+  // Slice 4.13a (plan section 9, integration with PR #4): ONE section item. /accommodation is its landing page, with
+  // sub-navigation to the hostel requests (PR #4), the booking applications, the settings and the gender options.
+  { label: 'Accommodation', to: '/accommodation', capability: 'MANAGE_ACCOMMODATION' },
   // Slice 4.4b (plan section 12): the Coins screens, for Admin and Coin Manager only.
   { label: 'Coins', to: '/coins', capability: 'VIEW_COIN_LEDGER' },
   { label: 'Coin requests', to: '/coins/requests', capability: 'ADJUST_COINS' },
-  // Slice 4.13a (plan section 9): the Accommodation screens, Admin only (MANAGE_ACCOMMODATION).
-  { label: 'Accommodation', to: '/accommodation', capability: 'MANAGE_ACCOMMODATION' },
+  // Slice 4.12a (plan 4.12 section 14): the stall screen (Vendor), Inventory and Vendors. The Vendors list is
+  // readable with MANAGE_INVENTORY (GET) and writable with MANAGE_VENDORS (Admin only), as the API is.
+  { label: 'Stall', to: '/stall', capability: 'OPERATE_STALL' },
+  { label: 'Inventory', to: '/inventory', capability: 'MANAGE_INVENTORY' },
+  { label: 'Vendors', to: '/vendors', capability: 'MANAGE_INVENTORY' },
   {
     label: 'Permissions',
     to: '/permissions',

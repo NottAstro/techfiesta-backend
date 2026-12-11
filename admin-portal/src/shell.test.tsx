@@ -19,16 +19,16 @@ import { renderApp } from './test/render'
 const me = (role: Role): Handler => ({ json: { ok: true, account: fakeAccount({ role }) } })
 
 // Slice 4.4b (deliberate change, plan 4.4b section 11.3): 'Coins' and 'Coin requests' follow 'External approvals'.
-// Slice 4.13a (deliberate change, plan section 9): Admin gains 'Accommodation' after 'Coin requests'.
-const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Content', 'Staff accounts', 'External approvals', 'Coins', 'Coin requests', 'Accommodation', 'Permissions', 'Audit log', 'Settings']
+// Slice 4.13a (deliberate change): PR #4's 'Hostel requests' item is the one 'Accommodation' section item.
+const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Content', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Permissions', 'Audit log', 'Settings']
 const BASIC = ['Home', 'My activity']
 const cases: Array<[Role, string[]]> = [
   ['ADMIN', ADMIN_LINKS],
   ['EVENT_COORDINATOR', [...BASIC, 'Events', 'Staff accounts', 'Permissions']],
   ['SIDEQUEST_MANAGER', [...BASIC, 'Permissions']],
-  ['COIN_MANAGER', [...BASIC, 'Coins', 'Coin requests']], // slice 4.4b plan section 11.3
+  ['COIN_MANAGER', [...BASIC, 'Coins', 'Coin requests', 'Inventory', 'Vendors']], // slice 4.4b plan section 11.3
   ['VOLUNTEER', BASIC],
-  ['VENDOR', BASIC],
+  ['VENDOR', [...BASIC, 'Stall']], // slice 4.12a
 ]
 
 describe('navigation per role', () => {
@@ -73,7 +73,9 @@ describe('focus management and skip link', () => {
     const user = userEvent.setup()
     renderApp('/')
     expect(await screen.findByRole('link', { name: 'Skip to main content' })).toHaveAttribute('href', '#main')
-    expect(screen.getByRole('heading', { name: 'Home' })).toHaveFocus()
+    // The heading takes focus in an effect after the first render: wait for it, as for the route change below
+    // (an immediate check raced the effect on a loaded CI runner, PR #3 run 48732559761).
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Home' })).toHaveFocus())
     await user.click(screen.getByRole('link', { name: 'Settings' }))
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Settings' })).toHaveFocus())
   })

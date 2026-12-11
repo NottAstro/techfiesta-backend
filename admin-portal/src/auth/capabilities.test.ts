@@ -9,11 +9,6 @@ const sources = import.meta.glob('../../../backend/apps/access/capabilities.py',
   eager: true,
 }) as Record<string, string>
 
-// Slice 4.13a (deliberate change): the portal is built ahead of the backend's MANAGE_ACCOMMODATION capability
-// (plan 4.13 section 9). While backend/apps/access/capabilities.py lacks it, the mirror may carry it; once the
-// backend has it the two must agree exactly, and this allowance can be deleted.
-const PORTAL_AHEAD: Record<string, string[]> = { MANAGE_ACCOMMODATION: ['ADMIN'] }
-
 const ALL_ROLES = ['ADMIN', 'COIN_MANAGER', 'SIDEQUEST_MANAGER', 'EVENT_COORDINATOR', 'VOLUNTEER', 'VENDOR', 'PARTICIPANT']
 
 function parseBackend(text: string): Record<string, string[]> {
@@ -37,12 +32,15 @@ describe('capabilities mirror', () => {
     const backend = parseBackend(text as string)
     // Slice 4.4a (deliberate change, plan section 12.2): VIEW_OWN_COINS, a participant's own balance and history.
     // Slice 4.4b (deliberate change, plan section 7 and 11.3): + VIEW_COIN_LEDGER, ADJUST_COINS, APPROVE_COIN_ADJUSTMENTS (15 -> 18).
-    expect(Object.keys(backend).length).toBe(18)
+    // Slice 4.12a (deliberate change, plan 4.12 section 9): + REDEEM_COINS, OPERATE_STALL, MANAGE_INVENTORY, MANAGE_VENDORS (18 -> 22).
+    // Hostel accommodation (PR #4, deliberate change): + REQUEST_ACCOMMODATION, MANAGE_ACCOMMODATION (22 -> 24).
+    // Slice 4.5 (plan section 12.2): + MAKE_PAYMENTS (24 -> 25).
+    // Slice 4.10 (deliberate change, plan section 7 and 11.3): + MANAGE_PREDICTIONS, PLACE_PREDICTIONS (25 -> 27).
+    expect(Object.keys(backend).length).toBe(27)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )
-    const ahead = Object.entries(PORTAL_AHEAD).filter(([k]) => !(k in backend))
-    const expected = Object.fromEntries([...Object.entries(backend), ...ahead].map(([k, v]) => [k, [...v].sort()]))
+    const expected = Object.fromEntries(Object.entries(backend).map(([k, v]) => [k, [...v].sort()]))
     expect(mirror).toEqual(expected)
   })
 })
@@ -50,15 +48,15 @@ describe('capabilities mirror', () => {
 describe('navItemsFor', () => {
   const home = ['Home', 'My activity']
   const cases: Array<[Role, string[]]> = [
-    // Slice 4.13a (deliberate change): Admin gains 'Accommodation' after 'Coin requests'.
+    // Slice 4.13a (deliberate change): PR #4's 'Hostel requests' item becomes the one 'Accommodation' section item.
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): Admin gains 'Coins' and 'Coin requests' after 'External approvals'.
-    ['ADMIN', [...home, 'Events', 'Content', 'Staff accounts', 'External approvals', 'Coins', 'Coin requests', 'Accommodation', 'Permissions', 'Audit log', 'Settings']],
+    ['ADMIN', [...home, 'Events', 'Content', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Permissions', 'Audit log', 'Settings']],
     ['EVENT_COORDINATOR', [...home, 'Events', 'Staff accounts', 'Permissions']],
     ['SIDEQUEST_MANAGER', [...home, 'Permissions']],
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): the Coin Manager gains the two Coins links.
-    ['COIN_MANAGER', [...home, 'Coins', 'Coin requests']],
+    ['COIN_MANAGER', [...home, 'Coins', 'Coin requests', 'Inventory', 'Vendors']],
     ['VOLUNTEER', home],
-    ['VENDOR', home],
+    ['VENDOR', [...home, 'Stall']], // slice 4.12a
   ]
   it.each(cases)('%s', (role, labels) => {
     expect(navItemsFor(role).map((i) => i.label)).toEqual(labels)

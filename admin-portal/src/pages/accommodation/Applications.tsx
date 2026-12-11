@@ -28,7 +28,7 @@ type Load = { kind: 'loading' } | { kind: 'error'; message: string; noAccess: bo
 
 export function Applications() {
   return (
-    <AccommodationShell title="Accommodation">
+    <AccommodationShell title="Booking applications">
       <ApplicationList />
     </AccommodationShell>
   )

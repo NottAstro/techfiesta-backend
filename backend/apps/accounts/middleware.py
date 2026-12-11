@@ -55,6 +55,14 @@ ACCOUNT_STATE_ALLOWED_VIEWS = frozenset(
         "auth-profile",
     }
 )
+# OD-37 / ED-01: per-state extras, checked at the account-state step only (the SD-26 set above keeps its eight
+# names). A signed-in PENDING_OTP account may finish its own verification (verify, resend); a REJECTED one may
+# reapply (external signup). `auth-login` is on no list. PENDING_APPROVAL gets nothing. The views bind the
+# request to the caller's own email (`views._bind_to_own_email`).
+ACCOUNT_STATE_EXTRA_VIEWS = {
+    AccountState.PENDING_OTP: frozenset({"auth-otp-verify", "auth-otp-resend"}),
+    AccountState.REJECTED: frozenset({"auth-signup-external"}),
+}
 # SD-103 O-1 (4.1 S-8): public content routes are answered for a PENDING_OTP, PENDING_APPROVAL or REJECTED
 # session exactly as for an anonymous caller. Checked ONLY at the account-state step: the security-state
 # allowlist above (I-4) is unchanged, so a restricted security state still reaches only its six routes and the
@@ -129,8 +137,9 @@ class SecurityStateGateMiddleware:
        else, public routes included (I-4), is refused `PASSWORD_CHANGE_REQUIRED`. Security state comes first
        (SD-25).
     4. A suspended account is then refused `ACCOUNT_NOT_ACTIVE`.
-    5. `PENDING_OTP`, `PENDING_APPROVAL` and `REJECTED` reach only the eight SD-26 routes and the public
-       content routes (SD-103 O-1); anything else is refused with the state's code (OD-12).
+    5. `PENDING_OTP`, `PENDING_APPROVAL` and `REJECTED` reach only the eight SD-26 routes, the public
+       content routes (SD-103 O-1) and their state's extras (OD-37); anything else is refused with the
+       state's code (OD-12).
     """
 
     def __init__(self, get_response):
@@ -163,6 +172,7 @@ class SecurityStateGateMiddleware:
         if (
             refusal is not None
             and view_name not in ACCOUNT_STATE_ALLOWED_VIEWS
+            and view_name not in ACCOUNT_STATE_EXTRA_VIEWS.get(state, frozenset())
             and not (view_name in PUBLIC_CONTENT_VIEWS and request.method in PUBLIC_CONTENT_METHODS)
         ):
             return _refuse(request, *refusal, 403)

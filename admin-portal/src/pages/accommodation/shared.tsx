@@ -12,7 +12,9 @@ import { ErrorState, Loading } from '../../components/states/States'
 // returning money (FR-ACM-18, 19, 19a): wording.test.tsx guards it.
 
 export const ACCOMMODATION_LINKS = [
-  { to: '/accommodation', label: 'Applications', end: true },
+  { to: '/accommodation', label: 'Overview', end: true },
+  { to: '/accommodation/requests', label: 'Hostel requests', end: true },
+  { to: '/accommodation/applications', label: 'Booking applications', end: false },
   { to: '/accommodation/settings', label: 'Settings', end: true },
   { to: '/accommodation/gender-options', label: 'Gender options', end: true },
 ] as const

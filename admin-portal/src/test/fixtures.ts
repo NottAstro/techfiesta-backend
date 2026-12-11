@@ -25,7 +25,7 @@ export function fakeAccount(overrides: Partial<Account> = {}): Account {
 
 export const FAKE_PASSWORD = 'not-a-real-password'
 
-// Shape source: backend/apps/festival/serializers.py config_payload() (23 integer settings plus coin_expiry_at). Fake values.
+// Shape source: backend/apps/festival/serializers.py config_payload() (27 integer settings plus coin_expiry_at). Fake values.
 export function fakeConfig(overrides: Record<string, number | string | null> = {}) {
   return {
     otp_validity_minutes: 10,
@@ -51,6 +51,12 @@ export function fakeConfig(overrides: Record<string, number | string | null> = {
     public_image_reads_per_ip: 20000,
     public_read_window_minutes: 1,
     redemption_hold_expiry_minutes: 10,
+    // Slice 4.12a: the redemption limits (the backend defaults).
+    redemption_scans_per_participant: 60,
+    redemption_starts_per_participant: 20,
+    redemption_code_misses_per_stall: 30,
+    redemption_limit_window_minutes: 10,
+    payment_pending_timeout_minutes: 30,
     coin_expiry_at: null as string | null,
     // Slice 4.4b (plan 11.3): the approval threshold, null by default.
     manual_adjustment_approval_threshold: null as number | null,

@@ -9,20 +9,20 @@ import { CAPACITY, list, meAs, open, PAGE1, SETTINGS } from './testkit'
 
 describe('navigation', () => {
   it('shows the Accommodation link to the Admin', async () => {
-    await open('/accommodation', { [PAGE1]: list([], { capacity: CAPACITY }) }, 'Accommodation')
+    await open('/accommodation/applications', { [PAGE1]: list([], { capacity: CAPACITY }) }, 'Booking applications')
     const nav = await screen.findByRole('navigation', { name: 'Main' })
     expect(within(nav).getByRole('link', { name: 'Accommodation' })).toHaveAttribute('href', '/accommodation')
   })
 
   it.each(['COIN_MANAGER', 'SIDEQUEST_MANAGER', 'EVENT_COORDINATOR', 'VOLUNTEER', 'VENDOR'] as Role[])('%s has no link and gets no access, and no request is made', async (role) => {
     const { calls } = installFetch({ 'GET /api/auth/me': meAs(role) })
-    renderApp('/accommodation')
+    renderApp('/accommodation/applications')
     await screen.findByRole('heading', { level: 1, name: 'No access' })
     expect(screen.queryByRole('link', { name: 'Accommodation' })).not.toBeInTheDocument()
     expect(calls.filter((c) => c.path.includes('/admin/accommodation'))).toEqual([])
   })
 
-  it.each(['/accommodation/settings', '/accommodation/gender-options', '/accommodation/applications/AC-ABCDEFGH'])('the sub-page %s is gated too', async (path) => {
+  it.each(['/accommodation', '/accommodation/requests', '/accommodation/applications', '/accommodation/settings', '/accommodation/gender-options', '/accommodation/applications/AC-ABCDEFGH'])('the sub-page %s is gated too', async (path) => {
     const { calls } = installFetch({ 'GET /api/auth/me': meAs('EVENT_COORDINATOR') })
     renderApp(path)
     await screen.findByRole('heading', { level: 1, name: 'No access' })
@@ -30,11 +30,39 @@ describe('navigation', () => {
   })
 })
 
+describe('section landing page and sub-navigation', () => {
+  it('lists the four sub-pages, with one Accommodation item in the main navigation', async () => {
+    await open('/accommodation', {}, 'Accommodation')
+    const main = screen.getByRole('navigation', { name: 'Main' })
+    expect(within(main).getAllByRole('link', { name: /Accommodation|Hostel requests/ }).map((a) => a.textContent)).toEqual(['Accommodation'])
+    const sub = screen.getByRole('navigation', { name: 'Accommodation sections' })
+    expect(within(sub).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Overview', '/accommodation'],
+      ['Hostel requests', '/accommodation/requests'],
+      ['Booking applications', '/accommodation/applications'],
+      ['Settings', '/accommodation/settings'],
+      ['Gender options', '/accommodation/gender-options'],
+    ])
+  })
+
+  it('serves the hostel requests page at /accommodation/requests with the section navigation', async () => {
+    await open(
+      '/accommodation/requests',
+      {
+        'GET /api/admin/accommodation/summary': { json: { ok: true, total: 0, by_status: { PENDING: 0, APPROVED: 0, WAITLISTED: 0, REJECTED: 0 }, by_gender: { MALE: 0, FEMALE: 0 }, by_room_type: { AC: 0, NON_AC: 0 } } },
+        'GET /api/admin/accommodation/requests?page=1&page_size=25': list([]),
+      },
+      'Hostel requests',
+    )
+    expect(screen.getByRole('navigation', { name: 'Accommodation sections' })).toBeInTheDocument()
+  })
+})
+
 describe('applications list', () => {
   const rows = [fakeRow('AC-AAAAAAAA'), fakeRow('AC-BBBBBBBB', { state: 'EXPIRED', applicant: { id: 9, full_name: 'Ravi Das', unique_user_id: null } })]
 
   it('renders rows and the capacity summary, with no gender column', async () => {
-    await open('/accommodation', { [PAGE1]: list(rows, { capacity: CAPACITY }) }, 'Accommodation')
+    await open('/accommodation/applications', { [PAGE1]: list(rows, { capacity: CAPACITY }) }, 'Booking applications')
     const table = await screen.findByRole('table', { name: 'Accommodation applications' })
     expect(within(table).getByRole('link', { name: 'AC-AAAAAAAA' })).toHaveAttribute('href', '/accommodation/applications/AC-AAAAAAAA')
     expect(within(table).getByText('Asha Rao (TF26-ASHA-0001)')).toBeInTheDocument()
@@ -47,7 +75,7 @@ describe('applications list', () => {
   })
 
   it('falls back to the settings route for held and free places when the list has no summary', async () => {
-    await open('/accommodation', { [PAGE1]: list(rows), [SETTINGS]: { json: { ok: true, settings: fakeSettings() } } }, 'Accommodation')
+    await open('/accommodation/applications', { [PAGE1]: list(rows), [SETTINGS]: { json: { ok: true, settings: fakeSettings() } } }, 'Booking applications')
     const capacity = await screen.findByRole('region', { name: 'Capacity' })
     expect(await within(capacity).findByText('Held or booked')).toBeInTheDocument()
     expect(within(capacity).getByText('Free').nextElementSibling).toHaveTextContent('88')
@@ -55,7 +83,7 @@ describe('applications list', () => {
 
   it('searches and filters with exact query parameters', async () => {
     const url = `${PAGE1}&q=TF26-ASHA-0001&state=PAID&payment_state=SUCCESS`
-    const { user, calls } = await open('/accommodation', { [PAGE1]: list(rows, { capacity: CAPACITY }), [url]: list([rows[0]], { capacity: CAPACITY }) }, 'Accommodation')
+    const { user, calls } = await open('/accommodation/applications', { [PAGE1]: list(rows, { capacity: CAPACITY }), [url]: list([rows[0]], { capacity: CAPACITY }) }, 'Booking applications')
     await screen.findByRole('table')
     await user.type(screen.getByLabelText('Search'), '  TF26-ASHA-0001 ')
     await user.selectOptions(screen.getByLabelText('Application state'), 'PAID')
@@ -69,12 +97,12 @@ describe('applications list', () => {
   it('pages with Next', async () => {
     const many = Array.from({ length: 3 }, (_, i) => fakeRow(`AC-AAAAAAA${i}`))
     const { user, calls } = await open(
-      '/accommodation',
+      '/accommodation/applications',
       {
         [PAGE1]: { json: { ok: true, count: 40, next: 'x', previous: null, results: many, capacity: CAPACITY } },
         'GET /api/admin/accommodation/applications?page=2&page_size=25': list([rows[0]], { capacity: CAPACITY }),
       },
-      'Accommodation',
+      'Booking applications',
     )
     await screen.findByRole('table')
     await user.click(screen.getByRole('button', { name: 'Next' }))
@@ -82,15 +110,15 @@ describe('applications list', () => {
   })
 
   it('has an empty state', async () => {
-    await open('/accommodation', { [PAGE1]: list([], { capacity: CAPACITY }) }, 'Accommodation')
+    await open('/accommodation/applications', { [PAGE1]: list([], { capacity: CAPACITY }) }, 'Booking applications')
     expect(await screen.findByText('No applications match.')).toBeInTheDocument()
   })
 
   it('shows a 403 from the server without a retry button', async () => {
     await open(
-      '/accommodation',
+      '/accommodation/applications',
       { [PAGE1]: { status: 403, json: envelope('FORBIDDEN', 'You do not have access to this.') }, [SETTINGS]: { status: 403, json: envelope('FORBIDDEN', 'No.') } },
-      'Accommodation',
+      'Booking applications',
     )
     expect(await screen.findByText('You do not have access to this.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
@@ -207,6 +235,53 @@ describe('application detail', () => {
     await open(PATH, { [URL]: detail({ state: 'CONFIRMED', confirmed_at: '2027-01-21T09:00:00+05:30' }) }, HEAD)
     expect(await screen.findByRole('button', { name: 'Reject application' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirm application' })).not.toBeInTheDocument()
+  })
+
+  describe('welfare information', () => {
+    const WELFARE = `GET /api/admin/accommodation/applications/${REF}/welfare`
+    const body = { ok: true, welfare: [
+      { account_id: 7, medical: { status: 'DECLARED', description: 'Asthma, carries an inhaler' }, accessibility: { status: 'NONE', description: null }, emergency_contact: { name: 'Meera Rao', relationship: 'Mother', phone: '9000000002' } },
+      { account_id: 8, medical: { status: 'NONE', description: null }, accessibility: { status: 'DECLARED', description: 'Ground floor room' }, emergency_contact: { name: 'Dev Nair', relationship: 'Father', phone: '9000000003' } },
+    ] }
+
+    it('is hidden by default: nothing is requested and nothing is shown', async () => {
+      const { calls } = await open(PATH, { [URL]: detail() }, HEAD)
+      await screen.findByText('Bela Nair')
+      expect(screen.getByRole('button', { name: 'Show welfare information' })).toBeInTheDocument()
+      expect(screen.getByText(/Showing them is recorded in the audit log/)).toBeInTheDocument()
+      expect(calls.some((c) => c.path.endsWith('/welfare'))).toBe(false)
+      expect(screen.queryByText('Asthma, carries an inhaler')).not.toBeInTheDocument()
+    })
+
+    it('shows the data only after the action, then hides and drops it; each show calls the audited endpoint again', async () => {
+      const { user, calls } = await open(PATH, { [URL]: detail(), [WELFARE]: { json: body } }, HEAD)
+      await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+      expect(await screen.findByText('Asthma, carries an inhaler')).toBeInTheDocument()
+      expect(screen.getByText('Ground floor room')).toBeInTheDocument()
+      expect(screen.getByText('Meera Rao (Mother), 9000000002')).toBeInTheDocument()
+      expect(calls.filter((c) => c.path.endsWith('/welfare')).map((c) => c.method)).toEqual(['GET'])
+      await user.click(screen.getByRole('button', { name: 'Hide welfare information' }))
+      expect(screen.queryByText('Asthma, carries an inhaler')).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Show welfare information' }))
+      await screen.findByText('Asthma, carries an inhaler')
+      expect(calls.filter((c) => c.path.endsWith('/welfare'))).toHaveLength(2)
+    })
+
+    it('never writes the data to web storage', async () => {
+      const { user } = await open(PATH, { [URL]: detail(), [WELFARE]: { json: body } }, HEAD)
+      await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+      await screen.findByText('Asthma, carries an inhaler')
+      for (const store of [window.localStorage, window.sessionStorage]) {
+        expect(JSON.stringify({ ...store })).not.toMatch(/Asthma|9000000002/)
+      }
+    })
+
+    it('shows a server refusal and offers the action again', async () => {
+      const { user } = await open(PATH, { [URL]: detail(), [WELFARE]: { status: 403, json: envelope('FORBIDDEN', 'You do not have access to this.') } }, HEAD)
+      await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+      expect(await screen.findByText('You do not have access to this.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Show welfare information' })).toBeInTheDocument()
+    })
   })
 
   it('shows a 404 as an error', async () => {

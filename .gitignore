@@ -233,3 +233,6 @@ __marimo__/
 .claude/settings.local.json
 # Output of scripts/test-isolated.sh (logs and JUnit reports of isolated test runs).
 /.test-runs/
+
+# The public site (frontend/) keeps its own src/lib/ (the Python `lib/` rule above must not hide it)
+!frontend/src/lib/

@@ -294,7 +294,7 @@ run_walk() {
   ( cd backend && isolated "${WALK_ENV[@]}" "$VENV_PY" manage.py create_first_admin --email "$admin_email" --name "Walk Admin" ) \
     >>"$OUT/walk-setup.log" 2>&1 || { log "create_first_admin failed (see walk-setup.log)"; STATUS=1; return; }
   log "walk: running scripts/runtime_walk.py"
-  isolated "$VENV_PY" scripts/runtime_walk.py --base "http://127.0.0.1:$port" --mail-log "$OUT/worker.log" \
+  isolated "${WALK_ENV[@]}" "$VENV_PY" scripts/runtime_walk.py --base "http://127.0.0.1:$port" --mail-log "$OUT/worker.log" \
     --campus "Walk Test Campus" --admin-email "$admin_email" >"$OUT/walk.log" 2>&1 || STATUS=1
   tee -a "$OUT/summary.txt" <"$OUT/walk.log"
 }

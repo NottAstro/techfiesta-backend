@@ -104,6 +104,42 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-coins-participant": frozenset({"GET"}),
     "admin-coins-participant-history": frozenset({"GET"}),
     "admin-coins-entry": frozenset({"GET"}),
+    # Deliberate change (4.12a plan section 13.2, 8.1): +18 routes (participant, stall and staff), all
+    # non-public. 88 -> 106 entries.
+    "redemptions-scan": frozenset({"POST"}),
+    "redemptions": frozenset({"GET", "POST"}),
+    "redemption-detail": frozenset({"GET", "DELETE"}),
+    "vendor-stall": frozenset({"GET"}),
+    "vendor-stall-qr": frozenset({"GET"}),
+    "vendor-holds": frozenset({"GET"}),
+    "vendor-redemption-lookup": frozenset({"POST"}),
+    "vendor-redemption-confirm": frozenset({"POST"}),
+    "vendor-inventory": frozenset({"GET"}),
+    "admin-vendors": frozenset({"GET", "POST"}),
+    "admin-vendor": frozenset({"GET", "PATCH"}),
+    "admin-vendor-state": frozenset({"POST"}),
+    "admin-vendor-qr-rotate": frozenset({"POST"}),
+    "admin-inventory-items": frozenset({"GET", "POST"}),
+    "admin-inventory-item": frozenset({"GET", "PATCH"}),
+    "admin-inventory-item-vendors": frozenset({"PUT"}),
+    "admin-inventory-item-adjustments": frozenset({"GET", "POST"}),
+    "admin-inventory-stock": frozenset({"GET"}),
+    # Deliberate change (4.5 plan section 12.2, section 8): +3 routes (payment initiation and detail for a
+    # participant, and the gateway webhook, which is public to the resolver). 88 -> 91 entries.
+    "payments-initiate": frozenset({"POST"}),
+    "payments-detail": frozenset({"GET"}),
+    "payments-webhook": frozenset({"POST"}),
+    # Deliberate change (4.10 plan section 6, 11.3): +9 names (11 name-method pairs), all non-public: three
+    # participant routes and six Admin routes. 88 -> 97 entries.
+    "predictions-markets": frozenset({"GET"}),
+    "predictions-stake": frozenset({"POST"}),
+    "predictions-mine": frozenset({"GET"}),
+    "admin-predictions-markets": frozenset({"GET", "POST"}),
+    "admin-predictions-market": frozenset({"GET", "PATCH"}),
+    "admin-predictions-market-open": frozenset({"POST"}),
+    "admin-predictions-market-close": frozenset({"POST"}),
+    "admin-predictions-market-settle": frozenset({"POST"}),
+    "admin-predictions-market-void": frozenset({"POST"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),
@@ -133,6 +169,12 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "audit-mine": frozenset({"GET"}),
     "admin-audit": frozenset({"GET"}),
     "admin-audit-export": frozenset({"GET"}),
+    # Deliberate change (hostel accommodation): the participant's own request and the Admin review. All
+    # non-public.
+    "accommodation-request": frozenset({"GET", "PUT", "DELETE"}),
+    "accommodation-requests": frozenset({"GET"}),
+    "accommodation-summary": frozenset({"GET"}),
+    "accommodation-decision": frozenset({"PATCH"}),
     CATCH_ALL: frozenset({"ANY"}),
 }
 
@@ -160,6 +202,10 @@ PUBLIC_VIEWS = frozenset(
         "public-events",
         "public-event",
         "public-schedule",
+        # Deliberate change (4.5 plan section 12.2): the gateway webhook (SRS 15.4.2) has no session and is
+        # not
+        # public content: it is verified by signature, so the resolver sees it as reachable and answers 400.
+        "payments-webhook",
     }
 )
 # `GET /api/auth/me` is public so that an anonymous caller can obtain the CSRF cookie (I-3); it then answers

@@ -108,7 +108,12 @@ def test_the_deployed_checks_equal_the_generated_text_and_name_exactly_the_types
     deployed = dict(migration.ENTRY_CHECKS)
     assert deployed["ledger_entry_effects"] == types.effects_check_sql()
     assert deployed["ledger_entry_type_valid"] == types.type_valid_check_sql()
-    assert deployed["ledger_entry_linked_shape"] == types.linked_shape_check_sql()
+    # Deliberate change (4.10 plan PR-14, review M-5): the 0001 text of `ledger_entry_linked_shape` is
+    # frozen (it predates PREDICTION_BONUS being a link-required type); `ledger.0005` replaces it, and its
+    # text is the generated one. Both are checked: 0001 stays what it was, 0005 equals the generator.
+    bonus_migration = importlib.import_module("apps.ledger.migrations.0005_prediction_bonus_link")
+    assert deployed["ledger_entry_linked_shape"] == bonus_migration.OLD_CHECK
+    assert bonus_migration.NEW_CHECK == types.linked_shape_check_sql()
     assert deployed["ledger_entry_reason_shape"] == types.reason_shape_check_sql()
     assert keys.KEY_FORMAT_SQL == deployed["ledger_entry_key_format"]
     with connection.cursor() as cursor:
@@ -124,3 +129,4 @@ def test_the_deployed_checks_equal_the_generated_text_and_name_exactly_the_types
     }
     for type_name in EntryType:  # every type appears in the deployed effects CHECK
         assert f"'{type_name.value}'" in in_database["ledger_entry_effects"], type_name
+    assert "PREDICTION_BONUS" in in_database["ledger_entry_linked_shape"]  # ledger.0005 (4.10 PR-14)

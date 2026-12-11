@@ -56,6 +56,9 @@ ANONYMOUS_OPEN = {
     ("auth-password-reset-verify", "POST"),
     ("auth-password-reset-complete", "POST"),
     ("auth-password-setup", "POST"),
+    # Deliberate change (4.5 plan section 12.2, PY-14): the gateway webhook (SRS 15.4.2) answers an anonymous
+    # POST (400 when unverified). It creates no Account: it writes payment receipts and audit rows only.
+    ("payments-webhook", "POST"),
 }
 CLOSED = (401, 403, 404, 405)  # for a path that resolves to nothing (a guessed path)
 CATCH_ALL = "api-not-found"  # the one route allowed to answer 404: every unrouted /api path lands on it
@@ -211,7 +214,11 @@ def _multipart(form: dict) -> bytes:
 
 
 @pytest.mark.srs("FR-RBAC-7")
-def test_there_is_no_vendor_route_today_and_no_anonymous_route_is_a_vendor_route():
+def test_no_anonymous_route_is_a_vendor_route_and_no_vendor_route_creates_an_account():
+    """Deliberate change (4.12a plan section 13.2; the 4.12 author's note): vendor routes now exist, so the
+    old "there is none" assertion becomes the loop it asked for. Account-shaped bodies are POSTed to every
+    vendor route anonymously and as every role; none creates an Account (a stall is made for an existing
+    Vendor account by an Admin, FR-RBAC-7; the generic walk above covers the anonymous signups)."""
     for name, _method in _open_to_anonymous():
         assert "vendor" not in name.lower()
     vendor_routes = [
@@ -219,10 +226,17 @@ def test_there_is_no_vendor_route_today_and_no_anonymous_route_is_a_vendor_route
         for route in walk(URLCONF)
         if "vendor" in route.url.lower() or "vendor" in (route.name or "")
     ]
-    # Vacuous today: no vendor route exists. Phase 4.12 author: this assertion fails when you add one. Replace
-    # it with a loop that POSTs account-shaped bodies to each vendor route anonymously and as every role, and
-    # asserts nothing but an Admin can create a Vendor account (the generic walk covers the rest).
-    assert vendor_routes == [], f"vendor routes now exist: {vendor_routes}; extend this test (Phase 4.12)"
+    assert vendor_routes  # the stall and staff routes exist
+    body = {"name": "Mallory", "email": "mallory@attacker.test", "role": Role.VENDOR, "account_id": 1}
+    callers: list[Api] = [Api()] + [_signed_in(role) for role in Role.values]
+    before = set(Account.objects.values_list("pk", flat=True))
+    for api in callers:
+        for url in vendor_routes:
+            for method in UNSAFE_METHODS:
+                api.client.generic(
+                    method, url, json.dumps(body), content_type="application/json", HTTP_X_CSRFTOKEN=api.token
+                )
+    assert set(Account.objects.values_list("pk", flat=True)) == before
 
 
 # --- Injection into the real signups ------------------------------------------------------------------------
@@ -698,6 +712,26 @@ KNOWN_CREATION_CALLS = {
     # Slice 4.4b (deliberate addition, plan section 11.3, TD-38 pattern): the correction workflow's one writer
     # of the two request tables. No Account is made.
     "ledger/corrections.py": {"AdjustmentRequest.objects.create", "ReversalRequest.objects.create"},
+    # Slice 4.12a (deliberate addition, plan section 13.2, TD-38 pattern): the redemption services are the
+    # only writers of the five redemption tables (an AST guard proves it). No Account is made.
+    "redemption/services/flow.py": {"Redemption.objects.create", "StockMovement.objects.create"},
+    "redemption/services/inventory.py": {
+        "Allocation.objects.create",
+        "InventoryItem.objects.create",
+        "StockMovement.objects.create",
+    },
+    "redemption/services/stalls.py": {"Vendor.objects.create"},
+    # Slice 4.5 (deliberate addition, plan section 12.2, TD-38 pattern): initiation is the only writer of
+    # payments, `state.write_history` the only writer of history rows, and the Idempotency-Key record has one
+    # writer. No Account is made. (A webhook receipt and the reconciliation receipt are raw `INSERT ... ON
+    # CONFLICT` SQL, not creation-shaped calls.)
+    "payments/initiation.py": {"Payment.objects.create"},
+    "payments/state.py": {"PaymentHistory.objects.create"},
+    "idempotency/records.py": {"IdempotencyRecord.objects.create"},
+    # Slice 4.10 (deliberate addition, plan section 11.3, TD-38 pattern): the one writer of markets,
+    # outcomes and
+    # stakes. No Account is made.
+    "predictions/service.py": {"Market.objects.create", "Outcome.objects.create", "Stake.objects.create"},
     "notifications/service.py": {"EmailLog.objects.create"},
     # Slice 4.7a (deliberate addition, plan §12.1, TD-38 pattern): the one writer of template versions. It
     # creates a version row; no Account is made.

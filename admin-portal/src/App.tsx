@@ -11,10 +11,14 @@ import { ApplicationDetail } from './pages/accommodation/ApplicationDetail'
 import { Applications } from './pages/accommodation/Applications'
 import { GenderOptions } from './pages/accommodation/GenderOptions'
 import { ExternalApprovals } from './pages/approvals/ExternalApprovals'
+import { AccommodationHome, HostelRequestsSection } from './pages/accommodation/AccommodationHome'
 import { AuditLog } from './pages/audit/AuditLog'
 import { EmailLog } from './pages/audit/EmailLog'
 import { CoinRequests } from './pages/coins/CoinRequests'
 import { Coins } from './pages/coins/Coins'
+import { Inventory } from './pages/inventory/Inventory'
+import { Stall } from './pages/stall/Stall'
+import { Vendors } from './pages/vendors/Vendors'
 import { Content } from './pages/content/Content'
 import { FaqEditor, FaqList } from './pages/content/Faq'
 import { SpeakerEditor, SpeakerList } from './pages/content/Speakers'
@@ -113,12 +117,17 @@ export function App() {
           <Route path="/content/faq/:id" element={<FaqEditor />} />
           <Route path="/accounts" element={<StaffAccounts />} />
           <Route path="/approvals" element={<ExternalApprovals />} />
-          <Route path="/coins" element={<Coins />} />
-          <Route path="/coins/requests" element={<CoinRequests />} />
-          <Route path="/accommodation" element={<Applications />} />
+          <Route path="/accommodation" element={<AccommodationHome />} />
+          <Route path="/accommodation/requests" element={<HostelRequestsSection />} />
+          <Route path="/accommodation/applications" element={<Applications />} />
           <Route path="/accommodation/applications/:ref" element={<ApplicationDetail />} />
           <Route path="/accommodation/settings" element={<AccommodationSettings />} />
           <Route path="/accommodation/gender-options" element={<GenderOptions />} />
+          <Route path="/coins" element={<Coins />} />
+          <Route path="/coins/requests" element={<CoinRequests />} />
+          <Route path="/stall" element={<Stall />} />
+          <Route path="/inventory" element={<Inventory />} />
+          <Route path="/vendors" element={<Vendors />} />
           <Route path="/permissions" element={<PermissionsPage />} />
           <Route path="/audit" element={<AuditLog />} />
           <Route path="/settings" element={<Settings />} />

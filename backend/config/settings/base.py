@@ -27,10 +27,15 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.festival",
     "apps.ledger",
+    "apps.redemption",
     "apps.events",
+    "apps.predictions",
     "apps.content",
     "apps.access",
     "apps.notifications",
+    "apps.accommodation",
+    "apps.idempotency",  # 4.5 PY-13 (TB-17): the general Idempotency-Key record
+    "apps.payments",  # 4.5: the payments core
 ]
 # django.contrib.admin is deliberately not installed (Phase 1 assumption A5): §16.2 Account defines no
 # is_staff / is_superuser fields, and the Admin Portal is the only administrative UI (FR-SYS-2).
@@ -212,7 +217,31 @@ CELERY_BEAT_SCHEDULE = {
     "retention-id-documents": {"task": "accounts.delete_due_id_documents", "schedule": 3600.0},
     # 4.4a LG-18 (FR-LDG-19): release the redemption holds whose expiry has passed; never waits (SKIP LOCKED)
     "release-expired-holds": {"task": "ledger.release_expired_holds", "schedule": 60.0},
+    # 4.5 (FR-PAY-11, review M-4): expire payments past their deadline, and decide verified receipts left in
+    # RECEIVED; both never wait (SKIP LOCKED)
+    "expire-due-payments": {"task": "payments.expire_due", "schedule": 60.0},
+    "reprocess-received-payments": {"task": "payments.reprocess_received", "schedule": 60.0},
+    # 4.10 PR-20 (FR-PRD-5, FR-PRD-15): close the markets whose time has passed; resume any unapplied
+    # settlement or void. Neither touches a hold except through a declared resolution (AT-PRD-16).
+    "close-due-markets": {"task": "predictions.close_due_markets", "schedule": 60.0},
+    "apply-prediction-resolutions": {"task": "predictions.apply_resolutions", "schedule": 60.0},
 }
+
+# --- Payments (4.5; FR-PAY-4 to FR-PAY-6; OD-01: the fake gateway only, no live key anywhere) ---------------
+# `fake` is the only adapter built, and it may be selected only when DEBUG is true or the test settings
+# allow it
+# (`PAYMENT_FAKE_ALLOWED`): anywhere else it is a system check ERROR at startup (`payments.E001`), `prod.py`
+# refuses it, and the adapter registry will not hand it out. The default is `none` (no adapter): initiation
+# answers 503 and every webhook fails verification (fail closed; no simulated success in production code).
+# Webhook secrets are comma-separated (two at most are used, for rotation), each at least 32 characters;
+# they and
+# the publishable key id come only from the environment (NFR-SEC-4), and `RedactSecretsFilter` masks any
+# `...SECRET...` pair in a log line.
+PAYMENT_PROVIDER = env("TF_PAYMENT_PROVIDER", "none")
+PAYMENT_WEBHOOK_SECRETS = env_list("TF_PAYMENT_WEBHOOK_SECRETS")
+PAYMENT_KEY_ID = env("TF_PAYMENT_KEY_ID", "fake_key_id")  # publishable: it reaches the client
+PAYMENT_FAKE_ALLOWED = False  # the test settings only (dev has DEBUG); never in production
+PAYMENT_FAKE_STORE = "memory"  # the fake gateway's state: "memory" (tests) or "cache" (the development walk)
 
 # --- Email: the only outbound channel (FR-CNT-12) ---------------------------------------------------------
 # Development prints email to the console (the worker's log); tests use Django's in-memory outbox. The

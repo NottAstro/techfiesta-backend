@@ -106,32 +106,73 @@ describe('settings', () => {
     expect((calls.filter((c) => c.method === 'PATCH')[1]?.body as { version: number }).version).toBe(9)
   })
 
-  it('disables opening while blocked and shows what is missing', async () => {
-    await open(PATH, { [SETTINGS]: wrap(fakeSettings({ active_gender_options: 0, open_blockers: ['NO_GENDER_OPTIONS'] })) }, HEAD)
-    const toggle = await screen.findByLabelText('Applications are open')
-    expect(toggle).toBeDisabled()
-    expect(toggle).toHaveAccessibleDescription(/Add at least one gender option: the values come from the hostel office\./)
+  it('shows the intake mode, the privacy approval and the retention days', async () => {
+    await open(PATH, { [SETTINGS]: wrap(fakeSettings({ intake_mode: 'REQUESTS' })) }, HEAD)
+    expect(await screen.findByLabelText('Participant intake')).toHaveValue('REQUESTS')
+    expect(screen.getByLabelText('Privacy approval reference')).toHaveValue('MEMO-2027-14')
+    expect(screen.getByLabelText('Welfare retention (days)')).toHaveValue('30')
   })
 
-  it('sends open: true when allowed', async () => {
-    const { user, calls } = await open(PATH, { [SETTINGS]: wrap(), [PATCH]: wrap(fakeSettings({ open: true, version: 4 })) }, HEAD)
-    await user.click(await screen.findByLabelText('Applications are open'))
-    await user.type(screen.getByLabelText('Reason'), 'go live')
+  it('lists what is missing for booking and what is ready', async () => {
+    await open(PATH, { [SETTINGS]: wrap(fakeSettings({ privacy_approval_ref: '', welfare_retention_days: null, booking_blockers: ['NO_GENDER_OPTIONS', 'PRIVACY_APPROVAL_UNSET', 'RETENTION_UNSET'] })) }, HEAD)
+    const section = await screen.findByRole('region', { name: 'Launch readiness for booking' })
+    const items = within(section).getAllByRole('listitem').map((li) => li.textContent)
+    expect(items).toHaveLength(7)
+    expect(items[0]).toBe('Not ready: Add at least one gender option: the values come from the hostel office.')
+    expect(items[1]).toMatch(/^Not ready: Record the institution/)
+    expect(items[2]).toBe('Not ready: Set how many days welfare information is kept.')
+    expect(items.slice(3).every((x) => x?.startsWith('Ready: '))).toBe(true)
+  })
+
+  it('shows every item ready when nothing is missing', async () => {
+    await open(PATH, { [SETTINGS]: wrap() }, HEAD)
+    const section = await screen.findByRole('region', { name: 'Launch readiness for booking' })
+    expect(within(section).getAllByRole('listitem').every((li) => li.textContent?.startsWith('Ready: '))).toBe(true)
+  })
+
+  it('sends intake_mode with the reason, and the privacy reference and retention when changed', async () => {
+    const { user, calls } = await open(PATH, { [SETTINGS]: wrap(), [PATCH]: wrap(fakeSettings({ version: 4, intake_mode: 'BOOKING' })) }, HEAD)
+    await user.selectOptions(await screen.findByLabelText('Participant intake'), 'BOOKING')
+    const privacy = screen.getByLabelText('Privacy approval reference')
+    await user.clear(privacy)
+    await user.type(privacy, 'MEMO-9')
+    const retention = screen.getByLabelText('Welfare retention (days)')
+    await user.clear(retention)
+    await user.type(retention, '45')
+    await user.type(screen.getByLabelText('Reason'), 'owner approved')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     await screen.findByText('Accommodation settings saved.')
-    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 3, reason: 'go live', open: true })
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 3, reason: 'owner approved', intake_mode: 'BOOKING', privacy_approval_ref: 'MEMO-9', welfare_retention_days: 45 })
   })
 
-  it('shows a server refusal to open on the open field', async () => {
+  it('needs a reason to change the intake mode, and sends nothing without one', async () => {
+    const { user, calls } = await open(PATH, { [SETTINGS]: wrap() }, HEAD)
+    await user.selectOptions(await screen.findByLabelText('Participant intake'), 'REQUESTS')
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+    expect(screen.getByLabelText('Reason')).toHaveAccessibleDescription(/A reason is required\./)
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+  })
+
+  it('hints when booking is chosen while something is missing, and shows a server refusal on the field', async () => {
     const { user } = await open(
       PATH,
-      { [SETTINGS]: wrap(), [PATCH]: { status: 409, json: envelope('VALIDATION_FAILED', 'Invalid.', { open: 'Add a gender option first.' }) } },
+      {
+        [SETTINGS]: wrap(fakeSettings({ booking_blockers: ['NO_GENDER_OPTIONS'] })),
+        [PATCH]: { status: 409, json: envelope('VALIDATION_FAILED', 'Invalid.', { intake_mode: 'Booking cannot open: gender options are missing.' }) },
+      },
       HEAD,
     )
-    await user.click(await screen.findByLabelText('Applications are open'))
+    await user.selectOptions(await screen.findByLabelText('Participant intake'), 'BOOKING')
+    expect(screen.getByText(/Booking cannot open until every item/)).toBeInTheDocument()
     await user.type(screen.getByLabelText('Reason'), 'go')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
-    await waitFor(() => expect(screen.getByLabelText('Applications are open')).toHaveAccessibleDescription(/Add a gender option first\./))
+    await waitFor(() => expect(screen.getByLabelText('Participant intake')).toHaveAccessibleDescription(/gender options are missing/))
+  })
+
+  it('has no hold-time field (the registration hold applies)', async () => {
+    await open(PATH, { [SETTINGS]: wrap() }, HEAD)
+    await screen.findByLabelText('Capacity (places)')
+    expect(screen.queryByLabelText(/hold time/i)).not.toBeInTheDocument()
   })
 })
 

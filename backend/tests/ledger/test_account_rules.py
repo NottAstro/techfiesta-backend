@@ -36,12 +36,15 @@ def test_system_payouts_and_staff_corrections_credit_a_suspended_participant():
     """Mutation (expected, not yet run): requiring ACTIVE for every credit refuses the first posting."""
     a = make_participant()
     credit(a, 100)
-    _suspend(a)
     manager = Actor.staff(make_staff().pk, roles={Role.COIN_MANAGER})
+    # Deliberate change (4.10 plan PR-14, review M-5): a PREDICTION_BONUS is posted by `bonus()` after a
+    # PREDICTION hold's release, not by `credit()`. The hold below is placed and released while ACTIVE.
+    placed = hold(a, 5, HoldKind.PREDICTION)
+    with posting([a]) as session:
+        session.release(hold_id=placed.id, correlation_id=cid())
+    _suspend(a)
     with posting([a]) as session:  # SYSTEM payouts
-        session.credit(
-            participant=a.pk, type=EntryType.PREDICTION_BONUS, amount=5, source=src(), correlation_id=cid()
-        )
+        session.bonus(hold_id=placed.id, amount=5, correlation_id=cid())
         session.credit(
             participant=a.pk, type=EntryType.WINNER_REWARD, amount=7, source=src(), correlation_id=cid()
         )
@@ -197,6 +200,13 @@ def test_every_type_by_state_and_actor_follows_sd_115(state, actor_kind):
     staff = make_staff()
     for entry_type, spec in TYPE_TABLE.items():
         if spec.mode not in GROUPED_MODES:
+            continue
+        if spec.mode == Mode.CREDIT and spec.link_required:
+            # Deliberate change (4.10 plan PR-14, review M-5): `credit()` refuses a link-required type, so
+            # PREDICTION_BONUS has no `credit()` posting to judge here. Its state independence (SD-115, any
+            # account state) is proven through `bonus()` in
+            # `test_system_payouts_and_staff_corrections_credit_a_suspended_participant` and
+            # `tests/ledger/test_prediction_bonus.py`.
             continue
         a = make_participant()
         credit(a, 1000)

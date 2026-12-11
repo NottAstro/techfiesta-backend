@@ -1,18 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
-import { confirmApplication, getApplication, rejectApplication } from '../../api/accommodation'
-import type { ApplicationDetail as Detail, ApplicationPerson } from '../../api/accommodation'
+import { confirmApplication, getApplication, getApplicationWelfare, rejectApplication } from '../../api/accommodation'
+import type { ApplicationDetail as Detail, ApplicationPerson, WelfareDeclaration } from '../../api/accommodation'
 import type { ExternalRequest } from '../../api/approvals'
 import { formatInstant } from '../../auth/roleLabels'
 import { Dialog } from '../../components/Dialog'
 import { FormError } from '../../components/FormError'
 import { ReasonField } from '../../components/ReasonField'
 import { RetryAfter } from '../../components/RetryAfter'
+import { Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { IdDocument } from '../approvals/IdDocument'
-import { AccommodationShell, LoadView, money, stateLabel, useAccommodationLoad, useDelayedToast } from './shared'
+import { AccommodationShell, errorMessage, LoadView, money, stateLabel, useAccommodationLoad, useDelayedToast } from './shared'
 
 // FR-ACM-9 (gender is shown here, to the Admin, and nowhere else), FR-ACM-15, 16, 19: confirm and reject.
 // A rejection keeps the payment record and states no promise about it: the wording below says nothing about money.
@@ -29,7 +30,7 @@ export function ApplicationDetail() {
   return (
     <AccommodationShell title={`Application ${ref}`}>
       <p>
-        <Link to="/accommodation">All applications</Link>
+        <Link to="/accommodation/applications">All booking applications</Link>
       </p>
       <DetailLoader refCode={ref} />
     </AccommodationShell>
@@ -133,6 +134,8 @@ function DetailBody({ application: a, reload }: { application: Detail; reload: (
         ))}
       </ul>
 
+      <WelfareSection application={a} />
+
       <h2>Payments</h2>
       {a.payments.length === 0 ? (
         <p>No payment has been started.</p>
@@ -231,6 +234,73 @@ const externalOf = (p: ApplicationPerson): ExternalRequest => ({
   submitted_at: '',
   id_document: null,
 })
+
+/** ED-33: welfare information (medical, accessibility, emergency contact) is shown only after an explicit action.
+ *  The audited endpoint is called each time; the answer lives in component state only (never in web storage) and
+ *  is dropped on hide and on unmount. */
+function WelfareSection({ application: a }: { application: Detail }) {
+  const [state, setState] = useState<{ kind: 'hidden' } | { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'shown'; items: WelfareDeclaration[] }>({ kind: 'hidden' })
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  async function show() {
+    setState({ kind: 'loading' })
+    try {
+      const items = await getApplicationWelfare(a.ref)
+      if (alive.current) setState({ kind: 'shown', items })
+    } catch (error) {
+      if (alive.current) setState({ kind: 'error', message: errorMessage(error).message })
+    }
+  }
+  const nameOf = (id: number) => a.people.find((p) => p.account_id === id)?.full_name ?? 'Occupant'
+  const declared = (d: { status: string; description: string | null }) => (d.status === 'DECLARED' ? (d.description ?? 'Declared') : 'None declared')
+  return (
+    <section aria-labelledby="acm-welfare-title">
+      <h2 id="acm-welfare-title">Welfare information</h2>
+      <p>Medical information, accessibility requirements and the emergency contact of each person are hidden by default. Showing them is recorded in the audit log, with your name and the application, every time.</p>
+      {state.kind === 'hidden' || state.kind === 'error' ? (
+        <p>
+          <button type="button" className="button-secondary" onClick={() => void show()}>
+            Show welfare information
+          </button>
+        </p>
+      ) : null}
+      {state.kind === 'loading' && <Loading label="Loading welfare information…" />}
+      {state.kind === 'error' && (
+        <p role="alert" className="form-error">
+          {state.message}
+        </p>
+      )}
+      {state.kind === 'shown' && (
+        <>
+          <ul className="plain-list">
+            {state.items.map((w) => (
+              <li key={w.account_id}>
+                <h3>{nameOf(w.account_id)}</h3>
+                <dl className="summary">
+                  <Row label="Medical">{declared(w.medical)}</Row>
+                  <Row label="Accessibility">{declared(w.accessibility)}</Row>
+                  <Row label="Emergency contact">
+                    {w.emergency_contact.name} ({w.emergency_contact.relationship}), {w.emergency_contact.phone}
+                  </Row>
+                </dl>
+              </li>
+            ))}
+          </ul>
+          <p>
+            <button type="button" className="button-secondary" onClick={() => setState({ kind: 'hidden' })}>
+              Hide welfare information
+            </button>
+          </p>
+        </>
+      )}
+    </section>
+  )
+}
 
 interface DecisionProps {
   refCode: string

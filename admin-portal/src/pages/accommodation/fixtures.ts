@@ -3,7 +3,9 @@ import type { AccommodationSettings, ApplicationDetail, ApplicationPerson, Appli
 // Test builders only; used by the accommodation tests.
 
 export const fakeSettings = (over: Partial<AccommodationSettings> = {}): AccommodationSettings => ({
-  open: false,
+  intake_mode: 'CLOSED',
+  privacy_approval_ref: 'MEMO-2027-14',
+  welfare_retention_days: 30,
   charge_per_person_paise: 150000,
   first_night: '2027-02-05',
   last_night: '2027-02-08',
@@ -16,7 +18,7 @@ export const fakeSettings = (over: Partial<AccommodationSettings> = {}): Accommo
   version: 3,
   places_held: 12,
   active_gender_options: 2,
-  open_blockers: [],
+  booking_blockers: [],
   ...over,
 })
 
