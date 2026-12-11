@@ -307,11 +307,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the eight templates (OD-42 added email_changed), password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 8 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the nine templates (OD-42 added email_changed, 4.11a topup_confirmed), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 9 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 8 templates, password_changed SECURITY",
+        "200, 9 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -974,6 +974,7 @@ def main() -> int:
     expect("POST /api/topups/initiate while the rate is unset: 409 (AT-TOP-01)", coin_user.call_full("POST", "/topups/initiate", ack, headers=topup_headers("unset"))[:2], 409, "VALIDATION_FAILED")
     status, config = admin.call("GET", "/admin/config")
     expect("Admin sets the rate, a minimum and a maximum with a reason: 200 (FR-TOP-1, FR-TOP-6)", admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: top-up rate", "topup_coins_per_rupee": 10, "topup_min_amount_paise": 10000, "topup_max_total_paise": 500000}), 200)
+    expect("the Coin Manager signs in again: 200", coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}), 200)
     expect("a Coin Manager cannot set the rate: 403 (section 2.4)", coin_manager.call("PATCH", "/admin/config", {"version": 1, "reason": "Runtime walk", "topup_coins_per_rupee": 99}), 403, "FORBIDDEN")
     status, shown = coin_user.call("GET", "/topups/terms")
     topups = shown.get("topups", {})
