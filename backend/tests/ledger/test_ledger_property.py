@@ -25,11 +25,12 @@ from tests.ledger.helpers import Actor, cid, make_participant, make_staff, posti
 
 pytestmark = pytest.mark.django_db
 
+# Deliberate change (4.10 plan PR-14, review M-5): PREDICTION_BONUS left the credit set, because a bonus needs
+# a link and is posted by `Session.bonus()` after a PREDICTION hold's release; the model has a `bonus` step.
 EARN = [
     EntryType.QUEST_REWARD,
     EntryType.CHALLENGE_REWARD,
     EntryType.WINNER_REWARD,
-    EntryType.PREDICTION_BONUS,
 ]
 OPERATIONS = 300
 PARTICIPANTS = 5
@@ -39,7 +40,8 @@ PARTICIPANTS = 5
 class Model:
     balance: dict = field(default_factory=dict)
     held: dict = field(default_factory=dict)
-    holds: dict = field(default_factory=dict)  # hold id -> [participant, amount, state]
+    holds: dict = field(default_factory=dict)  # hold id -> [participant, amount, state, kind]
+    bonused: set = field(default_factory=set)  # hold ids that already carry their one PREDICTION_BONUS
     entries: list = field(default_factory=list)  # {id, participant, type, effect, reversed}
 
     def available(self, pid):
@@ -84,6 +86,7 @@ def test_the_ledger_equals_the_model_after_every_operation(seed, as_runtime_role
                     "hold",
                     "settle",
                     "release",
+                    "bonus",
                     "reverse",
                     "adjust",
                     "replay",
@@ -126,11 +129,11 @@ def test_the_ledger_equals_the_model_after_every_operation(seed, as_runtime_role
                             participant=pid, kind=hold_kind, amount=amount, source=src(), correlation_id=cid()
                         )
                     model.held[pid] += amount
-                    model.holds[placed.id] = [pid, amount, "ACTIVE"]
+                    model.holds[placed.id] = [pid, amount, "ACTIVE", hold_kind]
                 elif kind in ("settle", "release"):
                     active = [
                         h
-                        for h, (owner, _, state) in model.holds.items()
+                        for h, (owner, _, state, _kind) in model.holds.items()
                         if owner == pid and state == "ACTIVE"
                     ]
                     if not active:
@@ -144,6 +147,23 @@ def test_the_ledger_equals_the_model_after_every_operation(seed, as_runtime_role
                     if kind == "settle":
                         model.balance[pid] -= amount
                     record(entry, pid, -amount if kind == "settle" else 0)
+                elif kind == "bonus":
+                    ready = [
+                        h
+                        for h, (owner, _, state, hold_kind) in model.holds.items()
+                        if owner == pid
+                        and state == "RELEASED"
+                        and hold_kind == HoldKind.PREDICTION
+                        and h not in model.bonused
+                    ]
+                    if not ready:
+                        continue
+                    hold_id, amount = rng.choice(ready), rng.randint(1, 50)
+                    with posting([pid]) as session:
+                        entry = session.bonus(hold_id=hold_id, amount=amount, correlation_id=cid())
+                    model.bonused.add(hold_id)
+                    model.balance[pid] += amount
+                    record(entry, pid, amount)
                 elif kind == "reverse":
                     candidates = [
                         e

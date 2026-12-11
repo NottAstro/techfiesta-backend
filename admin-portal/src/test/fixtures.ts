@@ -56,6 +56,7 @@ export function fakeConfig(overrides: Record<string, number | string | null> = {
     redemption_starts_per_participant: 20,
     redemption_code_misses_per_stall: 30,
     redemption_limit_window_minutes: 10,
+    payment_pending_timeout_minutes: 30,
     coin_expiry_at: null as string | null,
     // Slice 4.4b (plan 11.3): the approval threshold, null by default.
     manual_adjustment_approval_threshold: null as number | null,

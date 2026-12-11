@@ -83,7 +83,13 @@ WATCHED_ATTRIBUTES = {
 QUERYSET_WRITERS = {"update", "bulk_update", "update_or_create", "get_or_create"}
 # `**changes` the scan cannot read: only where it was reviewed and its model has none of the watched fields
 # (the session store updates `AccountSession` rows).
-DYNAMIC_ALLOWED = {("accounts", "session_store.py")}
+DYNAMIC_ALLOWED = {
+    ("accounts", "session_store.py"),
+    # Deliberate change (4.5 plan section 12.2): the payments state writer and the receipt decision pass a
+    # `**changes` dict for `Payment` and `WebhookReceipt` rows, which have none of the watched fields.
+    ("payments", "state.py"),
+    ("payments", "processing.py"),
+}
 VALUE_CONTAINERS = {"defaults", "create_defaults"}  # update_or_create / get_or_create value dictionaries
 
 

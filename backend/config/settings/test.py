@@ -35,6 +35,14 @@ CELERY_TASK_ALWAYS_EAGER = True
 # A fixed, test-only credential key (never used outside the test database).
 CREDENTIAL_HMAC_KEY = "test-only-credential-hmac-key-0123456789abcdef0123456789abcdef"  # noqa: S105
 SETUP_LINK_BASE_URL = "https://admin.test.invalid/setup-password"
+# 4.5: the fake gateway's webhook secrets, test-only (each at least 32 characters; two, as in a rotation).
+PAYMENT_PROVIDER = "fake"
+PAYMENT_FAKE_ALLOWED = True  # the one place besides DEBUG where the fake gateway may be selected
+PAYMENT_WEBHOOK_SECRETS = [
+    "test-only-payment-webhook-secret-A-0123456789abcdef",
+    "test-only-payment-webhook-secret-B-0123456789abcdef",
+]
+PAYMENT_KEY_ID = "fake_key_id_test"
 # Uploads never land in the repository during tests; upload tests point this at their own temporary directory.
 PRIVATE_MEDIA_ROOT = str(Path(tempfile.gettempdir()) / "techfiesta-test-private-media")
 

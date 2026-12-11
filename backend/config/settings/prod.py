@@ -1,5 +1,7 @@
 """Production settings. Every secret is required from the environment; the process fails fast without it."""
 
+from django.core.exceptions import ImproperlyConfigured
+
 from .base import *  # noqa: F403
 from .base import MIDDLEWARE, env, parse_trusted_proxy_count, secure_proxy_ssl_header
 
@@ -34,6 +36,15 @@ EMAIL_HOST_USER = env("TF_EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = env("TF_EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = True
 EMAIL_TIMEOUT = 10
+
+# Payments (4.5, OD-01): the fake gateway is never allowed in production, and no live adapter exists yet,
+# so the
+# provider defaults to `none` (initiation answers 503, every webhook fails verification). `payments.E001`
+# checks
+# the same again at deploy time.
+PAYMENT_PROVIDER = env("TF_PAYMENT_PROVIDER", "none")
+if PAYMENT_PROVIDER == "fake":
+    raise ImproperlyConfigured("TF_PAYMENT_PROVIDER must not be 'fake' in production (OD-01).")
 
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True

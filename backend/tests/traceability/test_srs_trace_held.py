@@ -71,6 +71,23 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-RBAC-4",
         "FR-RBAC-5",
         "FR-LDG-17",
+        # Deliberate addition (4.5 PY-21): 19 -> 21. Webhook idempotency and the expiry job are built;
+        # their consumer effects (confirmations, coins, registrations) are re-proved by 4.6b and 4.11a.
+        "FR-PAY-7",
+        "FR-PAY-11",
+        # Deliberate addition (4.10 plan section 1, review M-7, adoption 11 December): FR-PRD-1 (the Event
+        # Coin
+        # SRS v1.1 was never supplied), FR-PRD-2 and FR-PRD-21 (the eligibility hook that 4.6a and 4.6b fill),
+        # FR-PRD-5 (the RESULTS_PENDING half is a hook until 4.6f calls it), FR-PRD-14 (the registration
+        # checker is 4.6a and 4.6b's), FR-PRD-19 ("report" is FR-ANL-14, 4.14a) and FR-LDG-19 ("stock to
+        # inventory" is FR-RDM-14, 4.12). 19 -> 26 holds.
+        "FR-PRD-1",
+        "FR-PRD-2",
+        "FR-PRD-5",
+        "FR-PRD-14",
+        "FR-PRD-19",
+        "FR-PRD-21",
+        "FR-LDG-19",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)

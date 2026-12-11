@@ -54,6 +54,14 @@ SRS_2_4 = {
     # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
     Capability.REQUEST_ACCOMMODATION: {PART},
     Capability.MANAGE_ACCOMMODATION: {ADMIN},
+    # Deliberate change (4.5 plan section 12.2, section 8): a participant pays for their own order; staff
+    # never.
+    Capability.MAKE_PAYMENTS: {PART},
+    # Deliberate change (4.10 plan section 7 and 11.3, PR-18): §2.4 "Change coin rules" and §2.2.2 (a Coin
+    # Manager may not change prediction bonuses without Admin approval) give Admin the market routes; a
+    # participant stakes and reads their own (FR-PRD-8, 21). No named permission confers either (FR-RBAC-3a).
+    Capability.MANAGE_PREDICTIONS: {ADMIN},
+    Capability.PLACE_PREDICTIONS: {PART},
 }
 
 

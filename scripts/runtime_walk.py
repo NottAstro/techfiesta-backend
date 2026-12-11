@@ -720,6 +720,63 @@ def main() -> int:
         "400 errors.slots 'Only an Admin ...'",
     )
 
+    print("== predictions: a market on the live event is opened, staked on, closed, refused a settlement and voided (slice 4.10)")
+    market_body = {
+        "event_id": event.get("id"),
+        "question": "Walk: which side wins?",
+        "description": "",
+        "min_stake": 10,
+        "max_stake": 100,
+        "opens_at": later(-0.01),
+        "closes_at": later(1),
+        "outcomes": [{"label": "Walk Alpha", "bonus_rate": "1.50"}, {"label": "Walk Beta", "bonus_rate": "2.00"}],
+    }
+    status, market_created = admin.call("POST", "/admin/predictions/markets", market_body)
+    market = market_created.get("market", {})
+    check("Admin creates a prediction market on the live event: 201 DRAFT (FR-PRD-2)", status == 201 and market.get("state") == "DRAFT", status, market_created, "201 DRAFT")
+    market_ref = market.get("id")
+    expect("the participant signs in again: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
+    expect("a participant cannot create a market: 403 FORBIDDEN (FR-PRD-3)", coin_user.call("POST", "/admin/predictions/markets", market_body), 403, "FORBIDDEN")
+    opened = expect("Admin opens it: 200", admin.call("POST", f"/admin/predictions/markets/{market_ref}/open", {"revision": market.get("revision")}), 200)
+    market = opened.get("market", {})
+    check("  the market is OPEN", market.get("state") == "OPEN", 200, opened, "OPEN")
+    status, listed = coin_user.call("GET", "/predictions/markets")
+    check("the participant sees the open market (FR-PRD-21)", status == 200 and market_ref in [row.get("id") for row in listed.get("results", [])], status, listed, "200, the market listed")
+    # Integration (11 December): earlier sections (4.12a redemption) also spend this participant's coins, so
+    # the stake checks are relative to the balance read just before staking.
+    _, pre = coin_user.call("GET", "/coins/balance")
+    pre_conf, pre_held = pre.get("confirmed_balance"), pre.get("active_holds")
+    stake_key = f"walk-stake-{run}"
+    stake_body = {"outcome": 1, "amount": 30, "basis_version": market.get("basis_version")}
+    status, staked, _ = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", stake_body, headers={"Idempotency-Key": stake_key})
+    check("the participant stakes 30 on outcome 1: 201 ACTIVE (AT-PRD-01)", status == 201 and staked.get("stake", {}).get("state") == "ACTIVE" and staked.get("replayed") is False, status, staked, "201 ACTIVE")
+    status, again, _ = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", stake_body, headers={"Idempotency-Key": stake_key})
+    check("the same key and body replays the stake: 201, replayed true, one stake only", status == 201 and again.get("replayed") is True and again.get("stake", {}).get("id") == staked.get("stake", {}).get("id"), status, again, "201 replayed")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the stake holds 30 coins: confirmed unchanged, held +30, available -30", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds"), balance.get("available_balance")) == (pre_conf, pre_held + 30, pre_conf - pre_held - 30), status, balance, f"200, {pre_conf}/{pre_held + 30}/{pre_conf - pre_held - 30}")
+    expect("the participant cannot stake again with a stale basis version: 409", coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", {**stake_body, "basis_version": 99}, headers={"Idempotency-Key": f"walk-stale-{run}"})[:2], 409)
+    closed = expect("Admin closes the market with a reason: 200", admin.call("POST", f"/admin/predictions/markets/{market_ref}/close", {"revision": market.get("revision"), "reason": "Runtime walk: closing"}), 200)
+    market = closed.get("market", {})
+    status, refused_settle = admin.call("POST", f"/admin/predictions/markets/{market_ref}/settle", {"revision": market.get("revision"), "winning_outcome": 1})
+    check("Admin settles while the event is LIVE: 409 errors.event (AT-PRD-06)", status == 409 and "event" in refused_settle.get("errors", {}), status, refused_settle, "409 errors.event")
+    status, refused_stake = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", {**stake_body, "amount": 10}, headers={"Idempotency-Key": f"walk-closed-{run}"})[:2]
+    check("a stake on the closed market: 409 MARKET_CLOSED (AT-PRD-04)", status == 409 and refused_stake.get("code") == "MARKET_CLOSED", status, refused_stake, "409 MARKET_CLOSED")
+    status, voided = admin.call("POST", f"/admin/predictions/markets/{market_ref}/void", {"revision": market.get("revision"), "reason": "Runtime walk: voiding"})
+    check("Admin voids the market: 202 (the stake is returned in the background, FR-PRD-7)", status == 202, status, voided, "202")
+    final_state = None
+    for _ in range(40):
+        status, detail = admin.call("GET", f"/admin/predictions/markets/{market_ref}")
+        final_state = detail.get("market", {}).get("state")
+        if final_state == "VOIDED":
+            break
+        time.sleep(1)
+    check("the worker applies the void: the market reaches VOIDED", final_state == "VOIDED", status, detail, "VOIDED")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the stake came back in full: confirmed and held as before the stake (AT-PRD-09)", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds")) == (pre_conf, pre_held), status, balance, f"200, {pre_conf}/{pre_held}")
+    status, mine = coin_user.call("GET", "/predictions/mine?state=settled")
+    check("the stake reads RETURNED in the participant's own list (FR-PRD-21)", status == 200 and [r.get("state") for r in mine.get("results", [])] == ["RETURNED"], status, mine, "200, RETURNED")
+    coin_user.call("POST", "/auth/logout")
+
     # Slice 4.2b: an archived event leaves the public feed (a PUBLISHED event may be archived; a LIVE one may not).
     gone_slug = f"walk-archived-{run}"
     status, created = admin.call("POST", "/admin/events", {**event_body, "title": "Walk Archived", "slug": gone_slug})
@@ -883,6 +940,29 @@ def main() -> int:
         restricted.call("GET", "/audit/mine"),
         403,
         "PASSWORD_CHANGE_REQUIRED",
+    )
+
+    # Slice 4.5 (payments core): no payable is registered in production code until 4.6a, so initiation finds no
+    # target; the webhook rejects what it cannot verify; the Admin sets the pending timeout.
+    coin_user.bootstrap()
+    expect("the participant signs in again for the payment routes: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
+    for target_type in ("REGISTRATION_ORDER", "TOPUP", "ACCOMMODATION_APPLICATION"):
+        expect(
+            f"POST /api/payments/initiate for {target_type} with no payable registered: 404",
+            coin_user.call_full("POST", "/payments/initiate", {"target_type": target_type, "target_id": "OR-ABCD1234"}, headers={"Idempotency-Key": "walk-key-000001"})[:2],
+            404,
+            "NOT_FOUND",
+        )
+    expect("a staff caller on payment initiation: 403 FORBIDDEN", admin.call_full("POST", "/payments/initiate", {"target_type": "TOPUP", "target_id": "TP-1"}, headers={"Idempotency-Key": "walk-key-000002"})[:2], 403, "FORBIDDEN")
+    expect("GET /api/payments/<unknown PY ref>: 404", coin_user.call("GET", "/payments/PY-00000000"), 404, "NOT_FOUND")
+    gateway = Client(args.base, "gateway")  # no session, no CSRF cookie: a gateway carries neither
+    expect("a forged webhook (no signature): 400 VALIDATION_FAILED", gateway.call("POST", "/webhooks/payment", {"event": "payment.captured"}, csrf=False), 400, "VALIDATION_FAILED")
+    status, config = admin.call("GET", "/admin/config")
+    check("the payment pending timeout defaults to 30", status == 200 and config.get("config", {}).get("payment_pending_timeout_minutes") == 30, status, config, "30")
+    expect(
+        "Admin sets the payment pending timeout to 45 with a reason: 200 (PY-18)",
+        admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: payment timeout", "payment_pending_timeout_minutes": 45}),
+        200,
     )
 
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")

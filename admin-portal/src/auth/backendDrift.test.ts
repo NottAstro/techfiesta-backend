@@ -66,7 +66,8 @@ describe('SETTING_KEYS drift (festival/models.py)', () => {
     const backend = [...block.matchAll(/"(\w+)"/g)].map((m) => m[1])
     // Slice 4.4a: redemption_hold_expiry_minutes joins SETTING_FIELDS, 22 -> 23 (plan 4.4 LG-13).
     // Slice 4.12a: the four redemption limits join, 23 -> 27.
-    expect(backend.length).toBe(27)
+    // Slice 4.5: + payment_pending_timeout_minutes, 27 -> 28 (plan PY-18).
+    expect(backend.length).toBe(28)
     expect([...SETTING_KEYS]).toEqual(backend)
   })
 

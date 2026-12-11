@@ -18,14 +18,21 @@ creates entries and holds (`engine.py`); only the engine and `locks.py` write `l
 from __future__ import annotations
 
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.db.models.functions import Now
 
 from apps.accounts.models import Account
 
-from .types import RELEASE_TYPE, REVERSAL_TYPES, SETTLE_TYPE
+from .types import RELEASE_TYPE, REVERSAL_TYPES, SETTLE_TYPE, linked_types
 
 _RESOLUTION_TYPES = sorted(t.value for t in (*SETTLE_TYPE.values(), *RELEASE_TYPE.values()))
+_LINKED_TYPES = sorted(t.value for t in linked_types())
+# `ledger_entry_linked_shape` (ledger.0005, 4.10 review L-5: declared in Meta). The database text is written
+# in the migration as SQL and compared with `types.linked_shape_check_sql()` by a test.
+LINKED_SHAPE = (
+    Q(type__in=_LINKED_TYPES, linked_entry__isnull=False)
+    | (~Q(type__in=_LINKED_TYPES) & Q(linked_entry__isnull=True))
+) & (Q(linked_entry__isnull=True) | ~Q(linked_entry=F("id")))
 
 
 class LedgerEntry(models.Model):
@@ -88,6 +95,13 @@ class LedgerEntry(models.Model):
                 condition=Q(type__in=sorted(t.value for t in REVERSAL_TYPES)),
                 name="ledger_entry_one_reversal",
             ),
+            # ledger.0005 (4.10 PR-14): one bonus per hold entry, and the linked shape with the bonus type.
+            models.UniqueConstraint(
+                fields=["linked_entry"],
+                condition=Q(type="PREDICTION_BONUS"),
+                name="ledger_entry_one_bonus",
+            ),
+            models.CheckConstraint(condition=LINKED_SHAPE, name="ledger_entry_linked_shape"),
         ]
         indexes = [
             models.Index(fields=["correlation_id"], name="ledger_entry_correlation_idx"),
