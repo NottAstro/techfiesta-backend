@@ -133,9 +133,15 @@ def test_the_retention_purge_blanks_a_hostel_requests_sensitive_text_and_audits_
     )  # the stay ended 20 February: 30 days later is 22 March, so only `old`
     old.refresh_from_db()
     fresh.refresh_from_db()
-    assert (old.medical, old.accessibility, old.emergency_name, old.emergency_phone) == ("", "", "", "")
+    assert (old.gender, old.medical, old.accessibility, old.emergency_name, old.emergency_phone) == (
+        "",
+        "",
+        "",
+        "",
+        "",
+    )  # review M-3: the gender is blanked too
     assert old.status == "PENDING" and old.check_out.isoformat() == "2027-02-20"  # the request itself stays
-    assert fresh.medical == "Diabetes"
+    assert fresh.medical == "Diabetes" and fresh.gender == "FEMALE"
     rows = AuditLog.objects.filter(action="accommodation.welfare_purged", target_type="hostel_request")
     assert [r.target_id for r in rows] == [str(old.pk)] and rows[0].metadata == {
         "rows": 1,

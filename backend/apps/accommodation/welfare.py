@@ -349,9 +349,12 @@ def purge_hostel_requests(*, today: date | None, limit: int, retention_days: int
     from .models import HostelRequest
 
     cutoff = (today or timezone.localdate()) - timedelta(days=retention_days)
-    fields = ("medical", "accessibility", "emergency_name", "emergency_relation", "emergency_phone")
+    # Security review M-3 (ED-36): the request's gender is blanked with the rest. `decision_note` is kept: it is
+    # the staff reason the participant was shown, not welfare data.
+    fields = ("gender", "medical", "accessibility", "emergency_name", "emergency_relation", "emergency_phone")
     holding = ~(
-        Q(medical="")
+        Q(gender="")
+        & Q(medical="")
         & Q(accessibility="")
         & Q(emergency_name="")
         & Q(emergency_relation="")
