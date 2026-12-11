@@ -30,7 +30,9 @@ _PATTERNS = (
 )
 # Negations the SRS itself needs (FR-ACM-18) are removed before the search (adoption L-2). This is an accident
 # guard, not a defence against a determined Admin (SD-111 residual).
-_NEGATED = re.compile(r"non[\s-]*refundable|not\s+refundable|no\s+refunds?(?:\s+(?:is|are)\s+(?:given|made|possible))?")
+_NEGATED = re.compile(
+    r"non[\s-]*refundable|not\s+refundable|no\s+refunds?(?:\s+(?:is|are)\s+(?:given|made|possible))?"
+)
 _INVISIBLE = frozenset({"Cf", "Mn", "Me"})
 
 
@@ -39,7 +41,7 @@ def fold(text: str) -> str:
     return "".join(ch for ch in folded if unicodedata.category(ch) not in _INVISIBLE)
 
 
-def refund_wording(text: str) -> str | None:
+def money_back_wording(text: str) -> str | None:
     """The first refund-family phrase found in `text`, or None."""
     folded = _NEGATED.sub(" ", fold(text or ""))
     for pattern in _PATTERNS:
@@ -53,6 +55,6 @@ def template_check(spec, subject: str, body: str) -> dict[str, str]:
     """`TemplateSpec.extra_checks` rule (ET-17): refuse refund wording in the subject or the body."""
     problems: dict[str, str] = {}
     for name, text in (("subject", subject), ("body", body)):
-        if refund_wording(text):
+        if money_back_wording(text):
             problems[name] = "Must not state or imply that money will be returned (FR-ACM-19)."
     return problems

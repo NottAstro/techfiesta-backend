@@ -45,6 +45,14 @@ def _stale_profile(target):
     PendingProfileChange.objects.filter(account=target).update(consumed_at=timezone.now())
 
 
+def _reject_application(target):
+    from apps.accommodation.models import Application
+
+    Application.objects.filter(applicant=target).update(
+        state="REJECTED", rejected_at=timezone.now(), rejected_by=target, rejection_reason="Test."
+    )
+
+
 # What makes a queued email of each template not current (SD-81, AUD-20); None: it can never be. A newer email
 # for the same account, template and purpose supersedes it, which needs no account state a constraint guards.
 STALE = {
@@ -59,6 +67,12 @@ STALE = {
     ),
     "external_rejected": lambda target: queue(target, Template.EXTERNAL_REJECTED),
     "password_changed": None,
+    # 4.13a: a confirmation is stale once the application was rejected after it (adoption L-7); a rejection is
+    # terminal and a payment-received notice stays true in every later state, so neither can go stale.
+    "accommodation_confirmed": lambda target: _reject_application(target),
+    "accommodation_rejected": None,
+    "accommodation_paid": None,
+    "email_changed": None,  # OD-42: never stale (not a credential or decision template)
 }
 
 

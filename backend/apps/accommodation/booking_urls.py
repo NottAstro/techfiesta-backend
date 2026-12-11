@@ -1,0 +1,81 @@
+"""The paid booking routes (4.13a). PR #4's hostel request routes live in `urls.py` and share no path."""
+
+from django.urls import path
+
+from . import booking_admin_views as admin
+from . import booking_views as participant
+
+REF = "<str:ref>"
+
+urlpatterns = [
+    path("accommodation/config", participant.ConfigView.as_view(), name="accommodation-config"),
+    path("accommodation/preference", participant.PreferenceView.as_view(), name="accommodation-preference"),
+    path("accommodation/quote", participant.QuoteView.as_view(), name="accommodation-quote"),
+    path("accommodation/me", participant.MyAccommodationView.as_view(), name="accommodation-me"),
+    path(
+        "accommodation/applications",
+        participant.ApplicationsView.as_view(),
+        name="accommodation-applications",
+    ),
+    path(
+        f"accommodation/applications/{REF}",
+        participant.ApplicationDetailView.as_view(),
+        name="accommodation-application",
+    ),
+    path(
+        f"accommodation/applications/{REF}/welfare/mine",
+        participant.MyWelfareView.as_view(),
+        name="accommodation-welfare-mine",
+    ),
+    path("admin/accommodation/settings", admin.SettingsView.as_view(), name="admin-accommodation-settings"),
+    path(
+        "admin/accommodation/gender-options",
+        admin.OptionsView.as_view(),
+        name="admin-accommodation-gender-options",
+    ),
+    path(
+        "admin/accommodation/gender-options/<str:code>",
+        admin.OptionView.as_view(),
+        name="admin-accommodation-gender-option",
+    ),
+    path(
+        "admin/accommodation/applications",
+        admin.ApplicationsListView.as_view(),
+        name="admin-accommodation-applications",
+    ),
+    path(
+        f"admin/accommodation/applications/{REF}",
+        admin.ApplicationDetailView.as_view(),
+        name="admin-accommodation-application",
+    ),
+    path(
+        f"admin/accommodation/applications/{REF}/confirm",
+        admin.ConfirmView.as_view(),
+        name="admin-accommodation-application-confirm",
+    ),
+    path(
+        f"admin/accommodation/applications/{REF}/reject",
+        admin.RejectView.as_view(),
+        name="admin-accommodation-application-reject",
+    ),
+    path(
+        f"admin/accommodation/applications/{REF}/welfare",
+        admin.WelfareView.as_view(),
+        name="admin-accommodation-application-welfare",
+    ),
+    path(
+        "admin/accommodation/welfare/lookup",
+        admin.WelfareLookupView.as_view(),
+        name="admin-accommodation-welfare-lookup",
+    ),
+    path(
+        "admin/accommodation/welfare/disclosures",
+        admin.WelfareDisclosureView.as_view(),
+        name="admin-accommodation-welfare-disclosures",
+    ),
+    path(
+        "admin/accommodation/participants/<int:account_id>/gender",
+        admin.GenderCorrectionView.as_view(),
+        name="admin-accommodation-participant-gender",
+    ),
+]

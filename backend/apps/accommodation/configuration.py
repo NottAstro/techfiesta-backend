@@ -1,7 +1,9 @@
 """The accommodation settings (AC-2; FR-ACM-10, FR-ACM-11): reading them and the Admin's change.
 
-The settings row is the capacity mutex (G11a): every submission, settings change and preference change takes it
-`FOR NO KEY UPDATE` before it reads or counts. Applications stay CLOSED until an Admin sets the values: nothing
+The settings row is the capacity mutex (G11a): every submission, settings change and preference change takes
+it
+`FOR NO KEY UPDATE` before it reads or counts. Applications stay CLOSED until an Admin sets the values:
+nothing
 here is invented (ED-C5 and the institutional values of the product design section 4).
 
 The hold length is not a setting of this app: it reuses 4.6a's `registration_hold_minutes` (FR-ACM-12d "same
@@ -11,6 +13,7 @@ basis as FR-REG-13", adoption L-6). Until 4.6a is integrated the column does not
 
 from __future__ import annotations
 
+import unicodedata
 import uuid
 from collections.abc import Mapping
 from datetime import date, datetime, timedelta
@@ -31,9 +34,8 @@ from apps.festival.registry import ValueProblems
 from apps.festival.service import current_settings
 
 from . import clock, locks
-from .errors import coded, conflict, invalid_many
+from .errors import conflict, invalid_many
 from .models import Application, GenderOption, Settings
-from .validation import day
 from .types import (
     HOLDING_STATES,
     MAX_CHARGE_PAISE,
@@ -42,10 +44,14 @@ from .types import (
     MIN_CHARGE_PAISE,
     ClosedReason,
 )
+from .validation import day
 
 DEFAULT_HOLD_MINUTES = 20  # 4.6a's `registration_hold_minutes` default (FR-REG-13)
+INTAKE_MODES = ("CLOSED", "REQUESTS", "BOOKING")  # ED-34; the default is CLOSED
 EDITABLE = (
-    "open",
+    "intake_mode",
+    "privacy_approval_ref",
+    "welfare_retention_days",
     "charge_per_person_paise",
     "first_night",
     "last_night",
@@ -87,14 +93,24 @@ def active_options() -> list[GenderOption]:
     return list(GenderOption.objects.filter(active=True).order_by("display_order", "code"))
 
 
-def open_blockers(row: Settings, *, active_option_count: int) -> list[str]:
+def booking_blockers(row: Settings, *, active_option_count: int) -> list[str]:
+    """What still stops BOOKING from opening (ED-34, ED-33 launch gate, ED-C5, FR-ACM-10). Fail-closed: the
+    institutional values are never invented, so each one is a blocker until an Admin sets it."""
     blockers = []
     if active_option_count == 0:
         blockers.append("NO_GENDER_OPTIONS")
+    if not (row.privacy_approval_ref or "").strip():
+        blockers.append("PRIVACY_APPROVAL_UNSET")
+    if row.welfare_retention_days is None:
+        blockers.append("RETENTION_UNSET")
     if row.charge_per_person_paise is None:
         blockers.append("CHARGE_UNSET")
     if row.first_night is None:
         blockers.append("NIGHTS_UNSET")
+    if row.opens_at is None or row.closes_at is None:
+        blockers.append("WINDOW_UNSET")
+    if row.capacity is None:
+        blockers.append("CAPACITY_UNSET")
     return blockers
 
 
@@ -102,7 +118,7 @@ def closed_reason(
     row: Settings, *, now: datetime, active_option_count: int, held: int | None = None
 ) -> str | None:
     """Why applications are not accepted right now, or None when they are (FR-ACM-10)."""
-    if not row.open or open_blockers(row, active_option_count=active_option_count):
+    if row.intake_mode != "BOOKING" or booking_blockers(row, active_option_count=active_option_count):
         return ClosedReason.NOT_OPEN
     if row.opens_at is not None and now < row.opens_at:
         return ClosedReason.NOT_YET_OPEN
@@ -131,7 +147,8 @@ def covered(row: Settings) -> dict[str, Any] | None:
     }
 
 
-# --- The Admin's change --------------------------------------------------------------------------------------
+# --- The Admin's change
+# --------------------------------------------------------------------------------------
 
 
 def _parse(data: Mapping[str, Any]) -> dict[str, Any]:
@@ -145,13 +162,31 @@ def _parse(data: Mapping[str, Any]) -> dict[str, Any]:
             errors.update(problem.errors)
 
     for name, raw in data.items():
-        if name == "open" or name in ("nmims_eligible", "review_required"):
+        if name == "intake_mode":
+            run(name, lambda name=name, raw=raw: ev.choice(name, raw, INTAKE_MODES))
+        elif name == "privacy_approval_ref":
+            if (
+                not isinstance(raw, str)
+                or len(raw.strip()) > 200
+                or any(unicodedata.category(ch).startswith("C") for ch in raw)
+            ):
+                errors[name] = "Text of at most 200 characters, no control characters."
+            else:
+                values[name] = raw.strip()
+        elif name == "welfare_retention_days":
+            run(name, lambda name=name, raw=raw: ev.integer(name, raw, low=1, high=3650, nullable=True))
+        elif name in ("nmims_eligible", "review_required"):
             run(name, lambda name=name, raw=raw: ev.boolean(name, raw))
         elif name == "charge_per_person_paise":
             if raw is None:
                 values[name] = None
             else:
-                run(name, lambda raw=raw: ev.integer(name, raw, low=MIN_CHARGE_PAISE, high=MAX_CHARGE_PAISE))
+                run(
+                    name,
+                    lambda name=name, raw=raw: ev.integer(
+                        name, raw, low=MIN_CHARGE_PAISE, high=MAX_CHARGE_PAISE
+                    ),
+                )
                 if name in values and values[name] % 100:
                     errors[name] = "Must be a whole number of rupees (a multiple of 100 paise)."
         elif name in ("first_night", "last_night"):
@@ -165,9 +200,9 @@ def _parse(data: Mapping[str, Any]) -> dict[str, Any]:
         elif name in ("opens_at", "closes_at"):
             run(name, lambda name=name, raw=raw: ev.instant(name, raw))
         elif name == "capacity":
-            run(name, lambda raw=raw: ev.integer(name, raw, low=1, high=100_000, nullable=True))
+            run(name, lambda name=name, raw=raw: ev.integer(name, raw, low=1, high=100_000, nullable=True))
         elif name == "instructions":
-            run(name, lambda raw=raw: ev.markdown(name, raw, max_length=MAX_INSTRUCTIONS))
+            run(name, lambda name=name, raw=raw: ev.markdown(name, raw, max_length=MAX_INSTRUCTIONS))
     if errors:
         raise invalid_many(errors)
     return values
@@ -221,10 +256,10 @@ def update_settings(
             if not actual:
                 raise invalid_many({"changes": ev.NO_CHANGE_MESSAGE})
             options = GenderOption.objects.filter(active=True).count()
-            if merged["open"]:
-                blockers = open_blockers(Settings(**{**{n: merged[n] for n in EDITABLE}}), active_option_count=options)
+            if merged["intake_mode"] == "BOOKING":
+                blockers = booking_blockers(Settings(**merged), active_option_count=options)
                 if blockers:
-                    raise conflict("open", "Accommodation cannot open yet: " + ", ".join(blockers) + ".")
+                    raise conflict("intake_mode", "BOOKING cannot open yet: " + ", ".join(blockers) + ".")
             if merged["capacity"] is not None and merged["capacity"] < held_places():
                 raise conflict("capacity", "The capacity may not be lower than the places already held.")
             before = {n: _jsonable(getattr(row, n)) for n in actual}
@@ -237,8 +272,8 @@ def update_settings(
                 name = _constraint(exc)
                 if name == "accommodation_capacity":
                     raise conflict("capacity", "The capacity may not be lower than the places held.") from exc
-                if name == "accommodation_open_needs_gender":
-                    raise conflict("open", "Accommodation cannot open without an active gender option.") from exc
+                if name in ("accommodation_open_needs_gender", "accommodation_settings_booking_complete"):
+                    raise conflict("intake_mode", "BOOKING cannot open without its required values.") from exc
                 raise
             audit.record(
                 AuditAction.ACCOMMODATION_SETTINGS_CHANGED,
@@ -268,7 +303,9 @@ def settings_payload(row: Settings, *, options_active: int) -> dict[str, Any]:
     booked = booked_places()
     return {
         "version": row.version,
-        "open": row.open,
+        "intake_mode": row.intake_mode,
+        "privacy_approval_ref": row.privacy_approval_ref,
+        "welfare_retention_days": row.welfare_retention_days,
         "charge_per_person_paise": row.charge_per_person_paise,
         "currency": "INR",
         "first_night": row.first_night.isoformat() if row.first_night else None,
@@ -287,7 +324,7 @@ def settings_payload(row: Settings, *, options_active: int) -> dict[str, Any]:
             "free": None if row.capacity is None else max(row.capacity - held, 0),
         },
         "active_gender_options": options_active,
-        "open_blockers": open_blockers(row, active_option_count=options_active),
+        "booking_blockers": booking_blockers(row, active_option_count=options_active),
         "updated_at": row.updated_at.isoformat(),
     }
 

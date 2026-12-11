@@ -14,11 +14,25 @@ FLAT_CHARGE_NOTICE = (
     "nights does not reduce it."
 )
 # FR-ACM-18. This text is the only place the word is allowed to appear (a wording test enforces it): every
-# email, rejection reason and rejection screen is checked against `wording.refund_wording` (FR-ACM-19).
+# email, rejection reason and rejection screen is checked against `wording.money_back_wording` (FR-ACM-19).
 NON_REFUNDABLE_NOTICE = "Accommodation payments are non-refundable."
 # FR-ACM-9, NFR-PRIV-1: who sees what is recorded about each person.
 PRIVACY_NOTICE = (
     "We record each person's identity, college, mobile number, gender and stay dates to allocate "
     "accommodation. Gender is restricted: only the festival organisers and the hostel warden see it. "
     "Every person you name receives an email about this application."
+)
+
+# ED-33 (owner ACC-2): the purpose disclosure shown with the welfare fields, versioned with the accepted
+# terms. It describes what the system does; the institution's own approval is a launch gate, not text.
+WELFARE_NOTICE_VERSION = NOTICE_VERSION  # one accepted version covers the privacy and the purpose notice
+WELFARE_PURPOSE_NOTICE = (
+    "Medical information, accessibility requirements and an emergency contact are collected for each person "
+    "named, for accommodation and safety only. Only the festival organisers can read them, every reading is "
+    "recorded, and they are deleted after the retention period the organisers set. They are never shown on a "
+    "profile or sent by email."
+)
+WELFARE_ATTESTATION = (
+    "I confirm that each person named has agreed that these details may be shared for accommodation and "
+    "safety only."
 )

@@ -1,10 +1,13 @@
 """The gender option list and the recorded genders (AC-3, AC-4; FR-ACM-6 to 9; ED-C5, ED-32).
 
-* The option list is Admin-maintained and restricted: `code` never changes, an option is never deleted, nothing
+* The option list is Admin-maintained and restricted: `code` never changes, an option is never deleted,
+nothing
   is seeded (the values are the owner's). Tests use test-only codes (SD-13).
-* A person's gender is restricted data (FR-ACM-9): it never enters an audit row, a log line, an email, a URL or
+* A person's gender is restricted data (FR-ACM-9): it never enters an audit row, a log line, an email, a URL
+or
   a participant response. Audit metadata carries the `source` only.
-* ED-32: only a person's OWN declaration is written to their profile (`ParticipantGender`, source SELF); what an
+* ED-32: only a person's OWN declaration is written to their profile (`ParticipantGender`, source SELF); what
+an
   applicant declares for someone else lives only on that application's occupant row. An Admin may correct a
   recorded gender with a reason (source ADMIN), and only while the person is on no active application.
 """
@@ -105,9 +108,9 @@ def change_option(
             actual = {n: v for n, v in changes.items() if getattr(option, n) != v}
             if not actual:
                 raise invalid("changes", "The request changes nothing.")
-            if actual.get("active") is False and Settings.objects.get(pk=1).open:
+            if actual.get("active") is False and Settings.objects.get(pk=1).intake_mode == "BOOKING":
                 if not GenderOption.objects.filter(active=True).exclude(pk=code).exists():
-                    raise conflict("active", "The last active gender option stays while accommodation is open.")
+                    raise conflict("active", "The last active gender option stays while BOOKING is open.")
             before = {n: getattr(option, n) for n in actual}
             try:
                 with transaction.atomic():
@@ -142,15 +145,10 @@ def recorded_gender(account_id: int) -> str | None:
 def record_own(*, account: Account, code: str) -> None:
     """The applicant's own declaration goes to their profile when they have none (FR-ACM-8, ED-32). Never
     overwrites a recorded value. The caller holds G1 and G11a."""
-    ParticipantGender.objects.get_or_create(
-        account=account,
-        defaults={
-            "gender_id": code,
-            "source": GenderSource.SELF,
-            "set_by": account,
-            "set_at": timezone.now(),
-        },
-    )
+    if not ParticipantGender.objects.filter(pk=account.pk).exists():
+        ParticipantGender.objects.create(
+            account=account, gender_id=code, source=GenderSource.SELF, set_by=account, set_at=timezone.now()
+        )
 
 
 def correct_gender(
@@ -171,15 +169,17 @@ def correct_gender(
                 raise invalid("gender", "Choose one of the active gender options.")
             if Occupant.objects.filter(account_id=account_id, released_at__isnull=True).exists():
                 raise conflict("state", "This person is on an active application; it cannot be changed now.")
-            ParticipantGender.objects.update_or_create(
-                account=target,
-                defaults={
-                    "gender": option,
-                    "source": GenderSource.ADMIN,
-                    "set_by": actor,
-                    "set_at": timezone.now(),
-                },
+            changed = ParticipantGender.objects.filter(account=target).update(
+                gender=option, source=GenderSource.ADMIN, set_by=actor, set_at=timezone.now()
             )
+            if not changed:
+                ParticipantGender.objects.create(
+                    account=target,
+                    gender=option,
+                    source=GenderSource.ADMIN,
+                    set_by=actor,
+                    set_at=timezone.now(),
+                )
             audit.record(
                 AuditAction.ACCOMMODATION_GENDER_CORRECTED,
                 actor=actor,

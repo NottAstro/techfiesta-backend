@@ -9,12 +9,17 @@ urlpatterns = [
     path("api/", include("apps.festival.urls")),  # GET/PATCH /api/admin/config (Task 4)
     path("api/", include("apps.ledger.urls")),  # participant balance and history (4.4a)
     path("api/", include("apps.ledger.staff_urls")),  # staff adjustments, approvals, reversals (4.4b)
+    path("api/", include("apps.redemption.urls")),  # redemption, stalls and inventory (4.12a)
+    path("api/", include("apps.payments.urls")),  # payment initiation, detail and the gateway webhook (4.5)
     path("api/", include("apps.events.urls")),  # exhibits, events, schedule, staff, lifecycle (4.3)
+    path("api/", include("apps.predictions.urls")),  # prediction markets and stakes (4.10)
     path("api/", include("apps.content.urls")),  # sponsors, speakers, FAQ, images (4.2a)
     path("api/", include("apps.accounts.urls")),  # /api/auth/* (Task 7)
     path("api/", include("apps.access.urls")),  # permission grants (Task 11)
     path("api/", include("apps.audit.urls")),  # audit reading (Task 13)
     path("api/", include("apps.notifications.urls")),  # email templates and the email log (4.7a)
+    path("api/", include("apps.accommodation.urls")),  # hostel accommodation requests
+    path("api/", include("apps.accommodation.booking_urls")),  # the paid booking (4.13a)
     # Keep last: every unrouted /api/* path gets the NOT_FOUND envelope, whether DEBUG is on or off.
     re_path(r"^api/", core_views.unknown_api_path, name="api-not-found"),
 ]

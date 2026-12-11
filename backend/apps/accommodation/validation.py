@@ -74,7 +74,7 @@ def whole(path: str, raw: Any, *, low: int, high: int) -> int:
 
 
 def identity(raw: Any) -> tuple[str, str]:
-    """(kind, normalised value) of a person named by SAP ID or Unique User ID (FR-ACM-4); a name is refused."""
+    """(kind, normalised value) of a person named by SAP ID or Unique User ID (FR-ACM-4); never a name."""
     if isinstance(raw, str) and len(raw) <= 32:
         if SAP_PATTERN.fullmatch(raw):
             return "SAP", raw
@@ -88,9 +88,42 @@ def reason_text(raw: Any, *, required: bool = True) -> str:
     """A reason: the shared checks (trimmed, at most 2,000 characters, no control characters) and, for a
     rejection, no refund wording (FR-ACM-16, FR-ACM-19)."""
     value = ev.reason(raw, required=required)
-    if wording.refund_wording(value):
+    if wording.money_back_wording(value):
         raise invalid("reason", "Must not state or imply that money will be returned.")
     return value
+
+
+PURPOSES = ("EMERGENCY", "ACCOMMODATION_OPERATIONS")
+MAX_NOTE = 300
+
+
+def purpose(raw: object) -> str:
+    """The reason an Admin reads welfare data (owner access policy): required, one of two."""
+    if raw not in PURPOSES:
+        raise invalid("purpose", "State the purpose: EMERGENCY or ACCOMMODATION_OPERATIONS.")
+    return raw  # type: ignore[return-value]
+
+
+def note(raw: object, *, field: str = "note", required: bool = False, high: int = MAX_NOTE) -> str:
+    """Free audit text: trimmed, at most `high` characters, no control characters (NUL included)."""
+    if raw is None:
+        raw = ""
+    if not isinstance(raw, str):
+        raise invalid(field, "Must be text.")
+    value = raw.strip()
+    if len(value) > high or any(unicodedata.category(ch).startswith("C") for ch in value):
+        raise invalid(field, f"At most {high} characters, no control characters.")
+    if required and not value:
+        raise invalid(field, "This is required.")
+    return value
+
+
+def unique_user_id(raw: object, field: str = "uid") -> str:
+    from .types import UNIQUE_USER_ID_REGEX
+
+    if not isinstance(raw, str) or not UNIQUE_USER_ID_REGEX.fullmatch(raw.upper()):
+        raise invalid(field, "Send one Unique User ID.")
+    return raw.upper()
 
 
 def search_term(raw: str | None) -> str:

@@ -61,10 +61,20 @@ def test_AT_RBAC_14_even_the_owner_role_cannot_update_delete_or_truncate_an_entr
         # statement triggers are disabled too.
         cursor.execute("ALTER TABLE ledger_adjustmentrequest DISABLE TRIGGER ledger_request_no_truncate")
         cursor.execute("ALTER TABLE ledger_reversalrequest DISABLE TRIGGER ledger_request_no_truncate")
-    group = (
-        "TRUNCATE ledger_ledgerentry, ledger_hold, ledger_balance,"
-        " ledger_adjustmentrequest, ledger_reversalrequest"
-    )
+        # Deliberate change (4.12a): a redemption references entries and holds, and a stock movement
+        # references a redemption, so both join the group and their statement triggers are disabled too.
+        cursor.execute("ALTER TABLE redemption_redemption DISABLE TRIGGER redemption_redemption_no_truncate")
+        cursor.execute(
+            "ALTER TABLE redemption_stockmovement DISABLE TRIGGER redemption_stockmovement_no_truncate"
+        )
+        # Deliberate change (4.10 plan, review M-5): `predictions_stake` references entries and holds, so it
+        # joins the group and its statement trigger is disabled too.
+        cursor.execute("ALTER TABLE predictions_stake DISABLE TRIGGER predictions_stake_no_truncate")
+        group = (
+            "TRUNCATE ledger_ledgerentry, ledger_hold, ledger_balance,"
+            " ledger_adjustmentrequest, ledger_reversalrequest,"
+            " redemption_redemption, redemption_stockmovement, predictions_stake"
+        )
     assert sqlstate(group) == RESTRICT_VIOLATION
 
 
@@ -76,7 +86,12 @@ def test_AT_RBAC_14_holds_and_balances_are_never_deleted_or_truncated_even_by_th
     assert sqlstate("DELETE FROM ledger_hold WHERE id = %s", [placed.id]) == RESTRICT_VIOLATION
     assert sqlstate("DELETE FROM ledger_balance WHERE participant_id = %s", [a.pk]) == RESTRICT_VIOLATION
     all_immediate()
-    assert sqlstate("TRUNCATE ledger_hold") == RESTRICT_VIOLATION
+    # Deliberate change (4.12a): a redemption references holds, so PostgreSQL refuses a lone TRUNCATE of
+    # `ledger_hold` (0A000) before any trigger; the referencing group reaches the statement triggers.
+    assert (
+        sqlstate("TRUNCATE ledger_hold, redemption_redemption, redemption_stockmovement, predictions_stake")
+        == RESTRICT_VIOLATION
+    )
     assert sqlstate("TRUNCATE ledger_balance") == RESTRICT_VIOLATION
 
 

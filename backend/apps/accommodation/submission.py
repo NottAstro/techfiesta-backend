@@ -34,15 +34,17 @@ from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.core.db.retry import retry_on_conflict
 from apps.core.errors import ApiError, ErrorCode
+from apps.idempotency import records
 
-from . import clock, configuration, genders, locks, refs
+from . import clock, configuration, genders, locks, preference, refs, welfare
 from .configuration import _constraint
 from .errors import InvariantBreach, coded, conflict, invalid
-from .models import AccommodationPreference, Application, GenderOption, Occupant, ParticipantGender, Settings
+from .models import Application, GenderOption, Occupant, ParticipantGender, Settings
 from .texts import NOTICE_VERSION
 from .types import MAX_OTHERS, ApplicationState, GenderSource, IdentityKind
 
-# Refusals recorded as `accommodation.submission_refused` after the rollback (the code only, plan 5.3 step 10).
+# Refusals recorded as `accommodation.submission_refused` after the rollback (the code only, plan 5.3 step
+# 10).
 _AUDITED = frozenset(
     {
         ErrorCode.VALIDATION_FAILED,
@@ -54,6 +56,9 @@ _AUDITED = frozenset(
         ErrorCode.ACCOUNT_NOT_ACTIVE,
     }
 )
+
+
+IDEMPOTENCY_SCOPE = "accommodation-submit"
 
 
 @dataclass(frozen=True)
@@ -70,18 +75,31 @@ class Person:
     position: int
 
 
+CANNOT_ADD = (
+    "This person cannot be added to your group. Ask them to check their account and accommodation status."
+)
+
+
+def cannot_add(index: int, internal: ErrorCode) -> ApiError:
+    """The ONE refusal for any problem with a person named in `others` (owner audit, ED-35): unknown, not
+    active, not eligible, already on an application, or a gender that does not match. The answer never says
+    which, so naming someone reveals nothing about them; `internal` (the real reason) reaches only the audit row.
+    `index` is the person's 0-based place in `others`."""
+    refusal = ApiError(
+        ErrorCode.VALIDATION_FAILED, CANNOT_ADD, status=409, errors={f"others[{index}]": CANNOT_ADD}
+    )
+    refusal.internal = internal  # type: ignore[attr-defined]
+    return refusal
+
+
 def _resolve(others: list[tuple[str, str]]) -> list[tuple[Account, str]]:
-    """Plain resolution of each named person to an account (FR-ACM-4); participants only. Nothing is locked."""
+    """Plain resolution of each named person to an account (FR-ACM-4), participants only. Nothing locked."""
     found: list[tuple[Account, str]] = []
     for index, (kind, value) in enumerate(others, start=1):
         column = "sap_id" if kind == IdentityKind.SAP else "unique_user_id"
         account = Account.objects.filter(role=Role.PARTICIPANT, **{column: value}).first()
         if account is None:
-            raise coded(
-                ErrorCode.MEMBER_NOT_FOUND,
-                "others",
-                f"Person {index}: no participant has this SAP ID or Unique User ID.",
-            )
+            raise cannot_add(index - 1, ErrorCode.MEMBER_NOT_FOUND)
         found.append((account, kind))
     return found
 
@@ -114,9 +132,11 @@ def _group_gender(applicant: Account, declared: str | None) -> str:
 def _check_eligibility(row: Settings, people: list[Person]) -> None:
     for person in people:
         if not configuration.is_eligible(person.account, row):
-            field = "applicant" if person.position == 1 else "others"
-            who = "You are" if person.position == 1 else f"Person {person.position - 1} is"
-            raise coded(ErrorCode.ELIGIBILITY_FAILED, field, f"{who} not eligible to apply for accommodation.")
+            if person.position > 1:
+                raise cannot_add(person.position - 2, ErrorCode.ELIGIBILITY_FAILED)
+            raise coded(
+                ErrorCode.ELIGIBILITY_FAILED, "applicant", "You are not eligible to apply for accommodation."
+            )
 
 
 def _check_dates(row: Settings, arrival: date, departure: date) -> None:
@@ -139,20 +159,22 @@ def _check_people(people: list[Person], group_gender: str) -> None:
     )
     for person in people:
         if person.account.pk in taken:
-            field = "applicant" if person.position == 1 else "others"
+            if person.position > 1:
+                raise cannot_add(person.position - 2, ErrorCode.ALREADY_ACCOMMODATED)
             raise coded(
                 ErrorCode.ALREADY_ACCOMMODATED,
-                field,
-                "You are already on an accommodation application."
-                if person.position == 1
-                else f"Person {person.position - 1} is already on an accommodation application.",
+                "applicant",
+                "You are already on an accommodation application.",
             )
     recorded = dict(
         ParticipantGender.objects.filter(account_id__in=[p.account.pk for p in people]).values_list(
             "account_id", "gender_id"
         )
     )
-    if any(code != group_gender for code in recorded.values()):
+    for person in people[1:]:  # another person's mismatch is never named (FR-ACM-9, owner audit)
+        if recorded.get(person.account.pk, group_gender) != group_gender:
+            raise cannot_add(person.position - 2, ErrorCode.GENDER_MIX_NOT_ALLOWED)
+    if recorded.get(people[0].account.pk, group_gender) != group_gender:  # the applicant's own: specific
         raise coded(
             ErrorCode.GENDER_MIX_NOT_ALLOWED,
             "gender",
@@ -181,11 +203,12 @@ def _insert(**fields) -> Application:
     raise InvariantBreach("Three application references collided.")
 
 
-def _insert_occupants(application: Application, people: list[Person], group_gender: str) -> None:
+def _insert_occupants(application: Application, people: list[Person], group_gender: str) -> list[Occupant]:
+    made: list[Occupant] = []
     for person in people:
         try:
             with transaction.atomic():
-                Occupant.objects.create(
+                occupant = Occupant.objects.create(
                     application=application,
                     account=person.account,
                     position=person.position,
@@ -193,13 +216,16 @@ def _insert_occupants(application: Application, people: list[Person], group_gend
                     gender_code=group_gender,
                     identity_kind=person.kind,
                 )
+            made.append(occupant)
         except IntegrityError as exc:
             if _constraint(exc) == "accommodation_occupant_one_active":
-                field = "applicant" if person.position == 1 else "others"
+                if person.position > 1:
+                    raise cannot_add(person.position - 2, ErrorCode.ALREADY_ACCOMMODATED) from exc
                 raise coded(
-                    ErrorCode.ALREADY_ACCOMMODATED, field, "Someone named is already on an application."
+                    ErrorCode.ALREADY_ACCOMMODATED, "applicant", "You are already on an application."
                 ) from exc
             raise
+    return made
 
 
 def submit(
@@ -211,15 +237,21 @@ def submit(
     departure: date,
     expected_total_paise: int,
     notice_version: int,
+    welfare_raw: object,
+    welfare_attested: bool,
+    key: str,
+    body_hash: str,
     correlation_id: uuid.UUID,
 ) -> Submitted:
     if len(others) > MAX_OTHERS:
         raise invalid("others", f"At most {MAX_OTHERS} other people.")
     if notice_version != NOTICE_VERSION:
         raise conflict("notice_version", "The notice changed. Reload the form and accept it again.")
+    if welfare_attested is not True:
+        raise invalid("welfare_attested", "Confirm that each person named agreed to share these details.")
     # R6: the limiter is consumed BEFORE the transaction (no Redis call under a lock). A refused or failed
     # submission stays counted: the limit bounds probing for who is named where.
-    AttemptLimiter(ACCOMMODATION_SUBMISSIONS).reserve(applicant.pk)
+    reservation = AttemptLimiter(ACCOMMODATION_SUBMISSIONS).reserve(applicant.pk)
     resolved = _resolve(others)
     if len({a.pk for a, _ in resolved}) != len(resolved) or any(a.pk == applicant.pk for a, _ in resolved):
         raise invalid("others", "Each person may be named once, and you are already included.")
@@ -237,10 +269,15 @@ def submit(
             for index, (account, kind) in enumerate(resolved, start=2):
                 other = fresh[account.pk]
                 if other.state != AccountState.ACTIVE:
-                    raise coded(
-                        ErrorCode.MEMBER_NOT_ACTIVE, "others", f"Person {index - 1}: this account is not active."
-                    )
+                    raise cannot_add(index - 2, ErrorCode.MEMBER_NOT_ACTIVE)
                 people.append(Person(other, kind, index))
+            # FR-API-6, 4.12a H-2: the key is looked up UNDER G11a, so two requests with one key serialise.
+            earlier = records.lookup(account_id=me.pk, scope=IDEMPOTENCY_SCOPE, key=key)
+            if earlier is not None:
+                if earlier.request_hash != body_hash:
+                    raise conflict("idempotency_key", "This key was used with a different request.")
+                found = Application.objects.get(ref=earlier.resource_ref)
+                return Submitted(ref=found.ref, application_id=found.pk, replayed=True)
             row = Settings.objects.get(pk=1)
             now = clock.instant()
             _check_open(row, now)
@@ -250,6 +287,7 @@ def submit(
             total = row.charge_per_person_paise * len(people)
             if expected_total_paise != total:
                 raise conflict("expected_total_paise", "The price changed. Review the total and try again.")
+            declarations = welfare.parse_all(welfare_raw, [p.account for p in people])
             _check_people(people, group_gender)
             _check_capacity(row, len(people))
             application = _insert(
@@ -270,11 +308,23 @@ def submit(
                 consented_at=timezone.now(),
                 correlation_id=correlation_id,
             )
-            _insert_occupants(application, people, group_gender)
+            occupants = _insert_occupants(application, people, group_gender)
+            welfare.create_rows(occupants, declarations, applicant=me, notice_version=notice_version)
             new_profile_gender = not ParticipantGender.objects.filter(pk=me.pk).exists()
             if new_profile_gender:
                 genders.record_own(account=me, code=group_gender)  # ED-32: the applicant's own only
-            AccommodationPreference.objects.update_or_create(account=me, defaults={"answer": "YES"})
+            try:
+                record = records.claim(
+                    account_id=me.pk,
+                    scope=IDEMPOTENCY_SCOPE,
+                    key=key,
+                    request_hash=body_hash,
+                    resource_ref=application.ref,
+                )
+            except records.KeyConflict as exc:
+                raise conflict("idempotency_key", "This key is already being used.") from exc
+            records.complete(record, status_code=201, response={"ref": application.ref})
+            preference.write(account=me, answer="YES")
             audit.record(
                 AuditAction.ACCOMMODATION_SUBMITTED,
                 actor=me,
@@ -302,7 +352,10 @@ def submit(
             return Submitted(ref=application.ref, application_id=application.pk)
 
     try:
-        return retry_on_conflict(attempt)
+        result = retry_on_conflict(attempt)
+        if result.replayed:
+            reservation.refund()  # a replay is not a new attempt (4.12a L-2)
+        return result
     except ApiError as refusal:
         if refusal.code in _AUDITED:
             with transaction.atomic():
@@ -311,6 +364,7 @@ def submit(
                     actor=applicant,
                     correlation_id=correlation_id,
                     participant=applicant,
-                    metadata={"refusal": refusal.code.value},
+                    # the internal code is the real reason; the response never says which (ED-35)
+                    metadata={"refusal": getattr(refusal, "internal", refusal.code).value},
                 )
         raise

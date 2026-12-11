@@ -1,6 +1,7 @@
 """Vocabulary of the accommodation app: states, the allowed state edges, formats (4.13a plan sections 3, 5.7).
 
-The state set and the edges are also written, as SQL, in `migrations/0001_initial.py`; a test compares the two.
+The state set and the edges are also written, as SQL, in `migrations/0001_initial.py`; a test compares the
+two.
 """
 
 from __future__ import annotations
@@ -80,6 +81,7 @@ class ClosedReason(StrEnum):
 REF_PREFIX = "AC-"
 REF_PATTERN = re.compile(r"^AC-[0-9A-HJKMNP-TV-Z]{8}\Z")
 CODE_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{0,23}\Z")  # a gender option code
+UNIQUE_USER_ID_REGEX = re.compile(r"^TF26-[0-9A-HJKMNP-TV-Z]{8}\Z")
 SAP_PATTERN = re.compile(r"^[0-9]{8,12}\Z")
 KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}\Z")  # Idempotency-Key
 

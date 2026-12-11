@@ -46,6 +46,25 @@ SRS_2_4 = {
     Capability.VIEW_COIN_LEDGER: {ADMIN, COIN},  # "View any participant's coin history"
     Capability.ADJUST_COINS: {ADMIN, COIN},  # "Manual credit", "Manual debit", the request half of `A`
     Capability.APPROVE_COIN_ADJUSTMENTS: {ADMIN},  # the approval half of the two `A` rows
+    # Deliberate change (4.12a plan section 13.2, 9): the §2.4 Redemption rows; 18 -> 22 capabilities.
+    Capability.REDEEM_COINS: {PART},  # "Scan to redeem"
+    Capability.OPERATE_STALL: {VENDOR},  # "Display stall QR"; "Manage inventory: S" (its own stall)
+    Capability.MANAGE_INVENTORY: {ADMIN, COIN},  # FR-RDM-22 to 24
+    Capability.MANAGE_VENDORS: {ADMIN},  # FR-RDM-4, 6, 10, 23, 24
+    # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
+    Capability.REQUEST_ACCOMMODATION: {PART},
+    Capability.MANAGE_ACCOMMODATION: {ADMIN},
+    # Deliberate change (4.13a plan section 9): the paid booking's participant capability, beside PR #4's
+    # `REQUEST_ACCOMMODATION`, so the intake-mode switch can never let one flow's permission open the other.
+    Capability.APPLY_ACCOMMODATION: {PART},
+    # Deliberate change (4.5 plan section 12.2, section 8): a participant pays for their own order; staff
+    # never.
+    Capability.MAKE_PAYMENTS: {PART},
+    # Deliberate change (4.10 plan section 7 and 11.3, PR-18): §2.4 "Change coin rules" and §2.2.2 (a Coin
+    # Manager may not change prediction bonuses without Admin approval) give Admin the market routes; a
+    # participant stakes and reads their own (FR-PRD-8, 21). No named permission confers either (FR-RBAC-3a).
+    Capability.MANAGE_PREDICTIONS: {ADMIN},
+    Capability.PLACE_PREDICTIONS: {PART},
 }
 
 

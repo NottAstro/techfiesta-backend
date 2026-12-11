@@ -21,6 +21,8 @@ BUILT_IN_4_7A = {
     "Password changed confirmation",
     "Staff initial credentials",
     "External account approval or rejection",
+    # Deliberate change (4.13a plan section 13.3): the accommodation confirmation and rejection emails.
+    "Accommodation confirmed or rejected",
 }
 
 
@@ -42,12 +44,16 @@ def test_the_mapping_has_one_entry_per_srs_trigger_row_in_order():
 
 
 @pytest.mark.srs("FR-CNT-13", scope="infrastructure")
-def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_the_five_of_4_7a():
+def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_those_built_so_far():
     built = {trigger for trigger, names in FR_CNT_13_TRIGGERS if names}
     assert built == BUILT_IN_4_7A
     for trigger, names in FR_CNT_13_TRIGGERS:
         for name in names:
             assert name in REGISTRY, (trigger, name)
     named = {name for _, names in FR_CNT_13_TRIGGERS for name in names}
-    assert set(REGISTRY) - named == {"profile_otp"}  # FR-TEAM-50, not an FR-CNT-13 row
-    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 13  # arrive with their slices
+    # FR-TEAM-50 (profile_otp) and OD-42 / ED-02 (email_changed, the notice to the old address) are not
+    # FR-CNT-13 rows; deliberate change for ED-02.
+    # 4.13a (adoption L-5): `accommodation_paid` exists but claims no row, because the "Payment confirmed" row
+    # is shared with registration and top-up, whose emails are not built yet.
+    assert set(REGISTRY) - named == {"profile_otp", "email_changed", "accommodation_paid"}
+    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 12  # arrive with their slices

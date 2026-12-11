@@ -1,19 +1,101 @@
-"""Accommodation tables (4.13a plan section 3; SRS section 12, section 16.2 Application and Occupant).
+"""Hostel accommodation requests: one per participant, reviewed by an Admin in the Admin Portal.
 
-Every CHECK, trigger and the append-only REVOKE is migration SQL (`0001_initial`, `0002_composite_keys`), so the
-database proves what the services promise: the charge formula (FR-ACM-12), the date window (FR-ACM-12b), one
-active application per person (FR-DATA-14), one gender per group (FR-DATA-15, composite key in `0002`), no
-overbooking (FR-ACM-12d) and no opening without a gender option. Services are the only writers:
-`configuration.py` (settings), `genders.py` (options and recorded genders), `submission.py` (applications and
-occupants), `review.py` and `expiry.py` (decisions and releases), `preference.py` (the preference).
+A participant asks for a hostel room for the festival: gender (for the hostel), AC or non-AC, the nights,
+arrival, an emergency contact, and food and health notes. An Admin approves, waitlists or rejects it, with an
+optional note the participant sees. Nothing here is billed: the module records requests and decisions only.
 """
 
 from __future__ import annotations
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.db.models.functions import Now
+
+
+class Gender(models.TextChoices):
+    MALE = "MALE", "Male"
+    FEMALE = "FEMALE", "Female"
+
+
+class RoomType(models.TextChoices):
+    AC = "AC", "AC"
+    NON_AC = "NON_AC", "Non-AC"
+
+
+class Food(models.TextChoices):
+    VEG = "VEG", "Vegetarian"
+    JAIN = "JAIN", "Jain"
+
+
+class Travel(models.TextChoices):
+    BUS = "BUS", "Bus"
+    TRAIN = "TRAIN", "Train"
+    OWN = "OWN_VEHICLE", "Own vehicle"
+    OTHER = "OTHER", "Other"
+
+
+class Arrival(models.TextChoices):
+    MORNING = "MORNING", "Morning (before 12 PM)"
+    AFTERNOON = "AFTERNOON", "Afternoon (12–5 PM)"
+    EVENING = "EVENING", "Evening (5–9 PM)"
+    NIGHT = "NIGHT", "Late night (after 9 PM)"
+
+
+class RequestStatus(models.TextChoices):
+    PENDING = "PENDING", "Waiting for review"
+    APPROVED = "APPROVED", "Approved"
+    WAITLISTED = "WAITLISTED", "Waitlisted"
+    REJECTED = "REJECTED", "Not approved"
+
+
+class HostelRequest(models.Model):
+    account = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="hostel_request"
+    )
+    gender = models.CharField(max_length=8, choices=Gender.choices)
+    room_type = models.CharField(max_length=8, choices=RoomType.choices)
+    check_in = models.DateField()
+    check_out = models.DateField()
+    arrival = models.CharField(max_length=12, choices=Arrival.choices)
+    travel_mode = models.CharField(max_length=12, choices=Travel.choices)
+    travelling_from = models.CharField(max_length=100)
+    emergency_name = models.CharField(max_length=120)
+    emergency_relation = models.CharField(max_length=60)
+    emergency_phone = models.CharField(max_length=10)
+    food = models.CharField(max_length=8, choices=Food.choices)
+    medical = models.TextField(blank=True, default="")
+    accessibility = models.TextField(blank=True, default="")
+    roommates = models.CharField(max_length=300, blank=True, default="")
+    status = models.CharField(max_length=12, choices=RequestStatus.choices, default=RequestStatus.PENDING)
+    decision_note = models.CharField(max_length=500, blank=True, default="")  # shown to the participant
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [models.Index(fields=["status", "created_at"], name="accommodation_status_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(check_out__gt=F("check_in")), name="accommodation_checkout_after_in"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"HostelRequest({self.account_id}, {self.status})"
+
+
+# --- The paid booking (SRS section 12; 4.13a plan section 3 and 4.13a-CP0-ADOPTION.md) ----------------------
+# Every CHECK, trigger and the append-only REVOKE is migration SQL (`0002_booking`, `0003_composite_keys`), so
+# the database proves what the services promise: the charge formula (FR-ACM-12), the date window
+# (FR-ACM-12b), one active application per person (FR-DATA-14), one gender per group (FR-DATA-15, composite
+# key in `0003`), no overbooking (FR-ACM-12d) and no opening without a gender option. Services are the only
+# writers: `configuration.py` (settings), `genders.py` (options and recorded genders), `submission.py`
+# (applications and occupants), `review.py` and `expiry.py` (decisions and releases), `preference.py`.
 
 
 class Settings(models.Model):
@@ -21,7 +103,8 @@ class Settings(models.Model):
 
     id = models.SmallIntegerField(primary_key=True)
     version = models.IntegerField()
-    open = models.BooleanField()
+    # ED-34: which intake the participant API answers (CLOSED, REQUESTS or BOOKING); seeded CLOSED.
+    intake_mode = models.CharField(max_length=10)
     charge_per_person_paise = models.BigIntegerField(null=True)
     first_night = models.DateField(null=True)
     last_night = models.DateField(null=True)
@@ -31,6 +114,9 @@ class Settings(models.Model):
     nmims_eligible = models.BooleanField()
     instructions = models.TextField()
     review_required = models.BooleanField()
+    # ED-33 launch gate: BOOKING cannot open while either is empty (ED-C14: the institution's approval).
+    privacy_approval_ref = models.TextField()
+    welfare_retention_days = models.IntegerField(null=True)
     updated_at = models.DateTimeField(db_default=Now())
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
@@ -39,9 +125,12 @@ class Settings(models.Model):
     class Meta:
         db_table = "accommodation_settings"
 
+    def __str__(self) -> str:
+        return f"Accommodation settings v{self.version}"
+
 
 class GenderOption(models.Model):
-    """The Admin-maintained gender option list (AC-3; ED-C5). Nothing is seeded: the values are the owner's."""
+    """The Admin-maintained gender option list (AC-3). Nothing is seeded: the owner's values (ED-C5)."""
 
     code = models.CharField(max_length=24, primary_key=True)
     label = models.CharField(max_length=60)
@@ -53,6 +142,9 @@ class GenderOption(models.Model):
 
     class Meta:
         db_table = "accommodation_genderoption"
+
+    def __str__(self) -> str:
+        return self.code
 
 
 class ParticipantGender(models.Model):
@@ -71,6 +163,9 @@ class ParticipantGender(models.Model):
     class Meta:
         db_table = "accommodation_participantgender"
 
+    def __str__(self) -> str:
+        return f"Recorded gender of account {self.account_id}"
+
 
 class AccommodationPreference(models.Model):
     """The participant's answer to "Do you require accommodation?" (ED-27). One row per account; it never
@@ -84,6 +179,9 @@ class AccommodationPreference(models.Model):
 
     class Meta:
         db_table = "accommodation_preference"
+
+    def __str__(self) -> str:
+        return f"Preference of account {self.account_id}"
 
 
 class Application(models.Model):
@@ -114,7 +212,7 @@ class Application(models.Model):
     rejected_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
     )
-    rejection_reason = models.TextField(null=True)
+    rejection_reason = models.TextField(null=True)  # noqa: DJ001  (NULL until a rejection: CHECK-tied)
     expired_at = models.DateTimeField(null=True)
     completed_at = models.DateTimeField(null=True)
     correlation_id = models.UUIDField()
@@ -141,6 +239,9 @@ class Application(models.Model):
             ),
         ]
 
+    def __str__(self) -> str:
+        return self.ref
+
 
 class Occupant(models.Model):
     application = models.ForeignKey(Application, on_delete=models.PROTECT, related_name="occupants")
@@ -155,7 +256,9 @@ class Occupant(models.Model):
     class Meta:
         db_table = "accommodation_occupant"
         constraints = [
-            models.UniqueConstraint(fields=["application", "account"], name="accommodation_occupant_person_key"),
+            models.UniqueConstraint(
+                fields=["application", "account"], name="accommodation_occupant_person_key"
+            ),
             models.UniqueConstraint(
                 fields=["application", "position"], name="accommodation_occupant_position_key"
             ),
@@ -167,6 +270,9 @@ class Occupant(models.Model):
                 name="accommodation_occupant_one_active",
             ),
         ]
+
+    def __str__(self) -> str:
+        return f"Occupant {self.pk}"
 
 
 class ApplicationPayment(models.Model):
@@ -182,3 +288,38 @@ class ApplicationPayment(models.Model):
         db_table = "accommodation_applicationpayment"
         constraints = [models.UniqueConstraint(fields=["payment_id"], name="accommodation_ap_payment_key")]
         indexes = [models.Index(fields=["application", "id"], name="accom_ap_application_idx")]
+
+    def __str__(self) -> str:
+        return f"Payment link {self.pk}"
+
+
+class OccupantWelfare(models.Model):
+    """One occupant's welfare declaration (ED-33, owner ACC-2): medical information, accessibility
+    requirements and an emergency contact. All four parts are required.
+
+    A separate table on purpose: never on the profile, never append-only (it is purged after the retention
+    period, `welfare.py`), never in a list, an email, a log line or an audit row. Only one dedicated Admin
+    endpoint reads it, and every read is audited with ids only. `entered_by` is the applicant at submission
+    and
+    the occupant after their own correction."""
+
+    occupant = models.OneToOneField(Occupant, on_delete=models.PROTECT, related_name="welfare")
+    medical_status = models.CharField(max_length=8)  # NONE | DECLARED
+    medical_description = models.TextField(null=True)  # noqa: DJ001  (NULL exactly when the status is NONE)
+    accessibility_status = models.CharField(max_length=8)
+    accessibility_description = models.TextField(null=True)  # noqa: DJ001  (NULL exactly when NONE)
+    contact_name = models.CharField(max_length=100)
+    contact_relationship = models.CharField(max_length=50)
+    contact_phone = models.CharField(max_length=10)
+    notice_version = models.SmallIntegerField()  # the purpose disclosure the applicant accepted
+    attested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    attested_at = models.DateTimeField()
+    entered_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(db_default=Now())
+    updated_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        db_table = "accommodation_occupantwelfare"
+
+    def __str__(self) -> str:
+        return f"Welfare of occupant {self.occupant_id}"

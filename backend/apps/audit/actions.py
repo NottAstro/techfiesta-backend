@@ -75,7 +75,8 @@ class AuditAction(StrEnum):
     COINS_REVERSAL_REJECTED = "coins.reversal_rejected"
     COINS_REVERSAL_CANCELLED = "coins.reversal_cancelled"
 
-    # Accommodation (FR-AUD-1 "Accommodation"; 4.13a plan section 10). Metadata is refs and counts only: never a
+    # Accommodation (FR-AUD-1 "Accommodation"; 4.13a plan section 10). Metadata is refs and counts only:
+    # never a
     # person's gender, identity, name, email, mobile, college or stay dates (SD-88, FR-ACM-9).
     ACCOMMODATION_SUBMITTED = "accommodation.submitted"
     ACCOMMODATION_SUBMISSION_REFUSED = "accommodation.submission_refused"
@@ -88,8 +89,55 @@ class AuditAction(StrEnum):
     ACCOMMODATION_REJECTED = "accommodation.rejected"
     ACCOMMODATION_EXPIRED = "accommodation.expired"
     ACCOMMODATION_SETTINGS_CHANGED = "accommodation.settings_changed"
+    ACCOMMODATION_WELFARE_VIEWED = "accommodation.welfare_viewed"  # ED-33: ids only
+    ACCOMMODATION_WELFARE_CORRECTED = "accommodation.welfare_corrected"
+    ACCOMMODATION_WELFARE_PURGED = "accommodation.welfare_purged"
+    ACCOMMODATION_WELFARE_DISCLOSED = "accommodation.welfare_disclosed"  # audit-only note of a disclosure
     ACCOMMODATION_GENDER_OPTION_CREATED = "accommodation.gender_option_created"
     ACCOMMODATION_GENDER_OPTION_CHANGED = "accommodation.gender_option_changed"
+    # Redemption, inventory and vendors (FR-AUD-1 "Redemption"; 4.12a RD-19). Metadata holds references only,
+    # never the QR token, the redemption code, or a personal value (SD-88).
+    REDEMPTION_QR_SCANNED = "redemption.qr_scanned"
+    REDEMPTION_STARTED = "redemption.started"
+    REDEMPTION_START_REFUSED = "redemption.start_refused"
+    REDEMPTION_CONFIRMED = "redemption.confirmed"
+    REDEMPTION_CANCELLED = "redemption.cancelled"
+    REDEMPTION_EXPIRED = "redemption.expired"
+    REDEMPTION_VENDOR_CREATED = "redemption.vendor_created"
+    REDEMPTION_VENDOR_CHANGED = "redemption.vendor_changed"
+    REDEMPTION_VENDOR_SUSPENDED = "redemption.vendor_suspended"
+    REDEMPTION_VENDOR_REINSTATED = "redemption.vendor_reinstated"
+    REDEMPTION_QR_ROTATED = "redemption.qr_rotated"
+    REDEMPTION_ITEM_CREATED = "redemption.item_created"
+    REDEMPTION_ITEM_CHANGED = "redemption.item_changed"
+    REDEMPTION_ITEM_VENDORS_CHANGED = "redemption.item_vendors_changed"
+    REDEMPTION_STOCK_ADJUSTED = "redemption.stock_adjusted"
+    # Hostel accommodation requests
+    ACCOMMODATION_REQUESTED = "accommodation.requested"
+    ACCOMMODATION_UPDATED = "accommodation.updated"
+    ACCOMMODATION_WITHDRAWN = "accommodation.withdrawn"
+    ACCOMMODATION_DECIDED = "accommodation.decided"
+    # Payments (FR-AUD-1 "Payment"; 4.5 PY-19, SD-88): ids, states and counts only, never a name, an email, a
+    # card or UPI value, a raw payload or a signature. `payments.webhook_rejected` is written by the system
+    # for an
+    # anonymous gateway caller (actor SYSTEM, source address recorded).
+    PAYMENT_INITIATED = "payments.initiated"
+    PAYMENT_STATE_CHANGED = "payments.state_changed"
+    PAYMENT_WEBHOOK_RECEIVED = "payments.webhook_received"
+    PAYMENT_WEBHOOK_REJECTED = "payments.webhook_rejected"
+    PAYMENT_RECEIPT_DECIDED = "payments.receipt_decided"  # a receipt that did not move a payment (late, ...)
+    PAYMENT_RECONCILIATION_RUN = "payments.reconciliation_run"
+    PAYMENT_RECONCILIATION_APPLIED = "payments.reconciliation_applied"  # an Admin applied a missed capture
+    # Predictions (FR-AUD-1 "Predictions"; 4.10 PR-22). Reasons: an Admin close, a void and an edit outside
+    # DRAFT need one (the service enforces those; the close by SYSTEM and a DRAFT edit have none).
+    PREDICTIONS_MARKET_CREATED = "predictions.market_created"
+    PREDICTIONS_MARKET_UPDATED = "predictions.market_updated"
+    PREDICTIONS_MARKET_OPENED = "predictions.market_opened"
+    PREDICTIONS_MARKET_CLOSED = "predictions.market_closed"
+    PREDICTIONS_STAKE_PLACED = "predictions.stake_placed"
+    PREDICTIONS_MARKET_SETTLED = "predictions.market_settled"
+    PREDICTIONS_MARKET_VOIDED = "predictions.market_voided"
+    PREDICTIONS_RESOLUTION_APPLIED = "predictions.resolution_applied"
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -113,6 +161,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.ACCOMMODATION_SETTINGS_CHANGED,
         AuditAction.ACCOMMODATION_REJECTED,
         AuditAction.ACCOMMODATION_GENDER_CORRECTED,
+        AuditAction.ACCOMMODATION_DECIDED,  # 4.13a: PR #4 robustness fix, a decision states its reason
         # 4.4b (AJ-17): the requester's reason, and the reason of a rejection or a cancellation. An approval
         # note is optional.
         AuditAction.COINS_ADJUSTMENT_REQUESTED,
@@ -121,5 +170,13 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.COINS_REVERSAL_REQUESTED,
         AuditAction.COINS_REVERSAL_REJECTED,
         AuditAction.COINS_REVERSAL_CANCELLED,
+        # 4.12a (RD-19): a stall's suspension, reinstatement and QR rotation, and every stock adjustment.
+        AuditAction.REDEMPTION_VENDOR_SUSPENDED,
+        AuditAction.REDEMPTION_VENDOR_REINSTATED,
+        AuditAction.REDEMPTION_QR_ROTATED,
+        AuditAction.REDEMPTION_STOCK_ADJUSTED,
+        # 4.5 (OQ-P1 (a)): an Admin applying a missed capture states why.
+        AuditAction.PAYMENT_RECONCILIATION_APPLIED,
+        AuditAction.PREDICTIONS_MARKET_VOIDED,  # 4.10 FR-PRD-7: the reason a market was voided
     }
 )

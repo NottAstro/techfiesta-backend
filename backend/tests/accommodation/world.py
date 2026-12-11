@@ -1,0 +1,259 @@
+"""TEST-ONLY builders for the 4.13a accommodation tests (plan section 13: builders live in a plain module,
+never in a conftest, so the committed race suite can import them too). Test modules import them absolutely
+(`from tests.accommodation.world import ...`).
+
+Every institutional value used here is a test-only value (SD-13): the gender options `TEST_G1` and `TEST_G2`,
+a charge of 1,000 rupees, three covered nights, a capacity of 10 and a privacy-approval reference
+`TEST-APPROVAL`. The real values are the owner's (ED-C5, ED-C14) and are never invented in code."""
+
+from __future__ import annotations
+
+import itertools
+import json
+import uuid
+from datetime import date, timedelta
+
+from django.db.models import F
+from django.utils import timezone
+
+from apps.accommodation import refs
+from apps.accommodation.models import (
+    Application,
+    GenderOption,
+    Occupant,
+    OccupantWelfare,
+    ParticipantGender,
+    Settings,
+)
+from apps.accounts.models import Account, Role
+from tests.access.helpers import signed_in
+from tests.accounts.auth_api import Api, account
+
+CHARGE = 100_000  # 1,000 rupees, a test value
+FIRST_NIGHT = date(2027, 2, 10)
+LAST_NIGHT = date(2027, 2, 12)
+_n = itertools.count(1)
+
+
+def set_settings(**fields) -> Settings:
+    """Write the singleton row as the owner role, one version at a time (the guard trigger insists)."""
+    Settings.objects.filter(pk=1).update(version=F("version") + 1, **fields)
+    return Settings.objects.get(pk=1)
+
+
+def set_mode(mode: str, **fields) -> Settings:
+    return set_settings(intake_mode=mode, **fields)
+
+
+def ensure_options() -> None:
+    for order, (code, label) in enumerate((("TEST_G1", "Test group one"), ("TEST_G2", "Test group two"))):
+        GenderOption.objects.get_or_create(
+            code=code, defaults={"label": label, "display_order": order, "active": True, "version": 1}
+        )
+
+
+def open_booking(**overrides) -> Settings:
+    """BOOKING mode with every launch-gate value set (test values only)."""
+    ensure_options()
+    now = timezone.now()
+    values = {
+        "charge_per_person_paise": CHARGE,
+        "first_night": FIRST_NIGHT,
+        "last_night": LAST_NIGHT,
+        "opens_at": now - timedelta(days=1),
+        "closes_at": now + timedelta(days=30),
+        "capacity": 10,
+        "privacy_approval_ref": "TEST-APPROVAL",
+        "welfare_retention_days": 30,
+    }
+    values.update(overrides)
+    return set_mode("BOOKING", **values)
+
+
+def external(**fields) -> Account:
+    person = account()
+    for key, value in fields.items():
+        setattr(person, key, value)
+    if fields:
+        person.save(update_fields=list(fields))
+    return person
+
+
+def nmims(sap: str | None = None) -> Account:
+    n = next(_n)
+    return account(sap=sap or f"7{n:010d}")
+
+
+def record_gender(person: Account, code: str = "TEST_G1", source: str = "SELF") -> ParticipantGender:
+    ensure_options()
+    return ParticipantGender.objects.create(
+        account=person, gender_id=code, source=source, set_by=person, set_at=timezone.now()
+    )
+
+
+def staff(role: str = Role.ADMIN) -> Account:
+    return account(role=role)
+
+
+def declaration(**overrides) -> dict:
+    data = {
+        "medical": {"status": "NONE", "description": None},
+        "accessibility": {"status": "NONE", "description": None},
+        "emergency_contact": {"name": "Asha Verma", "relationship": "Mother", "phone": "9123456780"},
+    }
+    data.update(overrides)
+    return data
+
+
+def submit_body(others=(), *, gender="TEST_G1", total=None, **overrides) -> dict:
+    people = 1 + len(others)
+    body = {
+        "others": [{"identity": ident, "welfare": declaration()} for ident in others],
+        "applicant": {"welfare": declaration()},
+        "gender": gender,
+        "arrival_date": FIRST_NIGHT.isoformat(),
+        "departure_date": (LAST_NIGHT + timedelta(days=1)).isoformat(),
+        "expected_total_paise": CHARGE * people if total is None else total,
+        "consent": True,
+        "terms_accepted": True,
+        "notice_version": 1,
+        "welfare_attestation": True,
+    }
+    body.update(overrides)
+    return body
+
+
+def post(api: Api, url: str, body: dict | None = None, *, key: str | None = None, **extra):
+    headers = {"HTTP_X_CSRFTOKEN": api.token, **extra}
+    if key:
+        headers["HTTP_IDEMPOTENCY_KEY"] = key
+    return api.client.post(url, json.dumps(body or {}), content_type="application/json", **headers)
+
+
+def put(api: Api, url: str, body: dict):
+    return api.client.put(url, json.dumps(body), content_type="application/json", HTTP_X_CSRFTOKEN=api.token)
+
+
+def patch(api: Api, url: str, body: dict):
+    return api.client.patch(
+        url, json.dumps(body), content_type="application/json", HTTP_X_CSRFTOKEN=api.token
+    )
+
+
+def new_key() -> str:
+    return f"key{next(_n):05d}{uuid.uuid4().hex[:8]}"
+
+
+def submit(person: Account, others=(), **kw):
+    """POST the application through the real route; returns (api, response)."""
+    api = signed_in(person)
+    return api, post(api, "/api/accommodation/applications", submit_body(others, **kw), key=new_key())
+
+
+def identity_of(person: Account) -> str:
+    return person.sap_id or person.unique_user_id
+
+
+def make_application(
+    applicant: Account | None = None, others: tuple[Account, ...] = (), *, state: str = "SUBMITTED", **fields
+) -> Application:
+    """An application written straight into the tables (as the owner role), for states the API reaches only
+    through a payment. It goes through the database's own edges: inserted SUBMITTED, then moved."""
+    ensure_options()
+    applicant = applicant or external()
+    people = [applicant, *others]
+    row = Settings.objects.get(pk=1)
+    now = timezone.now()
+    values = {
+        "ref": refs.new_ref(),
+        "applicant": applicant,
+        "state": "SUBMITTED",
+        "occupant_count": len(people),
+        "gender_id": "TEST_G1",
+        "charge_per_person_paise": CHARGE,
+        "total_paise": CHARGE * len(people),
+        "arrival_date": FIRST_NIGHT,
+        "departure_date": LAST_NIGHT + timedelta(days=1),
+        "nights": 3,
+        "covered_first_night": FIRST_NIGHT,
+        "covered_last_night": LAST_NIGHT,
+        "settings_version": row.version,
+        "hold_expires_at": now + timedelta(minutes=20),
+        "consent_notice_version": 1,
+        "consented_at": now,
+        "correlation_id": uuid.uuid4(),
+    }
+    values.update(fields)
+    application = Application.objects.create(**values)
+    for position, person in enumerate(people, start=1):
+        occupant = Occupant.objects.create(
+            application=application,
+            account=person,
+            position=position,
+            is_applicant=position == 1,
+            gender_code=values["gender_id"],
+            identity_kind="SELF" if position == 1 else "SAP",
+        )
+        OccupantWelfare.objects.create(
+            occupant=occupant,
+            medical_status="NONE",
+            accessibility_status="NONE",
+            contact_name="Asha Verma",
+            contact_relationship="Mother",
+            contact_phone="9123456780",
+            notice_version=1,
+            attested_by=applicant,
+            attested_at=now,
+            entered_by=applicant,
+        )
+    move(application, state)
+    return Application.objects.get(pk=application.pk)
+
+
+def move(application: Application, state: str, *, by: Account | None = None) -> None:
+    """Walk an application along the allowed edges to `state` (the database guard checks each one)."""
+    steps = {
+        "SUBMITTED": [],
+        "PAID": [("PAID", {"paid_at": timezone.now()})],
+        "CONFIRMED": [("PAID", {"paid_at": timezone.now()}), ("CONFIRMED", {"confirmed_at": timezone.now()})],
+        "EXPIRED": [("EXPIRED", {"expired_at": timezone.now()})],
+        "REJECTED": [
+            ("PAID", {"paid_at": timezone.now()}),
+            (
+                "REJECTED",
+                {
+                    "rejected_at": timezone.now(),
+                    "rejected_by": by or staff(),
+                    "rejection_reason": "Test reason.",
+                },
+            ),
+        ],
+    }[state]
+    for new_state, extra in steps:
+        Application.objects.filter(pk=application.pk).update(state=new_state, **extra)
+    if state in ("EXPIRED", "REJECTED"):
+        Occupant.objects.filter(application=application).update(released_at=timezone.now())
+
+
+def sqlstate(call) -> str:
+    """The SQLSTATE of the database error `call()` raises inside a savepoint."""
+    from django.db import DatabaseError, transaction
+
+    try:
+        with transaction.atomic():
+            call()
+    except DatabaseError as exc:
+        return getattr(exc.__cause__, "sqlstate", "") or ""
+    return ""
+
+
+def constraint_of(call) -> str:
+    from django.db import DatabaseError, transaction
+
+    try:
+        with transaction.atomic():
+            call()
+    except DatabaseError as exc:
+        diag = getattr(exc.__cause__, "diag", None)
+        return getattr(diag, "constraint_name", None) or ""
+    return ""

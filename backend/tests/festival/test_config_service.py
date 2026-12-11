@@ -66,6 +66,16 @@ TB54 = {  # the seeded version-1 values (festival.0001)
     "public_read_window_minutes": 1,
     # Deliberate change (4.4a plan §12.2, LG-13): festival.0004 gives the existing row the column default.
     "redemption_hold_expiry_minutes": 10,
+    # Deliberate change (4.12a plan §13.2, RD-15): festival.0006's column defaults.
+    "redemption_scans_per_participant": 60,
+    "redemption_starts_per_participant": 20,
+    "redemption_code_misses_per_stall": 30,
+    "redemption_limit_window_minutes": 10,
+    # Deliberate change (4.5 PY-18): festival.0007's column default.
+    "payment_pending_timeout_minutes": 30,
+    # Deliberate change (4.13a plan section 13.3, AC-16): festival.0008's column defaults.
+    "accommodation_submissions_per_account": 10,
+    "accommodation_submission_window_minutes": 60,
 }
 # 4.1 S-2: the keys a snapshot gains beyond the 19 integers, at their defaults (nothing configured yet).
 DEFAULT_FESTIVAL_SNAPSHOT = {
@@ -132,7 +142,10 @@ def test_current_settings_returns_the_single_versioned_row_with_the_tb54_values(
     assert (current.pk, current.version) == (1, 1)
     assert {field: getattr(current, field) for field in SETTING_FIELDS} == TB54
     # Deliberate change (4.4a plan §12.2, LG-13): 22 -> 23, the redemption hold expiry joins the integers.
-    assert len(SETTING_FIELDS) == 23
+    # Deliberate change (4.12a plan §13.2, RD-15): 23 -> 27, the four redemption limits join the integers.
+    # Deliberate change (4.5 plan section 12.2, PY-18): + the payment pending timeout, 27 -> 28.
+    # Deliberate change (4.13a plan section 13.3, AC-16): + the two accommodation submission limits, 28 -> 30.
+    assert len(SETTING_FIELDS) == 30
 
 
 def test_current_settings_reads_the_database_every_time():

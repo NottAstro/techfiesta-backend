@@ -1,0 +1,23 @@
+node_modules
+dist
+.DS_Store
+
+# local sharing tunnel
+.share-*
+.share-url
+
+# raw source footage and the old prototype (not part of the site)
+_assets/
+_prototype/
+
+# local tool config
+.claude/
+
+# graphify output (generated; rebuild with `graphify update .`)
+graphify-out/
+
+# local env (VITE_API=1 points the dev server at the backend)
+*.local
+
+# local env (VITE_API=1 points the dev server at the backend)
+*.local

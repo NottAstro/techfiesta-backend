@@ -37,6 +37,10 @@ class Template(StrEnum):
     EXTERNAL_APPROVED = "external_approved"  # FR-TEAM-12
     EXTERNAL_REJECTED = "external_rejected"  # FR-TEAM-13
     PASSWORD_CHANGED = "password_changed"  # noqa: S105  (a template name) FR-TEAM-15h
+    ACCOMMODATION_CONFIRMED = "accommodation_confirmed"  # FR-ACM-17 (4.13a)
+    ACCOMMODATION_REJECTED = "accommodation_rejected"  # FR-ACM-16 (4.13a)
+    ACCOMMODATION_PAID = "accommodation_paid"  # 4.13a: payment received, awaiting review
+    EMAIL_CHANGED = "email_changed"  # OD-42 (ED-02): the security notice to the OLD address
 
 
 class Kind(StrEnum):
@@ -226,6 +230,12 @@ ALARM_BODY = (
     "If you did not change it, reset your password immediately and contact the organisers.\n"
 )
 
+EMAIL_CHANGED_BODY = (
+    "The email address of your Techfiesta '26 account was changed on {{ changed_at }}.\n\n"
+    "Messages for the account now go to the new address.\n\n"
+    "If you did not make this change, contact the organisers immediately.\n"
+)
+
 REGISTRY: dict[str, TemplateSpec] = {}
 
 
@@ -345,6 +355,29 @@ register(
     )
 )
 
+register(
+    TemplateSpec(
+        key=str(Template.EMAIL_CHANGED),
+        label="Email address changed",
+        trigger="Email change confirmed: notice to the previous address (OD-42; not an FR-CNT-13 row)",
+        kind=Kind.SECURITY,
+        # Only `changed_at`: no greeting or name (an attacker who holds the account can set the name), and no
+        # part of either address, link or code.
+        placeholders=(
+            Placeholder(
+                "changed_at",
+                "When the email address was changed (Asia/Kolkata).",
+                "01 Jan 2027, 10:00 IST",
+                required=True,
+                numeric=True,
+            ),
+        ),
+        subject="Techfiesta '26: your email address was changed",
+        body=EMAIL_CHANGED_BODY,
+        providers={"changed_at": lambda ctx: _local(ctx.row.created_at)},
+    )
+)
+
 # Templates whose rendering mints a credential (TB-47): they need the account row and a purpose.
 CREDENTIAL_TEMPLATES = frozenset(
     {Template.SIGNUP_OTP, Template.RESET_OTP, Template.PROFILE_OTP, Template.STAFF_SETUP_LINK}
@@ -372,7 +405,12 @@ FR_CNT_13_TRIGGERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Registration cancelled by Admin", ()),
     ("Payment confirmed (registration, top-up or accommodation)", ()),
     ("Top-up confirmed, with terms", ()),
-    ("Accommodation confirmed or rejected", ()),
+    # 4.13a (adoption L-5): the "Payment confirmed" row stays empty, because registration and top-up have no
+    # such email yet; `accommodation_paid` exists but does not claim the shared row.
+    (
+        "Accommodation confirmed or rejected",
+        (str(Template.ACCOMMODATION_CONFIRMED), str(Template.ACCOMMODATION_REJECTED)),
+    ),
     ("Challenge assigned", ()),
     ("Challenge completion deadline approaching", ()),
     ("Announcements marked for email", ()),
