@@ -248,7 +248,8 @@ run_walk() {
   grep -E "privileges OK|Applying|No migrations" "$OUT/walk-setup.log" | tail -2 | tee -a "$OUT/summary.txt" || true
   # CP-1 evidence for a slice's new migrations (optional): TF_ISOLATED_CP1="app:migration:previous ...".
   # For each entry: the forward and backward SQL (sqlmigrate), then a reversal to <previous> and a re-apply, on
-  # the disposable database only; privileges are re-checked after the round trip.
+  # the disposable database only; privileges are re-checked after the round trip. The re-apply is a full
+  # `migrate`, so apps that depend on <app> and were unapplied with it (predictions on ledger) come back.
   if [[ -n "${TF_ISOLATED_CP1:-}" ]]; then
     local entry app mig prev
     for entry in $TF_ISOLATED_CP1; do
@@ -258,7 +259,7 @@ run_walk() {
         && isolated "${WALK_ENV[@]}" TF_DB_ROLE=owner "$VENV_PY" manage.py sqlmigrate "$app" "$mig" >"$OUT/sqlmigrate-$app-$mig.sql" \
         && isolated "${WALK_ENV[@]}" TF_DB_ROLE=owner "$VENV_PY" manage.py sqlmigrate --backwards "$app" "$mig" >"$OUT/sqlmigrate-$app-$mig-backwards.sql" \
         && isolated "${WALK_ENV[@]}" TF_DB_ROLE=owner "$VENV_PY" manage.py migrate --noinput "$app" "$prev" \
-        && isolated "${WALK_ENV[@]}" TF_DB_ROLE=owner "$VENV_PY" manage.py migrate --noinput "$app" \
+        && isolated "${WALK_ENV[@]}" TF_DB_ROLE=owner "$VENV_PY" manage.py migrate --noinput \
       ) >>"$OUT/cp1.log" 2>&1 || { log "cp1 failed for $entry (see cp1.log)"; STATUS=1; return; }
     done
     ( cd backend && isolated "${WALK_ENV[@]}" "$VENV_PY" manage.py check_db_privileges ) >>"$OUT/cp1.log" 2>&1 \

@@ -742,6 +742,10 @@ def main() -> int:
     check("  the market is OPEN", market.get("state") == "OPEN", 200, opened, "OPEN")
     status, listed = coin_user.call("GET", "/predictions/markets")
     check("the participant sees the open market (FR-PRD-21)", status == 200 and market_ref in [row.get("id") for row in listed.get("results", [])], status, listed, "200, the market listed")
+    # Integration (11 December): earlier sections (4.12a redemption) also spend this participant's coins, so
+    # the stake checks are relative to the balance read just before staking.
+    _, pre = coin_user.call("GET", "/coins/balance")
+    pre_conf, pre_held = pre.get("confirmed_balance"), pre.get("active_holds")
     stake_key = f"walk-stake-{run}"
     stake_body = {"outcome": 1, "amount": 30, "basis_version": market.get("basis_version")}
     status, staked, _ = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", stake_body, headers={"Idempotency-Key": stake_key})
@@ -749,7 +753,7 @@ def main() -> int:
     status, again, _ = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", stake_body, headers={"Idempotency-Key": stake_key})
     check("the same key and body replays the stake: 201, replayed true, one stake only", status == 201 and again.get("replayed") is True and again.get("stake", {}).get("id") == staked.get("stake", {}).get("id"), status, again, "201 replayed")
     status, balance = coin_user.call("GET", "/coins/balance")
-    check("the stake holds 30 coins: confirmed 200, held 30, available 170", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds"), balance.get("available_balance")) == (200, 30, 170), status, balance, "200, 200/30/170")
+    check("the stake holds 30 coins: confirmed unchanged, held +30, available -30", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds"), balance.get("available_balance")) == (pre_conf, pre_held + 30, pre_conf - pre_held - 30), status, balance, f"200, {pre_conf}/{pre_held + 30}/{pre_conf - pre_held - 30}")
     expect("the participant cannot stake again with a stale basis version: 409", coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", {**stake_body, "basis_version": 99}, headers={"Idempotency-Key": f"walk-stale-{run}"})[:2], 409)
     closed = expect("Admin closes the market with a reason: 200", admin.call("POST", f"/admin/predictions/markets/{market_ref}/close", {"revision": market.get("revision"), "reason": "Runtime walk: closing"}), 200)
     market = closed.get("market", {})
@@ -768,7 +772,7 @@ def main() -> int:
         time.sleep(1)
     check("the worker applies the void: the market reaches VOIDED", final_state == "VOIDED", status, detail, "VOIDED")
     status, balance = coin_user.call("GET", "/coins/balance")
-    check("the stake came back in full: confirmed 200, held 0 (AT-PRD-09)", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds")) == (200, 0), status, balance, "200, 200/0")
+    check("the stake came back in full: confirmed and held as before the stake (AT-PRD-09)", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds")) == (pre_conf, pre_held), status, balance, f"200, {pre_conf}/{pre_held}")
     status, mine = coin_user.call("GET", "/predictions/mine?state=settled")
     check("the stake reads RETURNED in the participant's own list (FR-PRD-21)", status == 200 and [r.get("state") for r in mine.get("results", [])] == ["RETURNED"], status, mine, "200, RETURNED")
     coin_user.call("POST", "/auth/logout")
