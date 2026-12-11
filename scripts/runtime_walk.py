@@ -961,6 +961,65 @@ def main() -> int:
         200,
     )
 
+    # Slice 4.11a1a (coin top-ups): the whole path through the real routes. The payment is settled by the
+    # development gateway command, which posts a SIGNED webhook; nothing the participant sends credits coins.
+    print("== top-ups: the rate is unset, the Admin sets it, a participant buys coins and they are credited only by the verified payment (slice 4.11a1a)")
+    topup_headers = lambda name: {"Idempotency-Key": f"walk-{name}-{run}"}  # noqa: E731
+    backend_dir = Path(__file__).resolve().parents[1] / "backend"
+    status, shown = coin_user.call("GET", "/topups/terms")
+    topups = shown.get("topups", {})
+    check("GET /api/topups/terms with no rate set: open false, RATE_UNSET, four statements (AT-TOP-01, FR-TOP-22)", status == 200 and topups.get("open") is False and topups.get("closed_reason") == "RATE_UNSET" and len(topups.get("terms", {}).get("statements", [])) == 4, status, shown, "200 RATE_UNSET")
+    version = topups.get("terms", {}).get("version", 1)
+    ack = {"amount_paise": 10000, "expected_coins": 1000, "terms_version": version, "terms_accepted": True, "coin_expiry_at": None}
+    expect("POST /api/topups/initiate while the rate is unset: 409 (AT-TOP-01)", coin_user.call_full("POST", "/topups/initiate", ack, headers=topup_headers("unset"))[:2], 409, "VALIDATION_FAILED")
+    status, config = admin.call("GET", "/admin/config")
+    expect("Admin sets the rate, a minimum and a maximum with a reason: 200 (FR-TOP-1, FR-TOP-6)", admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: top-up rate", "topup_coins_per_rupee": 10, "topup_min_amount_paise": 10000, "topup_max_total_paise": 500000}), 200)
+    expect("a Coin Manager cannot set the rate: 403 (section 2.4)", coin_manager.call("PATCH", "/admin/config", {"version": 1, "reason": "Runtime walk", "topup_coins_per_rupee": 99}), 403, "FORBIDDEN")
+    status, shown = coin_user.call("GET", "/topups/terms")
+    topups = shown.get("topups", {})
+    check("GET /api/topups/terms: open, 1 rupee = 10 coins, the limits and the allowance", status == 200 and topups.get("open") is True and topups.get("rate") == {"rupees": 1, "coins": 10} and topups.get("min_amount_paise") == 10000 and topups.get("remaining_allowance_paise") == 500000, status, shown, "200 open, rate 10")
+    status, before = coin_user.call("GET", "/coins/balance")
+    expect("initiate without acknowledging the terms: 400 (AT-TOP-13)", coin_user.call_full("POST", "/topups/initiate", {**ack, "terms_accepted": False}, headers=topup_headers("noack"))[:2], 400, "VALIDATION_FAILED")
+    expect("initiate below the minimum: 400", coin_user.call_full("POST", "/topups/initiate", {**ack, "amount_paise": 5000, "expected_coins": 500}, headers=topup_headers("small"))[:2], 400, "VALIDATION_FAILED")
+    expect("initiate with a stale expected_coins: 409 (the rate changed since shown)", coin_user.call_full("POST", "/topups/initiate", {**ack, "expected_coins": 999}, headers=topup_headers("stale"))[:2], 409, "VALIDATION_FAILED")
+    status, started, _ = coin_user.call_full("POST", "/topups/initiate", ack, headers=topup_headers("start"))
+    topup = started.get("topup", {})
+    check("POST /api/topups/initiate: 201 AWAITING_PAYMENT, 1000 coins, no payment yet (AT-TOP-02, FR-API-26)", status == 201 and topup.get("state") == "AWAITING_PAYMENT" and topup.get("coins") == 1000 and topup.get("payment") is None and re.fullmatch(r"TU-[0-9A-HJKMNP-TV-Z]{8}", topup.get("id", "")) is not None, status, started, "201 AWAITING_PAYMENT")
+    topup_ref = topup.get("id", "")
+    status, again, _ = coin_user.call_full("POST", "/topups/initiate", ack, headers=topup_headers("start"))
+    check("the same Idempotency-Key replays the same top-up: replayed true (FR-API-6)", status == 201 and again.get("replayed") is True and again.get("topup", {}).get("id") == topup_ref, status, again, "201 replayed")
+    status, after = coin_user.call("GET", "/coins/balance")
+    check("the balance is unchanged by a started top-up (AT-TOP-02)", status == 200 and after.get("confirmed_balance") == before.get("confirmed_balance"), status, after, "balance unchanged")
+    expect("POST /api/topups/<ref>/refund: 404 (AT-TOP-06: there is no refund route)", coin_user.call("POST", f"/topups/{topup_ref}/refund", {}), 404, "NOT_FOUND")
+    expect("a Coin Manager on the participant top-up route: 403 FORBIDDEN", coin_manager.call("GET", "/topups/terms"), 403, "FORBIDDEN")
+    expect("an anonymous caller on the participant top-up route: 401", Client(args.base, "anonymous-topup").call("GET", "/topups/terms"), 401, "AUTHENTICATION_REQUIRED")
+    mail_mark = mail.size()
+    status, paid, _ = coin_user.call_full("POST", "/payments/initiate", {"target_type": "TOPUP", "target_id": topup_ref}, headers=topup_headers("pay"))
+    payment_ref = paid.get("payment", {}).get("id", "")
+    check("POST /api/payments/initiate for the top-up: 201 with a PY- payment and a checkout (TU-9)", status == 201 and payment_ref.startswith("PY-") and paid.get("checkout") is not None, status, paid, "201 PY- + checkout")
+    status, still = coin_user.call("GET", f"/topups/{topup_ref}")
+    check("until the gateway confirms, the top-up is still AWAITING_PAYMENT and the payment is not confirmed", status == 200 and still.get("topup", {}).get("state") == "AWAITING_PAYMENT" and still.get("topup", {}).get("payment", {}).get("confirmed") is False, status, still, "200 AWAITING_PAYMENT")
+    settle = [sys.executable, "manage.py", "payments_fake_settle", payment_ref, "--outcome", "captured", "--url", f"{args.base}/api/webhooks/payment"]
+    settled = subprocess.run(settle, cwd=backend_dir, capture_output=True, text=True, check=False)  # noqa: S603  (fixed command)
+    check("the development gateway posts the SIGNED capture webhook: accepted (FR-PAY-6)", settled.returncode == 0, 200 if settled.returncode == 0 else 500, {}, "exit 0")
+    status, done = coin_user.call("GET", f"/topups/{topup_ref}")
+    topup = done.get("topup", {})
+    check("GET /api/topups/<ref>: CREDITED with a TX- transaction id and a confirmed payment (AT-TOP-03)", status == 200 and topup.get("state") == "CREDITED" and str(topup.get("transaction_id", "")).startswith("TX-") and topup.get("payment", {}).get("confirmed") is True, status, done, "200 CREDITED")
+    status, after = coin_user.call("GET", "/coins/balance")
+    check("the balance rose by exactly the stored 1000 coins (FR-TOP-11)", status == 200 and after.get("confirmed_balance") == before.get("confirmed_balance", 0) + 1000, status, after, "balance + 1000")
+    status, history = coin_user.call("GET", "/coins/history")
+    kinds = [row.get("type") for row in history.get("results", [])]
+    check("the history shows the TOPUP_PENDING note and the TOPUP_CREDIT (FR-TOP-8, FR-TOP-24)", status == 200 and "TOPUP_PENDING" in kinds and "TOPUP_CREDIT" in kinds, status, history, "TOPUP_PENDING and TOPUP_CREDIT")
+    check("the confirmation email with the terms is sent (FR-TOP-12, FR-TOP-22)", mail.has_text(email, "Coins cannot be converted back into money.", mail_mark), 200, {}, "email logged")
+    subprocess.run(settle, cwd=backend_dir, capture_output=True, text=True, check=False)  # noqa: S603  (the same capture again)
+    status, twice = coin_user.call("GET", "/coins/balance")
+    check("a second capture of the same payment credits nothing more (AT-TOP-04)", status == 200 and twice.get("confirmed_balance") == after.get("confirmed_balance"), status, twice, "balance unchanged")
+    expect("a top-up over the participant maximum: 409 (AT-TOP-14)", coin_user.call_full("POST", "/topups/initiate", {**ack, "amount_paise": 500000, "expected_coins": 50000}, headers=topup_headers("cap"))[:2], 409, "VALIDATION_FAILED")
+    status, config = admin.call("GET", "/admin/config")
+    expect("Admin clears the rate with a reason: 200", admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: top-ups closed", "topup_coins_per_rupee": None}), 200)
+    status, shown = coin_user.call("GET", "/topups/terms")
+    check("GET /api/topups/terms: closed again", status == 200 and shown.get("topups", {}).get("open") is False, status, shown, "200 closed")
+
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
     return 1 if FAILURES else 0
 

@@ -619,10 +619,10 @@ HELD_PARTIAL: dict[str, str] = {
         "period are 4.15b (SD-94)."
     ),
     "FR-CNT-13": (
-        "4.7a ET-19: the templates and registry for five of the 18 trigger rows exist (OTP for signup, OTP for "
-        "password reset, password changed, staff initial credentials, external approval or rejection); the "
-        "other 13 triggers arrive with their slices (AT-CNT-05 is 4.6b's). Released when every row of "
-        "FR_CNT_13_TRIGGERS names a registered template."
+        "4.7a ET-19, 4.11a TU-17: the templates and registry for six of the 18 trigger rows exist (OTP for "
+        "signup, OTP for password reset, password changed, staff initial credentials, external approval or "
+        "rejection, top-up confirmed with terms); the other 12 triggers arrive with their slices (AT-CNT-05 is "
+        "4.6b's). Released when every row of FR_CNT_13_TRIGGERS names a registered template."
     ),
     "FR-CNT-1": (
         "4.2a CS-22 (TD-24), reworded by 4.2b EF-16: sponsors, speakers, the FAQ, the festival information, "
@@ -672,13 +672,23 @@ HELD_PARTIAL: dict[str, str] = {
     "FR-PAY-7": (
         "4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one "
         "transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or "
-        "registrations' are consumer effects: 4.6b (confirmations, registrations) and 4.11a (coins) must each "
-        "re-prove them."
+        "registrations' are consumer effects: 4.11a re-proved the coins for the TOPUP flow (AT-TOP-04, race "
+        "R1); 4.6b (confirmations, registrations) must still re-prove its own."
     ),
     "FR-PAY-11": (
         "4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at "
         "infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, "
-        "proven per slice by the payable contract suite (4.6b for registration orders, 4.11a, 4.13)."
+        "proven per slice by the payable contract suite: re-proved for TOPUP by 4.11a (C-1 to C-7, race R2), "
+        "still to come for registration orders (4.6b) and accommodation (4.13)."
+    ),
+    "FR-TOP-5": (
+        "4.11a adoption M-5 (OD-01): ACTIVE is required to start a top-up and the TOPUP flow runs end to end "
+        "with the signed fake gateway, but the live-gateway clause is FR-PAY-4's, which stays Partial until a "
+        "real gateway is chosen."
+    ),
+    "FR-TOP-22": (
+        "4.11a plan section 1 (TD-24): the API terms (four statements, the expiry date) and the confirmation "
+        "email are proven; 'the top-up screen must state' is Team A's screen (Phase 5)."
     ),
     "FR-LDG-17": (
         "4.4b review M-3: a Coin Manager's reversal is held for an Admin and a direct reversal is refused "
@@ -763,6 +773,10 @@ HELD_PARTIAL_ATS: dict[str, str] = {
     "AT-RDM-20": (
         "4.12a plan section 1: no route takes a client time or a batch; 'Not confirmed' with nothing kept for "
         "later is the portal's, proven by Vitest, which srs_trace does not read."
+    ),
+    "AT-TOP-12": (
+        "4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the "
+        "top-up screen the AT also inspects is Team A's (Phase 5)."
     ),
 }
 
