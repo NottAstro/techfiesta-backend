@@ -46,8 +46,9 @@ from ..serializers import EMAIL_TAKEN
 from ..sessions import invalidate_account_sessions
 from .actors import current_actor
 
-COORDINATOR_ROLES = frozenset({Role.VOLUNTEER})  # OD-11: the only role an Event Coordinator may manage
-MANAGER_ROLES = frozenset({Role.ADMIN, Role.EVENT_COORDINATOR})  # who may suspend or reinstate (AUD-30)
+# ED-C16 (SD-122, supersedes OD-11): only an Admin creates, lists, suspends, reinstates or changes
+# staff accounts.
+MANAGER_ROLES = frozenset({Role.ADMIN})  # who may suspend or reinstate (AUD-30)
 SELF_SUSPEND_MESSAGE = "You cannot suspend your own account."  # AUD-24
 SELF_ROLE_MESSAGE = "You cannot change your own role."  # AUD-24
 # SD-121, owner policy 2026-12-11: only the President and the Vice President hold Admin accounts. A code
@@ -78,11 +79,9 @@ def _forbidden(message: str) -> ApiError:
 
 
 def creatable_roles(actor: Account) -> frozenset[str]:
-    """Roles `actor` may create: Admin any staff role (FR-RBAC-2, 7); a Coordinator Volunteers (OD-11)."""
+    """Roles `actor` may create: Admin any staff role (FR-RBAC-2, 7); nobody else (ED-C16)."""
     if actor.role == Role.ADMIN:
         return frozenset(Role.values) - {Role.PARTICIPANT}
-    if actor.role == Role.EVENT_COORDINATOR:
-        return COORDINATOR_ROLES
     return frozenset()
 
 
@@ -123,12 +122,9 @@ def create_staff_account(data: dict, *, actor: Account, source_address: str | No
     try:
         with transaction.atomic():
             if role == Role.ADMIN:
-                lock_admin_set()  # D-2: the first lock (a new Admin is pending, so not yet counted)
-                allowed = {Role.ADMIN}
-            else:
-                allowed = MANAGER_ROLES
+                lock_admin_set()  # D-2: the first lock (the cap is counted under it, SD-121)
             # AUD-30: the actor as stored now, after the first lock; scope and audit use this instance.
-            actor = current_actor(actor.pk, roles=allowed)
+            actor = current_actor(actor.pk, roles=MANAGER_ROLES)
             if role not in creatable_roles(actor):
                 raise _forbidden("You may not create an account with this role.")
             if role == Role.ADMIN:
@@ -152,9 +148,9 @@ def create_staff_account(data: dict, *, actor: Account, source_address: str | No
 
 
 def list_accounts(filters: dict, *, actor: Account) -> QuerySet[Account]:
+    if actor.role != Role.ADMIN:  # the view admits Admins only (ED-C16); checked again here
+        raise _forbidden("Only an Admin may list accounts.")
     accounts = Account.objects.all()
-    if actor.role != Role.ADMIN:  # the view admits only Admins and Event Coordinators
-        accounts = accounts.filter(role__in=COORDINATOR_ROLES)  # D-4, regardless of the requested role
     if filters.get("role"):
         accounts = accounts.filter(role=filters["role"])
     if filters.get("state"):
@@ -187,8 +183,6 @@ def _locked_target(account_id: int, *, actor: Account, roles: frozenset[str]) ->
     target = Account.objects.select_for_update().filter(pk=account_id).first()
     if target is None:
         raise ApiError(ErrorCode.NOT_FOUND, "There is no such account.", status=404)
-    if actor.role != Role.ADMIN and target.role not in COORDINATOR_ROLES:
-        raise _forbidden("You may manage Volunteer accounts only.")
     return actor, target
 
 

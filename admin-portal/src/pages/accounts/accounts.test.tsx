@@ -91,32 +91,22 @@ describe('role-based actions', () => {
     expect(screen.getByRole('button', { name: 'Create account' })).toBeInTheDocument()
   })
 
-  it('actionsFor: Event Coordinator only on Volunteers, never role or force reset', () => {
-    expect(actionsFor('EVENT_COORDINATOR', staff())).toEqual(['suspend', 'credential'])
+  // Deliberate change, ED-C16 (SD-122, supersedes OD-11): an Event Coordinator manages no account at all.
+  it('actionsFor: an Event Coordinator has no account action on any row', () => {
+    expect(actionsFor('EVENT_COORDINATOR', staff())).toEqual([])
     expect(actionsFor('EVENT_COORDINATOR', staff({ role: 'VENDOR' }))).toEqual([])
-    expect(actionsFor('EVENT_COORDINATOR', staff({ security_state: 'PENDING_PASSWORD_SETUP' }))).toEqual([
-      'suspend',
-      'reissue-link',
-    ])
+    expect(actionsFor('EVENT_COORDINATOR', staff({ security_state: 'PENDING_PASSWORD_SETUP' }))).toEqual([])
     expect(actionsFor('VOLUNTEER', staff())).toEqual([])
   })
 
-  it('Event Coordinator: only Volunteer rows get actions, setup links only, Volunteer-only create', async () => {
-    const { user } = await open('EVENT_COORDINATOR', [
-      staff({ id: 1, name: 'Vol One' }),
-      staff({ id: 2, name: 'Other Admin', role: 'ADMIN' }),
-    ])
-    expect(buttonNames('Vol One')).toEqual(['Suspend', 'Credential setup', 'Permissions'])
-    expect(buttonNames('Other Admin')).toEqual([])
-    expect(screen.queryByLabelText('Role')).not.toBeInTheDocument() // no role filter for a Coordinator
-    await user.click(screen.getByRole('button', { name: 'Credential setup: Vol One' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Credential setup: Vol One' })
-    expect(within(dialog).queryByLabelText(/temporary password/i)).not.toBeInTheDocument()
-    expect(within(dialog).getByText(/setup links only/)).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-    await user.click(screen.getByRole('button', { name: 'Create account' }))
-    const create = await screen.findByRole('dialog', { name: 'Create staff account' })
-    expect(within(create).getAllByRole('option').map((o) => o.textContent)).toEqual(['Volunteer'])
+  // Deliberate change, ED-C16 (SD-122, supersedes OD-11): was "only Volunteer rows get actions"; a Coordinator
+  // no longer reaches the page at all.
+  it('Event Coordinator: sees "No access" on /accounts and no request is made', async () => {
+    setCsrfCookie('tok')
+    installFetch({ 'GET /api/auth/me': meAs('EVENT_COORDINATOR') })
+    renderApp('/accounts')
+    expect(await screen.findByRole('heading', { name: 'No access' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create account' })).not.toBeInTheDocument()
   })
 
   it('a role without MANAGE_VOLUNTEERS sees "No access" on /accounts and no request is made', async () => {

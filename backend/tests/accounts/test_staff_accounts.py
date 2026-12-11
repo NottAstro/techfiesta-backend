@@ -132,22 +132,21 @@ def test_creation_is_one_transaction_with_its_audit_and_email(monkeypatch):
     assert not EmailLog.objects.filter(recipient="meera.iyer@techfiesta.test").exists()
 
 
-# --- Event Coordinator: Volunteers only (OD-11) -------------------------------------------------------------
+# --- Event Coordinator: no account management (OD-11 superseded by ED-C16, SD-122) --------------------------
+# Deliberate change, ED-C16: the Coordinator's Volunteer creation and listing tests are now refusal tests.
 
 
-def test_an_event_coordinator_creates_volunteers(sent):
+def test_an_event_coordinator_can_no_longer_create_volunteers(sent):
     response = sent(lambda: _as(Role.EVENT_COORDINATOR).post(URL, _body()))
-    assert response.status_code == 201 and response.json()["account"]["role"] == Role.VOLUNTEER
-    created = AuditLog.objects.get(
-        action=AuditAction.ACCOUNT_CREATED, target_id=str(response.json()["account"]["id"])
-    )
-    assert created.actor_role == Role.EVENT_COORDINATOR
+    body = refused(response, 403, "FORBIDDEN")
+    assert body["message"] == "Only an Admin may do this."
+    assert not Account.objects.filter(email="meera.iyer@techfiesta.test").exists()
+    assert not AuditLog.objects.filter(action=AuditAction.ACCOUNT_CREATED).exists()
 
 
-@pytest.mark.parametrize("role", [r for r in STAFF_ROLES if r != Role.VOLUNTEER])
-def test_an_event_coordinator_cannot_create_any_other_role(role):
-    body = refused(_as(Role.EVENT_COORDINATOR).post(URL, _body(role=role)), 403, "FORBIDDEN")
-    assert body["message"] == "You may not create an account with this role."
+@pytest.mark.parametrize("role", STAFF_ROLES)
+def test_an_event_coordinator_cannot_create_any_role(role):
+    refused(_as(Role.EVENT_COORDINATOR).post(URL, _body(role=role)), 403, "FORBIDDEN")
     assert not Account.objects.filter(email="meera.iyer@techfiesta.test").exists()
     assert not AuditLog.objects.filter(action=AuditAction.ACCOUNT_CREATED).exists()
 
@@ -174,7 +173,7 @@ def test_a_signed_in_coordinator_demoted_mid_session_loses_access_on_the_next_re
     coordinator = account(role=Role.EVENT_COORDINATOR)
     api = Api()
     api.login(coordinator.email)
-    assert api.get(URL).status_code == 200
+    refused(api.get(URL), 403, "FORBIDDEN")  # ED-C16: was 200 (a Coordinator listed Volunteers)
     Account.objects.filter(pk=coordinator.pk).update(role=Role.VOLUNTEER)
     refused(api.get(URL), 403, "FORBIDDEN")  # role read fresh per request (FR-RBAC-16, FR-DATA-28)
 
@@ -344,13 +343,8 @@ def test_listing_is_paginated_with_a_stable_count(population):
 @pytest.mark.parametrize(
     "query", ["", "role=ADMIN", "role=VENDOR", "role=PARTICIPANT", "q=@example.com", "state=SUSPENDED"]
 )
-def test_an_event_coordinator_lists_volunteers_only_whatever_the_filters(population, query):
+def test_an_event_coordinator_cannot_list_accounts_whatever_the_filters(population, query):
+    # Deliberate change, ED-C16 (SD-122): was "lists Volunteers only (D-4)"; the list is Admin-only now.
     coordinator = Api()
     coordinator.login(account(role=Role.EVENT_COORDINATOR).email)
-    volunteers = {population["volunteer"].pk, population["suspended volunteer"].pk}
-    ids = _ids(coordinator.get(f"{URL}?{query}"))
-    assert ids <= volunteers  # never anything but Volunteers (D-4)
-    if query in ("", "q=@example.com"):
-        assert ids == volunteers
-    if query == "state=SUSPENDED":
-        assert ids == {population["suspended volunteer"].pk}
+    refused(coordinator.get(f"{URL}?{query}"), 403, "FORBIDDEN")

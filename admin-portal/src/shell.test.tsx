@@ -23,7 +23,8 @@ const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Content', 'Staff accounts
 const BASIC = ['Home', 'My activity']
 const cases: Array<[Role, string[]]> = [
   ['ADMIN', ADMIN_LINKS],
-  ['EVENT_COORDINATOR', [...BASIC, 'Events', 'Staff accounts', 'Permissions']],
+  // Deliberate change, ED-C16 (SD-122): no Staff accounts link for a Coordinator (MANAGE_VOLUNTEERS is Admin only).
+  ['EVENT_COORDINATOR', [...BASIC, 'Events', 'Permissions']],
   ['SIDEQUEST_MANAGER', [...BASIC, 'Permissions']],
   ['COIN_MANAGER', [...BASIC, 'Coins', 'Coin requests', 'Inventory', 'Vendors']], // slice 4.4b plan section 11.3
   ['VOLUNTEER', BASIC],

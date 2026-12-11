@@ -435,7 +435,7 @@ SCENARIOS = {
     "setup link reissue": setup_link_reissue,
     "role change": role_change,
     "suspension by an Admin": _suspension(Role.ADMIN),
-    "suspension by an Event Coordinator": _suspension(Role.EVENT_COORDINATOR),
+    # ED-C16 (SD-122), deliberate change: "suspension by an Event Coordinator" removed (refused now).
     "permission revocation": permission_revocation,
     "logout": logout,
     "inactivity after the staff timeout is lowered": inactivity_after_a_config_change,

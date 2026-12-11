@@ -50,7 +50,8 @@ describe('navItemsFor', () => {
   const cases: Array<[Role, string[]]> = [
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): Admin gains 'Coins' and 'Coin requests' after 'External approvals'.
     ['ADMIN', [...home, 'Events', 'Content', 'Staff accounts', 'External approvals', 'Hostel requests', 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Permissions', 'Audit log', 'Settings']],
-    ['EVENT_COORDINATOR', [...home, 'Events', 'Staff accounts', 'Permissions']],
+    // Deliberate change, ED-C16 (SD-122): a Coordinator no longer sees Staff accounts.
+    ['EVENT_COORDINATOR', [...home, 'Events', 'Permissions']],
     ['SIDEQUEST_MANAGER', [...home, 'Permissions']],
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): the Coin Manager gains the two Coins links.
     ['COIN_MANAGER', [...home, 'Coins', 'Coin requests', 'Inventory', 'Vendors']],

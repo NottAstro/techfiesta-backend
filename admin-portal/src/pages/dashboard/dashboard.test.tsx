@@ -41,8 +41,8 @@ const ROUTES: Record<Role, Record<string, Handler>> = {
   ADMIN: { ...FESTIVAL, ...EVENTS, ...CONTENT, ...PEOPLE, ...COINS, ...AUDIT },
   COIN_MANAGER: { ...FEST, ...COINS, ...MINE },
   SIDEQUEST_MANAGER: { ...FEST, ...MINE },
-  // The server narrows a Coordinator's accounts list to Volunteers (D-4): no participant request for them.
-  EVENT_COORDINATOR: { ...FEST, ...EVENTS, 'GET /api/admin/accounts?page=1&page_size=1': page(3), ...MINE },
+  // Deliberate change, ED-C16 (SD-122): a Coordinator no longer reads accounts, so no People card or request.
+  EVENT_COORDINATOR: { ...FEST, ...EVENTS, ...MINE },
   VOLUNTEER: { ...FEST, ...MINE },
   VENDOR: { ...FEST, ...MINE },
   PARTICIPANT: {},
@@ -53,7 +53,7 @@ const EXPECTED: Record<string, string[]> = {
   ADMIN: CARDS,
   COIN_MANAGER: ['Festival', 'Coins', 'Recent activity', 'Modules under development'],
   SIDEQUEST_MANAGER: ['Festival', 'Recent activity', 'Modules under development'],
-  EVENT_COORDINATOR: ['Festival', 'Events', 'People', 'Recent activity', 'Modules under development'],
+  EVENT_COORDINATOR: ['Festival', 'Events', 'Recent activity', 'Modules under development'],
   VOLUNTEER: ['Festival', 'Recent activity', 'Modules under development'],
   VENDOR: ['Festival', 'Recent activity', 'Modules under development'],
 }
@@ -110,13 +110,11 @@ describe('dashboard cards per role', () => {
     expect(requests(calls).some((p) => p.startsWith('/api/admin'))).toBe(false)
   })
 
-  it('counts a Coordinator’s accounts as Volunteers (the server narrows their list), with no participant line', async () => {
+  // Deliberate change, ED-C16 (SD-122): was "counts a Coordinator's accounts as Volunteers".
+  it('gives a Coordinator no People card', async () => {
     await open('EVENT_COORDINATOR')
-    const people = card('People')
-    expect(await within(people).findByText('Volunteers')).toBeInTheDocument()
-    expect(within(people).getByText('Volunteers').nextSibling).toHaveTextContent('3')
-    expect(within(people).queryByText('Participants')).not.toBeInTheDocument()
-    expect(within(people).queryByText('Staff accounts')).not.toBeInTheDocument()
+    expect(await within(card('Events')).findByText('7')).toBeInTheDocument()
+    expect(screen.queryByText('People')).not.toBeInTheDocument()
   })
 
   it('says "Name not set" rather than showing a constant as the festival name', async () => {

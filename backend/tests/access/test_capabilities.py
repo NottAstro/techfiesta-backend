@@ -23,11 +23,13 @@ ADMIN, COIN, SQM, EC, VOL, VENDOR, PART = (
 # Each row is read off §2.4 ("Y" columns of the matrix) for the Phase 2 capabilities.
 SRS_2_4 = {
     Capability.CREATE_STAFF_ACCOUNT: {ADMIN},  # "Create staff accounts"
-    Capability.MANAGE_VOLUNTEERS: {ADMIN, EC},  # "Add / remove Volunteers"
+    Capability.MANAGE_VOLUNTEERS: {
+        ADMIN
+    },  # "Add / remove Volunteers"; deliberate change, ED-C16 (SD-122): was {ADMIN, EC}
     Capability.APPROVE_EXTERNAL: {ADMIN},  # "Approve external participants"
     Capability.GRANT_PROCTOR: {ADMIN, SQM, EC},  # "Grant / revoke Proctor permission"
     Capability.GRANT_ANY: {ADMIN},  # §15.4a: every grantable permission
-    Capability.ISSUE_CREDENTIALS: {ADMIN, EC},  # SD-79: EC reissues Volunteer setup links
+    Capability.ISSUE_CREDENTIALS: {ADMIN},  # SD-79; deliberate change, ED-C16 (SD-122): the EC reissue ended
     Capability.CONFIGURE_PLATFORM: {ADMIN},  # "Configure festival calendar" and the other Admin-only rows
     Capability.VIEW_FULL_AUDIT: {ADMIN},  # "View full audit log"
     Capability.VIEW_OWN_HISTORY: {ADMIN, COIN, SQM, EC, VOL, VENDOR, PART},  # "View own action history"
@@ -77,11 +79,12 @@ def test_the_capability_table_matches_section_2_4_cell_by_cell():
 ADMIN_ONLY = {ADMIN}
 ADMIN_OR_EC = {ADMIN, EC}
 ROUTES = [
-    ("GET", "/api/admin/accounts", ADMIN_OR_EC),
-    ("POST", "/api/admin/accounts", ADMIN_OR_EC),
-    ("POST", "/api/admin/accounts/999999/suspend", ADMIN_OR_EC),
-    ("POST", "/api/admin/accounts/999999/reinstate", ADMIN_OR_EC),
-    ("POST", "/api/admin/accounts/999999/credential-setup", ADMIN_OR_EC),
+    # Deliberate change, ED-C16 (SD-122): the five account routes were ADMIN_OR_EC (OD-11); Admin only now.
+    ("GET", "/api/admin/accounts", ADMIN_ONLY),
+    ("POST", "/api/admin/accounts", ADMIN_ONLY),
+    ("POST", "/api/admin/accounts/999999/suspend", ADMIN_ONLY),
+    ("POST", "/api/admin/accounts/999999/reinstate", ADMIN_ONLY),
+    ("POST", "/api/admin/accounts/999999/credential-setup", ADMIN_ONLY),
     ("POST", "/api/admin/accounts/999999/role", ADMIN_ONLY),
     ("POST", "/api/admin/accounts/999999/force-password-reset", ADMIN_ONLY),
     ("GET", "/api/admin/accounts/external", ADMIN_ONLY),
@@ -102,8 +105,6 @@ def test_every_existing_route_admits_exactly_the_roles_it_admitted_before(role):
 
 def test_the_refusal_text_of_the_swapped_routes_is_unchanged():
     api = signed_in(staff(VOL))
-    assert (
-        api.get("/api/admin/accounts").json()["message"]
-        == "Only an Admin or an Event Coordinator may do this."
-    )
+    # Deliberate change, ED-C16 (SD-122): the accounts routes now refuse with the Admin-only text.
+    assert api.get("/api/admin/accounts").json()["message"] == "Only an Admin may do this."
     assert api.get("/api/admin/accounts/external").json()["message"] == "Only an Admin may do this."
