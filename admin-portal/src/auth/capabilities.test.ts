@@ -49,7 +49,8 @@ describe('navItemsFor', () => {
   const home = ['Home', 'My activity']
   const cases: Array<[Role, string[]]> = [
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): Admin gains 'Coins' and 'Coin requests' after 'External approvals'.
-    ['ADMIN', [...home, 'Events', 'Content', 'Staff accounts', 'External approvals', 'Hostel requests', 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Permissions', 'Audit log', 'Settings']],
+    // Slice 4.10 (deliberate change, plan 4.10 section 12): Admin gains 'Predictions' after 'Coin requests'; the Coin Manager does not (AT-PRD-13).
+    ['ADMIN', [...home, 'Events', 'Content', 'Staff accounts', 'External approvals', 'Hostel requests', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Permissions', 'Audit log', 'Settings']],
     ['EVENT_COORDINATOR', [...home, 'Events', 'Staff accounts', 'Permissions']],
     ['SIDEQUEST_MANAGER', [...home, 'Permissions']],
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): the Coin Manager gains the two Coins links.
