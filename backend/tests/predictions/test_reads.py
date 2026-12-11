@@ -6,6 +6,7 @@ import pytest
 
 from apps.events.models import EventState
 from apps.predictions import eligibility
+from apps.predictions.models import Stake
 from tests.predictions.helpers import (
     admin,
     client_for,
@@ -74,10 +75,23 @@ def test_at_prd_14_a_participant_sees_their_own_stakes_and_no_one_elses_and_tota
     mine = client_for(a).get(MINE).json()
     assert mine["count"] == 1 and set(mine["results"][0]) == STAKE_KEYS
     assert mine["results"][0]["amount"] == 30 and mine["results"][0]["market"]["id"] == market.ref
-    text = str(body) + str(mine)
-    assert (
-        "participant" not in text and str(b.pk) not in text and "90" not in str(mine)
-    )  # b's stake is nowhere
+    # b's stake is nowhere. Structural checks (integration fix, 11 December): the earlier substring test also
+    # matched digits inside timestamps, so it failed at random.
+    b_refs = set(Stake.objects.filter(participant_id=b.pk).values_list("ref", flat=True))
+    assert len(b_refs) == 2 and not b_refs & {r["id"] for r in mine["results"]}
+    assert all(r["amount"] != 90 for r in mine["results"])
+
+    def keys(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                yield k
+                yield from keys(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from keys(v)
+
+    assert not [k for k in keys([body, mine]) if "participant" in k or "account" in k]
+    assert not any(ref in str(body) + str(mine) for ref in b_refs)
     assert client_for(b).get(MINE).json()["count"] == 2
 
 
