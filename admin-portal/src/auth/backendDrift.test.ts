@@ -65,7 +65,8 @@ describe('SETTING_KEYS drift (festival/models.py)', () => {
     const block = models.split('SETTING_FIELDS: tuple[str, ...] = (')[1]?.split('\n)\n')[0] ?? ''
     const backend = [...block.matchAll(/"(\w+)"/g)].map((m) => m[1])
     // Slice 4.4a: redemption_hold_expiry_minutes joins SETTING_FIELDS, 22 -> 23 (plan 4.4 LG-13).
-    expect(backend.length).toBe(23)
+    // Slice 4.12a: the four redemption limits join, 23 -> 27.
+    expect(backend.length).toBe(27)
     expect([...SETTING_KEYS]).toEqual(backend)
   })
 

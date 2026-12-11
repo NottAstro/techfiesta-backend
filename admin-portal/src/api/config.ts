@@ -29,6 +29,11 @@ export const SETTING_KEYS = [
   'public_read_window_minutes',
   // Slice 4.4a (plan 4.4 LG-13): the redemption hold expiry joins SETTING_FIELDS (22 -> 23).
   'redemption_hold_expiry_minutes',
+  // Slice 4.12a (adoption H-2): the three fail-closed redemption limits and their window (23 -> 27).
+  'redemption_scans_per_participant',
+  'redemption_starts_per_participant',
+  'redemption_code_misses_per_stall',
+  'redemption_limit_window_minutes',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]

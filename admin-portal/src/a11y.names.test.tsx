@@ -178,7 +178,8 @@ describe('signed-in pages', () => {
     expectAllNamed()
     // 23 integer settings + the coin expiry date-time + its "No expiry" checkbox + the reason (slice 4.4a: was 22 + 1)
     // Slice 4.4b (plan section 12): + the approval threshold input and its "No threshold" checkbox, 26 -> 28.
-    expect(document.querySelectorAll(CONTROLS).length).toBe(28)
+    // Slice 4.12a: + the four redemption limits, 28 -> 32.
+    expect(document.querySelectorAll(CONTROLS).length).toBe(32)
   })
 
   it('the scan-or-enter demo', async () => {
