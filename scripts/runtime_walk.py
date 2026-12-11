@@ -806,6 +806,55 @@ def main() -> int:
         "list without it, detail 404",
     )
 
+    print("== registration checkout: validate, submit once, replay, read, the feed and the Admin counters (slice 4.6a1)")
+    paid_slug = f"walk-paid-{run}"
+    body = expect(
+        "Admin creates a paid event with a capacity of 5: 201",
+        admin.call(
+            "POST",
+            "/admin/events",
+            {
+                "title": "Walk Paid Event",
+                "slug": paid_slug,
+                "category_id": category_id,
+                "fee_type": "PAID",
+                "fee_amount": 25000,
+                "capacity_limit": 5,
+                "registration_opens_at": later(-0.02),
+                "registration_closes_at": later(5),
+            },
+        ),
+        201,
+    )
+    paid = body.get("event", {})
+    for target, expected_state in (("PUBLISHED", "DRAFT"), ("REGISTRATION_OPEN", "PUBLISHED")):
+        expect(
+            f"Admin moves the paid event to {target}: 200",
+            admin.call("POST", f"/admin/events/{paid.get('id')}/transition", {"to": target, "expected_state": expected_state, "reason": "Runtime walk"}),
+            200,
+        )
+    expect("the participant signs in for the checkout: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
+    selection = {"events": [{"event": paid_slug}], "expected_total_amount": 25000}
+    status, dry = coin_user.call("POST", "/registrations/validate", {"events": [{"event": paid_slug}]})
+    check("participant validates the selection: 200, allowed, total 25000, 5 places", status == 200 and dry.get("checkout_allowed") is True and dry.get("total_amount") == 25000 and dry["line_items"][0].get("places_remaining") == 5, status, dry, "200 allowed 25000")
+    expect("submit without an Idempotency-Key: 400 on the key", coin_user.call("POST", "/registrations", selection), 400, "VALIDATION_FAILED")
+    key = f"walk-key-{run}-0001"
+    status, created, _ = coin_user.call_full("POST", "/registrations", selection, headers={"Idempotency-Key": key})
+    order = created.get("order", {})
+    check("participant submits: 201, AWAITING_PAYMENT, no payment yet, one PENDING_PAYMENT registration", status == 201 and order.get("state") == "AWAITING_PAYMENT" and order.get("payment") is None and order["line_items"][0].get("registration_state") == "PENDING_PAYMENT" and created.get("replayed") is False, status, created, "201 order")
+    status, again, _ = coin_user.call_full("POST", "/registrations", selection, headers={"Idempotency-Key": key})
+    check("the same key and body replays the same order: 201, replayed true", status == 201 and again.get("replayed") is True and again.get("order") == order, status, again, "201 replayed")
+    status, blocked, _ = coin_user.call_full("POST", "/registrations", selection, headers={"Idempotency-Key": f"walk-key-{run}-0002"})
+    check("a second key for the same event: 409 CHECKOUT_BLOCKED DUPLICATE_REGISTRATION, with blocking", status == 409 and blocked.get("code") == "CHECKOUT_BLOCKED" and blocked["blocking"][0].get("code") == "DUPLICATE_REGISTRATION", status, blocked, "409 blocked")
+    status, detail = coin_user.call("GET", f"/orders/{order.get('order_id')}")
+    check("the order detail has its history and the child states", status == 200 and detail["order"]["state_history"][0]["to"] == "AWAITING_PAYMENT", status, detail, "200 history")
+    expect("an unknown order ref answers 404", coin_user.call("GET", "/orders/OR-ZZZZZZZZ"), 404, "NOT_FOUND")
+    status, feed = public.call("GET", f"/events/{paid_slug}")
+    check("the public feed shows one place fewer (4 of 5) and the option fields", status == 200 and feed["event"]["places_remaining"] == 4 and feed["event"]["options"] == [], status, feed, "200 4 left")
+    status, staff_view = admin.call("GET", f"/admin/events/{paid.get('id')}")
+    check("the Admin event shows places_reserved = 1", status == 200 and staff_view["event"].get("places_reserved") == 1, status, staff_view, "reserved 1")
+    expect("a staff account cannot submit: 403 FORBIDDEN", admin.call("POST", "/registrations/validate", selection), 403, "FORBIDDEN")
+
     print("== content: sponsors, logo, FAQ and public caching (slice 4.2a)")
     anonymous = Client(args.base, "public")
     body = expect("Admin creates a sponsor tier: 201", admin.call("POST", "/admin/sponsor-tiers", {"name": f"Walk Tier {run}"}), 201)

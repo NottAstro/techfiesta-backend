@@ -71,7 +71,9 @@ A **committee decision** (C-n) was made by the engineering committee under the o
 | 500 | `SERVER_ERROR` (unexpected fault; includes any unmapped database integrity error) |
 | 503 | `SERVER_ERROR` when the rate-limit store (Redis) is unavailable: the request is refused, never allowed (fail closed). Also `/api/health` when a dependency is down. Also when the server gave up waiting for a lock or a statement (a database timeout), or a conflict persisted after retries (slice 4.4a, TD-22): retry after `Retry-After` seconds; nothing was written. Also (slice 4.5) payment initiation when the payment gateway could not be reached: retry with the same `Idempotency-Key` (the payment resumes), and a payment webhook whose payable is not ready (the gateway retries) |
 
-The SRS fixes only 409 for `CHECKOUT_BLOCKED` (FR-API-20a, PLANNED); the rest of this map is the implemented behaviour and TB-41 is an unapproved proposal, so treat statuses as secondary to `code`.
+**Slice 4.6a1 (registration checkout; section 9k).** 409 `CHECKOUT_BLOCKED` carries `errors` keyed `events[i]` (a path such as `events[1].option` when a field is at fault) **and** a top-level `blocking: [{event, code, field, message}]`. 409 `VALIDATION_FAILED` also covers `errors.idempotency_key` and `errors.expected_total_amount` on the registration routes. 429 `RATE_LIMITED` (with `Retry-After`) on `POST /api/registrations` once an account has created too many orders in a window; the limit fails closed.
+
+The SRS fixes only 409 for `CHECKOUT_BLOCKED` (FR-API-20a); the rest of this map is the implemented behaviour and TB-41 is an unapproved proposal, so treat statuses as secondary to `code`.
 
 ### 3.2 Error-code catalogue
 Catalogue = SRS §15.5 (47 codes) + TB-37 (4) + TB-67 (1) = 52. `backend/apps/core/errors.py` lists them and a test checks it against the SRS. Codes marked "(Phase 4+)" exist but no live endpoint returns them yet.
@@ -288,7 +290,7 @@ A signed-in pending-state account that sends a profile `purpose` here is refused
 ## 7. Admin configuration — LIVE
 `GET /api/admin/config` and `PATCH /api/admin/config`. Access: **Admin only** (anonymous 401; any other role 403 `FORBIDDEN`).
 
-- `GET` 200 `{"config": {<the settings>}, "version": <int>}`. Integer settings (23 after slice 4.4a; the later additions are listed in this section's slice notes): `otp_validity_minutes`, `otp_max_failed_verifications`, `otp_cooldown_minutes`, `otp_requests_per_window`, `otp_request_window_minutes`, `setup_link_validity_hours`, `temporary_password_validity_hours`, `reset_token_validity_minutes`, `session_inactivity_staff_minutes`, `session_inactivity_participant_minutes`, `login_failures_per_account`, `login_failures_per_ip`, `login_failure_window_minutes`, `reset_requests_per_account`, `reset_requests_per_ip`, `reset_request_window_minutes`, `signups_per_ip`, `signup_window_minutes`, `id_document_max_bytes`, and (slice 4.2a) `public_reads_per_ip`, `public_image_reads_per_ip`, `public_read_window_minutes` (at most 60), and (slice 4.4a) `redemption_hold_expiry_minutes`, and (slice 4.5) `payment_pending_timeout_minutes` (5 to 1,440, default 30; 24 integer settings in all).
+- `GET` 200 `{"config": {<the settings>}, "version": <int>}`. Integer settings (23 after slice 4.4a; the later additions are listed in this section's slice notes): `otp_validity_minutes`, `otp_max_failed_verifications`, `otp_cooldown_minutes`, `otp_requests_per_window`, `otp_request_window_minutes`, `setup_link_validity_hours`, `temporary_password_validity_hours`, `reset_token_validity_minutes`, `session_inactivity_staff_minutes`, `session_inactivity_participant_minutes`, `login_failures_per_account`, `login_failures_per_ip`, `login_failure_window_minutes`, `reset_requests_per_account`, `reset_requests_per_ip`, `reset_request_window_minutes`, `signups_per_ip`, `signup_window_minutes`, `id_document_max_bytes`, and (slice 4.2a) `public_reads_per_ip`, `public_image_reads_per_ip`, `public_read_window_minutes` (at most 60), and (slice 4.4a) `redemption_hold_expiry_minutes`, and (slice 4.5) `payment_pending_timeout_minutes` (5 to 1,440, default 30), and (slice 4.6a1) `registration_hold_minutes` (how long places stay reserved for an unpaid order; whole minutes from 5 to 1,440; default 20; a reason is required and the change is recorded with before and after values). Slice 4.12a adds four redemption limits (section 9h); 29 integer settings in all.
 - `PATCH` body: `version` (the one you loaded), `reason` (mandatory), and any subset of the settings. Success 200, same body as `GET` with the new `version`.
 - Errors: 400 `VALIDATION_FAILED` (unknown field "Not an editable setting.", non-integer value, value out of range, staff inactivity not shorter than participant, a change of nothing); **409 `VALIDATION_FAILED` with `errors.version`** when the `version` is stale (reload and retry).
 
@@ -417,12 +419,13 @@ Anonymous, `GET` and `HEAD` only, through the same caching and rate limits as 9d
   - **Description:** `title`, `organising_club`, `category`, `description`.
   - **Participation:** `participation_mode`, `min_team_size`, `max_team_size`.
   - **Cost and size:** `fee_type`, `fee_amount` (integer paise), `capacity`, `places_remaining`, `base_coin_reward`.
+  - **Options (slice 4.6a1, additive):** `option_required` (boolean) and `options` (`[{title}]`, active options by display order, then title). A registration names an option by its title, ignoring case.
   - **Schedule:** `slots` (`[{day, date, start, end, starts_at, ends_at, venue, note}]`).
   - **Eligibility and registration:** `eligibility` (`{participant_types, years, campuses, programmes, prior_events}`), `registration_state`, `registration_open`, `registration_opens_at`, `registration_closes_at`, `roster_lock_at`.
 - **`id`** is stable and never reused. Merge your own editorial content by `slug` (FR-API-18); a slug changes only with an Admin's confirmation (FR-API-19).
 - **Which events.** Only publicly visible events appear (PUBLISHED through SETTLED, not archived). Any other slug is 404, exactly like an unknown one.
 - **Registration.** Use `registration_open` for a "Register" button; `registration_state` says why it is closed. The server decides at submission (FR-CFG-18; slice 4.6a).
-- **Capacity.** `capacity` and `places_remaining` count teams for TEAM events; `places_remaining: 0` means full and null means uncapped. Places held by unpaid orders are counted from slice 4.6a.
+- **Capacity.** `capacity` and `places_remaining` count teams for TEAM events; `places_remaining: 0` means full and null means uncapped. From slice 4.6a1 `places_remaining` also subtracts the places held by unpaid orders (live reservations); a lapsed hold stops counting at its expiry and the figure is refreshed within a minute.
 - **Times.** `start` and `end` are festival-local `HH:MM`; `end: null` means "onwards". `starts_at`, `ends_at` and every timestamp are ISO 8601 with `+05:30`.
 - **Markdown.** An event's and an exhibit's `description` are Markdown source (SD-108 (2), SD-113): render with raw HTML disabled. Links are `https` or `mailto`, and there are no images. Every other text field is plain text.
 - **Eligibility.** Every listed constraint applies; an empty list or null means no restriction of that kind. `prior_events` lists only announced events, so it can be shorter than the real requirement.
@@ -499,6 +502,29 @@ Staff only: anonymous 401; a role without the route's capability 403 `FORBIDDEN`
 - **Errors.** 400 `VALIDATION_FAILED` (a field missing or malformed; `errors` per field). 404 `NOT_FOUND` (unknown participant, entry or request). **409** with `errors.state` when the request is no longer PENDING_APPROVAL (refetch the list); with `errors.transaction_id` when the entry cannot be reversed (a reversal, a top-up or expiry entry, an entry that moved no coins, already reversed, or a reversal already waiting); with `errors.linked_transaction_id` when the linked entry belongs to someone else or moved no coins; and `INSUFFICIENT_COINS` (`errors.amount`) for a debit larger than the available balance. 503 with `Retry-After` on a database timeout.
 - **Reasons.** The request's `reason` is the text the participant sees on the entry in their coin history (SD-116); show staff "The participant sees this reason" beside the field. Rejection and cancellation reasons and approval notes are staff-only.
 
+## 9k. Registration checkout (slice 4.6a1) — LIVE-PENDING (plan `docs/phase-4/4.6a-CHECKOUT-CP0-PLAN.md`; CP-0 adoption `docs/phase-4/4.5-4.6a-CP0-ADOPTION.md`)
+Participant routes. Anonymous 401; a signed-in account that is not an ACTIVE participant is refused at the gate as in section 4 (`ACCOUNT_NOT_ACTIVE`, `APPROVAL_PENDING`, `APPROVAL_REJECTED`, `PASSWORD_CHANGE_REQUIRED`) and any staff role gets 403 `FORBIDDEN`, judged before any lookup. Capabilities `REGISTER_FOR_EVENTS` and `VIEW_OWN_REGISTRATIONS` (Participant only).
+
+| Route | Body or query | Success |
+|---|---|---|
+| `POST /api/registrations/validate` | `{events: [{event, option?}], expected_total_amount?}` | 200 `{ok, checkout_allowed, total_amount, line_items, blocking}` |
+| `POST /api/registrations` | the same, with `expected_total_amount` **required**, and an `Idempotency-Key` header | 201 `{ok, replayed, order}` |
+| `GET /api/registrations?page=&page_size=` | — | Paged own registrations, newest first |
+| `GET /api/registrations/:RG-ref` | — | `{ok, registration}` |
+| `GET /api/orders?page=&page_size=` | — | Paged own orders, newest first |
+| `GET /api/orders/:OR-ref` | — | `{ok, order}` with `created_at`, `expired_at` and `state_history` |
+
+- **Selection.** `event` is the event's slug (a retired slug works); `option` is an option title (see 9b.1), required when the event has `option_required`. One to 20 events; the same event twice is 400 on `events[j].event`. The profile (year, campus, programme, participant type) comes from the signed-in account, never from the body; an unknown key is 400 "This field is not accepted.".
+- **Dry run.** Call `validate` on the review step: it takes no lock and writes nothing, and it is advisory. The submit decides. `blocking` has one item per event that cannot be registered, with `code` one of `NOT_FOUND`, `REGISTRATION_CLOSED`, `DUPLICATE_REGISTRATION`, `VALIDATION_FAILED` (the option), `ELIGIBILITY_FAILED` or `EVENT_FULL`, and `field` the payload path. An unknown, draft or archived event is `NOT_FOUND`, worded identically ("This event is not available."), so a hidden event cannot be told from a missing one. An unmet prerequisite names only announced events and says "an event not yet announced" for the rest.
+- **Submit.** One order holds one registration, one reservation and one line item per event, created `PENDING_PAYMENT`; every place is held until `reservation_expires_at` (now plus `registration_hold_minutes`). If any event is blocked the whole submit is 409 `CHECKOUT_BLOCKED` and nothing is stored or reserved. A prerequisite chosen in the same checkout does not satisfy its dependent: the prerequisite must already be a confirmed registration.
+- **The order.** `{order_id: "OR-…", state, total_amount (paise), reservation_expires_at, payment, line_items: [{event (slug), registration_id: "RG-…", fee_amount, mode, option, registration_state}]}`. **`payment` is null in this slice:** checkout writes no payment, and the payments slice reads and writes it. Pay with `POST /api/payments/initiate` and the order id once that route is available.
+- **`Idempotency-Key`** (FR-API-6) is required: 8 to 64 letters, digits, hyphens or underscores. Reuse one key to retry the same body; use a new key after any change. A replay returns **the same order in its current state** (a replay after expiry shows EXPIRED) with `replayed: true` and status 201; the same key with a different body is 409 `VALIDATION_FAILED` on `errors.idempotency_key`. Only a created order uses up a key: a blocked or refused submission stores nothing, so the key can be used again.
+- **Expiry.** An order that is not paid by `reservation_expires_at` expires within about a minute: its places return, its registrations become `VOID` with `void_reason` `ORDER_EXPIRED`, and no email is sent. An order cannot be paid at or after `reservation_expires_at`, even while it still reads AWAITING_PAYMENT. After a lapse the same participant may register again at once.
+- **INTERIM refusals.** Team events (and any team key) are 400 "Team registration opens with a later release." until team registration is built. An order whose total is 0 (every selected event free) is 400 on `errors.events` until free-event confirmation is built; a mixed free and paid order is accepted.
+- **Totals.** If `expected_total_amount` differs from the total the server computes now, the submit is 409 `VALIDATION_FAILED` on `errors.expected_total_amount` and nothing is stored: show the new total and ask again.
+- **Limits.** At most a small number of orders per account per window (429 `RATE_LIMITED` with `Retry-After`; sized by the sign-in failure settings). A database timeout is 503 with `Retry-After`; nothing was written.
+- **Own data only.** Another participant's reference answers 404 exactly like an unknown one; a malformed reference is the generic 404.
+- **No email** is sent for an order's creation or expiry.
 ## 9g. Redemption: participant routes (slice 4.12a) — LIVE-PENDING (TD-55; SD-114, SD-120)
 Participants only (`REDEEM_COINS`): anonymous 401, other roles 403. The QR a participant's device scans is a signed payload (`<26 characters>:<signature>`); post it unchanged as `token` and never rebuild or cache it. A rotated, tampered or unknown payload is 404 `NOT_FOUND` with `errors.token`.
 
@@ -605,8 +631,8 @@ The auth, Admin account, approval, configuration, permission-grant (9a), profile
 
 | Area | Status |
 |---|---|
-| Registration, payments, coin spending other than prediction stakes (balance and history are 9e; predictions are 9j), teams, results and every other SRS §15 endpoint not described above | Phase 4+ |
-| `Idempotency-Key` on registration submission, redemption confirmation and result import (FR-API-6); payment initiation (section 9i) and prediction stakes (section 9j) are live | Phase 4 |
+| Payment confirmation (4.6b), coin spending other than redemption and prediction stakes (balance and history are 9e; redemption 9g; predictions 9j), teams, results and every other SRS §15 endpoint not described above (registration checkout and own reads are 9k) | Phase 4+ |
+| `Idempotency-Key` on result import (FR-API-6); registration submission (9k), payment initiation (9i), redemption and prediction stakes (9j) are live | Phase 4 |
 | `CHECKOUT_BLOCKED` extra field `blocking: [{event, code, message}]` (FR-API-20a) | Phase 4 |
 
 **Open questions for Team A integration:**

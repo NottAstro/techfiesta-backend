@@ -54,7 +54,7 @@ describe('loading', () => {
     // Slice 4.4b (plan section 12): the approval threshold is one more (disabled while unset) textbox, 24 -> 25.
     // Slice 4.12a: the four redemption limits are four more textboxes, 25 -> 29.
     // Slice 4.5 (plan section 13): + the payment pending timeout, 29 -> 30.
-    expect(screen.getAllByRole('textbox').length).toBe(30)
+    expect(screen.getAllByRole('textbox').length).toBe(31)
     expect(screen.getByLabelText(OTP)).toHaveValue('10')
     expect(screen.getByLabelText('ID document size limit (bytes)')).toHaveValue('5242880')
     expect(screen.getByText(/Version 3\./)).toBeInTheDocument()
@@ -106,6 +106,20 @@ describe('PATCH', () => {
     expect(patch?.body).toEqual({ version: 3, reason: 'fake reason', otp_validity_minutes: 12, signups_per_ip: 8 })
     expect(Object.keys(patch?.body as object).sort()).toEqual(['otp_validity_minutes', 'reason', 'signups_per_ip', 'version'])
     expect(patch?.headers.get('X-CSRFToken')).toBe('tok')
+  })
+
+  it('slice 4.6a1: the Registration group holds the unpaid hold, with its hint, and sends it as an integer', async () => {
+    const { user, calls } = await open({ 'PATCH /api/admin/config': config(4, { registration_hold_minutes: 30 }) })
+    const group = screen.getByRole('group', { name: 'Registration' })
+    expect(within(group).getByText(/How long places stay reserved while a participant pays/)).toBeInTheDocument()
+    expect(within(group).getByLabelText('Unpaid registration hold (minutes)')).toHaveValue('20')
+    await setValue(user, 'Unpaid registration hold (minutes)', '30')
+    await user.type(screen.getByLabelText('Reason'), 'slower payments')
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    const body = calls.find((c) => c.method === 'PATCH')?.body as Record<string, unknown>
+    expect(body).toEqual({ version: 3, reason: 'slower payments', registration_hold_minutes: 30 })
+    expect(typeof body.registration_hold_minutes).toBe('number')
   })
 
   it('a value typed and then restored is not sent', async () => {

@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.db.models.functions import Now
 
 from apps.accounts.integrity import constraint_name
@@ -372,6 +373,35 @@ def _apply_eligibility_rows(event: RegisterableEvent, new: Eligibility, old: Eli
         )
 
 
+def _prerequisite_ids_of(event_id: int) -> list[int]:
+    rows = EventPrerequisite.objects.filter(event_id=event_id)
+    return list(rows.values_list("required_event_id", flat=True))
+
+
+def _unannounced_prerequisites(
+    event: RegisterableEvent, config: Eligibility, before: Eligibility, locked: set[int]
+) -> dict[str, str]:
+    """ED-03 (i): once an event has opened, a prerequisite it newly gains must be publicly visible. The
+    refusal names the field only, never the event. The added prerequisites were locked `FOR SHARE` before the
+    event's state was judged; a state that moved on since the pre-read, with an added one not locked, is a
+    409 (retry)."""
+    if event.state not in lifecycle.OPEN_OR_LATER_STATES:
+        return {}
+    added = [pk for pk in config.prior_event_ids if pk not in before.prior_event_ids]
+    if set(added) - locked:
+        raise validation.field_error("event", lifecycle.CHANGED_MESSAGE, status=409)
+    hidden = set(
+        RegisterableEvent.objects.filter(pk__in=added)
+        .filter(Q(state=EventState.DRAFT) | Q(archived_at__isnull=False))
+        .values_list("pk", flat=True)
+    )
+    return {
+        f"eligibility.prior_event_ids[{index}]": lifecycle.UNANNOUNCED_PREREQUISITE_MESSAGE
+        for index, pk in enumerate(config.prior_event_ids)
+        if pk in hidden
+    }
+
+
 def _category_problem(category_id: int | None, event: RegisterableEvent | None, state: str) -> dict[str, str]:
     """A category is active when newly chosen; one that is already on the event is kept (§9)."""
     if category_id is None:
@@ -516,7 +546,17 @@ def update_event(
         moving_in = new_exhibit_id is not None and new_exhibit_id != pre.parent_exhibit_id
         if moving_in:  # G7 before G8 (E-33)
             exhibit = locks.lock_exhibit(new_exhibit_id, locks.SHARE)
-        event = locks.lock_event(event_id, locks.UPDATE if slug_moving else locks.NO_KEY_UPDATE)  # G8
+        event_mode = locks.UPDATE if slug_moving else locks.NO_KEY_UPDATE
+        guarded_prior: set[int] = set()
+        if parsed.eligibility is not None and pre.state in lifecycle.OPEN_OR_LATER_STATES:
+            # ED-03: a prerequisite added to an event that has opened is locked `FOR SHARE` in the same
+            # ascending-pk pass as the event (G8), so an archive of it (`FOR NO KEY UPDATE`) cannot
+            # interleave.
+            guarded_prior = set(parsed.eligibility.prior_event_ids) - set(_prerequisite_ids_of(event_id))
+        if guarded_prior:
+            event = locks.lock_event_and_prerequisites(event_id, guarded_prior, event_mode=event_mode)
+        else:
+            event = locks.lock_event(event_id, event_mode)  # G8
         if event is None:
             raise validation.not_found("There is no such event.")
         if event.version != version:
@@ -543,6 +583,8 @@ def update_event(
                 eligibility.validate_config(config, event_id=event.pk, current=before_config)
             except ApiError as refused:
                 errors.update(refused.errors)
+            if not errors:
+                errors.update(_unannounced_prerequisites(event, config, before_config, guarded_prior))
         plan = plan_options(event, parsed.options) if parsed.options is not None else None
         if errors:
             raise validation.invalid(errors)
@@ -662,6 +704,16 @@ def archive_event(
                 "event",
                 "Only a draft or published event can be archived. "
                 "Withdrawing a later event is event cancellation, which arrives with a later release.",
+            )
+        if event.places_taken + event.places_reserved > 0:  # CK-18: places are held or taken
+            raise validation.field_error(
+                "event", "This event has registrations or reserved places and cannot be archived."
+            )
+        if EventPrerequisite.objects.filter(
+            required_event_id=event.pk, event__state__in=lifecycle.OPEN_OR_LATER_STATES
+        ).exists():  # ED-03 (ii): read in a new statement after the event lock (an opening holds it SHARE)
+            raise validation.field_error(
+                "event", "This event is a prerequisite of an event that has opened for registration."
             )
         event.archived_at, event.archived_by = Now(), stored
         event.version += 1

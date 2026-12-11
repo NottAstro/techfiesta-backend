@@ -1,0 +1,197 @@
+"""Orders, reservations and registrations (plan section 3; SRS section 16.2; CK-3, CK-5, CK-7).
+
+* `RegistrationOrder`: one checkout. Persisted states AWAITING_PAYMENT, PAID, EXPIRED, FAILED and COMPLETED
+  (CK-5); only 4.6a1's `checkout.py` and `expiry.py` create or advance it.
+* `CapacityReservation`: one place of one event for one order, live while ACTIVE and unexpired (CK-7).
+* `Registration`: one participant in one event, created PENDING_PAYMENT (FR-REG-4).
+* `OrderLineItem` and `OrderStateChange` (TB-28): append-only by privilege and trigger (SD-14).
+
+Every CHECK that needs more than a column comparison, the guard triggers and the composite foreign keys are
+SQL in the migrations (`0001`, `0002`); schema tests prove each. The only writer of `places_reserved` is
+`capacity.py`. No unique column uses `unique=True`: every key has an explicit name (the integrity mapping).
+"""
+
+from __future__ import annotations
+
+from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Now
+
+from apps.accounts.models import Account
+from apps.events.models import EventOption, RegisterableEvent
+
+
+class RegistrationOrder(models.Model):
+    ref = models.CharField(max_length=11)  # OR-XXXXXXXX
+    payer = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    state = models.CharField(max_length=16)
+    total_amount = models.BigIntegerField()  # paise
+    reservation_expires_at = models.DateTimeField()
+    created_at = models.DateTimeField()  # the checkout instant, written explicitly
+    paid_at = models.DateTimeField(null=True)
+    expired_at = models.DateTimeField(null=True)
+    failed_at = models.DateTimeField(null=True)
+    completed_at = models.DateTimeField(null=True)
+    settings_version = models.ForeignKey(
+        "festival.PlatformSettingsHistory",
+        to_field="version",
+        db_column="settings_version",
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    request_key = models.CharField(max_length=64)
+    request_hash = models.CharField(max_length=64)
+    correlation_id = models.UUIDField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="registrations_order_ref_key"),
+            models.UniqueConstraint(fields=["payer", "request_key"], name="registrations_order_request_key"),
+            models.UniqueConstraint(
+                fields=["id", "reservation_expires_at"], name="registrations_order_expiry_key"
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["reservation_expires_at", "id"],
+                condition=Q(state="AWAITING_PAYMENT"),
+                name="registrations_order_due_idx",
+            ),
+            models.Index(fields=["payer", "created_at", "id"], name="registrations_order_payer_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return self.ref
+
+
+class CapacityReservation(models.Model):  # noqa: DJ008  (an internal row: it has no display name)
+    event = models.ForeignKey(RegisterableEvent, on_delete=models.PROTECT, related_name="+", db_index=False)
+    order = models.ForeignKey(RegistrationOrder, on_delete=models.PROTECT, related_name="+", db_index=False)
+    state = models.CharField(max_length=9)
+    places = models.SmallIntegerField()  # always 1 (FR-REG-9)
+    expires_at = models.DateTimeField()  # the order's, by composite FK (0002)
+    created_at = models.DateTimeField()
+    resolved_at = models.DateTimeField(null=True)
+    release_reason = models.CharField(max_length=16, null=True)  # noqa: DJ001  (NULL = not released, a CHECK)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["id", "order", "event"], name="registrations_reservation_owner_key"
+            ),
+            models.UniqueConstraint(
+                fields=["order", "event"],
+                condition=Q(state="ACTIVE"),
+                name="registrations_reservation_one_active",  # FR-DATA-2d
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["event", "expires_at"],
+                condition=Q(state="ACTIVE"),
+                name="registrations_resv_live_idx",  # FR-DATA-2c
+            ),
+            models.Index(fields=["order"], name="registrations_resv_order_idx"),
+        ]
+
+
+class Registration(models.Model):
+    ref = models.CharField(max_length=11)  # RG-XXXXXXXX
+    event = models.ForeignKey(RegisterableEvent, on_delete=models.PROTECT, related_name="+", db_index=False)
+    participant = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+", db_index=False)
+    order = models.ForeignKey(RegistrationOrder, on_delete=models.PROTECT, related_name="+", db_index=False)
+    capacity_reservation = models.ForeignKey(
+        CapacityReservation, null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    option = models.ForeignKey(
+        EventOption, null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    state = models.CharField(max_length=25)
+    is_paid = models.BooleanField()
+    paid_at = models.DateTimeField(null=True)
+    voided_at = models.DateTimeField(null=True)
+    void_reason = models.CharField(max_length=16, null=True)  # noqa: DJ001  (NULL = not void, a CHECK)
+    event_config_version = models.IntegerField()
+    created_at = models.DateTimeField(db_default=Now())
+    updated_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="registrations_registration_ref_key"),
+            models.UniqueConstraint(
+                fields=["capacity_reservation"], name="registrations_registration_reservation_key"
+            ),
+            models.UniqueConstraint(
+                fields=["id", "order", "event"], name="registrations_registration_owner_key"
+            ),
+            models.UniqueConstraint(
+                fields=["participant", "event"],
+                condition=~Q(state__in=["CANCELLED", "VOID"]),
+                name="registrations_registration_one_active",  # FR-DATA-2, AT-REG-13
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["participant", "created_at", "id"], name="registrations_reg_partic_idx"),
+            models.Index(fields=["order"], name="registrations_reg_order_idx"),
+            models.Index(fields=["event", "state"], name="registrations_reg_event_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return self.ref
+
+
+class OrderLineItem(models.Model):  # noqa: DJ008
+    """Append-only. `registration` is the payer's own (a solo line item; teams join with 4.6c)."""
+
+    order = models.ForeignKey(RegistrationOrder, on_delete=models.PROTECT, related_name="+", db_index=False)
+    event = models.ForeignKey(RegisterableEvent, on_delete=models.PROTECT, related_name="+", db_index=False)
+    registration = models.ForeignKey(Registration, on_delete=models.PROTECT, related_name="+", db_index=False)
+    position = models.SmallIntegerField()  # submission order
+    fee_amount = models.BigIntegerField()
+    participation_mode = models.CharField(max_length=4)
+    event_config_version = models.IntegerField()
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["order", "event"], name="registrations_lineitem_order_event_key"),
+            models.UniqueConstraint(fields=["registration"], name="registrations_lineitem_registration_key"),
+            models.UniqueConstraint(fields=["order", "position"], name="registrations_lineitem_position_key"),
+        ]
+
+
+class OrderStateChange(models.Model):  # noqa: DJ008
+    """Append-only history (TB-28). Each state is entered once, so `UNIQUE (order, to_state)`."""
+
+    order = models.ForeignKey(RegistrationOrder, on_delete=models.PROTECT, related_name="+", db_index=False)
+    from_state = models.CharField(max_length=16, null=True)  # noqa: DJ001  (NULL = the first entry)
+    to_state = models.CharField(max_length=16)
+    cause = models.CharField(max_length=20)
+    actor_type = models.CharField(max_length=11)
+    correlation_id = models.UUIDField()
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["order", "to_state"], name="registrations_history_once")
+        ]
+
+
+class OrderPayment(models.Model):  # noqa: DJ008
+    """The link between an order and a payment (adoption section 2: a link table only; append-only). The
+    payments core inserts a payment; `on_initiated` (S-5) writes this row in the same transaction. An
+    order may
+    have several payments over time; the database proves both directions (one link per payment, and the
+    payment's
+    own target is this order)."""
+
+    order = models.ForeignKey(RegistrationOrder, on_delete=models.PROTECT, related_name="+", db_index=False)
+    payment_id = models.BigIntegerField()  # composite key to payments_payment (0003)
+    target_type = models.CharField(max_length=25)  # always REGISTRATION_ORDER (CHECK)
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["payment_id"], name="registrations_orderpayment_payment_key")
+        ]
+        indexes = [models.Index(fields=["order", "id"], name="registrations_opay_order_idx")]

@@ -12,6 +12,7 @@ urlpatterns = [
     path("api/", include("apps.redemption.urls")),  # redemption, stalls and inventory (4.12a)
     path("api/", include("apps.payments.urls")),  # payment initiation, detail and the gateway webhook (4.5)
     path("api/", include("apps.events.urls")),  # exhibits, events, schedule, staff, lifecycle (4.3)
+    path("api/", include("apps.registrations.urls")),  # checkout, orders, own registrations (4.6a1)
     path("api/", include("apps.predictions.urls")),  # prediction markets and stakes (4.10)
     path("api/", include("apps.content.urls")),  # sponsors, speakers, FAQ, images (4.2a)
     path("api/", include("apps.accounts.urls")),  # /api/auth/* (Task 7)

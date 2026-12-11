@@ -23,6 +23,9 @@ _SAMPLES = {
     # 4.2a (plan §12.1, review M-1): the image route's converter admits only a generated name, so without a
     # matching sample the walks would reach the catch-all instead of the route.
     "imgname": "0" * 32 + ".png",
+    # 4.6a1 (plan §9): the order and registration reference converters admit only a well-formed reference.
+    "orref": "OR-00000000",
+    "rgref": "RG-00000000",
 }
 
 

@@ -43,6 +43,7 @@ const LABELS: Record<SettingKey | 'coin_expiry_at' | 'manual_adjustment_approval
   public_image_reads_per_ip: 'Public image reads per address',
   public_read_window_minutes: 'Public read window (minutes)',
   redemption_hold_expiry_minutes: 'Redemption hold expiry (minutes)',
+  registration_hold_minutes: 'Unpaid registration hold (minutes)',
   redemption_scans_per_participant: 'Stall scans per participant',
   redemption_starts_per_participant: 'Redemptions started per participant',
   redemption_code_misses_per_stall: 'Unknown codes per stall',
@@ -55,7 +56,7 @@ const LABELS: Record<SettingKey | 'coin_expiry_at' | 'manual_adjustment_approval
 // The "Coins" group (slice 4.4a, plan 4.4 section 13) is rendered by hand below: it also holds the coin expiry.
 const COIN_GROUP_KEYS: SettingKey[] = ['redemption_hold_expiry_minutes']
 
-const GROUPS: Array<{ title: string; keys: SettingKey[] }> = [
+const GROUPS: Array<{ title: string; keys: SettingKey[]; hint?: string }> = [
   { title: 'One-time codes', keys: ['otp_validity_minutes', 'otp_max_failed_verifications', 'otp_cooldown_minutes', 'otp_requests_per_window', 'otp_request_window_minutes'] },
   { title: 'Credentials', keys: ['setup_link_validity_hours', 'temporary_password_validity_hours', 'reset_token_validity_minutes'] },
   { title: 'Sessions', keys: ['session_inactivity_staff_minutes', 'session_inactivity_participant_minutes'] },
@@ -65,6 +66,12 @@ const GROUPS: Array<{ title: string; keys: SettingKey[] }> = [
   { title: 'Public site limits', keys: ['public_reads_per_ip', 'public_image_reads_per_ip', 'public_read_window_minutes'] },
   // Slice 4.12a: the redemption limits (FR-RDM; adoption H-2).
   { title: 'Redemption limits', keys: ['redemption_scans_per_participant', 'redemption_starts_per_participant', 'redemption_code_misses_per_stall', 'redemption_limit_window_minutes'] },
+  // Slice 4.6a1 (CK-13, FR-REG-13): 5 to 1,440 minutes; the server refuses anything else.
+  {
+    title: 'Registration',
+    keys: ['registration_hold_minutes'],
+    hint: 'How long places stay reserved while a participant pays. Unpaid orders then expire and their places return (FR-REG-13).',
+  },
   // Slice 4.5 (PY-18, FR-PAY-11): 5 to 1,440 minutes; the server refuses anything else.
   { title: 'Payments', keys: ['payment_pending_timeout_minutes'] },
 ]
@@ -250,6 +257,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
         {GROUPS.map((group) => (
           <fieldset key={group.title}>
             <legend>{group.title}</legend>
+            {group.hint && <p className="hint">{group.hint}</p>}
             {group.keys.map((key) => (
               <Field key={key} id={`setting-${key}`} label={LABELS[key]} value={text[key]} onChange={(v) => setText((t) => ({ ...t, [key]: v }))} error={errorOf(key)} autoComplete="off" inputMode="numeric" />
             ))}

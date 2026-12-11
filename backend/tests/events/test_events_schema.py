@@ -328,6 +328,7 @@ CONSTRAINTS = {
     "events_slot_note_not_blank", "events_eligcampus_key", "events_prereq_key", "events_prereq_not_self",
     "events_assign_kind_valid", "events_assign_removal_complete", "events_assign_removed_after",
     "events_alias_slug_key", "events_alias_slug_format",
+    "events_option_owner_key",  # Deliberate change (4.6a1 plan §4): events.0003, the registration option key
 }  # fmt: skip
 INDEXES = {
     "events_event_state_live_idx", "events_option_event_title_ci_unique", "events_slot_event_day_idx",

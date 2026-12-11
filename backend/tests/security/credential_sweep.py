@@ -223,6 +223,24 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "actor_type": FIXED,
         "reason": FREE,
     },
+    # 4.6a1 (deliberate addition, plan section 14.3): the registration records. Every text column is a
+    # reference, a state, a code or a format-checked key (CHECK constraints); none holds free text.
+    "registrations.RegistrationOrder": {
+        "ref": FIXED,
+        "state": FIXED,
+        "request_key": FIXED,
+        "request_hash": FIXED,
+    },
+    "registrations.CapacityReservation": {"state": FIXED, "release_reason": FIXED},
+    "registrations.Registration": {"ref": FIXED, "state": FIXED, "void_reason": FIXED},
+    "registrations.OrderLineItem": {"participation_mode": FIXED},
+    "registrations.OrderPayment": {"target_type": FIXED},  # the order-payment link (a CHECK fixes it)
+    "registrations.OrderStateChange": {
+        "from_state": FIXED,
+        "to_state": FIXED,
+        "cause": FIXED,
+        "actor_type": FIXED,
+    },
     "ledger.Hold": {"ref": FIXED, "kind": FIXED, "state": FIXED, "source_type": FIXED, "source_id": FIXED},
     # 4.4b (deliberate addition, plan section 11.3): the two request tables. References, kinds, directions,
     # states, the role at request, the Idempotency-Key and its hash are fixed-vocabulary or format-checked
@@ -354,6 +372,7 @@ PROJECT_APP_LABELS = (
     "access",
     "notifications",
     "ledger",
+    "registrations",
     "redemption",  # 4.12a (plan section 13.2)
     "payments",
     "idempotency",
