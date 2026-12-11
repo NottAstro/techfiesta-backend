@@ -327,6 +327,20 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "resource_ref": FIXED,
         "response": JSON,
     },
+    # 4.10 (deliberate addition, plan section 11.3): the prediction tables. References, states, the resolution
+    # kind, the Idempotency-Key and its hash are fixed-vocabulary or format-checked values (CHECK
+    # constraints);
+    # the Admin's question, description, outcome labels and resolution reason are free text.
+    "predictions.Market": {
+        "ref": FIXED,
+        "state": FIXED,
+        "resolution": FIXED,
+        "question": FREE,
+        "description": FREE,
+        "resolution_reason": FREE,
+    },
+    "predictions.Outcome": {"label": FREE},
+    "predictions.Stake": {"ref": FIXED, "state": FIXED, "request_key": FIXED, "request_hash": FIXED},
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".
 # 4.4a (plan §12.2): so does "ledger".
@@ -343,6 +357,7 @@ PROJECT_APP_LABELS = (
     "redemption",  # 4.12a (plan section 13.2)
     "payments",
     "idempotency",
+    "predictions",
 )
 LABEL_COLUMN = {"audit.AuditLog": "action", "notifications.EmailLog": "template"}  # row label in a report
 

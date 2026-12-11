@@ -35,7 +35,8 @@ describe('capabilities mirror', () => {
     // Slice 4.12a (deliberate change, plan 4.12 section 9): + REDEEM_COINS, OPERATE_STALL, MANAGE_INVENTORY, MANAGE_VENDORS (18 -> 22).
     // Hostel accommodation (PR #4, deliberate change): + REQUEST_ACCOMMODATION, MANAGE_ACCOMMODATION (22 -> 24).
     // Slice 4.5 (plan section 12.2): + MAKE_PAYMENTS (24 -> 25).
-    expect(Object.keys(backend).length).toBe(25)
+    // Slice 4.10 (deliberate change, plan section 7 and 11.3): + MANAGE_PREDICTIONS, PLACE_PREDICTIONS (25 -> 27).
+    expect(Object.keys(backend).length).toBe(27)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )

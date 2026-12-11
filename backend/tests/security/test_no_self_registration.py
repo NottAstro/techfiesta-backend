@@ -728,6 +728,10 @@ KNOWN_CREATION_CALLS = {
     "payments/initiation.py": {"Payment.objects.create"},
     "payments/state.py": {"PaymentHistory.objects.create"},
     "idempotency/records.py": {"IdempotencyRecord.objects.create"},
+    # Slice 4.10 (deliberate addition, plan section 11.3, TD-38 pattern): the one writer of markets,
+    # outcomes and
+    # stakes. No Account is made.
+    "predictions/service.py": {"Market.objects.create", "Outcome.objects.create", "Stake.objects.create"},
     "notifications/service.py": {"EmailLog.objects.create"},
     # Slice 4.7a (deliberate addition, plan §12.1, TD-38 pattern): the one writer of template versions. It
     # creates a version row; no Account is made.

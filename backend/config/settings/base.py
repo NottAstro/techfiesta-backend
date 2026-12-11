@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "apps.ledger",
     "apps.redemption",
     "apps.events",
+    "apps.predictions",
     "apps.content",
     "apps.access",
     "apps.notifications",
@@ -220,6 +221,10 @@ CELERY_BEAT_SCHEDULE = {
     # RECEIVED; both never wait (SKIP LOCKED)
     "expire-due-payments": {"task": "payments.expire_due", "schedule": 60.0},
     "reprocess-received-payments": {"task": "payments.reprocess_received", "schedule": 60.0},
+    # 4.10 PR-20 (FR-PRD-5, FR-PRD-15): close the markets whose time has passed; resume any unapplied
+    # settlement or void. Neither touches a hold except through a declared resolution (AT-PRD-16).
+    "close-due-markets": {"task": "predictions.close_due_markets", "schedule": 60.0},
+    "apply-prediction-resolutions": {"task": "predictions.apply_resolutions", "schedule": 60.0},
 }
 
 # --- Payments (4.5; FR-PAY-4 to FR-PAY-6; OD-01: the fake gateway only, no live key anywhere) ---------------

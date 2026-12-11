@@ -312,6 +312,10 @@ def test_the_retry_sweep_and_session_purge_are_scheduled():
         # the reprocessing job for receipts left RECEIVED, 6 -> 8 tasks.
         "payments.expire_due",
         "payments.reprocess_received",
+        # Deliberate change (4.10 plan PR-20): the market close job (FR-PRD-5) and the resolution applier
+        # (FR-PRD-15), 6 -> 8 tasks.
+        "predictions.close_due_markets",
+        "predictions.apply_resolutions",
     }
     compose = (Path(settings.BASE_DIR).parent / "docker-compose.yml").read_text(encoding="utf-8")
     assert "\n  beat:\n" in compose and '"celery", "-A", "config", "beat"' in compose

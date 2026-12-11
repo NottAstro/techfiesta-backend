@@ -108,6 +108,16 @@ class AuditAction(StrEnum):
     PAYMENT_RECEIPT_DECIDED = "payments.receipt_decided"  # a receipt that did not move a payment (late, ...)
     PAYMENT_RECONCILIATION_RUN = "payments.reconciliation_run"
     PAYMENT_RECONCILIATION_APPLIED = "payments.reconciliation_applied"  # an Admin applied a missed capture
+    # Predictions (FR-AUD-1 "Predictions"; 4.10 PR-22). Reasons: an Admin close, a void and an edit outside
+    # DRAFT need one (the service enforces those; the close by SYSTEM and a DRAFT edit have none).
+    PREDICTIONS_MARKET_CREATED = "predictions.market_created"
+    PREDICTIONS_MARKET_UPDATED = "predictions.market_updated"
+    PREDICTIONS_MARKET_OPENED = "predictions.market_opened"
+    PREDICTIONS_MARKET_CLOSED = "predictions.market_closed"
+    PREDICTIONS_STAKE_PLACED = "predictions.stake_placed"
+    PREDICTIONS_MARKET_SETTLED = "predictions.market_settled"
+    PREDICTIONS_MARKET_VOIDED = "predictions.market_voided"
+    PREDICTIONS_RESOLUTION_APPLIED = "predictions.resolution_applied"
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -142,5 +152,6 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.REDEMPTION_STOCK_ADJUSTED,
         # 4.5 (OQ-P1 (a)): an Admin applying a missed capture states why.
         AuditAction.PAYMENT_RECONCILIATION_APPLIED,
+        AuditAction.PREDICTIONS_MARKET_VOIDED,  # 4.10 FR-PRD-7: the reason a market was voided
     }
 )

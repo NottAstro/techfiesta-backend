@@ -31,8 +31,9 @@ def _restore_leaf(executor: MigrationExecutor) -> None:
     with `0003` and `0004` present that would leave the schema behind, so they restore the `ledger` leaf
     node.
 
-    Deliberate change (4.12a plan section 13.2): `leaf_nodes()` of every app, because `redemption` depends on
-    `ledger`; unapplying `ledger` unapplies it, and restoring only the `ledger` leaf would leave `redemption`
+    Deliberate change (4.12a plan section 13.2): `leaf_nodes()` of every app, because `redemption` and
+    `predictions` (4.10 review M-5) depend on `ledger`; unapplying `ledger` unapplies them, and restoring
+    only the `ledger` leaf would leave `redemption`
     unapplied for the rest of the session."""
     executor.loader.build_graph()
     executor.migrate(executor.loader.graph.leaf_nodes())

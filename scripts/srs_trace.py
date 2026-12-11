@@ -697,6 +697,34 @@ HELD_PARTIAL: dict[str, str] = {
         "4.12a plan section 1 (TD-24): AT-RBAC-13 is its only acceptance test and passes for the redemption "
         "routes; every later slice that returns personal data must re-prove it."
     ),
+    "FR-PRD-1": (
+        "4.10 plan section 1 (TD-24): the Event Coin and Gamification SRS v1.1 was never supplied, so 'carried "
+        "forward unchanged in substance' cannot be checked."
+    ),
+    "FR-PRD-2": (
+        "4.10 review M-7: the market fields are built, but 'eligibility rules' is the FR-PRD-14 restriction "
+        "only, and its registration checker is slices 4.6a and 4.6b's."
+    ),
+    "FR-PRD-5": (
+        "4.10 adoption (SD-120 C3): markets close at their time and `close_open_markets(event)` closes the rest, "
+        "but the call belongs inside the event's move to RESULTS_PENDING, which slice 4.6f builds."
+    ),
+    "FR-PRD-14": (
+        "4.10 plan PR-10: the per-market restriction (default on, B-18 (a)) is enforced through a hook, and the "
+        "registration checker that fills it is slices 4.6a and 4.6b's."
+    ),
+    "FR-PRD-19": (
+        "4.10 plan section 1: every prediction hold ends in a terminal state and none expires; 'the system must "
+        "report any hold that has not' is the active-holds report, FR-ANL-14, slice 4.14a."
+    ),
+    "FR-PRD-21": (
+        "4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a "
+        "and 4.6b; until it exists every participant is eligible."
+    ),
+    "FR-LDG-19": (
+        "4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but "
+        "'returning the stock to inventory' is FR-RDM-14, slice 4.12."
+    ),
 }
 
 # Acceptance tests the owner holds at Partial even when a full-scope test cites them, because the test's
