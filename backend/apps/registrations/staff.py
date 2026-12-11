@@ -82,13 +82,13 @@ def registrations_of_event(event: RegisterableEvent, *, state: str | None, term:
 
 
 def registration_for(actor: Account, ref: str) -> Registration:
-    """One registration by reference. A Coordinator outside its scope gets the same 404 as an unknown ref."""
-    registration = (
-        Registration.objects.filter(ref=ref).select_related("event", "order", "option", "participant").first()
-    )
-    if registration is None:
-        raise ApiError(ErrorCode.NOT_FOUND, NOT_FOUND, status=404)
+    """One registration by reference, looked up once with the actor's scope inside the query: a Coordinator's
+    foreign reference and an unknown one take the same path and answer the same 404."""
     stored = current_actor(actor.pk, roles=scope.STAFF_ROLES)
-    if stored.role != Role.ADMIN and not scope.is_assigned(stored.pk, registration.event_id):
+    rows = Registration.objects.filter(ref=ref)
+    if stored.role != Role.ADMIN:
+        rows = rows.filter(event_id__in=scope.assigned_event_ids(stored.pk))
+    registration = rows.select_related("event", "order", "option", "participant").first()
+    if registration is None:
         raise ApiError(ErrorCode.NOT_FOUND, NOT_FOUND, status=404)
     return registration
