@@ -57,7 +57,7 @@
 | **Held at Partial (acceptance test): AT-RDM-19** | 4.12a plan section 1: selection and code give identical entries and state, and the stall account is recorded; the operating staff member's own identity is slice 4.12b's (FR-RDM-12d). |
 | **Held at Partial (acceptance test): AT-RDM-20** | 4.12a plan section 1: no route takes a client time or a batch; 'Not confirmed' with nothing kept for later is the portal's, proven by Vitest, which srs_trace does not read. |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 180 `Tested`; 120 `Partial`; 352 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 185 `Tested`; 119 `Partial`; 348 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -147,11 +147,11 @@
 | FR-PAY-1 | 3.1 (L663) | Coins must not be usable to pay any event registration fee, accommodation charge, or any other real-money obligation. | A-10 | Payments | Payment | POST /api/payments/initiate | Participant (own) | AT-PAY-01 | Partial |
 | FR-PAY-2 | 3.1 (L665) | Real money flows must be accounted for in three isolated categories, each with its own payment records, gateway transaction identifiers, reconciliation report and policy: | A-10; B-06 (unconfirmed) | Payments | Payment | POST /api/payments/initiate | Participant (own) | No SRS AT | Partial |
 | FR-PAY-3 | 3.1 (L673) | A single payment must belong to exactly one flow. | A-10 | Payments | Payment | POST /api/payments/initiate | Participant (own) | AT-PAY-06 | Partial |
-| FR-PAY-3a | 3.1.1 (L677) | A participant selecting several paid events in one submission must pay once, through a single combined checkout. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-PAY-21 | Pending |
-| FR-PAY-3b | 3.1.1 (L687) | The system must model this as a `RegistrationOrder` holding one payment and one line item per selected event. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-PAY-21 | Pending |
+| FR-PAY-3a | 3.1.1 (L677) | A participant selecting several paid events in one submission must pay once, through a single combined checkout. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-PAY-21 | Tested |
+| FR-PAY-3b | 3.1.1 (L687) | The system must model this as a `RegistrationOrder` holding one payment and one line item per selected event. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-PAY-21 | Tested |
 | FR-PAY-3c | 3.1.1 (L696) | The order must record: order ID, participant (payer) ID, line items, total amount, gateway order ID, gateway payment ID, payment state and full state history. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | No SRS AT | Partial |
 | FR-PAY-3d | 3.1.1 (L698) | Each line item must record: event ID, the child registration ID, the event fee at the time of checkout, and whether participation is solo or team (with the team… | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | No SRS AT | Partial |
-| FR-PAY-3e | 3.1.1 (L700) | One payment belongs to one order. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-PAY-22 | Partial |
+| FR-PAY-3e | 3.1.1 (L700) | One payment belongs to one order. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-PAY-22 | Tested |
 | FR-PAY-3f | 3.1.1 (L702) | A free event may appear as a line item with a zero fee. | — | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-REG-03j | Pending |
 | FR-PAY-4 | 3.2 (L710) | All real-money collection must go through a configured payment gateway (Razorpay, UPI or equivalent). | — | Payments | Payment | POST /api/payments/initiate | Participant (own) | No SRS AT | Partial |
 | FR-PAY-5 | 3.2 (L712) | Only a verified server-side gateway callback (webhook) may confirm a payment. | A-11 | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | AT-PAY-02 | Tested |
@@ -740,7 +740,7 @@
 | FR-API-19a | 15.4.1 (L3158) | The system must expose a pre-checkout validation endpoint, `POST /api/registrations/validate`, which runs every check in §5.2.1 and returns the computed total without… | B-36 (unconfirmed) | Registration | RegistrationOrder, OrderLineItem, Registration, CapacityReservation | POST /api/registrations/validate | Participant (own) | AT-REG-03i | Pending |
 | FR-API-20 | 15.4.1 (L3160) | `POST /api/registrations` must accept a multi-event payload and must, on success, create a `RegistrationOrder` with one line item per event, reserve capacity for all of… | — | Registration | RegistrationOrder, OrderLineItem, Registration, CapacityReservation | POST /api/registrations | Participant (own) | AT-REG-03a | Tested |
 | FR-API-20a | 15.4.1 (L3179) | Where any selected event fails validation, the endpoint must return `409` with code `CHECKOUT_BLOCKED`, must not create an order or reserve capacity, and must list every… | — | Registration | RegistrationOrder, OrderLineItem, Registration, CapacityReservation | POST /api/registrations | Participant (own) | AT-REG-03 | Tested |
-| FR-API-20b | 15.4.1 (L3193) | Payment initiation for the `REGISTRATION` flow must take the order ID as its target, never a registration ID (FR-PAY-3e). | — | Payments | Payment, RegistrationOrder | POST /api/payments/initiate | Participant (own) | No SRS AT | Pending |
+| FR-API-20b | 15.4.1 (L3193) | Payment initiation for the `REGISTRATION` flow must take the order ID as its target, never a registration ID (FR-PAY-3e). | — | Payments | Payment, RegistrationOrder | POST /api/payments/initiate | Participant (own) | No SRS AT | Tested |
 | FR-API-20c | 15.4.1 (L3195) | `GET /api/orders/:id` must return the order, its state, its line items and each child registration's current state, so the frontend can show that two events confirmed… | — | Registration | RegistrationOrder, OrderLineItem, Registration, CapacityReservation | GET /api/orders/:id | Participant (own) | No SRS AT | Partial |
 | FR-API-21 | 15.4.1 (L3197) | The registration payload must identify team members by SAP ID or Unique User ID, never by free-text name (FR-TEAM-22). | — | Teams | TeamMember / Invitation | POST /api/registrations | Participant (own) | No SRS AT | Pending |
 | FR-API-22 | 15.4.1 (L3199) | `GET /api/teams/lookup` must return only name and account state, must be rate-limited per caller (NFR-SEC-10), and must not return email, mobile or other profile fields… | — | Teams | Account | GET /api/teams/lookup | Participant (own) | No SRS AT | Pending |
@@ -773,7 +773,7 @@
 | FR-DATA-2c | 16.2 (L3611) | Available capacity must be computable as limit minus confirmed occupancies minus `ACTIVE` reservations, efficiently enough to evaluate on every checkout validation… | B-37 (unconfirmed) | Registration | CapacityReservation, RegisterableEvent | — | — | No SRS AT | Tested |
 | FR-DATA-2d | 16.2 (L3613) | A unique constraint must prevent two `ACTIVE` reservations for the same order and event. | B-37 (unconfirmed) | Registration | CapacityReservation (unique ACTIVE per order and event) | — | — | No SRS AT | Pending |
 | FR-DATA-3 | 16.2 (L3621) | A unique constraint must prevent one account holding an active membership on two teams for the same event (`MEMBER_ALREADY_ON_TEAM`, FR-TEAM-32). | — | Teams | TeamMember / Invitation (unique active membership per event) | — | — | AT-TEAM-08 | Pending |
-| FR-DATA-3a | 16.2 (L3627) | For the `REGISTRATION` flow, `target_type` must be `REGISTRATION_ORDER` and `target_id` the order's ID — never an individual registration (FR-PAY-3e). | — | Payments | Payment (target_type, target_id) | — | — | AT-PAY-22 | Pending |
+| FR-DATA-3a | 16.2 (L3627) | For the `REGISTRATION` flow, `target_type` must be `REGISTRATION_ORDER` and `target_id` the order's ID — never an individual registration (FR-PAY-3e). | — | Payments | Payment (target_type, target_id) | — | — | AT-PAY-22 | Tested |
 | FR-DATA-4 | 16.2 (L3629) | A unique constraint on `gateway_payment_id` must prevent duplicate processing of one gateway payment. | — | Payments | Payment (gateway_payment_id unique) | — | — | No SRS AT | Tested |
 | FR-DATA-5 | 16.2 (L3635) | `idempotency_key` must carry a unique constraint (FR-LDG-5). | — | Coin Ledger | LedgerEntry (idempotency_key unique) | — | — | AT-PAY-08 | Tested |
 | FR-DATA-6 | 16.2 (L3637) | The ledger table must be append-only at the database privilege level: the application's role has `INSERT` and `SELECT`, and no `UPDATE` or `DELETE` (FR-LDG-12). | — | Coin Ledger | LedgerEntry (INSERT/SELECT only for app role) | — | No role may update or delete | AT-RBAC-14, AT-PAY-13 | Tested |
@@ -1246,8 +1246,8 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-ACM-16 | L4231 | Applicant tries to pay for 2 of 3 covered nights | FR-ACM-12a | Pending |
 | AT-ACM-17 | L4232 | Arrival date outside the configured covered period | FR-ACM-12b | Pending |
 | AT-ACM-18 | L4233 | Application submitted when accommodation capacity is exhausted | FR-ACM-12d | Pending |
-| AT-PAY-21 | L4234 | Four paid events selected in one submission | FR-PAY-3a, FR-PAY-3b | Pending |
-| AT-PAY-22 | L4235 | Payment record inspected for a registration order | FR-PAY-3e, FR-DATA-3a | Pending |
+| AT-PAY-21 | L4234 | Four paid events selected in one submission | FR-PAY-3a, FR-PAY-3b | Tested |
+| AT-PAY-22 | L4235 | Payment record inspected for a registration order | FR-PAY-3e, FR-DATA-3a | Tested |
 | AT-PAY-23 | L4236 | Order total compared against its line items | FR-DATA-2b, FR-ANL-16a | Partial |
 | AT-PAY-24 | L4237 | Order paid but a child registration left unmarked | FR-ANL-16a | Pending |
 | AT-PAY-25 | L4238 | Expired order checked for stale reservations | FR-ANL-16a | Partial |
