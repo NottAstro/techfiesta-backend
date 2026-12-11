@@ -37,7 +37,8 @@ describe('capabilities mirror', () => {
     // Slice 4.5 (plan section 12.2): + MAKE_PAYMENTS (24 -> 25).
     // Slice 4.10 (deliberate change, plan section 7 and 11.3): + MANAGE_PREDICTIONS, PLACE_PREDICTIONS (25 -> 27).
     // Slice 4.6a1 (plan section 10): + REGISTER_FOR_EVENTS, VIEW_OWN_REGISTRATIONS (27 -> 29).
-    expect(Object.keys(backend).length).toBe(29)
+    // Slice 4.13a (plan section 9): + APPLY_ACCOMMODATION (the participant booking), 29 -> 30.
+    expect(Object.keys(backend).length).toBe(30)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )
@@ -49,9 +50,10 @@ describe('capabilities mirror', () => {
 describe('navItemsFor', () => {
   const home = ['Home', 'My activity']
   const cases: Array<[Role, string[]]> = [
+    // Slice 4.13a (deliberate change): PR #4's 'Hostel requests' item becomes the one 'Accommodation' section item.
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): Admin gains 'Coins' and 'Coin requests' after 'External approvals'.
     // Slice 4.10 (deliberate change, plan 4.10 section 12): Admin gains 'Predictions' after 'Coin requests'; the Coin Manager does not (AT-PRD-13).
-    ['ADMIN', [...home, 'Events', 'Content', 'Staff accounts', 'External approvals', 'Hostel requests', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Permissions', 'Audit log', 'Settings']],
+    ['ADMIN', [...home, 'Events', 'Content', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Permissions', 'Audit log', 'Settings']],
     // Deliberate change, ED-C16 (SD-122): a Coordinator no longer sees Staff accounts.
     // Deliberate change, ED-C17 (SD-123): no Permissions link below Admin.
     ['EVENT_COORDINATOR', [...home, 'Events']],

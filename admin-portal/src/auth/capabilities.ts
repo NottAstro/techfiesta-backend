@@ -23,7 +23,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Content', to: '/content', capability: 'MANAGE_CONTENT' },
   { label: 'Staff accounts', to: '/accounts', capability: 'MANAGE_VOLUNTEERS' },
   { label: 'External approvals', to: '/approvals', capability: 'APPROVE_EXTERNAL' },
-  { label: 'Hostel requests', to: '/accommodation', capability: 'MANAGE_ACCOMMODATION' },
+  // Slice 4.13a (plan section 9, integration with PR #4): ONE section item. /accommodation is its landing page, with
+  // sub-navigation to the hostel requests (PR #4), the booking applications, the settings and the gender options.
+  { label: 'Accommodation', to: '/accommodation', capability: 'MANAGE_ACCOMMODATION' },
   // Slice 4.4b (plan section 12): the Coins screens, for Admin and Coin Manager only.
   { label: 'Coins', to: '/coins', capability: 'VIEW_COIN_LEDGER' },
   { label: 'Coin requests', to: '/coins/requests', capability: 'ADJUST_COINS' },

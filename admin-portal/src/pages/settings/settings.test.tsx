@@ -54,7 +54,8 @@ describe('loading', () => {
     // Slice 4.4b (plan section 12): the approval threshold is one more (disabled while unset) textbox, 24 -> 25.
     // Slice 4.12a: the four redemption limits are four more textboxes, 25 -> 29.
     // Slice 4.5 (plan section 13): + the payment pending timeout, 29 -> 30.
-    expect(screen.getAllByRole('textbox').length).toBe(31)
+    // Slice 4.13a: the two accommodation limits, 31 -> 33.
+    expect(screen.getAllByRole('textbox').length).toBe(33)
     expect(screen.getByLabelText(OTP)).toHaveValue('10')
     expect(screen.getByLabelText('ID document size limit (bytes)')).toHaveValue('5242880')
     expect(screen.getByText(/Version 3\./)).toBeInTheDocument()

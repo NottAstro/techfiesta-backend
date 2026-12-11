@@ -44,6 +44,8 @@ const LABELS: Record<SettingKey | 'coin_expiry_at' | 'manual_adjustment_approval
   public_read_window_minutes: 'Public read window (minutes)',
   redemption_hold_expiry_minutes: 'Redemption hold expiry (minutes)',
   registration_hold_minutes: 'Unpaid registration hold (minutes)',
+  accommodation_submissions_per_account: 'Accommodation applications per account',
+  accommodation_submission_window_minutes: 'Accommodation application window (minutes)',
   redemption_scans_per_participant: 'Stall scans per participant',
   redemption_starts_per_participant: 'Redemptions started per participant',
   redemption_code_misses_per_stall: 'Unknown codes per stall',
@@ -72,6 +74,8 @@ const GROUPS: Array<{ title: string; keys: SettingKey[]; hint?: string }> = [
     keys: ['registration_hold_minutes'],
     hint: 'How long places stay reserved while a participant pays. Unpaid orders then expire and their places return (FR-REG-13).',
   },
+  // Slice 4.13a (AC-16, NFR-SEC-8): how often one account may submit accommodation applications.
+  { title: 'Accommodation limits', keys: ['accommodation_submissions_per_account', 'accommodation_submission_window_minutes'] },
   // Slice 4.5 (PY-18, FR-PAY-11): 5 to 1,440 minutes; the server refuses anything else.
   { title: 'Payments', keys: ['payment_pending_timeout_minutes'] },
 ]
