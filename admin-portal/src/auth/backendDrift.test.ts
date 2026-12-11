@@ -52,11 +52,10 @@ describe('HOLDER_ROLES drift (capabilities.py)', () => {
     }
   })
 
-  it('grantableBy follows the capability table: GRANT_ANY all, GRANT_PROCTOR Proctor, others none', () => {
+  it('grantableBy follows the capability table: GRANT_ANY all, nobody else', () => {
     expect(grantableBy('ADMIN')).toEqual(['PROCTOR', 'SIDEQUEST_MANAGE', 'SIDEQUEST_REVIEW'])
-    expect(grantableBy('EVENT_COORDINATOR')).toEqual(['PROCTOR'])
-    expect(grantableBy('SIDEQUEST_MANAGER')).toEqual(['PROCTOR'])
-    for (const role of ['COIN_MANAGER', 'VOLUNTEER', 'VENDOR', 'PARTICIPANT'] as Role[]) expect(grantableBy(role)).toEqual([])
+    // Deliberate change, ED-C17 (SD-123): GRANT_PROCTOR is Admin only, so no other role grants anything.
+    for (const role of ['EVENT_COORDINATOR', 'SIDEQUEST_MANAGER', 'COIN_MANAGER', 'VOLUNTEER', 'VENDOR', 'PARTICIPANT'] as Role[]) expect(grantableBy(role)).toEqual([])
   })
 })
 

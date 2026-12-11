@@ -118,6 +118,20 @@ def _check_open(row: Settings, now) -> None:
         )
 
 
+def check_own_gender(applicant: Account, declared: str | None) -> None:
+    """The applicant's OWN recorded gender must equal the group gender they declare (FR-ACM-7), and this runs
+    BEFORE anyone named is looked at (security review H-1). Otherwise a mismatching declaration would turn the
+    specific gender refusal versus the generic `cannot_add` into an oracle for a named person's gender: with
+    this order, a mismatching declaration is refused the same way whoever is named."""
+    if declared is None:
+        return
+    own = genders.recorded_gender(applicant.pk)
+    if own is not None and own != declared:
+        raise coded(
+            ErrorCode.GENDER_MIX_NOT_ALLOWED, "gender", "An accommodation group must be single-gender."
+        )
+
+
 def _group_gender(applicant: Account, declared: str | None) -> str:
     if declared is not None:
         if not GenderOption.objects.filter(pk=declared, active=True).exists():
@@ -252,6 +266,9 @@ def submit(
     # R6: the limiter is consumed BEFORE the transaction (no Redis call under a lock). A refused or failed
     # submission stays counted: the limit bounds probing for who is named where.
     reservation = AttemptLimiter(ACCOMMODATION_SUBMISSIONS).reserve(applicant.pk)
+    check_own_gender(applicant, gender)  # H-1: before anyone named is resolved or checked
+    # M-1: every declaration is checked before anyone named is resolved
+    declarations = welfare.parse_all(welfare_raw, count=1 + len(others), applicant=applicant)
     resolved = _resolve(others)
     if len({a.pk for a, _ in resolved}) != len(resolved) or any(a.pk == applicant.pk for a, _ in resolved):
         raise invalid("others", "Each person may be named once, and you are already included.")
@@ -281,13 +298,13 @@ def submit(
             row = Settings.objects.get(pk=1)
             now = clock.instant()
             _check_open(row, now)
+            check_own_gender(me, gender)  # again under the locks: the profile may have changed meanwhile
             group_gender = _group_gender(me, gender)
             _check_eligibility(row, people)
             _check_dates(row, arrival, departure)
             total = row.charge_per_person_paise * len(people)
             if expected_total_paise != total:
                 raise conflict("expected_total_paise", "The price changed. Review the total and try again.")
-            declarations = welfare.parse_all(welfare_raw, [p.account for p in people])
             _check_people(people, group_gender)
             _check_capacity(row, len(people))
             application = _insert(

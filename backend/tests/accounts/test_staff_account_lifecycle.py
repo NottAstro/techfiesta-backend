@@ -382,13 +382,15 @@ def test_reinstatement_needs_a_reason_and_a_suspended_account():
 # --- Event Coordinator scope (OD-11, D-3) -------------------------------------------------------------------
 
 
-def test_an_event_coordinator_suspends_and_reinstates_volunteers_only():
+def test_an_event_coordinator_can_no_longer_suspend_reinstate_or_change_any_account():
+    # Deliberate change, ED-C16 (SD-122, supersedes OD-11): was "suspends and reinstates Volunteers only".
     coordinator = _signed_in(account(role=Role.EVENT_COORDINATOR))
     volunteer = account(role=Role.VOLUNTEER)
-    assert _suspend(coordinator, volunteer).status_code == 200
-    assert _reinstate(coordinator, volunteer).status_code == 200
-    assert _audits(volunteer, AuditAction.ACCOUNT_SUSPENDED).get().actor_role == Role.EVENT_COORDINATOR
+    suspended = account(role=Role.VOLUNTEER, state=AccountState.SUSPENDED)
+    refused(_suspend(coordinator, volunteer), 403, "FORBIDDEN")
+    refused(_reinstate(coordinator, suspended), 403, "FORBIDDEN")
     for target in [
+        volunteer,
         account(role=Role.COIN_MANAGER),
         account(role=Role.ADMIN),
         account(),
@@ -398,6 +400,11 @@ def test_an_event_coordinator_suspends_and_reinstates_volunteers_only():
         target.refresh_from_db()
         assert target.state == AccountState.ACTIVE
     refused(_role(coordinator, volunteer, Role.COIN_MANAGER), 403, "FORBIDDEN")
+    suspended.refresh_from_db()
+    assert suspended.state == AccountState.SUSPENDED
+    assert not AuditLog.objects.filter(
+        action__in=[AuditAction.ACCOUNT_SUSPENDED, AuditAction.ACCOUNT_REINSTATED]
+    ).exists()
 
 
 @pytest.mark.parametrize(
@@ -422,11 +429,12 @@ def test_a_role_change_ends_every_session_and_the_new_role_applies_on_the_next_s
     _, api = _admin()
     staff = account(role=Role.VOLUNTEER)
     session = _signed_in(staff)
-    refused(session.get("/api/admin/accounts"), 403, "FORBIDDEN")
+    refused(session.get("/api/admin/events"), 403, "FORBIDDEN")
     response = _role(api, staff, Role.EVENT_COORDINATOR, "Promoted for the festival")
     assert response.status_code == 200 and response.json()["account"]["role"] == Role.EVENT_COORDINATOR
     refused(session.get("/api/auth/me"), 401, "AUTHENTICATION_REQUIRED")  # the old session is gone
-    assert _signed_in(staff).get("/api/admin/accounts").status_code == 200  # the new role, fresh per request
+    # ED-C16 (SD-122): the probe is the events list (a Coordinator capability), not the accounts list.
+    assert _signed_in(staff).get("/api/admin/events").status_code == 200  # the new role, fresh per request
     entry = _audits(staff, AuditAction.ROLE_ASSIGNED).get()
     assert (entry.previous_status, entry.new_status, entry.reason) == (
         "VOLUNTEER",

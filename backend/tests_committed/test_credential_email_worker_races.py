@@ -414,18 +414,44 @@ def test_a_reissue_first_cancels_the_old_row_and_the_worker_skips_then_only_the_
 
 
 def _coordinator() -> int:
-    """A committed active Event Coordinator: it may create Volunteers, and it is not an Admin."""
+    """A committed active staff account that is not an Admin (the audit actor of the creation below)."""
     return new_staff(Role.EVENT_COORDINATOR, security_state=SecurityState.NONE)
 
 
 def _create_volunteer(email: str, actor_pk: int):
-    return lambda: (
-        staff_accounts.create_staff_account(
-            {"email": email, "name": "Volunteer Race", "role": Role.VOLUNTEER},
-            actor=_admin_actor(actor_pk),
-            source_address=None,
-        ).pk
-    )
+    """Deliberate change, ED-C16 (SD-122): a Coordinator may no longer create Volunteers through the service,
+    and no Admin exists while the first-Admin command runs. These races concern the shared email uniqueness
+    and the command's own records, so the creation runs the service's body (`create_account_with_setup_link`
+    in one transaction, the unique-email mapping included) with the non-Admin account as the audit actor."""
+
+    def run() -> int:
+        from django.db import IntegrityError
+
+        from apps.accounts.integrity import violated_fields
+        from apps.core.errors import ApiError, ErrorCode
+
+        try:
+            with transaction.atomic():
+                return staff_accounts.create_account_with_setup_link(
+                    email,
+                    "Volunteer Race",
+                    Role.VOLUNTEER,
+                    "",
+                    actor=_admin_actor(actor_pk),
+                    source_address=None,
+                    trigger="staff.created",
+                ).pk
+        except IntegrityError as exc:
+            if "email" not in violated_fields(exc):
+                raise
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                "The request is invalid.",
+                status=400,
+                errors={"email": EMAIL_TAKEN},
+            ) from exc
+
+    return run
 
 
 def _first_admin(email: str):

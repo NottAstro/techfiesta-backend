@@ -9,7 +9,13 @@ import json
 import pytest
 from django.core import mail
 
-from apps.accommodation.models import Application, Occupant, OccupantWelfare, ParticipantGender
+from apps.accommodation.models import (
+    Application,
+    Occupant,
+    OccupantWelfare,
+    ParticipantGender,
+    WelfareAccessNote,
+)
 from apps.audit.models import AuditLog
 from apps.notifications.models import EmailLog
 from tests.access.helpers import signed_in
@@ -23,6 +29,7 @@ from tests.accommodation.world import (
     record_gender,
     staff,
 )
+from tests.accounts.auth_api import account
 
 pytestmark = pytest.mark.django_db
 BASE = "/api/admin/accommodation/applications"
@@ -54,12 +61,12 @@ def test_the_list_filters_searches_and_reports_the_capacity():
         "state",
         "applicant",
         "occupant_count",
-        "gender",
         "total_paise",
         "created_at",
         "payment_state",
     }
-    assert row["gender"]["code"] == "TEST_G1" and row["payment_state"] == "NONE"
+    assert "gender" not in row and row["payment_state"] == "NONE"  # review M-2: no gender in a bulk list
+    assert "TEST_G" not in json.dumps(body)
     assert admin.get(BASE + "?state=PAID").json()["count"] == 1
     assert admin.get(BASE + f"?q={one.ref}").json()["count"] == 1
     assert admin.get(BASE + f"?q={a.unique_user_id}").json()["count"] == 1
@@ -236,11 +243,12 @@ def test_the_welfare_endpoint_is_the_only_reader_it_is_audited_and_never_cached(
     assert people[1]["medical"] == {"status": "DECLARED", "description": "Peanut allergy"}
     assert people[1]["emergency_contact"]["phone"] == "9988776655"
     record = AuditLog.objects.get(action="accommodation.welfare_viewed")
+    # review M-4: the audit row keeps ids and the purpose only; the note is stored apart, keyed by audit id
     assert record.target_id == row.ref and record.metadata == {
         "accounts": [applicant.pk, friend.pk],
         "purpose": "ACCOMMODATION_OPERATIONS",
-        "note": "Arrival check",
     }
+    assert WelfareAccessNote.objects.get(audit_id=record.audit_id).note == "Arrival check"
     assert "Peanut" not in json.dumps(record.metadata) and record.actor_id
     post(admin, f"{BASE}/{row.ref}/welfare", purpose)
     assert AuditLog.objects.filter(action="accommodation.welfare_viewed").count() == 2  # every read
@@ -295,7 +303,7 @@ def test_every_welfare_read_is_a_post_that_states_its_purpose_and_keeps_the_reas
         for bad in ({}, {"purpose": "CURIOSITY"}, {"purpose": ""}, {"purpose": None}):
             response = post(admin, url, {**base, **bad})
             assert response.status_code == 400 and "purpose" in response.json()["errors"], (url, bad)
-        assert "note" in post(admin, url, {**base, **PURPOSE, "note": "x" * 301}).json()["errors"]
+        assert "note" in post(admin, url, {**base, **PURPOSE, "note": "x" * 121}).json()["errors"]
         assert post(admin, url, {**base, **PURPOSE, "note": "a\x00b"}).status_code == 400
         assert post(admin, url, {**base, **PURPOSE, "extra": 1}).status_code == 400
     assert not AuditLog.objects.filter(
@@ -319,7 +327,8 @@ def test_the_emergency_lookup_returns_one_persons_current_declaration_and_audits
     assert friend.unique_user_id not in response.content.decode()
     record = AuditLog.objects.get(action="accommodation.welfare_viewed")
     assert record.participant_id == person.pk and record.metadata["purpose"] == "EMERGENCY"
-    assert record.metadata["note"] == "Fire drill" and "Epilepsy" not in json.dumps(record.metadata)
+    assert "note" not in record.metadata and "Epilepsy" not in json.dumps(record.metadata)
+    assert WelfareAccessNote.objects.get(audit_id=record.audit_id).note == "Fire drill"
     move(row, "EXPIRED")  # released: no longer a current declaration
     assert post(admin, LOOKUP, {"uid": person.unique_user_id, **PURPOSE}).json()["welfare"] == []
     assert post(admin, LOOKUP, {"uid": "TF26-ZZZZZZZZ", **PURPOSE}).status_code == 404
@@ -364,11 +373,11 @@ def test_a_disclosure_is_an_audit_only_note_with_no_sensitive_values():
     assert created.status_code == 201 and created["Cache-Control"] == "no-store"
     record = AuditLog.objects.get(action="accommodation.welfare_disclosed")
     assert record.participant_id == person.pk and record.actor_id
-    assert record.metadata == {
-        "purpose": "EMERGENCY",
-        "disclosed_to": "Hostel Warden, Block B",
-        "note": "Phoned the warden about a medical emergency",
-    }
+    assert record.metadata == {"purpose": "EMERGENCY", "disclosed_to": "Hostel Warden, Block B"}
+    assert (
+        WelfareAccessNote.objects.get(audit_id=record.audit_id).note
+        == "Phoned the warden about a medical emergency"
+    )
     for bad, field in (
         ({**body, "purpose": "FUN"}, "purpose"),
         ({**body, "disclosed_to": ""}, "disclosed_to"),
@@ -401,3 +410,51 @@ def test_only_an_admin_reaches_the_welfare_lookup_and_the_disclosure_note():
     assert not AuditLog.objects.filter(
         action__in=["accommodation.welfare_viewed", "accommodation.welfare_disclosed"]
     ).exists()
+
+
+def test_h2_every_welfare_read_shares_one_per_admin_limit_and_fails_closed(monkeypatch):
+    """Security review H-2: the per-application read and PR #4's per-record read use the same bucket as the
+    emergency lookup (30 in 15 minutes per Admin), and a limiter store that is down refuses (503)."""
+    from apps.accommodation import limits
+    from tests.accommodation.world import make_application as make
+    from tests.accommodation.world import post as send
+
+    monkeypatch.setattr(limits, "LIMIT", 3)
+    admin = signed_in(staff())
+    row = make(external())
+    person = row.applicant
+    hostel = f"/api/admin/accommodation/requests/{_hostel_request().pk}/welfare"
+    reads = (
+        lambda: send(admin, f"{BASE}/{row.ref}/welfare", PURPOSE),
+        lambda: send(admin, LOOKUP, {"uid": person.unique_user_id, **PURPOSE}),
+        lambda: send(admin, hostel, PURPOSE),
+    )
+    assert [call().status_code for call in reads] == [200, 200, 200]  # three reads, one bucket
+    for call in reads:
+        limited = call()
+        assert limited.status_code == 429 and "Retry-After" in limited
+    from apps.accounts.throttles import RateLimitStoreUnavailable
+
+    def down(self, key, timeout):
+        raise RateLimitStoreUnavailable
+
+    monkeypatch.setattr(limits.LookupLimiter, "_increment", down)
+    other = signed_in(staff())
+    assert send(other, f"{BASE}/{row.ref}/welfare", PURPOSE).status_code == 503
+    assert send(other, hostel, PURPOSE).status_code == 503
+    assert (
+        AuditLog.objects.filter(action="accommodation.welfare_viewed").count() == 3
+    )  # a refusal reads nothing
+
+
+def _hostel_request():
+    from apps.accommodation.models import HostelRequest
+    from tests.accommodation.world import open_requests
+
+    open_requests()
+    person = account(sap="70011117777")
+    from tests.accommodation.test_requests import body as request_body
+    from tests.accommodation.test_requests import put as request_put
+
+    assert request_put(signed_in(person), request_body()).status_code == 201
+    return HostelRequest.objects.get(account=person)

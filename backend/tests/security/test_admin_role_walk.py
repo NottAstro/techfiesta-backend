@@ -1,0 +1,194 @@
+# ruff: noqa: S101  (test assertions)
+"""A behavioural role walk of every Admin route (independent audit, HIGH; ED-C16, ED-C17; SD-122, SD-123).
+
+For every route under `/api/admin/` that the resolver returns, and every method its view handles, each of the
+seven roles signs in and sends the request (CSRF enforced, an empty JSON body). A role outside the route's
+expected set must get **403 FORBIDDEN**: the permission class refuses before anything is read or written. A
+role inside the set must not be refused that way (the view answers 200, 400 or 404 on this empty request).
+
+The expected sets are pinned in `EXPECTED` below, one entry per (URL name, method): Admin only for most
+routes, plus the scoped staff families the capability table names (`capabilities.py`: the coin ledger,
+vendors and inventory for the Coin Manager; the event routes for the
+Event Coordinator). A route added later has no entry
+and fails `test_every_admin_route_has_an_expected_role_set` until its access class is decided and written
+here. The sets agree with `capabilities.py` after ED-C16 (account routes Admin only) and ED-C17 (permission
+routes Admin only).
+"""
+
+from __future__ import annotations
+
+import pytest
+from django.urls import resolve
+
+from apps.accounts.models import Role
+from tests.accounts.auth_api import Api, account
+from tests.security.routes import walk
+
+pytestmark = pytest.mark.django_db
+URLCONF = "config.urls"
+DRF_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+
+ADMIN_ONLY = frozenset({Role.ADMIN})
+ADMIN_COIN = frozenset({Role.ADMIN, Role.COIN_MANAGER})  # the coin ledger, vendor reads and inventory
+ADMIN_EC = frozenset({Role.ADMIN, Role.EVENT_COORDINATOR})  # the event reads, schedule and staff routes
+
+# URL name -> method -> the roles the route permission admits.
+EXPECTED: dict[str, dict[str, frozenset[str]]] = {
+    "admin-config": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
+    "admin-campuses": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-campus": {"PATCH": ADMIN_ONLY},
+    "admin-event-categories": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-event-category": {"PATCH": ADMIN_ONLY},
+    "admin-coins-adjust": {"POST": ADMIN_COIN},
+    "admin-coins-adjustments": {"GET": ADMIN_COIN},
+    "admin-coins-adjustment-approve": {"POST": ADMIN_ONLY},
+    "admin-coins-adjustment-reject": {"POST": ADMIN_ONLY},
+    "admin-coins-adjustment-cancel": {"POST": ADMIN_COIN},
+    "admin-coins-reversals": {"GET": ADMIN_COIN, "POST": ADMIN_COIN},
+    "admin-coins-reversal-approve": {"POST": ADMIN_ONLY},
+    "admin-coins-reversal-reject": {"POST": ADMIN_ONLY},
+    "admin-coins-reversal-cancel": {"POST": ADMIN_COIN},
+    "admin-coins-participant": {"GET": ADMIN_COIN},
+    "admin-coins-participant-history": {"GET": ADMIN_COIN},
+    "admin-coins-entry": {"GET": ADMIN_COIN},
+    "admin-vendors": {"GET": ADMIN_COIN, "POST": ADMIN_ONLY},
+    "admin-vendor": {"GET": ADMIN_COIN, "PATCH": ADMIN_ONLY},
+    "admin-vendor-state": {"POST": ADMIN_ONLY},
+    "admin-vendor-qr-rotate": {"POST": ADMIN_ONLY},
+    "admin-inventory-items": {"GET": ADMIN_COIN, "POST": ADMIN_COIN},
+    "admin-inventory-item": {"GET": ADMIN_COIN, "PATCH": ADMIN_COIN},
+    "admin-inventory-item-vendors": {"PUT": ADMIN_ONLY},
+    "admin-inventory-item-adjustments": {"GET": ADMIN_COIN, "POST": ADMIN_COIN},
+    "admin-inventory-stock": {"GET": ADMIN_COIN},
+    "admin-exhibits": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-exhibit": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
+    "admin-exhibit-archive": {"POST": ADMIN_ONLY},
+    "admin-exhibit-restore": {"POST": ADMIN_ONLY},
+    "admin-events": {"GET": ADMIN_EC, "POST": ADMIN_ONLY},
+    "admin-event": {"GET": ADMIN_EC, "PATCH": ADMIN_ONLY},
+    "admin-event-schedule": {"PUT": ADMIN_EC},
+    "admin-event-transition": {"POST": ADMIN_ONLY},
+    "admin-event-archive": {"POST": ADMIN_ONLY},
+    "admin-event-restore": {"POST": ADMIN_ONLY},
+    "admin-event-blockers": {"GET": ADMIN_EC},
+    "admin-event-staff": {"GET": ADMIN_EC, "POST": ADMIN_EC},
+    "admin-event-staff-remove": {"POST": ADMIN_EC},
+    "admin-predictions-markets": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-predictions-market": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
+    "admin-predictions-market-open": {"POST": ADMIN_ONLY},
+    "admin-predictions-market-close": {"POST": ADMIN_ONLY},
+    "admin-predictions-market-settle": {"POST": ADMIN_ONLY},
+    "admin-predictions-market-void": {"POST": ADMIN_ONLY},
+    "admin-sponsor-tiers": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-sponsor-tier": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY, "DELETE": ADMIN_ONLY},
+    "admin-sponsors": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-sponsor": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY, "DELETE": ADMIN_ONLY},
+    "admin-sponsor-logo": {"PUT": ADMIN_ONLY, "DELETE": ADMIN_ONLY},
+    "admin-speakers": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-speaker": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY, "DELETE": ADMIN_ONLY},
+    "admin-speaker-photo": {"PUT": ADMIN_ONLY, "DELETE": ADMIN_ONLY},
+    "admin-faq-entries": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-faq-entry": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY, "DELETE": ADMIN_ONLY},
+    "admin-content-image": {"GET": ADMIN_ONLY},
+    "admin-accounts": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-account-lookup": {"GET": ADMIN_ONLY},
+    "admin-account-suspend": {"POST": ADMIN_ONLY},
+    "admin-account-reinstate": {"POST": ADMIN_ONLY},
+    "admin-account-role": {"POST": ADMIN_ONLY},
+    "admin-external-queue": {"GET": ADMIN_ONLY},
+    "admin-external-decision": {"POST": ADMIN_ONLY},
+    "admin-credential-setup": {"POST": ADMIN_ONLY},
+    "admin-force-password-reset": {"POST": ADMIN_ONLY},
+    "admin-id-document": {"GET": ADMIN_ONLY},
+    "admin-permission-grant": {"POST": ADMIN_ONLY},
+    "admin-permission-revoke": {"POST": ADMIN_ONLY},
+    "admin-account-grants": {"GET": ADMIN_ONLY},
+    "admin-audit": {"GET": ADMIN_ONLY},
+    "admin-audit-export": {"GET": ADMIN_ONLY},
+    "admin-email-templates": {"GET": ADMIN_ONLY},
+    "admin-email-template": {"GET": ADMIN_ONLY, "PUT": ADMIN_ONLY},
+    "admin-email-template-reset": {"POST": ADMIN_ONLY},
+    "admin-email-template-preview": {"POST": ADMIN_ONLY},
+    "admin-email-template-versions": {"GET": ADMIN_ONLY},
+    "admin-email-log": {"GET": ADMIN_ONLY},
+    "accommodation-requests": {"GET": ADMIN_ONLY},
+    "accommodation-summary": {"GET": ADMIN_ONLY},
+    "accommodation-decision": {"PATCH": ADMIN_ONLY},
+    # Deliberate change (4.13a, security review): every /api/admin/accommodation route of the booking and
+    # PR #4's audited per-record read is Admin only (MANAGE_ACCOMMODATION; no role, no named permission).
+    "accommodation-request-welfare": {"POST": ADMIN_ONLY},
+    "admin-accommodation-settings": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
+    "admin-accommodation-gender-options": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-accommodation-gender-option": {"PATCH": ADMIN_ONLY},
+    "admin-accommodation-applications": {"GET": ADMIN_ONLY},
+    "admin-accommodation-application": {"GET": ADMIN_ONLY},
+    "admin-accommodation-application-confirm": {"POST": ADMIN_ONLY},
+    "admin-accommodation-application-reject": {"POST": ADMIN_ONLY},
+    "admin-accommodation-application-welfare": {"POST": ADMIN_ONLY},
+    "admin-accommodation-welfare-lookup": {"POST": ADMIN_ONLY},
+    "admin-accommodation-welfare-disclosures": {"POST": ADMIN_ONLY},
+    "admin-accommodation-participant-gender": {"POST": ADMIN_ONLY},
+}
+
+
+def _admin_routes() -> dict[tuple[str, str], str]:
+    """(URL name, method) -> a concrete URL, for every handled method of every route under /api/admin/."""
+    found: dict[tuple[str, str], str] = {}
+    for route in walk(URLCONF):
+        if not route.url.startswith("/api/admin/"):
+            continue
+        name = resolve(route.url, urlconf=URLCONF).view_name
+        for method in DRF_METHODS:
+            if route.accepts(method):
+                found[(name, method)] = route.url
+    return found
+
+
+def test_every_admin_route_has_an_expected_role_set():
+    """A new /api/admin route with no entry fails here; so does a stale entry for a removed route."""
+    resolved = set(_admin_routes())
+    pinned = {(name, method) for name, methods in EXPECTED.items() for method in methods}
+    assert resolved - pinned == set(), f"routes with no expected role set: {sorted(resolved - pinned)}"
+    assert pinned - resolved == set(), f"expected entries with no route: {sorted(pinned - resolved)}"
+
+
+@pytest.mark.srs("FR-RBAC-1", "FR-RBAC-3a", scope="infrastructure")
+@pytest.mark.parametrize("role", Role.values)
+def test_every_role_is_refused_403_on_every_admin_route_outside_its_expected_set(role):
+    api = Api()
+    assert api.login(account(role=role).email).status_code == 200
+    wrong = []
+    for (name, method), url in sorted(_admin_routes().items()):
+        response = api.client.generic(
+            method, url, "{}", content_type="application/json", HTTP_X_CSRFTOKEN=api.token
+        )
+        body = response.json() if response["Content-Type"].startswith("application/json") else {}
+        refused = response.status_code == 403 and body.get("code") == "FORBIDDEN"
+        admitted = role in EXPECTED[name][method]
+        if admitted == refused:  # an admitted role refused, or a barred role let through
+            wrong.append(
+                (name, method, response.status_code, body.get("code"), "admitted" if admitted else "barred")
+            )
+    assert wrong == [], f"{role}: {wrong}"
+
+
+def test_no_role_but_the_admin_reaches_an_account_permission_or_audit_route():
+    """The ED-C16 and ED-C17 families, stated outright so that a loosened table entry cannot hide."""
+    for name in (
+        "admin-accounts",
+        "admin-account-lookup",
+        "admin-account-suspend",
+        "admin-account-reinstate",
+        "admin-account-role",
+        "admin-credential-setup",
+        "admin-force-password-reset",
+        "admin-external-queue",
+        "admin-external-decision",
+        "admin-id-document",
+        "admin-permission-grant",
+        "admin-permission-revoke",
+        "admin-account-grants",
+        "admin-audit",
+        "admin-audit-export",
+    ):
+        assert all(roles == ADMIN_ONLY for roles in EXPECTED[name].values()), name

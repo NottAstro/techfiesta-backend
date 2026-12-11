@@ -453,3 +453,67 @@ def test_the_submission_limit_fails_closed_with_retry_after():
         post(api, URL, submit_body(total=CHARGE - 100), key=new_key())  # a refused attempt still counts
     limited = post(api, URL, submit_body(), key=new_key())
     assert limited.status_code == 429 and "Retry-After" in limited
+
+
+@pytest.mark.srs("FR-ACM-7", "FR-ACM-9", scope="infrastructure")
+def test_h1_a_mismatching_own_gender_is_refused_the_same_way_whoever_is_named():
+    """Security review H-1: the applicant's own gender is checked before anyone named, so the answer to a
+    mismatching declaration cannot tell a probe whether a named person exists, is on an application or has a
+    gender that matches."""
+    attacker = external()
+    record_gender(attacker, "TEST_G2")
+    victim_matching, victim_other, taken = external(), external(), external()
+    record_gender(victim_matching, "TEST_G1")
+    record_gender(victim_other, "TEST_G2")
+    make_application(taken)
+    answers = []
+    for named in (
+        [identity_of(victim_matching)],
+        [identity_of(victim_other)],
+        [identity_of(taken)],
+        ["99999999999"],  # unknown
+        [],
+    ):
+        _api, response = submit(
+            attacker, named, gender="TEST_G1"
+        )  # the declaration mismatches the attacker's own
+        body = refused(response, 409, "GENDER_MIX_NOT_ALLOWED", "gender")
+        answers.append((response.status_code, body["code"], body["errors"]))
+    assert len({str(a) for a in answers}) == 1, answers  # one answer for every probe
+    assert Application.objects.count() == 1  # only the one planted for `taken`
+
+
+@pytest.mark.srs("FR-ACM-4", "NFR-PRIV-1", scope="infrastructure")
+def test_m1_a_named_persons_mobile_is_never_compared_and_welfare_is_checked_before_anyone_named():
+    """Security review M-1: the own-number rule applies to the applicant's row only, and a welfare error looks
+    the same whoever is named (the declarations are parsed before the named people are resolved)."""
+    applicant = external()
+    friend = external(mobile="9000000001")
+    api = signed_in(applicant)
+    # the friend's declaration uses the friend's own registered number: accepted, nothing is revealed
+    body = submit_body([identity_of(friend)])
+    body["others"][0]["welfare"]["emergency_contact"]["phone"] = "9000000001"
+    created = post(api, URL, body, key=new_key())
+    assert created.status_code == 201, created.content
+    # the applicant's OWN number is still refused on the applicant's row
+    own = external(mobile="9000000002")
+    bad = submit_body()
+    bad["applicant"]["welfare"]["emergency_contact"]["phone"] = "9000000002"
+    refused(
+        post(signed_in(own), URL, bad, key=new_key()),
+        400,
+        "VALIDATION_FAILED",
+        "welfare[0].emergency_contact.phone",
+    )
+    # a welfare error is the same whether the named person exists, is taken or is unknown
+    probe = external()
+    taken = external()
+    make_application(taken)
+    answers = []
+    for named in ([identity_of(external())], [identity_of(taken)], ["99999999999"]):
+        broken = submit_body(named)
+        broken["others"][0]["welfare"]["medical"] = {"status": "DECLARED", "description": ""}
+        response = post(signed_in(probe), URL, broken, key=new_key())
+        body = refused(response, 400, "VALIDATION_FAILED", "welfare[1].medical.description")
+        answers.append(str(body["errors"]))
+    assert len(set(answers)) == 1, answers

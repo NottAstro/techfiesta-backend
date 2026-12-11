@@ -135,6 +135,8 @@ def clean(data, account) -> dict:
     out["emergency_phone"] = phone
     check_in = _date(data.get("check_in"), "check_in", errors)
     check_out = _date(data.get("check_out"), "check_out", errors)
+    if check_in and check_in < timezone.localdate():
+        errors["check_in"] = "Check-in cannot be in the past."  # security review L-1
     if check_in and check_out:
         nights = (check_out - check_in).days
         if nights < 1:
@@ -266,7 +268,8 @@ class MyRequestView(APIView):
 def _filtered(params):
     rows = HostelRequest.objects.select_related("account", "account__campus", "decided_by")
     problems: dict[str, str] = {}
-    for field, choices in (("status", RequestStatus), ("gender", Gender), ("room_type", RoomType)):
+    # Security review M-2: there is no `gender` filter (a filtered list would reveal each row's gender).
+    for field, choices in (("status", RequestStatus), ("room_type", RoomType)):
         value = params.get(field, "")
         if value:
             if value not in choices.values:
@@ -311,24 +314,29 @@ class StaffWelfareView(APIView):
     permission_classes = [IsAuthenticated, CanManage]
 
     def post(self, request, pk: int):
-        from . import validation
+        from . import validation, welfare
+        from .limits import LookupLimiter
 
         data = validation.body_of(request, frozenset({"purpose", "note"}))
         purpose = validation.purpose(data.get("purpose"))
         note = validation.note(data.get("note"))
+        LookupLimiter().reserve(
+            request.user.pk
+        )  # review H-2: the same per-Admin bucket as every welfare read
         with transaction.atomic():
             row = HostelRequest.objects.select_related("account").filter(pk=pk).first()
             if row is None:
                 raise ApiError(ErrorCode.NOT_FOUND, "That hostel request no longer exists.", status=404)
-            audit.record(
+            entry = audit.record(
                 AuditAction.ACCOMMODATION_WELFARE_VIEWED,
                 actor=request.user,
                 participant=row.account,
                 target=("hostel_request", str(row.pk)),
                 correlation_id=audit.new_correlation_id(),
                 source_address=audit.client_address(request),
-                metadata={"accounts": [row.account_id], "purpose": purpose, "note": note},
+                metadata={"accounts": [row.account_id], "purpose": purpose},  # the note is kept apart (M-4)
             )
+            welfare.keep_note(entry, note)
             response = ok({"request": {"id": row.pk, **sensitive_payload(row)}})
         response["Cache-Control"] = "no-store"
         return response

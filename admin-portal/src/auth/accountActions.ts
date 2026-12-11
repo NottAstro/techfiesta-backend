@@ -17,9 +17,9 @@ export const STAFF_ROLES: readonly StaffRole[] = [
 
 const isStaff = (a: AccountSummary) => a.participant_type === 'STAFF'
 
-/** Whether the actor may manage this row at all: an Admin any account, an Event Coordinator Volunteers. */
-export function canManage(actor: Role, target: AccountSummary): boolean {
-  return actor === 'ADMIN' || (actor === 'EVENT_COORDINATOR' && target.role === 'VOLUNTEER')
+/** Whether the actor may manage this row at all: an Admin any account, nobody else (ED-C16, SD-122). */
+export function canManage(actor: Role, _target: AccountSummary): boolean {
+  return actor === 'ADMIN'
 }
 
 export function actionsFor(actor: Role, target: AccountSummary): AccountAction[] {
@@ -46,6 +46,5 @@ export function mechanismsFor(actor: Role, self = false): Mechanism[] {
 }
 
 export function creatableRoles(actor: Role): StaffRole[] {
-  if (actor === 'ADMIN') return [...STAFF_ROLES]
-  return actor === 'EVENT_COORDINATOR' ? ['VOLUNTEER'] : []
+  return actor === 'ADMIN' ? [...STAFF_ROLES] : [] // ED-C16 (SD-122): only an Admin creates accounts
 }

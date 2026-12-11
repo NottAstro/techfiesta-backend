@@ -388,6 +388,7 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     "accommodation.Application": {"ref": FIXED, "state": FIXED, "rejection_reason": FREE},
     "accommodation.Occupant": {"gender_code": FIXED, "identity_kind": FIXED},
     "accommodation.ApplicationPayment": {"target_type": FIXED},
+    "accommodation.WelfareAccessNote": {"note": FREE},  # review M-4: a short free-text reason
     "accommodation.OccupantWelfare": {
         "medical_status": FIXED,
         "medical_description": FREE,

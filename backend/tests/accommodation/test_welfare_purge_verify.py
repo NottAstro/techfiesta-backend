@@ -132,3 +132,29 @@ def test_the_command_fails_with_the_problems_listed():
     Occupant.objects.filter(application=row).update(released_at=row.created_at)
     with pytest.raises(CommandError):
         call_command("accommodation_verify", stdout=StringIO())
+
+
+@pytest.mark.srs("NFR-PRIV-3", scope="infrastructure")
+def test_m4_an_access_note_is_capped_kept_apart_from_the_audit_and_purged_with_the_retention():
+    """Security review M-4: a note is at most 120 characters, is not copied into the append-only audit, and is
+    deleted once the welfare retention has passed."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.accommodation.models import WelfareAccessNote
+    from tests.access.helpers import signed_in
+    from tests.accommodation.world import post, staff
+
+    admin = signed_in(staff())
+    row = make_application(external())
+    url = f"/api/admin/accommodation/applications/{row.ref}/welfare"
+    assert post(admin, url, {"purpose": "EMERGENCY", "note": "x" * 121}).status_code == 400
+    assert post(admin, url, {"purpose": "EMERGENCY", "note": "x" * 120}).status_code == 200
+    entry = AuditLog.objects.get(action="accommodation.welfare_viewed")
+    assert "note" not in entry.metadata and "x" * 20 not in str(entry.metadata)
+    assert post(admin, url, {"purpose": "EMERGENCY"}).status_code == 200  # no note: no note row
+    assert WelfareAccessNote.objects.count() == 1
+    WelfareAccessNote.objects.update(created_at=timezone.now() - timedelta(days=31))
+    welfare.purge_due(today=date(2027, 2, 12))  # nothing else is due yet
+    assert not WelfareAccessNote.objects.exists()

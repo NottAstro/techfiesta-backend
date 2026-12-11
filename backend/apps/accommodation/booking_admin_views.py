@@ -217,6 +217,7 @@ class WelfareView(APIView):
         data = validation.body_of(request, frozenset({"purpose", "note"}))
         purpose = validation.purpose(data.get("purpose"))
         note = validation.note(data.get("note"))
+        LookupLimiter().reserve(request.user.pk)  # review H-2: one shared per-Admin bucket, fails closed
         rows = welfare.read_for_admin(
             actor=request.user, ref=ref, purpose=purpose, note=note, correlation_id=audit.new_correlation_id()
         )

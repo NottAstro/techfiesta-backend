@@ -131,7 +131,6 @@ def admin_row(application: Application, *, payment_state: str) -> dict[str, Any]
         "state": application.state,
         "applicant": _person_ref(application.applicant),
         "occupant_count": application.occupant_count,
-        "gender": {"code": application.gender_id, "label": application.gender.label},
         "total_paise": application.total_paise,
         "arrival_date": application.arrival_date.isoformat(),
         "departure_date": application.departure_date.isoformat(),
@@ -181,6 +180,9 @@ def admin_detail(application: Application, *, review_required: bool) -> dict[str
         confirmed_by = application.confirmed_by.full_name if application.confirmed_by_id else "System"
     return {
         **row,
+        # Security review M-2: gender is never in a bulk list; only this per-record detail (and the audited
+        # welfare read) carries it.
+        "gender": {"code": application.gender_id, "label": application.gender.label},
         "people": [admin_person(o, sources) for o in occupants],
         "charge_per_person_paise": application.charge_per_person_paise,
         "nights": application.nights,

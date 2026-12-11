@@ -26,7 +26,8 @@ def staff(role: str) -> Account:
 
 
 def grant_body(target: Account, permission: str = "PROCTOR", **extra) -> dict:
-    return {"account_id": target.pk, "permission": permission, **extra}
+    # ED-C17 (SD-123): a grant carries a reason; the default keeps the older tests readable.
+    return {"account_id": target.pk, "permission": permission, "reason": "Needed for the event", **extra}
 
 
 def do_grant(api: Api, target: Account, permission: str = "PROCTOR", **extra):
@@ -34,7 +35,10 @@ def do_grant(api: Api, target: Account, permission: str = "PROCTOR", **extra):
 
 
 def do_revoke(api: Api, grant_id: int, **extra):
-    return api.post("/api/admin/permissions/revoke", {"grant_id": grant_id, **extra})
+    # ED-C17 (SD-123): a revocation carries a reason; pass `reason=...` to override the default.
+    return api.post(
+        "/api/admin/permissions/revoke", {"grant_id": grant_id, "reason": "No longer needed", **extra}
+    )
 
 
 def make_grant(holder: Account, by: Account, permission: str = "PROCTOR", **fields) -> PermissionGrant:

@@ -37,6 +37,8 @@ class AuditAction(StrEnum):
     # 4.15a retention (NFR-PRIV-3, SD-90, SD-92): written by the scheduled jobs, actor SYSTEM, no reason
     PENDING_CHANGES_DELETED = "identity.pending_changes_deleted"
     ID_DOCUMENTS_DELETED = "identity.id_documents_deleted"
+    # Audit finding 8 (2026-12-11): an Admin opened an applicant's ID document; ids only, no reason.
+    ID_DOCUMENT_VIEWED = "identity.id_document_viewed"
 
     # Access (FR-AUD-1 "Access")
     ROLE_ASSIGNED = "access.role_assigned"
@@ -160,6 +162,8 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.ACCOUNT_SUSPENDED,
         AuditAction.ACCOUNT_REINSTATED,  # OD-29
         AuditAction.ROLE_ASSIGNED,
+        AuditAction.PERMISSION_GRANTED,  # ED-C17 (SD-123): both carry a reason
+        AuditAction.PERMISSION_REVOKED,
         AuditAction.CONFIG_CHANGED,
         AuditAction.EVENT_STATE_CHANGED,  # 4.3, SD-106 (6): every lifecycle transition needs a reason
         AuditAction.EMAIL_TEMPLATE_CHANGED,  # 4.7a, ET-12: every template edit or reset needs a reason
