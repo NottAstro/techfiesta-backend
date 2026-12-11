@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import time
 
+from django.contrib.auth.models import AnonymousUser
 from django.http import FileResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -27,6 +28,7 @@ from apps.core.pagination import EnvelopePageNumberPagination
 from apps.core.responses import ok
 
 from . import selectors, storage, throttles
+from .middleware import ACCOUNT_STATE_REFUSALS
 from .models import Account, AccountState, OtpPurpose, ParticipantType, Role
 from .serializers import (
     AccountListFilterSerializer,
@@ -85,6 +87,36 @@ def _valid(serializer_class, request) -> dict:
     return serializer.validated_data
 
 
+def _state_refusal(account) -> ApiError:
+    """The account's own gate refusal (SD-26 text and code), as the gate middleware would answer it."""
+    code, message = ACCOUNT_STATE_REFUSALS[account.state]
+    return ApiError(code, message, status=403)
+
+
+def _bind_to_own_email(request, email: object) -> None:
+    """OD-37 (ED-01): a signed-in `PENDING_OTP` or `REJECTED` caller may use verify, resend and external
+    signup only for their own email. A mismatch counts nothing, audits nothing, stores nothing, and the
+    403 is the state's own gate refusal, so the answer never depends on whether the other email exists.
+    Callers run it before any limiter, service or file storage (after the serializer where that only
+    checks shape)."""
+    if not str(email or "").strip():
+        return  # nothing to compare: the serializer refuses a missing or blank email (400) before any lookup
+    account = request.user
+    if (
+        account.is_authenticated
+        and account.state in (AccountState.PENDING_OTP, AccountState.REJECTED)
+        and throttles.normalise(email) != throttles.normalise(account.email)
+    ):
+        raise _state_refusal(account)
+
+
+def _end_calling_session(request) -> None:
+    """Ends the calling session as the gate's `_end_session` does (flush, anonymous), not `logout()`."""
+    request._request.session.flush()
+    request._request.user = AnonymousUser()
+    request.user = AnonymousUser()
+
+
 @method_decorator(ensure_csrf_cookie, name="dispatch")
 class MeView(APIView):
     """`GET /api/auth/me` (FR-API-12): 401 with a fresh CSRF cookie when anonymous (I-3)."""
@@ -118,6 +150,10 @@ class OtpVerifyView(APIView):
         if purpose in PROFILE_PURPOSES:  # OD-28: confirms a profile change, for the signed-in account
             if not request.user.is_authenticated:
                 raise NotAuthenticated()
+            if request.user.state in ACCOUNT_STATE_REFUSALS:
+                # OD-37: a pending account reaches this route only to finish its signup. Refused before
+                # `check_otp`, so a profile purpose cannot burn the signup code (TD-07 cross-purpose).
+                raise _state_refusal(request.user)
             data = _valid(ProfileOtpVerifySerializer, request)
             account = profile_service.confirm_change(
                 request.user, data["purpose"], data["otp"], source_address=client_address(request)
@@ -126,9 +162,12 @@ class OtpVerifyView(APIView):
                 {"account": account_payload(account), "pending": profile_service.pending_changes(account)}
             )
         data = _valid(OtpVerifySerializer, request)
+        _bind_to_own_email(request, data["email"])
         account = signup_service.verify_signup_otp(
             data["email"], data["otp"], source_address=client_address(request)
         )
+        if request.user.is_authenticated:
+            _end_calling_session(request)  # OD-37: the client signs in again (I-11), NMIMS and external alike
         return ok({"account": {"state": account.state, "unique_user_id": account.unique_user_id}})
 
 
@@ -137,6 +176,7 @@ class OtpResendView(APIView):
 
     def post(self, request):
         data = _valid(OtpResendSerializer, request)
+        _bind_to_own_email(request, data["email"])
         signup_service.resend_signup_otp(data["email"], source_address=client_address(request))
         return ok({"message": RESEND_MESSAGE})
 
@@ -182,6 +222,10 @@ class SignupExternalView(APIView):
     parser_classes = [MultiPartParser]
 
     def post(self, request):
+        # OD-37 (ED-01): bound on the raw email BEFORE the limiter and the serializer. Unlike the verify and
+        # resend serializers, this one looks the email up and checks the reapplication password (counting and
+        # auditing a wrong one on that account), so binding after it would let a mismatch touch that account.
+        _bind_to_own_email(request, request.data.get("email") if hasattr(request.data, "get") else None)
         address = client_address(request) or "unknown"
         throttles.AttemptLimiter(throttles.SIGNUPS_PER_ADDRESS).consume(address).enforce()  # TB-54
         data = _valid(ExternalSignupSerializer, request)

@@ -17,6 +17,7 @@ from django.test import Client
 
 from apps.accounts.middleware import (
     ACCOUNT_STATE_ALLOWED_VIEWS,
+    ACCOUNT_STATE_EXTRA_VIEWS,
     PUBLIC_CONTENT_VIEWS,
     SECURITY_STATE_ALLOWED_VIEWS,
 )
@@ -343,11 +344,13 @@ def test_the_url_walk_covers_the_real_routes_on_their_own():
 def test_the_url_walk_holds_for_every_restricted_account_state(state, code):
     # 4.1 deliberate change (TD-38, plan 10.2 amendment): `GET`/`HEAD /api/fest` are answered for pending
     # states (SD-103 O-1); every other method on it is still refused with the state's code.
+    # 4.x deliberate change (OD-37 / ED-01, TD-38 pattern): the per-state extras (PENDING_OTP: verify and
+    # resend; REJECTED: external signup) are allowed in addition to the SD-26 names, per state only.
     client = _signed_in(_account(Role.PARTICIPANT, state=state))
     violations = gate_violations(
         GATE_URLS,
         client,
-        allowed=ACCOUNT_STATE_ALLOWED_VIEWS,
+        allowed=ACCOUNT_STATE_ALLOWED_VIEWS | ACCOUNT_STATE_EXTRA_VIEWS.get(state, frozenset()),
         refusal_code=code,
         status=403,
         open_reads=PUBLIC_CONTENT_VIEWS,

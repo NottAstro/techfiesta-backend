@@ -95,7 +95,7 @@ Catalogue = SRS §15.5 (47 codes) + TB-37 (4) + TB-67 (1) = 52. `backend/apps/co
 | `PASSWORD_MISMATCH` | `new_password` and `new_password_confirm` differ (`errors.new_password_confirm`) | reset/complete, password/setup |
 | `DUPLICATE_REGISTRATION`, `EVENT_FULL`, `CHECKOUT_BLOCKED`, `RESERVATION_EXPIRED`, `ORDER_ALREADY_PAID`, `REGISTRATION_CLOSED`, `ELIGIBILITY_FAILED`, `TEAM_SIZE_INVALID`, `MEMBER_NOT_FOUND`, `MEMBER_NOT_ACTIVE`, `MEMBER_ALREADY_ON_TEAM`, `TEAM_TYPE_MISMATCH`, `ROSTER_LOCKED`, `NOT_TEAM_LEADER`, `PAYMENT_REQUIRED`, `PAYMENT_NOT_CONFIRMED`, `INSUFFICIENT_COINS`, `COIN_SPENDING_CLOSED`, `OUT_OF_STOCK`, `VENDOR_SUSPENDED`, `ATTEMPT_LIMIT_REACHED`, `OUTSIDE_OPERATING_WINDOW`, `TERMINAL_MISMATCH`, `DUPLICATE_SUBMISSION`, `CHALLENGE_DEADLINE_PASSED`, `CHALLENGE_ALREADY_RESOLVED`, `MARKET_CLOSED`, `STAKE_LIMIT_EXCEEDED`, `ALREADY_ACCOMMODATED`, `GENDER_MIX_NOT_ALLOWED` | Reserved by SRS §15.5 (Phase 4+); no live endpoint returns them |
 
-## 4. Account states and client routing — LIVE (allowlists: OD-37 OPEN)
+## 4. Account states and client routing — LIVE (allowlists: OD-37 decided, ED-01 / TD-56)
 `GET /api/auth/me` returns the account (see 6.1). Route the user from `state` and `security_state`.
 
 | State | Meaning |
@@ -111,9 +111,9 @@ Catalogue = SRS §15.5 (47 codes) + TB-37 (4) + TB-67 (1) = 52. `backend/apps/co
 | `security_state = MUST_CHANGE_PASSWORD` | Change-password screen (`password/change`); then sign in again |
 | `security_state = FORCE_PASSWORD_RESET` | Reset flow (`password/reset/request`, `verify`, `complete`); **not** `password/change` (it is refused) |
 | `security_state = PENDING_PASSWORD_SETUP` | A session never persists in this state: `/me` and login return 401 `PASSWORD_SETUP_PENDING`. Tell the user to use the emailed setup link (`password/setup`) |
-| `state = PENDING_OTP` | Verify-email screen (see the OD-37 gap below) |
+| `state = PENDING_OTP` | Verify-email screen; a signed-in session may call `otp/verify` and `otp/resend` for its own email (4.1) |
 | `state = PENDING_APPROVAL` | "Awaiting approval" screen |
-| `state = REJECTED` | "Not approved" screen; the applicant may resubmit external signup with the same email and current password (see the OD-37 gap) |
+| `state = REJECTED` | "Not approved" screen; the applicant may resubmit external signup with the same email and current password (4.1) |
 | `state = SUSPENDED` | A suspended account holds no session: any session found is deleted and the call is refused `ACCOUNT_NOT_ACTIVE` (403) |
 | otherwise | Normal application |
 
@@ -130,10 +130,11 @@ Evaluated in this order on each request from a signed-in session (anonymous requ
 |---|---|
 | Restricted session (`MUST_CHANGE_PASSWORD`, `FORCE_PASSWORD_RESET`) — FR-RBAC-14p | `GET /auth/me`, `POST /auth/password/change`, `POST /auth/password/reset/request`, `.../verify`, `.../complete`, `POST /auth/logout` |
 | Pending state (`PENDING_OTP`, `PENDING_APPROVAL`, `REJECTED`) — OD-12, SD-26 | eight route names: the six above, plus `POST /auth/password/setup`, plus `PATCH /auth/profile` (the route now exists, 6.7; in these states it changes direct fields only, and only for the states the profile rules allow) |
+| Per-state extras (OD-37, ED-01) | `PENDING_OTP`: `POST /auth/otp/verify` and `POST /auth/otp/resend`. `REJECTED`: `POST /auth/signup/external` (reapplication). `PENDING_APPROVAL`: none. `auth-login` is on no list. A restricted security state keeps exactly its six routes (the security-state step runs first) |
 
 Two consequences clients must handle:
 - A caller **holding a restricted or pending session cookie** is gated on **every** route, including `login` and the signup/OTP endpoints. To sign in as someone else, call `POST /api/auth/logout` first.
-- **OPEN (OD-37, raised 2026-12-09, not changed):** the pending-state allowlist omits `otp/verify`, `otp/resend` and `signup/external`. A *signed-in* `PENDING_OTP` account therefore cannot verify or resend its signup code, and a *signed-in* `REJECTED` applicant cannot resubmit, until they log out. Until the owner decides, a client should complete OTP verification **before** signing in and call `logout` before a resubmission. (The signed-in `otp/verify` of 6.8 is for profile changes of an `ACTIVE` account; it does not change this gap.) Related, OPEN (OD-41, low, recorded as debt): an anonymous OTP verification that activates a `PENDING_OTP` account does not end that account's other pending sessions.
+- **Pending routes for a signed-in applicant (OD-37, decided 2026-12-11 under delegated authority, AI-recommended, pending owner review: ED-01, TD-56).** A signed-in `PENDING_OTP` caller may use `otp/verify` and `otp/resend`, and a signed-in `REJECTED` applicant may resubmit `signup/external`, **only for their own email** (compared normalised). Any other email gets that state's own gate refusal (403 `ACCOUNT_NOT_ACTIVE` or `APPROVAL_REJECTED`), the same whether or not the other email exists, and nothing is counted, audited or stored. `PENDING_APPROVAL` is refused on all three. A signed-in non-`ACTIVE` caller sending `purpose` `EMAIL_CHANGE` or `SAP_CHANGE` to `otp/verify` gets the state's refusal and the signup code is not spent. On a successful signup verification **the calling session ends** (cookie deleted, the next `/me` is 401), for NMIMS and external applicants alike; the response body is unchanged, so the client signs in again. A reapplication still needs the account's current password and is counted and audited like a login failure; a session never replaces the password. `login` stays refused for any signed-in pending or restricted session, so call `POST /api/auth/logout` first to sign in as someone else. Related, OPEN (OD-41, low, recorded as debt): an anonymous OTP verification that activates a `PENDING_OTP` account does not end that account's other pending sessions.
 
 ### 4.2 Public routes (committee ruling C-17; pinned by test)
 These are the only routes an anonymous caller may use. Every other route answers an anonymous caller 401 `AUTHENTICATION_REQUIRED`. The exception is the `/api` catch-all, which answers any unknown path 404 `NOT_FOUND`. The list is SRS §15.2 "Public" access plus the Phase 1 health check; the owner has not ratified it as a rule, it pins today's behaviour.
@@ -278,7 +279,9 @@ The same route as the signup verification (6.2); the explicit `purpose` selects 
 | Cooling-off lock after repeated wrong codes, or the per-address limit | 429 `RATE_LIMITED` with `Retry-After` |
 | Restricted or suspended account | 403 from the gate (4.1) |
 
-A pending-state account cannot reach this route at all (it is not on the pending-state allowlist, 4.1), which matches the rule that only `ACTIVE` accounts can hold a held change.
+A signed-in pending-state account that sends a profile `purpose` here is refused with its state's gate refusal before any code is checked (4.1, OD-37): only `ACTIVE` accounts can hold a held change, and the signup code is not spent.
+
+**Notice to the old address (OD-42, decided 2026-12-11 under delegated authority, AI-recommended, pending owner review: ED-02, TD-57).** When an `EMAIL_CHANGE` is confirmed, one plain email goes to the **previous** address (template `email_changed`): it gives the time of the change, says messages now go to the new address, and tells the reader to contact the organisers immediately if they did not make the change. It has no greeting or name, no link, no code and no part of either address. It is not sent for a taken value, a wrong, expired or superseded code, or a `SAP_CHANGE`. Audit records are unchanged.
 
 ## 7. Admin configuration — LIVE
 `GET /api/admin/config` and `PATCH /api/admin/config`. Access: **Admin only** (anonymous 401; any other role 403 `FORBIDDEN`).
