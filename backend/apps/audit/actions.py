@@ -97,6 +97,17 @@ class AuditAction(StrEnum):
     ACCOMMODATION_UPDATED = "accommodation.updated"
     ACCOMMODATION_WITHDRAWN = "accommodation.withdrawn"
     ACCOMMODATION_DECIDED = "accommodation.decided"
+    # Payments (FR-AUD-1 "Payment"; 4.5 PY-19, SD-88): ids, states and counts only, never a name, an email, a
+    # card or UPI value, a raw payload or a signature. `payments.webhook_rejected` is written by the system
+    # for an
+    # anonymous gateway caller (actor SYSTEM, source address recorded).
+    PAYMENT_INITIATED = "payments.initiated"
+    PAYMENT_STATE_CHANGED = "payments.state_changed"
+    PAYMENT_WEBHOOK_RECEIVED = "payments.webhook_received"
+    PAYMENT_WEBHOOK_REJECTED = "payments.webhook_rejected"
+    PAYMENT_RECEIPT_DECIDED = "payments.receipt_decided"  # a receipt that did not move a payment (late, ...)
+    PAYMENT_RECONCILIATION_RUN = "payments.reconciliation_run"
+    PAYMENT_RECONCILIATION_APPLIED = "payments.reconciliation_applied"  # an Admin applied a missed capture
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -129,5 +140,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.REDEMPTION_VENDOR_REINSTATED,
         AuditAction.REDEMPTION_QR_ROTATED,
         AuditAction.REDEMPTION_STOCK_ADJUSTED,
+        # 4.5 (OQ-P1 (a)): an Admin applying a missed capture states why.
+        AuditAction.PAYMENT_RECONCILIATION_APPLIED,
     }
 )

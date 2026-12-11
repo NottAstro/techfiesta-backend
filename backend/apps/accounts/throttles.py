@@ -59,6 +59,7 @@ class Scope:
     name: str
     limit_setting: str
     window_setting: str  # minutes
+    multiplier: int = 1  # 4.5 (review M-2): a global cap is a multiple of a per-address setting
 
 
 LOGIN_FAILURES_PER_ACCOUNT = Scope(
@@ -93,6 +94,23 @@ REDEMPTION_STARTS = Scope(
 )
 REDEMPTION_CODE_MISSES = Scope(
     "redeem-code-miss", "redemption_code_misses_per_stall", "redemption_limit_window_minutes"
+)
+
+# 4.5 (reviews M-2, H-3; plan PY-17): payment webhooks that fail verification are counted per address (an IPv6
+# address by its /64, `public_content.address_key`) and in total, so forged traffic cannot grow the audit log
+# without bound; beyond either limit a rejection is logged, answered 429 and not audited. Sized by the
+# login-failure settings: no new setting. A verified webhook never consults the store.
+WEBHOOK_REJECTIONS_PER_ADDRESS = Scope(
+    "webhook-address", "login_failures_per_ip", "login_failure_window_minutes"
+)
+WEBHOOK_REJECTIONS_GLOBAL = Scope(
+    "webhook-global", "login_failures_per_ip", "login_failure_window_minutes", multiplier=10
+)
+# 4.5 (review H-3): gateway order creations per payer. Each one is a call to the payment gateway, so a payer
+# who loops cannot run up gateway traffic; counted only when a gateway call is about to be made, and the
+# check fails closed (store unavailable: 503).
+PAYMENT_ORDERS_PER_ACCOUNT = Scope(
+    "payment-account", "login_failures_per_account", "login_failure_window_minutes"
 )
 
 
@@ -277,7 +295,7 @@ class AttemptLimiter:
 
     def _window(self, identifier: object) -> tuple[str, int, int, int]:
         row = current_settings()
-        limit = getattr(row, self.scope.limit_setting)
+        limit = getattr(row, self.scope.limit_setting) * self.scope.multiplier
         seconds = getattr(row, self.scope.window_setting) * 60
         now = self.clock()
         start = int(now // seconds) * seconds

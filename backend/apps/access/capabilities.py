@@ -54,6 +54,8 @@ class Capability(StrEnum):
     # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
     REQUEST_ACCOMMODATION = "REQUEST_ACCOMMODATION"
     MANAGE_ACCOMMODATION = "MANAGE_ACCOMMODATION"
+    # Slice 4.5 (plan section 8): a participant pays for their own order (SRS 15.4.2 payments; FR-PAY-1).
+    MAKE_PAYMENTS = "MAKE_PAYMENTS"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -85,6 +87,7 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.MANAGE_VENDORS: _ADMIN,
     Capability.REQUEST_ACCOMMODATION: frozenset({Role.PARTICIPANT}),
     Capability.MANAGE_ACCOMMODATION: _ADMIN,
+    Capability.MAKE_PAYMENTS: frozenset({Role.PARTICIPANT}),  # 4.5; staff are refused
 }
 
 

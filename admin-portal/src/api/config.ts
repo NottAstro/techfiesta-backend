@@ -34,6 +34,8 @@ export const SETTING_KEYS = [
   'redemption_starts_per_participant',
   'redemption_code_misses_per_stall',
   'redemption_limit_window_minutes',
+  // Slice 4.5 (plan PY-18): how long a started payment may stay unconfirmed (23 -> 24).
+  'payment_pending_timeout_minutes',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]

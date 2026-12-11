@@ -47,6 +47,7 @@ const LABELS: Record<SettingKey | 'coin_expiry_at' | 'manual_adjustment_approval
   redemption_starts_per_participant: 'Redemptions started per participant',
   redemption_code_misses_per_stall: 'Unknown codes per stall',
   redemption_limit_window_minutes: 'Redemption limit window (minutes)',
+  payment_pending_timeout_minutes: 'Payment pending timeout (minutes)',
   coin_expiry_at: 'Coin expiry',
   manual_adjustment_approval_threshold: 'Approval threshold (coins)',
 }
@@ -64,6 +65,8 @@ const GROUPS: Array<{ title: string; keys: SettingKey[] }> = [
   { title: 'Public site limits', keys: ['public_reads_per_ip', 'public_image_reads_per_ip', 'public_read_window_minutes'] },
   // Slice 4.12a: the redemption limits (FR-RDM; adoption H-2).
   { title: 'Redemption limits', keys: ['redemption_scans_per_participant', 'redemption_starts_per_participant', 'redemption_code_misses_per_stall', 'redemption_limit_window_minutes'] },
+  // Slice 4.5 (PY-18, FR-PAY-11): 5 to 1,440 minutes; the server refuses anything else.
+  { title: 'Payments', keys: ['payment_pending_timeout_minutes'] },
 ]
 
 const WHOLE_NUMBER = /^-?\d+$/

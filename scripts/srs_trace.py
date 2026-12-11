@@ -669,6 +669,17 @@ HELD_PARTIAL: dict[str, str] = {
         "workflow; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that "
         "must each go through it before the requirement is Tested."
     ),
+    "FR-PAY-7": (
+        "4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one "
+        "transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or "
+        "registrations' are consumer effects: 4.6b (confirmations, registrations) and 4.11a (coins) must each "
+        "re-prove them."
+    ),
+    "FR-PAY-11": (
+        "4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at "
+        "infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, "
+        "proven per slice by the payable contract suite (4.6b for registration orders, 4.11a, 4.13)."
+    ),
     "FR-LDG-17": (
         "4.4b review M-3: a Coin Manager's reversal is held for an Admin and a direct reversal is refused "
         "(AT-PAY-16), proven for the 4.4b paths; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up "

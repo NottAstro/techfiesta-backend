@@ -56,6 +56,9 @@ ANONYMOUS_OPEN = {
     ("auth-password-reset-verify", "POST"),
     ("auth-password-reset-complete", "POST"),
     ("auth-password-setup", "POST"),
+    # Deliberate change (4.5 plan section 12.2, PY-14): the gateway webhook (SRS 15.4.2) answers an anonymous
+    # POST (400 when unverified). It creates no Account: it writes payment receipts and audit rows only.
+    ("payments-webhook", "POST"),
 }
 CLOSED = (401, 403, 404, 405)  # for a path that resolves to nothing (a guessed path)
 CATCH_ALL = "api-not-found"  # the one route allowed to answer 404: every unrouted /api path lands on it
@@ -718,6 +721,13 @@ KNOWN_CREATION_CALLS = {
         "StockMovement.objects.create",
     },
     "redemption/services/stalls.py": {"Vendor.objects.create"},
+    # Slice 4.5 (deliberate addition, plan section 12.2, TD-38 pattern): initiation is the only writer of
+    # payments, `state.write_history` the only writer of history rows, and the Idempotency-Key record has one
+    # writer. No Account is made. (A webhook receipt and the reconciliation receipt are raw `INSERT ... ON
+    # CONFLICT` SQL, not creation-shaped calls.)
+    "payments/initiation.py": {"Payment.objects.create"},
+    "payments/state.py": {"PaymentHistory.objects.create"},
+    "idempotency/records.py": {"IdempotencyRecord.objects.create"},
     "notifications/service.py": {"EmailLog.objects.create"},
     # Slice 4.7a (deliberate addition, plan §12.1, TD-38 pattern): the one writer of template versions. It
     # creates a version row; no Account is made.

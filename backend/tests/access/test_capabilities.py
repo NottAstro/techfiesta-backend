@@ -54,6 +54,9 @@ SRS_2_4 = {
     # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
     Capability.REQUEST_ACCOMMODATION: {PART},
     Capability.MANAGE_ACCOMMODATION: {ADMIN},
+    # Deliberate change (4.5 plan section 12.2, section 8): a participant pays for their own order; staff
+    # never.
+    Capability.MAKE_PAYMENTS: {PART},
 }
 
 

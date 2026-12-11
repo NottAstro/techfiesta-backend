@@ -138,7 +138,8 @@ def test_current_settings_returns_the_single_versioned_row_with_the_tb54_values(
     assert {field: getattr(current, field) for field in SETTING_FIELDS} == TB54
     # Deliberate change (4.4a plan §12.2, LG-13): 22 -> 23, the redemption hold expiry joins the integers.
     # Deliberate change (4.12a plan §13.2, RD-15): 23 -> 27, the four redemption limits join the integers.
-    assert len(SETTING_FIELDS) == 27
+    # Deliberate change (4.5 plan section 12.2, PY-18): + the payment pending timeout, 27 -> 28.
+    assert len(SETTING_FIELDS) == 28
 
 
 def test_current_settings_reads_the_database_every_time():
