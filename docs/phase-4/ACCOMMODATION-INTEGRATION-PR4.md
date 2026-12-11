@@ -24,9 +24,9 @@
    - `HostelRequest`, its API, its site page and its Admin tab stay exactly as written.
    - The 4.13 settings, gender list, preference, paid applications and their screens are added beside them.
 3. **One shared capability, `MANAGE_ACCOMMODATION`** (both already use the name), and one Accommodation section in the Admin Portal. "Hostel requests" (PR #4) and "Applications", "Settings" and "Gender options" (4.13) are sub-pages. No duplicate navigation item.
-4. **No two live intake flows at once:** an Admin setting chooses the participant intake.
-   - `REQUESTS` (PR #4's free hostel request) is the **default**, because it is the working, deployed-ready flow.
-   - `BOOKING` (4.13's paid SRS booking) is enabled only when the owner decides.
+4. **No two live intake flows at once:** an Admin setting chooses the participant intake (`CLOSED`, `REQUESTS` or `BOOKING`).
+   - **Default `CLOSED`** (ED-34, owner ACC-1 on 11 December 16:44). The owner's intended flow is the paid `BOOKING`, and no mode launches without approval (ED-C15).
+   - `REQUESTS` (PR #4's free hostel request) is preserved and selectable. It is not the approved participant experience.
    - The participant API answers only the active mode. The other mode's records stay readable by Admin.
 5. **Gender.**
    - Until the owner supplies the values (ED-C5), the 4.13 gender list is seeded with nothing.
@@ -39,10 +39,23 @@
 
 ## 3. Owner decisions (Category C)
 
-- **ACC-1: paid booking or free requests** for TechFiesta'27 accommodation. The SRS (FR-ACM-14/15) and the owner's own directive of 11 December 13:00 say paid. PR #4 says free requests. Built as a switch, default `REQUESTS`.
-- **ACC-2:** PR #4 collects **medical, accessibility and emergency-contact** data. This is health and third-party personal data that the draft privacy notice does not cover (ED-C12). Recommendation: either update the privacy notice and the retention rules (SD-94) before go-live, or make those fields optional and not stored.
-- **ACC-3: gender values** (ED-C5). PR #4 assumes two values.
-- **ACC-4: which public site is canonical:** `frontend/` in this repository (PR #4, Team A lineage) or the `leo-leo-691/techfiesta-ui` fork (the Team B integration: live catalogue, campus "Other", consent links, the privacy page). Today they have diverged.
+- **ACC-1 — DECIDED by the owner (11 December 16:44):** the intended workflow is the **paid booking**. Both flows are built behind `intake_mode`, which defaults to `CLOSED`. Opening needs approval (ED-34, ED-C15).
+- **ACC-2 — DECIDED by the owner (11 December 16:44):** **medical information, accessibility requirements and an emergency contact are REQUIRED** in the booking. Built per ED-33:
+  - structured, required, per occupant;
+  - a separate purgeable table, Admin-only, with every read audited;
+  - a purpose disclosure on the form and configurable retention.
+
+  **Still pending:** the institutional privacy approval and the retention period (ED-C14). BOOKING cannot open without them.
+- **ACC-3 — DECIDED by the owner (11 December 16:44):** gender is **mandatory**, from the Admin-maintained list. The booking flow does not hard-code values. The institution still supplies the list (ED-C5); until then BOOKING cannot open. PR #4's `MALE`/`FEMALE` stays in its own flow, and harmonising it is a follow-up.
+- **ACC-4: which public site is canonical** (Category C, because it is a repository ownership decision). Compared on 11 December 16:50:
+  - **The fork `leo-leo-691/techfiesta-ui` @ `5dc19fa`:**
+    - The **deployed** site (`deploy-gcp/deploy.sh` `FRONTEND_SHA`).
+    - Has the live catalogue (`catalogue.js`), the terms and privacy page with consent links (`NOTICE_VERSION` matches the backend's `CONSENT_NOTICE_VERSION`), and campus "Other" (`campusOther`, SD-119). Its `auth.js` is 207 lines against 178.
+    - No accommodation page.
+  - **In-repo `frontend/` (PR #4):** the same 13 pages, but **without** those four integrations, so its signup would fail the backend's consent and campus contract. It has Jay's `Accommodation.jsx`.
+  - **Recommendation:** the fork is canonical.
+    - Port Jay's `Accommodation.jsx` into the fork with attribution in the commit message, extended to the BOOKING flow and the ED-33 fields.
+    - Leave `frontend/` in this repository unchanged until the owner decides whether to retire it. Nothing is deleted.
 
 ## 3a. File-level collision map (checked 11 December, 16:30, on `a373f4f` and the uncommitted 4.13 worktrees)
 

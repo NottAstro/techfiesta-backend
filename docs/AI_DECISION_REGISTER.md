@@ -150,7 +150,7 @@ Both evaluations agreed on direction for every row below. Where they differed, t
 | ED-C2 (OD-19 late capture) | A late accommodation capture: FR-ACM-18 forbids refunds "inside and outside the system", but SD-120 B3 sends late captures to refunds outside the system | Decide which rule wins for accommodation. Interim: listed for Admin follow-up, never auto-confirmed | Money taken with no place | Listed only |
 | ED-C3 (O-7 refunds) | Refunds when the organisers cancel an event (FR-REG-34 says no refunds) | A legal and consumer-protection call. Build no refund path until decided | Participants of a cancelled paid event | Cancellation mechanics (ED-10) built without refunds |
 | ED-C4 (after OD-42) | How an Admin restores an account's email after a takeover (identity checks) | Institutional identity-verification policy, then an Admin-only, audited restore route | Recovery after a takeover is manual and outside the system | Suspension already ends sessions and revokes credentials (SD-80) |
-| ED-C5 (OD-15) | Gender option values for accommodation | The hostel office's list | Accommodation cannot open | An Admin-maintained `GenderOption` list; opening refuses while it is empty |
+| ED-C5 (OD-15) | Gender option **values** for accommodation. **Owner decided 11 December 16:44 (ACC-3): gender is mandatory**, from the Admin-maintained list; only the values wait | The hostel office's list | Accommodation cannot open | An Admin-maintained `GenderOption` list; opening refuses while it is empty |
 | ED-C6 (OD-06) | What a "campaign or coin group" is for scoped expiry | If it means a set of participants: Admin-only cohorts defined by stored attributes (participant type, campus), never named lists; reason and dry run required | AT-TOP-11f stays Partial | Global expiry policy only (no groups) until decided |
 | ED-C7 (OD-21) | The SideQuest typing platform | Choose before the festival and supply a real export for a dry run (§18.3) | The importer is tested only on synthetic files | A vendor-neutral importer around the FR-SQ-30 fields |
 | ED-C8 (OD-02, OD-03, OD-04, OD-22) | Production email provider, file storage, domain layout and hosting (procurement) | OD-02: a transactional provider with DKIM, SPF and DMARC; check outbound SMTP blocking. OD-03: an encrypted block volume. OD-04: one institution-owned domain, with a CORS allow-list and the CSRF cookie domain. OD-22: a Droplet with managed PostgreSQL 17, the TB-50 roles tested | Go-live (Phase 7) | All are environment settings |
@@ -187,7 +187,7 @@ Full design: `docs/phase-4/4.13-ACCOMMODATION-PRODUCT-DESIGN.md`. SRS §12 gover
 | ID | Decision needed | Recommendation | Interim (built) |
 |---|---|---|---|
 | ED-C11 | Refunds for accommodation (the directive lists refund states) | Keep the SRS: no refunds (FR-ACM-18, 19, 19a). If refunds are wanted, change the SRS first | No refund path, state or wording anywhere |
-| ED-C12 | Extra booking fields: special requirements, emergency contact, room or occupancy preference (not in FR-ACM-13) | If wanted: one optional "notes for the warden" (300 characters), after updating the privacy notice | Not collected (data minimisation, NFR-PRIV) |
+| ED-C12 | Extra booking fields: special requirements, emergency contact, room or occupancy preference (not in FR-ACM-13) | **Owner decided 11 December 16:44 (ACC-2): medical information, accessibility requirements and an emergency contact are REQUIRED. Room or occupancy preference: not requested** | Built per ED-33. The institutional privacy approval and retention period remain Category C (ED-C14) |
 | ED-C13 | A separate accommodation-management permission, so that not every Admin has it | If wanted: a grantable `ACCOMMODATION_MANAGE` held by named Admins (a change to the owner-ratified catalogue, SD-101 (2)) | Admin role, as SRS §2.4 states |
 
 ### ED-32 — Gender declared for someone else (4.13a review H-1 and its owner question)
@@ -211,3 +211,48 @@ Full design: `docs/phase-4/4.13-ACCOMMODATION-PRODUCT-DESIGN.md`. SRS §12 gover
 - **Unblocks** 4.13a1.
 - **Implementation:** `wip/4.13-accommodation`.
 - **Evidence:** at integration.
+
+### ED-33 — Required welfare information in a paid booking (owner ACC-2, 11 December 16:44)
+
+- **Owner requirement.** Gender, medical information, accessibility requirements and an emergency contact are required in accommodation registration. They must not be removed, omitted or made optional.
+- **Decision (Class B, the shape; the requirement itself is the owner's).**
+  - **One declaration per occupant**, all four parts required:
+    - **Medical:** `NONE` or `DECLARED`. `DECLARED` requires a description (1–500 characters).
+    - **Accessibility:** `NONE` or `DECLARED`, same rule.
+    - **Emergency contact:**
+      - name (2–100 characters);
+      - relationship (1–50 characters);
+      - number: Indian mobile `^[6-9][0-9]{9}$` after removing spaces and an optional `+91`.
+    - The contact must differ from the occupant's own registered mobile, so the participant cannot be their own contact.
+  - **Who enters it:** the applicant enters every occupant's declaration at submission and must tick an attestation that each named person agreed to share it, for accommodation and safety only.
+    - Each occupant can view and correct their own declaration from My Accommodation until the stay ends; corrections are audited.
+    - This keeps the provisional hold (FR-ACM-12d) workable.
+    - The alternative, each occupant declaring before payment can start, would let one absent friend block the whole group past the hold.
+  - **Storage:** a separate table, `OccupantWelfare`, linked to the occupant row. It is **never** written to the profile, and **never** stored in an append-only table, so it can be purged (review M-8).
+  - **Access** (least privilege):
+    - Only `MANAGE_ACCOMMODATION` (Admin), through one dedicated detail endpoint. **Every read is audited** (`accommodation.welfare_viewed`, ids only).
+    - It is not included in any list endpoint, email, log line or audit metadata.
+    - The participant sees only their own declaration.
+  - **Purpose disclosure:** shown on the form before submission and versioned with the accepted terms.
+  - **Retention:** an Admin setting gives the days after the covered period's end. A purge job then deletes the welfare rows and records one audit row per application.
+  - **Launch gate (fail-closed):** BOOKING intake cannot open while either of these is empty:
+    - the institutional privacy-approval reference (an Admin setting, free text, for example the approval memo number);
+    - the retention period.
+- **Not claimed:** access controls do not make the collection legally compliant. The institution's approval (ED-C14) is required before launch, and the gate enforces it.
+- **Jay's PR #4 free-request flow** already stores medical, accessibility and emergency text on `HostelRequest`. It is kept unchanged, and its records stay Admin-only. Harmonising it with ED-33 (structured fields, purge) is a recorded follow-up.
+- **Class B: AI-RECOMMENDED — PENDING OWNER REVIEW** (the shape). The requirement is the owner's (ACC-2).
+
+### ED-34 — Intake mode (owner ACC-1, 11 December 16:44)
+
+- **Owner position.** The intended TechFiesta workflow is the **paid booking**. The free request flow must not be treated as the approved participant experience, and no unapproved intake mode may launch.
+- **Decision.**
+  - An Admin setting `intake_mode` takes `CLOSED`, `REQUESTS` or `BOOKING`, and **defaults to `CLOSED`**. This replaces the earlier `REQUESTS` default.
+  - Changing it takes a reason and is audited.
+  - `BOOKING` additionally requires the ED-C5 values, the institutional settings (charge, nights, window, capacity) and the ED-33 launch gate.
+  - The participant API answers only in the active mode, and each mode's participant capability still applies. Both modes' records stay readable by Admin.
+- **Class A** (the mechanism). Opening either mode is an Admin action that needs the owner's approval: ED-C15.
+
+| ID | Decision needed | Interim (built) |
+|---|---|---|
+| ED-C14 | Institutional privacy approval and the retention period for accommodation welfare data (ED-33) | BOOKING cannot open until an Admin records both |
+| ED-C15 | Approval to open accommodation intake (the owner intends BOOKING) | `intake_mode` defaults to `CLOSED` |
