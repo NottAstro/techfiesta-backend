@@ -312,3 +312,16 @@ Full design: `docs/phase-4/4.13-ACCOMMODATION-PRODUCT-DESIGN.md`. SRS §12 gover
 | ID | Decision needed | Recommendation | Interim |
 |---|---|---|---|
 | ED-C19 | Team confirmation rule (4.6c1 review H-1). The plan's B-1 lets the system confirm a "ready" team and then stops the leader changing a CONFIRMED team before roster lock. FR-TEAM-41 lets a leader change the team until lock, and FR-TEAM-43 says every pending registration becomes VOID at lock. B-1 is a business-rule deviation, not a technical reading | Keep the SRS: a team stays changeable until roster lock, and anything not complete at lock becomes VOID. Do not add an early "confirmed and frozen" state unless the owner wants one | 4.6c1 is not started. The answer is needed before its CP-3 |
+
+### ED-36 — Retention of accommodation gender and welfare-access notes (security review M-3, M-4; 11 December)
+- **Gender:**
+  - Gender is booking data (FR-ACM-6/7), not ED-33 welfare data. Its retention follows the institutional retention decision (ED-C14).
+  - It is kept until then; the append-only booking triggers are not weakened.
+  - PR #4's hostel-request purge now also clears `HostelRequest.gender`.
+  - `decision_note` is kept as a staff reason.
+- **Welfare-access notes:**
+  - The free-text note on every welfare read, lookup and disclosure is capped at 120 characters, and the UI warns "Do not enter health details".
+  - Notes are stored only in the purgeable `accommodation_welfareaccessnote` table, keyed by the audit row's `audit_id`, and deleted after the welfare retention period.
+  - Audit rows keep ids and the purpose only.
+- **Class B: AI-RECOMMENDED — PENDING OWNER REVIEW.**
+- **Implemented:** `wip/4.13-accommodation`, commits `2fdff36` and `cd1c3fd`; verified at `f1795bd` (main 5475 passed, 1 not applicable; race 261/261; walk with every migration round trip).
