@@ -495,3 +495,14 @@ button:disabled { background: var(--color-surface-2); border-color: var(--color-
 .login-brand { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); font-family: var(--font-display); font-weight: 700; color: var(--color-muted); }
 #root > main h1 { font-size: 2rem; }
 #root > main h1 + p { color: var(--color-muted); }
+
+/* Hostel requests: the totals strip and the request detail list */
+.stay-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--space-2); margin: 0 0 var(--space-4); }
+.stay-summary > div { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: var(--radius); padding: var(--space-3); }
+.stay-summary dt { color: var(--color-muted); font-size: 0.8125rem; }
+.stay-summary dd { margin: var(--space-1) 0 0; font-family: var(--font-display); font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.stay-detail { display: grid; gap: var(--space-2); margin: 0 0 var(--space-4); }
+.stay-detail > div { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr); gap: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-line); }
+.stay-detail dt { color: var(--color-muted); }
+.stay-detail dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 40rem) { .stay-detail > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); } }

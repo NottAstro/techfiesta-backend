@@ -75,6 +75,12 @@ class AuditAction(StrEnum):
     COINS_REVERSAL_REJECTED = "coins.reversal_rejected"
     COINS_REVERSAL_CANCELLED = "coins.reversal_cancelled"
 
+    # Hostel accommodation requests
+    ACCOMMODATION_REQUESTED = "accommodation.requested"
+    ACCOMMODATION_UPDATED = "accommodation.updated"
+    ACCOMMODATION_WITHDRAWN = "accommodation.withdrawn"
+    ACCOMMODATION_DECIDED = "accommodation.decided"
+
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
     CORRECTION = "audit.correction"

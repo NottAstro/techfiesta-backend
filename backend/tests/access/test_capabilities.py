@@ -46,6 +46,9 @@ SRS_2_4 = {
     Capability.VIEW_COIN_LEDGER: {ADMIN, COIN},  # "View any participant's coin history"
     Capability.ADJUST_COINS: {ADMIN, COIN},  # "Manual credit", "Manual debit", the request half of `A`
     Capability.APPROVE_COIN_ADJUSTMENTS: {ADMIN},  # the approval half of the two `A` rows
+    # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
+    Capability.REQUEST_ACCOMMODATION: {PART},
+    Capability.MANAGE_ACCOMMODATION: {ADMIN},
 }
 
 
