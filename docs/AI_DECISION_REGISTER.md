@@ -308,3 +308,7 @@ Full design: `docs/phase-4/4.13-ACCOMMODATION-PRODUCT-DESIGN.md`. SRS §12 gover
 - SideQuest Managers keep their own SideQuest operational workflows (none are built yet).
 - Supersedes the FR-RBAC-8 delegation (OD-31, committee C-1..C-8) as SD-123 (branch `wip/admin-access-policy`).
 - The CADO log's offline-emergency-copy question, provisionally numbered ED-C17 there, is renumbered **ED-C18**: whether any offline copy of welfare data is allowed (default: no).
+
+| ID | Decision needed | Recommendation | Interim |
+|---|---|---|---|
+| ED-C19 | Team confirmation rule (4.6c1 review H-1). The plan's B-1 lets the system confirm a "ready" team and then stops the leader changing a CONFIRMED team before roster lock. FR-TEAM-41 lets a leader change the team until lock, and FR-TEAM-43 says every pending registration becomes VOID at lock. B-1 is a business-rule deviation, not a technical reading | Keep the SRS: a team stays changeable until roster lock, and anything not complete at lock becomes VOID. Do not add an early "confirmed and frozen" state unless the owner wants one | 4.6c1 is not started. The answer is needed before its CP-3 |
