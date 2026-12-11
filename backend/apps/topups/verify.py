@@ -10,11 +10,12 @@ that each linked payment targets this top-up with type TOPUP. What remains is ch
 2. a CREDITED top-up has exactly one `TOPUP_CREDIT` with its key and source, and exactly one SUCCESS payment
    linked with `applied_outcome = APPLIED`, the same payer and the same amount;
 3. a SUCCESS payment that was not applied (apart from the defensive TOPUP_NOT_AWAITING, check 7) belongs to a
-   top-up closed `UNFULFILLED(SPENDING_CLOSED)` and carries `NOT_APPLIED` with `COIN_SPENDING_CLOSED`; no other
-   top-up has a SUCCESS payment but a CREDITED one (check 2). The converse is deliberately one-way: since the
-   adoption's H-1 the expiry job also closes top-ups `SPENDING_CLOSED` whose payment never succeeded;
+   top-up closed `UNFULFILLED(SPENDING_CLOSED)` and carries `NOT_APPLIED` with `COIN_SPENDING_CLOSED`; no
+   other top-up has a SUCCESS payment but a CREDITED one (check 2). The converse is deliberately one-way:
+   since the adoption's H-1 the expiry job also closes top-ups `SPENDING_CLOSED` whose payment never
+   succeeded;
 4. every `TOPUP_CREDIT` in the ledger belongs to exactly one CREDITED top-up (the converse of TU-19);
-5. every CREDITED top-up has a confirmation email row of the template `topup_confirmed` for the payer's account;
+5. every CREDITED top-up has a `topup_confirmed` confirmation email row for the payer's account;
 6. (a warning, `warnings()`, not a failure) no AWAITING_PAYMENT top-up is more than 10 minutes past its
    `expires_at`: the expiry job is not keeping up;
 7. no linked payment was recorded `NotApplied("TOPUP_NOT_AWAITING")` (the handler's defensive branch);
@@ -81,7 +82,7 @@ def problems() -> list[str]:
             f"top-up {ref}: CREDITED without exactly one credit entry and one APPLIED SUCCESS payment"
             for (ref,) in cursor.fetchall()
         ]
-        # 3. a SUCCESS payment not applied (but TOPUP_NOT_AWAITING, check 7) belongs to a SPENDING_CLOSED top-up
+        # 3. a SUCCESS payment not applied (but TOPUP_NOT_AWAITING, check 7): a SPENDING_CLOSED top-up
         cursor.execute(
             """
             SELECT p.ref, t.ref FROM topups_topuppayment l
@@ -140,7 +141,7 @@ def problems() -> list[str]:
             [NOT_AWAITING],
         )
         found += [
-            f"payment {pref}: recorded TOPUP_NOT_AWAITING against top-up {tref} (captured after it was resolved)"
+            f"payment {pref}: TOPUP_NOT_AWAITING recorded against top-up {tref} (captured after resolution)"
             for pref, tref in cursor.fetchall()
         ]
         # 8. every TOPUP payment has its link row; every link has the top-up's payer and amount
