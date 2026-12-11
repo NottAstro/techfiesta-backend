@@ -265,6 +265,13 @@ class IdDocumentView(APIView):
         except FileNotFoundError:  # AUD-17: a stored reference whose file is gone is a 404, not a 500
             logger.warning("ID document file is missing for account %s", account.pk)  # never name or content
             raise NotFound("There is no ID document for this account.") from None
+        try:  # audit finding 8: the view is recorded in this request, before the file is returned
+            approval_service.record_id_document_view(
+                account, admin=request.user, source_address=client_address(request)
+            )
+        except Exception:
+            document.close()
+            raise
         response = FileResponse(
             document,
             as_attachment=True,

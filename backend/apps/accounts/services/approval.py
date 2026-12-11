@@ -243,3 +243,18 @@ def decide(
             correlation_id=correlation_id,
         )
     return account
+
+
+def record_id_document_view(account: Account, *, admin: Account, source_address: str | None) -> None:
+    """Audit an Admin's download of an applicant's ID document (audit finding 8): the acting Admin, the
+    applicant and the time, by ids only (never the file name, its content or a link). Called in the download
+    request, after the file is found and before it is returned; a failure here fails the request."""
+    with transaction.atomic():
+        audit.record(
+            AuditAction.ID_DOCUMENT_VIEWED,
+            actor=admin,
+            correlation_id=audit.new_correlation_id(),
+            participant=account,
+            target=("account", str(account.pk)),
+            source_address=source_address,
+        )

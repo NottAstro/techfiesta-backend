@@ -37,6 +37,8 @@ class AuditAction(StrEnum):
     # 4.15a retention (NFR-PRIV-3, SD-90, SD-92): written by the scheduled jobs, actor SYSTEM, no reason
     PENDING_CHANGES_DELETED = "identity.pending_changes_deleted"
     ID_DOCUMENTS_DELETED = "identity.id_documents_deleted"
+    # Audit finding 8 (2026-12-11): an Admin opened an applicant's ID document; ids only, no reason.
+    ID_DOCUMENT_VIEWED = "identity.id_document_viewed"
 
     # Access (FR-AUD-1 "Access")
     ROLE_ASSIGNED = "access.role_assigned"

@@ -277,6 +277,50 @@ def test_an_admin_downloads_the_id_document_as_a_non_executable_attachment(sent)
     assert response["Cache-Control"] == "no-store" and "sandbox" in response["Content-Security-Policy"]
 
 
+# Audit finding 8 (2026-12-11): a download of an applicant's ID document is audited, by ids only.
+
+
+@pytest.mark.srs("NFR-PRIV-1", "FR-AUD-1", scope="infrastructure")
+def test_an_id_document_download_is_audited_with_ids_only_in_the_same_request(sent):
+    applicant = _verified_applicant(sent)
+    admin = account(role=Role.ADMIN)
+    api = Api()
+    api.login(admin.email)
+    before = AuditLog.objects.filter(action=AuditAction.ID_DOCUMENT_VIEWED).count()
+    assert api.get(f"/api/admin/accounts/{applicant.pk}/id-document").status_code == 200
+    (entry,) = AuditLog.objects.filter(action=AuditAction.ID_DOCUMENT_VIEWED)[before:]
+    assert (entry.actor_id, entry.actor_role) == (admin.pk, Role.ADMIN)
+    assert (entry.participant_id, entry.target_type, entry.target_id) == (
+        applicant.pk,
+        "account",
+        str(applicant.pk),
+    )
+    assert entry.created_at is not None and entry.reason == "" and entry.metadata == {}
+    applicant.refresh_from_db()
+    name = applicant.id_document_ref.rsplit("/", 1)[-1]
+    assert name not in str(entry.__dict__)  # never the stored file name
+
+
+@pytest.mark.srs("NFR-PRIV-1", scope="infrastructure")
+def test_a_refused_or_failed_id_document_request_records_no_view(sent, monkeypatch):
+    applicant = _verified_applicant(sent)
+    other = account()  # an external participant with no document
+    api = _admin_api()
+    refused(api.get(f"/api/admin/accounts/{other.pk}/id-document"), 404, "NOT_FOUND")
+    outsider = Api()
+    outsider.login(account(role=Role.EVENT_COORDINATOR).email)
+    refused(outsider.get(f"/api/admin/accounts/{applicant.pk}/id-document"), 403, "FORBIDDEN")
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("audit store down")
+
+    monkeypatch.setattr("apps.accounts.services.approval.audit.record", broken)
+    refused(api.get(f"/api/admin/accounts/{applicant.pk}/id-document"), 500, "SERVER_ERROR")
+    assert not AuditLog.objects.filter(
+        action=AuditAction.ID_DOCUMENT_VIEWED
+    ).exists()  # and no file was served
+
+
 @pytest.mark.srs("NFR-PRIV-1", scope="infrastructure")
 @pytest.mark.parametrize(
     "role", [Role.PARTICIPANT, Role.VOLUNTEER, Role.COIN_MANAGER, Role.EVENT_COORDINATOR]
