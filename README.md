@@ -3,6 +3,16 @@ Backend and Admin Portal for NMIMS TechFiesta, built with Django REST Framework 
 
 The authoritative specification is [`docs/TECHFIESTA26-ADMIN-PORTAL-SRS.md`](docs/TECHFIESTA26-ADMIN-PORTAL-SRS.md) (v1.4). Analysis, traceability, architecture and the roadmap are in [`docs/`](docs/).
 
+## Repository layout
+
+| Folder | What | Local address |
+| --- | --- | --- |
+| `backend/` | Django REST API and PostgreSQL | http://127.0.0.1:8000 |
+| `admin-portal/` | Staff Admin Portal (React, TypeScript) | http://127.0.0.1:5173 |
+| `frontend/` | Public festival site (React, Vite, three.js), Team A | http://localhost:5174 |
+
+The public site works on its own built-in data. To connect it to the backend, create `frontend/.env.development.local` containing `VITE_API=1`. Its dev server then forwards `/api` to the backend; set `TF_BACKEND_URL` to point it at a different backend.
+
 ## Development setup (Windows host)
 
 Prerequisites: Docker Desktop (running), [uv](https://docs.astral.sh/uv/), Python 3.12.

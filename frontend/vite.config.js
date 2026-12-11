@@ -9,7 +9,8 @@ const proxy = { "/api": { target: backend, changeOrigin: false } };
 
 export default defineConfig({
   plugins: [react()],
-  server: { port: 5173, host: "localhost", proxy },
+  // 5173 is the Admin Portal's port; the public site uses 5174 so both run side by side
+  server: { port: 5174, strictPort: true, host: "localhost", proxy },
   preview: { proxy },
   build: { chunkSizeWarningLimit: 1200 }
 });
