@@ -24,6 +24,7 @@ from apps.events.models import RegisterableEvent
 from .models import Registration, RegistrationOrder
 
 KEY_SHARE = "FOR KEY SHARE"
+SHARE_MODE = "FOR SHARE"
 NO_KEY_UPDATE = "FOR NO KEY UPDATE"
 
 
@@ -38,6 +39,11 @@ def after_events_locked() -> None:
 
 def after_registrations_locked() -> None:
     """Called once the prerequisite registrations are locked (ED-04). A no-op; race tests pause a holder."""
+
+
+def after_order_locked() -> None:
+    """Called once an order is locked (S-3 and the checkout's inline expiry), before anything is judged. A
+    no-op; race tests pause a holder."""
 
 
 def after_payer_locked() -> None:
@@ -65,6 +71,36 @@ def lock_order(order_id: int, *, skip_locked: bool = False) -> bool:
     """G12: the order `FOR NO KEY UPDATE` (never `FOR UPDATE`: no order column that a foreign key names ever
     changes)."""
     return _lock_one(RegistrationOrder._meta.db_table, order_id, NO_KEY_UPDATE, skip_locked=skip_locked)
+
+
+def lock_order_only(order_id: int, *, skip_locked: bool) -> RegistrationOrder | None:
+    """G12 for a caller that already holds G1 (the checkout's inline expiry, CK-15)."""
+    if not lock_order(order_id, skip_locked=skip_locked):
+        return None
+    after_order_locked()
+    return RegistrationOrder.objects.get(pk=order_id)
+
+
+def acquire_target(order_id: int, *, actor_id: int | None, skip_locked: bool) -> RegistrationOrder | None:
+    """S-3 (adoption section 2): the block's first locks for one order. G1: the payer `FOR KEY SHARE`
+    and, when
+    a staff actor acts, the actor `FOR SHARE`, one statement per account in ascending id; then G12: the order
+    `FOR NO KEY UPDATE`, each `SKIP LOCKED` on request. None when the order is absent or busy. The order is
+    read after the locks. 4.6b adds `ledger.lock()` and the order's events for CONFIRM only."""
+    payer_id = RegistrationOrder.objects.filter(pk=order_id).values_list("payer_id", flat=True).first()
+    if payer_id is None:
+        return None
+    modes = {payer_id: KEY_SHARE}
+    if actor_id is not None:
+        modes[actor_id] = SHARE_MODE
+    for pk in sorted(modes):
+        if not _lock_one(Account._meta.db_table, pk, modes[pk], skip_locked=skip_locked):
+            return None
+    after_payer_locked()
+    if not lock_order(order_id, skip_locked=skip_locked):
+        return None
+    after_order_locked()
+    return RegistrationOrder.objects.get(pk=order_id)
 
 
 def lock_event_skip_locked(event_id: int) -> bool:

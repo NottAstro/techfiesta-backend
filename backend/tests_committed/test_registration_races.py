@@ -14,8 +14,8 @@ registration and against lowering the capacity; 11 two job runs and the inline e
 with the production TD-22 timeouts. ED-04: a concurrent Admin cancellation of a confirmed prerequisite against a
 checkout that relies on it. ED-03: opening against archiving a prerequisite.
 
-NOT HERE (they need the payments app or 4.6b): 6 expiry against a payment callback, 8 a late success against a
-new checkout, and race 12's second half. They arrive with the payable handler (Phase 2 of this slice).
+RACES 6 AND 8 (the payments core) are in `tests_committed/test_registration_payable_races.py`, which builds its own
+fixtures.
 
 MUTATIONS. Every mutation outcome named in the plan is "expected" until it is run; the ones this file builds
 itself (the pre-check bypasses of races 1, 3 and 5) are tests of their own that assert the failure. The slice
@@ -485,8 +485,8 @@ def test_race_11_a_second_job_run_skips_the_order_the_first_holds_and_it_is_expi
         observer,
         run_job,
         run_job,
-        owner=expiry,
-        name="close_payments",
+        owner=locks,
+        name="after_order_locked",
         second_blocks=False,
     )
     assert (results["first"][1], results["second"][1]) == (True, False)
@@ -516,8 +516,8 @@ def test_race_11_the_inline_expiry_and_the_job_expire_an_order_once(monkeypatch,
         observer,
         submit(a, [slug], 10000),  # CK-15: expires its own lapsed order inline, then reserves again
         lambda: tasks.expire_orders.apply().get()["expired"],
-        owner=expiry,
-        name="close_payments",
+        owner=locks,
+        name="after_order_locked",
         second_blocks=False,
     )
     assert results["first"][1][0] == "created" and results["second"][1] == 0

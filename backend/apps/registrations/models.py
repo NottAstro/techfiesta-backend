@@ -175,3 +175,23 @@ class OrderStateChange(models.Model):  # noqa: DJ008
         constraints = [
             models.UniqueConstraint(fields=["order", "to_state"], name="registrations_history_once")
         ]
+
+
+class OrderPayment(models.Model):  # noqa: DJ008
+    """The link between an order and a payment (adoption section 2: a link table only; append-only). The
+    payments core inserts a payment; `on_initiated` (S-5) writes this row in the same transaction. An
+    order may
+    have several payments over time; the database proves both directions (one link per payment, and the
+    payment's
+    own target is this order)."""
+
+    order = models.ForeignKey(RegistrationOrder, on_delete=models.PROTECT, related_name="+", db_index=False)
+    payment_id = models.BigIntegerField()  # composite key to payments_payment (0003)
+    target_type = models.CharField(max_length=25)  # always REGISTRATION_ORDER (CHECK)
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["payment_id"], name="registrations_orderpayment_payment_key")
+        ]
+        indexes = [models.Index(fields=["order", "id"], name="registrations_opay_order_idx")]

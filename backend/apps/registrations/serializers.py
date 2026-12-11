@@ -1,7 +1,7 @@
 """Response shapes (plan section 9; FR-API-20, 20c). No internal id leaves the API (I-8): orders and
-registrations by `OR-`/`RG-` reference, events by slug. `payment` is null: checkout writes no payment
-(adoption A-H1); the order detail reads payments through the payments app's plain reads when that app is
-integrated."""
+registrations by `OR-`/`RG-` reference, events by slug. `payment` is read through the payments core
+(S-11): null
+at checkout (checkout writes no payment, adoption A-H1), then the SUCCESS payment, else the open one."""
 
 from __future__ import annotations
 
@@ -29,13 +29,23 @@ def line_item_json(item, registration: Registration, event) -> dict[str, Any]:
     }
 
 
+def payment_json(order: RegistrationOrder) -> dict[str, Any] | None:
+    """The order's payment as the payments core shows it (S-11): the SUCCESS one, else the open one, else
+    null.
+    Null too for an order that never started a payment. The id is the payment's public ref."""
+    from .payable import open_payment
+
+    view = open_payment(order)
+    return None if view is None else {"payment_id": view.ref, "state": view.state}
+
+
 def order_json(
     order: RegistrationOrder,
     items: list[tuple],
     *,
-    payment: dict | None = None,
     history: list[OrderStateChange] | None = None,
 ) -> dict[str, Any]:
+    payment = payment_json(order)
     body: dict[str, Any] = {
         "order_id": order.ref,
         "state": order.state,

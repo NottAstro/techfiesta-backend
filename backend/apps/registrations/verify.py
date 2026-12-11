@@ -12,7 +12,8 @@ to one;
   EXPIRED with every reservation RELEASED and every registration VOID `ORDER_EXPIRED`; no ACTIVE reservation
   on a closed order;
 * no AWAITING_PAYMENT order is more than ten minutes past its expiry (a stuck job);
-* each order has a history row for its current state.
+* each order has a history row for its current state;
+* no AWAITING_PAYMENT order has a SUCCESS payment (listed whether or not its callback applied it).
 
 `notices()` (ED-05) is not a problem: payers with repeated unpaid expiries, so staff can act on hoarding. It
 runs in one snapshot, 500 orders per batch, and returns messages naming `OR-`/`EV-` references and counts
@@ -110,6 +111,13 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "SELECT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) AND o.state = "
         "'AWAITING_PAYMENT' "
         "AND o.reservation_expires_at < statement_timestamp() - interval '10 minutes'",  # = STUCK_MINUTES
+    ),
+    (
+        "AWAITING_PAYMENT but a SUCCESS payment exists (the money moved; reconcile it)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_orderpayment l ON l.order_id = o.id "
+        "JOIN payments_payment p ON p.id = l.payment_id "
+        "WHERE o.id = ANY(%s) AND o.state = 'AWAITING_PAYMENT' AND p.state = 'SUCCESS'",
     ),
     (
         "no history row for the current state",

@@ -11,7 +11,7 @@ from django.conf import settings
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
-from tests.registrations.helpers import all_immediate, checkout, make_event
+from tests.registrations.helpers import all_immediate, checkout, fire_deferred, make_event
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
 PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE")
@@ -104,7 +104,7 @@ def test_the_festival_reverse_refuses_while_the_hold_is_not_the_default_or_an_or
     from apps.festival.models import PlatformSettings
 
     _, client = shopper
-    all_immediate()
+    fire_deferred()
     PlatformSettings.objects.filter(pk=1).update(registration_hold_minutes=25)
     executor = MigrationExecutor(connection)
     try:
@@ -114,7 +114,7 @@ def test_the_festival_reverse_refuses_while_the_hold_is_not_the_default_or_an_or
         _restore_leaf(executor)
     PlatformSettings.objects.filter(pk=1).update(registration_hold_minutes=20)
     assert checkout(client, [make_event()], 10000).status_code == 201
-    all_immediate()
+    fire_deferred()
     try:
         with pytest.raises(RuntimeError, match="holds rows"):
             MigrationExecutor(connection).migrate([("festival", "0007_payment_settings")])

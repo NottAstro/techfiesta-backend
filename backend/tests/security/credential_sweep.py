@@ -234,6 +234,7 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     "registrations.CapacityReservation": {"state": FIXED, "release_reason": FIXED},
     "registrations.Registration": {"ref": FIXED, "state": FIXED, "void_reason": FIXED},
     "registrations.OrderLineItem": {"participation_mode": FIXED},
+    "registrations.OrderPayment": {"target_type": FIXED},  # Phase 2: the order-payment link (a CHECK fixes it)
     "registrations.OrderStateChange": {
         "from_state": FIXED,
         "to_state": FIXED,

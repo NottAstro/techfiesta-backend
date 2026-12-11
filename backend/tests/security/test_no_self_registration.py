@@ -716,6 +716,7 @@ KNOWN_CREATION_CALLS = {
         "RegistrationOrder.objects.create",
     },
     "registrations/expiry.py": {"OrderStateChange.objects.create"},
+    "registrations/payable.py": {"OrderPayment.objects.create"},  # S-5: the one link row of an initiation
     # Slice 4.4a (deliberate addition, plan §12.2, TD-38 pattern): the ledger engine is the only writer of
     # entries and holds (FR-LDG-1). No Account is made. The balance row's raw `INSERT ... ON CONFLICT` in
     # `ledger/locks.py` is not a creation-shaped call (it is SQL text for `ledger_balance`).

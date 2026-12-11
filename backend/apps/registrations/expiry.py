@@ -1,26 +1,29 @@
-"""Expiry of an unpaid order (plan section 7; adoption section 2; CK-14, CK-15; FR-REG-5c, 13; OD-18 (a)).
+"""Expiry of an unpaid order (plan section 7; adoption section 2; CK-14, CK-15, L2; FR-REG-5c, 13; OD-18 (a)).
 
-`expire_order(*, order_id, correlation_id)` (L2) is `acquire(CLOSE, skip_locked)` plus `_expire_locked()`. The
-second is shared with the payable seam's S-8 TARGET path (a payment whose deadline is the order's). Nothing
-here waits: the payer is taken `FOR KEY SHARE SKIP LOCKED`, then the order `FOR NO KEY UPDATE SKIP LOCKED`
-(busy means skip), and the job never locks an event row; the counters are freshened by the recount pass in
-`tasks.py` and by every checkout's own recount.
+`expire_order(*, order_id, correlation_id)` is `acquire(CLOSE, skip_locked)` plus the closing of the
+order's open
+payment (seam S-10) plus `expire_locked()`. `expire_locked` is shared with the payable seam's S-8 TARGET path
+(`payable.py`: a payment whose deadline is the order's). Nothing here waits: the payer is taken
+`FOR KEY SHARE SKIP LOCKED`, then the order `FOR NO KEY UPDATE SKIP LOCKED` (busy means skip), then the open
+payment through `close_open(skip_locked=True)`, and the job never locks an event row; the counters are
+freshened
+by the recount pass in `tasks.py` and by every checkout's own recount.
 
 When the order lapses (FR-REG-5c): every ACTIVE reservation is RELEASED (`ORDER_EXPIRED`, one statement, one
 `resolved_at`); every PENDING_PAYMENT registration is VOID (`ORDER_EXPIRED`, OD-18 (a)); the order is EXPIRED;
 one history row (`RESERVATION_LAPSED`, SYSTEM); audit. No email is sent (FR-CNT-13 lists none).
 
-Payments: the payments app closes an open payment of the order through its own `close_open` (seam S-10),
-installed as `close_payments` by `payable.py`. Until then (and for an order that never had one) the default
-closes nothing.
+A SUCCESS payment (coordinator rule, SD-120 B3): if its `applied_outcome` is APPLIED or not yet recorded the
+order is left alone (an ERROR is logged: the money moved and the order should be PAID); if it is
+NOT_APPLIED the
+order still expires through this same helper, and that payment is not closed (it is already terminal; 4.5's
+reconciliation lists it as SUCCESS_NOT_APPLIED).
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import datetime
 
 from django.db import transaction
@@ -28,6 +31,8 @@ from django.db import transaction
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.audit.service import SYSTEM
+from apps.payments import api
+from apps.payments.payables import PaymentBusy, PaymentView, Purpose, TargetType, target_locked
 
 from . import clock, locks
 from .models import CapacityReservation, OrderStateChange, Registration, RegistrationOrder
@@ -44,83 +49,94 @@ from .types import (
 logger = logging.getLogger(__name__)
 
 REASON = "The unpaid registration hold lapsed."
+TARGET = TargetType.REGISTRATION_ORDER.value
+NOT_APPLIED = "NOT_APPLIED"
 
 
-@dataclass(frozen=True)
-class LockedOrder:
-    """An order held `FOR NO KEY UPDATE` (and its payer `FOR KEY SHARE`), read after both locks."""
-
-    order: RegistrationOrder
+def _blocks_expiry(payment: PaymentView | None) -> bool:
+    """A SUCCESS payment keeps the order from expiring unless its callback recorded NOT_APPLIED."""
+    return payment is not None and payment.applied_outcome != NOT_APPLIED
 
 
-class Skip(Exception):  # noqa: N818  (control flow, not an error)
-    """Leave this order for the next run: a payment is busy, or a payment already succeeded."""
-
-
-def close_payments(locked: LockedOrder, *, correlation_id: uuid.UUID) -> int:
-    """Close the order's open payment (seam S-10). The default has none to close; `payable.py` replaces it.
-    Returns the number closed. Raises `Skip` to leave the order alone."""
-    return 0
-
-
-def set_payment_closer(closer: Callable[..., int] | None) -> None:
-    global close_payments  # noqa: PLW0603
-    close_payments = closer if closer is not None else _no_payments
-
-
-def _no_payments(locked: LockedOrder, *, correlation_id: uuid.UUID) -> int:
-    return 0
-
-
-def acquire(order_id: int, *, skip_locked: bool, payer_held: bool = False) -> LockedOrder | None:
-    """G1 then G12 for one order: the payer `FOR KEY SHARE`, the order `FOR NO KEY UPDATE`, each `SKIP LOCKED`
-    on request; None when the order is absent or busy. The order is read after the lock. `payer_held` is the
-    checkout's inline expiry (CK-15), which already holds G1."""
-    payer_id = RegistrationOrder.objects.filter(pk=order_id).values_list("payer_id", flat=True).first()
-    if payer_id is None:
-        return None
-    if not payer_held and not locks.lock_payer(payer_id, skip_locked=skip_locked):
-        return None
-    if not locks.lock_order(order_id, skip_locked=skip_locked):
-        return None
-    return LockedOrder(RegistrationOrder.objects.get(pk=order_id))
+def acquire(order_id: int, *, skip_locked: bool, payer_held: bool = False) -> RegistrationOrder | None:
+    """The CLOSE lock of one order (S-3), or None when it is absent or busy. `payer_held` is the checkout's
+    inline expiry (CK-15), which already holds G1."""
+    if payer_held:
+        return locks.lock_order_only(order_id, skip_locked=skip_locked)
+    return locks.acquire_target(order_id, actor_id=None, skip_locked=skip_locked)
 
 
 def expire_order(*, order_id: int, correlation_id: uuid.UUID) -> bool:
-    """The job's path: True when the order was expired by this call. Must run in its own transaction."""
-    with transaction.atomic():
-        locked = acquire(order_id, skip_locked=True)
-        if locked is None:
-            return False
-        try:
-            return _expire_locked(locked, correlation_id=correlation_id)
-        except Skip:
-            transaction.set_rollback(True)
-            return False
+    """The job's path: True when this call expired the order. Run it in its own transaction."""
+    return _close_and_expire(order_id, correlation_id, payer_held=False)
 
 
 def expire_inline(*, order_id: int, correlation_id: uuid.UUID) -> bool:
     """CK-15: the checkout's own lapsed order, payer already held; the order and its payment `SKIP LOCKED`."""
+    return _close_and_expire(order_id, correlation_id, payer_held=True)
+
+
+def _close_and_expire(order_id: int, correlation_id: uuid.UUID, *, payer_held: bool) -> bool:
     with transaction.atomic():
-        locked = acquire(order_id, skip_locked=True, payer_held=True)
-        if locked is None:
+        order = acquire(order_id, skip_locked=True, payer_held=payer_held)
+        if order is None:
             return False
-        try:
-            return _expire_locked(locked, correlation_id=correlation_id)
-        except Skip:
-            transaction.set_rollback(True)
+        if order.state != OrderState.AWAITING_PAYMENT.value or clock.checkout_instant() < (
+            order.reservation_expires_at
+        ):
             return False
+        succeeded = api.succeeded_payment(target_type=TARGET, target_id=order.pk)
+        if _blocks_expiry(succeeded):
+            _log_success_on_awaiting(order)
+            return False
+        closed = 0
+        if succeeded is None:
+            lock = target_locked(
+                target_type=TARGET, target_id=order.pk, payer_id=order.payer_id, purpose=Purpose.CLOSE
+            )
+            try:
+                result = api.close_open(
+                    lock=lock,
+                    to_state="EXPIRED",
+                    reason="TARGET_EXPIRED",
+                    actor_id=None,
+                    correlation_id=correlation_id,
+                    skip_locked=True,
+                )
+            except PaymentBusy:
+                transaction.set_rollback(True)
+                return False
+            if _blocks_expiry(result.succeeded):  # a success appeared between the two reads
+                _log_success_on_awaiting(order)
+                transaction.set_rollback(True)
+                return False
+            closed = len(result.closed)
+        return expire_locked(order, correlation_id=correlation_id, payment_closed=closed, require_lapsed=True)
 
 
-def _expire_locked(locked: LockedOrder, *, correlation_id: uuid.UUID) -> bool:
-    """Expire the locked order if it is AWAITING_PAYMENT and has lapsed; False (writing nothing) otherwise."""
-    order = locked.order
+def _log_success_on_awaiting(order: RegistrationOrder) -> None:
+    logger.error(
+        "Order %s is AWAITING_PAYMENT but its payment succeeded: it is left for reconciliation.", order.ref
+    )
+
+
+def expire_locked(
+    order: RegistrationOrder,
+    *,
+    correlation_id: uuid.UUID,
+    payment_closed: int = 0,
+    require_lapsed: bool = True,
+) -> bool:
+    """Expire the order (which the caller holds `FOR NO KEY UPDATE`) if it is AWAITING_PAYMENT, and, with
+    `require_lapsed`, only once its hold has passed; False (writing nothing) otherwise. The payable's S-8
+    TARGET path passes `require_lapsed=False`: the payment's deadline is the order's, and the payments core
+    judged it passed."""
+    order = RegistrationOrder.objects.get(pk=order.pk)  # as stored now, after the lock
     if order.state != OrderState.AWAITING_PAYMENT.value:
         return False
     instant = clock.checkout_instant()
-    if instant < order.reservation_expires_at:
+    if require_lapsed and instant < order.reservation_expires_at:
         return False
-    closed = close_payments(locked, correlation_id=correlation_id)
     registrations = list(
         Registration.objects.filter(order_id=order.pk, state=RegistrationState.PENDING_PAYMENT.value)
         .select_related("event")
@@ -154,7 +170,7 @@ def _expire_locked(locked: LockedOrder, *, correlation_id: uuid.UUID) -> bool:
         correlation_id=correlation_id,
         created_at=instant,
     )
-    _record(order, registrations, released, closed, correlation_id=correlation_id)
+    _record(order, registrations, released, payment_closed, correlation_id=correlation_id)
     return True
 
 
@@ -193,8 +209,8 @@ def _record(order, registrations, released, closed: int, *, correlation_id: uuid
 
 
 def lapsed_candidates(limit: int, *, now: datetime | None = None) -> list[tuple[int, str]]:
-    """The job's plain read: AWAITING orders whose hold has passed, oldest first "
-    "(`registrations_order_due_idx`)."""
+    """The job's plain read: AWAITING orders whose hold has passed, oldest first
+    (`registrations_order_due_idx`)."""
     from django.db.models.functions import Now
 
     rows = (

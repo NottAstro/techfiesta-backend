@@ -20,3 +20,7 @@ def settled():
     """Every deferred trigger fires at the end of the test body, inside the rolled-back transaction."""
     yield
     all_immediate()
+
+
+# The payments fixtures the payable contract suite needs: a clean fake gateway and a movable payments clock.
+from tests.payments.conftest import _fake_gateway, advance  # noqa: E402, F401
