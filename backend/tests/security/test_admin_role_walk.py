@@ -114,6 +114,20 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "accommodation-requests": {"GET": ADMIN_ONLY},
     "accommodation-summary": {"GET": ADMIN_ONLY},
     "accommodation-decision": {"PATCH": ADMIN_ONLY},
+    # Deliberate change (4.13a, security review): every /api/admin/accommodation route of the booking and
+    # PR #4's audited per-record read is Admin only (MANAGE_ACCOMMODATION; no other role, no named permission).
+    "accommodation-request-welfare": {"POST": ADMIN_ONLY},
+    "admin-accommodation-settings": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
+    "admin-accommodation-gender-options": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-accommodation-gender-option": {"PATCH": ADMIN_ONLY},
+    "admin-accommodation-applications": {"GET": ADMIN_ONLY},
+    "admin-accommodation-application": {"GET": ADMIN_ONLY},
+    "admin-accommodation-application-confirm": {"POST": ADMIN_ONLY},
+    "admin-accommodation-application-reject": {"POST": ADMIN_ONLY},
+    "admin-accommodation-application-welfare": {"POST": ADMIN_ONLY},
+    "admin-accommodation-welfare-lookup": {"POST": ADMIN_ONLY},
+    "admin-accommodation-welfare-disclosures": {"POST": ADMIN_ONLY},
+    "admin-accommodation-participant-gender": {"POST": ADMIN_ONLY},
 }
 
 
