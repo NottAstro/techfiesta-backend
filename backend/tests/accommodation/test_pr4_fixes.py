@@ -101,3 +101,20 @@ def test_a_decision_needs_a_reason_and_the_audit_action_requires_one(requests_mo
     assert refused.status_code == 400 and "note" in refused.json()["errors"]
     assert AuditAction.ACCOMMODATION_DECIDED in REASON_REQUIRED
     assert patch(admin, row.pk, {"status": "APPROVED", "note": "Hostel B"}).status_code == 200
+
+
+def test_l1_a_check_in_date_in_the_past_is_refused(requests_mode):
+    """Security review L-1 (a fix to Jay Naik's PR #4 code): a stay cannot start before today."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    api = signed_in(account(sap="70011116611"))
+    yesterday = timezone.localdate() - timedelta(days=1)
+    response = put(
+        api, body(check_in=yesterday.isoformat(), check_out=(yesterday + timedelta(days=3)).isoformat())
+    )
+    assert response.status_code == 400 and "check_in" in response.json()["errors"]
+    tomorrow = timezone.localdate() + timedelta(days=1)
+    ok_body = body(check_in=tomorrow.isoformat(), check_out=(tomorrow + timedelta(days=2)).isoformat())
+    assert put(api, ok_body).status_code == 201

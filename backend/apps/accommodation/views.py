@@ -135,6 +135,8 @@ def clean(data, account) -> dict:
     out["emergency_phone"] = phone
     check_in = _date(data.get("check_in"), "check_in", errors)
     check_out = _date(data.get("check_out"), "check_out", errors)
+    if check_in and check_in < timezone.localdate():
+        errors["check_in"] = "Check-in cannot be in the past."  # security review L-1
     if check_in and check_out:
         nights = (check_out - check_in).days
         if nights < 1:
