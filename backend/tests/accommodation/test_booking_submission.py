@@ -453,3 +453,31 @@ def test_the_submission_limit_fails_closed_with_retry_after():
         post(api, URL, submit_body(total=CHARGE - 100), key=new_key())  # a refused attempt still counts
     limited = post(api, URL, submit_body(), key=new_key())
     assert limited.status_code == 429 and "Retry-After" in limited
+
+
+@pytest.mark.srs("FR-ACM-7", "FR-ACM-9", scope="infrastructure")
+def test_h1_a_mismatching_own_gender_is_refused_the_same_way_whoever_is_named():
+    """Security review H-1: the applicant's own gender is checked before anyone named, so the answer to a
+    mismatching declaration cannot tell a probe whether a named person exists, is on an application or has a
+    gender that matches."""
+    attacker = external()
+    record_gender(attacker, "TEST_G2")
+    victim_matching, victim_other, taken = external(), external(), external()
+    record_gender(victim_matching, "TEST_G1")
+    record_gender(victim_other, "TEST_G2")
+    make_application(taken)
+    answers = []
+    for named in (
+        [identity_of(victim_matching)],
+        [identity_of(victim_other)],
+        [identity_of(taken)],
+        ["99999999999"],  # unknown
+        [],
+    ):
+        _api, response = submit(
+            attacker, named, gender="TEST_G1"
+        )  # the declaration mismatches the attacker's own
+        body = refused(response, 409, "GENDER_MIX_NOT_ALLOWED", "gender")
+        answers.append((response.status_code, body["code"], body["errors"]))
+    assert len({str(a) for a in answers}) == 1, answers  # one answer for every probe
+    assert Application.objects.count() == 1  # only the one planted for `taken`
