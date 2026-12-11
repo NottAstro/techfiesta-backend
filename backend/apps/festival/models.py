@@ -53,6 +53,14 @@ SETTING_FIELDS: tuple[str, ...] = (
     # 4.6a1 CK-13 (FR-REG-13 "Admin-configurable"): how long an unpaid order holds its places; 5 to 1,440
     # (CHECK `festival_ps_registration_hold_range`); festival.00NN_registration_hold.
     "registration_hold_minutes",
+    # 4.12a RD-15 (NFR-SEC-8, SD-40): the redemption rate limits, one shared window; festival.0006.
+    "redemption_scans_per_participant",
+    "redemption_starts_per_participant",
+    "redemption_code_misses_per_stall",
+    "redemption_limit_window_minutes",
+    # 4.5 PY-18 (FR-PAY-11, FR-CFG-12): how long a started payment may stay unconfirmed; 5 to 1,440;
+    # festival.0007 (renumbered at integration after 4.12a's 0006).
+    "payment_pending_timeout_minutes",
 )
 MIN_REGISTRATION_HOLD_MINUTES = 5
 MAX_REGISTRATION_HOLD_MINUTES = 1440  # one day
@@ -91,6 +99,8 @@ INFO_TEXT_FIELDS: tuple[str, ...] = (
     "city",
     "contact_email",
 )
+MIN_PAYMENT_TIMEOUT = 5  # 4.5 PY-18: minutes; also the CHECK `festival_ps_payment_timeout_range`
+MAX_PAYMENT_TIMEOUT = 1440
 MAX_FESTIVAL_DAYS = 31  # DP-4: a technical guard (TD-14 precedent), also the CHECK `festival_ps_span_cap`
 
 
@@ -146,6 +156,15 @@ class PlatformSettings(models.Model):
     # 4.6a1 CK-13: the unpaid-order hold (FR-REG-13); the default of 20 minutes is the team's (TB-54
     # precedent).
     registration_hold_minutes = models.IntegerField(db_default=20)
+    # 4.12a RD-15: scans and starts per participant, code misses per stall, over one window (10 minutes).
+    redemption_scans_per_participant = models.IntegerField(db_default=60)
+    redemption_starts_per_participant = models.IntegerField(db_default=20)
+    redemption_code_misses_per_stall = models.IntegerField(db_default=30)
+    redemption_limit_window_minutes = models.IntegerField(db_default=10)
+    # 4.5 PY-18 (FR-PAY-11, FR-CFG-12 "Payment pending timeout"): minutes a payment may stay INITIATED or
+    # PENDING before the expiry job moves it to EXPIRED. The default of 30 follows the TB-54 precedent; the
+    # range 5 to 1,440 is the CHECK `festival_ps_payment_timeout_range`.
+    payment_pending_timeout_minutes = models.IntegerField(db_default=30)
     # 4.4a LG-13 (FR-TOP-17, 19b, 20): the instant after which participant coin spending closes; null = none.
     coin_expiry_at = models.DateTimeField(null=True, blank=True)
     # 4.4b AJ-15 (SD-114 (3), FR-CFG-12): a Coin Manager adjustment of more than this many coins (strictly,
@@ -239,6 +258,13 @@ class PlatformSettings(models.Model):
                     manual_adjustment_approval_threshold__lte=MAX_ADJUSTMENT_THRESHOLD,
                 ),
                 name="festival_ps_adjust_threshold_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    payment_pending_timeout_minutes__gte=MIN_PAYMENT_TIMEOUT,
+                    payment_pending_timeout_minutes__lte=MAX_PAYMENT_TIMEOUT,
+                ),
+                name="festival_ps_payment_timeout_range",
             ),
             models.CheckConstraint(
                 condition=Q(

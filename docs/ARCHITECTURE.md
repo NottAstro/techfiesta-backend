@@ -82,9 +82,9 @@ Each app maps to an SRS §1.7 module. "Owns" lists SRS §16 entities and, separa
 | `teams` | Teams | Team, TeamMember / Invitation | — | registrations, accounts |
 | `sidequest` | SideQuest | Attempt, ResultFile, ProctorFlag, MysteryQuestConfig | Terminal (TB-18), LabSession (TB-19), ExternalHandleMapping (TB-20), AttemptLimitRule (TB-21), QuestTier / PassThreshold (TB-22), Leaderboard* (TB-23) | registrations, ledger, access |
 | `challenges` | Challenges | ChallengePool, ChallengeDefinition, ChallengeAssignment | — | sidequest, ledger, payments |
-| `predictions` | Predictions | PredictionMarket, Stake | MarketOutcome (TB-27) | events, ledger |
+| `predictions` | Predictions *(built, slice 4.10)* | PredictionMarket (`Market`), Stake | MarketOutcome (TB-27; `Outcome`) | events, ledger |
 | `topups` | Top-ups | — | TopUp (TB-14) | payments, ledger, festival |
-| `redemption` | Redemption | Vendor, InventoryItem, Redemption | VendorStockAllocation (TB-25) | ledger, accounts |
+| `redemption` | Redemption *(built, slice 4.12a)* | Vendor, InventoryItem, Redemption | VendorStockAllocation (TB-25; `Allocation`), `StockMovement` (append-only) | ledger, accounts, festival |
 | `accommodation` | Accommodation | AccommodationApplication, Occupant | AccommodationSettings, AccommodationReservation (TB-26) | payments, accounts |
 | `content` | Content | Sponsor, SponsorTier, Speaker, FAQEntry (built, slice 4.2a); Announcement (4.7b) | ContentImage (sponsor logos and speaker photos, stored in PostgreSQL, 4.2a) | festival, events |
 | `notifications` | Content (§13.4) | — | EmailLog (TB-12; built, Phase 2), EmailTemplateVersion (append-only Admin template text, slice 4.7a; the built-in texts and placeholders are a code registry), NotificationPreference (TB-13) | accounts |
@@ -177,10 +177,11 @@ Run by Celery beat and worker (NFR-SYS-1). Every job is idempotent and safe to r
 | Expire `PENDING` payments | interval | FR-PAY-11 |
 | Expire capacity reservations and their orders | interval | FR-REG-5c, FR-REG-13 |
 | Expire accommodation provisional holds | interval | FR-ACM-12d (state: OD-19) |
-| Release unconfirmed redemption holds (stock and coins) *(built, slice 4.4a: the ledger side; never waits, skips busy balances)* | every 60 s | FR-LDG-19, FR-RDM-14 |
+| Release unconfirmed redemption holds (stock and coins) *(built: 4.4a the ledger side, 4.12a the stock side in the same transaction; never waits, skips every busy row)* | every 60 s | FR-LDG-19, FR-RDM-14 |
 | Roster lock: void unconfirmed team registrations | per event at `roster_lock_at` | FR-TEAM-43, FR-TEAM-44 |
 | Challenge acceptance and completion deadlines | interval | FR-CHL-23, §8.6 |
-| Close prediction markets at close time | interval | FR-PRD-5 |
+| Close prediction markets at close time *(built, slice 4.10: `predictions.close_due_markets`, every 60 s, `SKIP LOCKED`; the event's move to RESULTS_PENDING closes the rest through `events.transition_hooks`)* | every 60 s | FR-PRD-5 |
+| Apply a declared prediction settlement or void, one participant per transaction *(built, slice 4.10: `predictions.apply_resolutions`, every 60 s and on commit of the declaration)* | every 60 s | FR-PRD-15, FR-PRD-18 |
 | Coin expiry sweep | at the configured expiry timestamp | FR-TOP-18 (holds: OD-08) |
 | Daily leaderboard settlement (skipped while flags remain) | per configured settlement time | FR-SQ-63, FR-SQ-64c, G-10 |
 | Stock-aware top-up guard evaluation | interval, if enabled | FR-TOP-6b |

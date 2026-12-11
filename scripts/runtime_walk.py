@@ -21,12 +21,14 @@ import json
 import re
 import secrets
 import struct
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 import zlib
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 FAILURES: list[str] = []
 
@@ -191,6 +193,23 @@ class Mailbox:
         raise SystemExit(f"FAIL  no {kind} email for {address} within {timeout:.0f}s (is the worker running?)")
 
 
+def qr_payload(vendor_ref: str) -> str:
+    """What a participant's camera would read from the stall's QR (slice 4.12a). The walk cannot decode the SVG,
+    so the signed payload is computed through the application, with the walk's own database settings. It is
+    used, never printed."""
+    code = (
+        "from apps.redemption import tokens; from apps.redemption.models import Vendor; "
+        f"print(tokens.sign(Vendor.objects.get(ref={vendor_ref!r}).qr_token))"
+    )
+    backend = Path(__file__).resolve().parents[1] / "backend"
+    done = subprocess.run(  # noqa: S603  (fixed command; the interpreter running this walk)
+        [sys.executable, "manage.py", "shell", "-c", code], cwd=backend, capture_output=True, text=True, check=False
+    )
+    if done.returncode != 0:
+        raise SystemExit("FAIL  could not read the stall's QR payload (is the walk environment passed through?)")
+    return done.stdout.strip().splitlines()[-1]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", required=True)
@@ -288,11 +307,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the seven templates, password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 7 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the eight templates (OD-42 added email_changed), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 8 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 7 templates, password_changed SECURITY",
+        "200, 8 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -480,6 +499,60 @@ def main() -> int:
     check("the participant's history shows each credit's own staff reason and no rejection note (SD-116)", status == 200 and shown == {"Runtime walk: goodwill credit", "Runtime walk: large credit"} and "the credit was right" not in json.dumps(history), status, history, "200, the two reasons")
     status, config = admin.call("GET", "/admin/config")
     expect("Admin clears the threshold again: 200", admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: threshold cleared", "manual_adjustment_approval_threshold": None}), 200)
+
+    print("== redemption: a stall, an item and stock; a participant scans, starts and cancels; the stall confirms (slice 4.12a)")
+    vendor_email = f"walk-vendor-{run}@example.test"
+    body = expect("Admin creates a Vendor account: 201", admin.call("POST", "/admin/accounts", {"name": "Walk Stall", "email": vendor_email, "role": "VENDOR"}), 201)
+    vendor_account_id = body.get("account", {}).get("id")
+    vendor_token, _ = mail.wait(vendor_email, "token")
+    vendor_password = f"Walk-{secrets.token_urlsafe(9)}"
+    vendor_setup = Client(args.base, "vendor-setup")
+    vendor_setup.bootstrap()
+    vendor_setup.call("POST", "/auth/password/setup", {"setup_token": vendor_token, "new_password": vendor_password, "new_password_confirm": vendor_password})
+    vendor = Client(args.base, "vendor")
+    vendor.bootstrap()
+    expect("the Vendor signs in: 200", vendor.call("POST", "/auth/login", {"id": vendor_email, "password": vendor_password}), 200)
+    stall = expect("Admin creates the stall for that account: 201", admin.call("POST", "/admin/vendors", {"account_id": vendor_account_id, "stall_name": f"Walk Stall {run}", "location": "Main lawn", "operating_hours": "10:00 to 18:00"}), 201).get("vendor", {})
+    check("  the stall shows no QR token in JSON", "qr_token" not in json.dumps(stall) and stall.get("state") == "ACTIVE", 201, stall, "ACTIVE, no token")
+    item = expect("Coin Manager creates an item at 70 coins: 201", coin_manager.call("POST", "/admin/inventory/items", {"name": f"Walk Hoodie {run}", "description": "Warm.", "category": "MERCHANDISE", "price_coins": 70}), 201).get("item", {})
+    status, assigned, _ = admin.call_full("PUT", f"/admin/inventory/items/{item.get('ref')}/vendors", {"vendors": [stall.get("ref")], "reason": "Runtime walk"})
+    check("Admin assigns the item to the stall: 200", status == 200 and [v.get("ref") for v in assigned.get("item", {}).get("vendors", [])] == [stall.get("ref")], status, assigned, "200 assigned")
+    status, restocked, _ = coin_manager.call_full("POST", f"/admin/inventory/items/{item.get('ref')}/adjustments", {"kind": "RESTOCK", "quantity": 3, "reason": "Runtime walk: delivery"}, headers={"Idempotency-Key": f"walk-restock-{run}"})
+    check("Coin Manager restocks 3 units with a reason: 201", status == 201 and restocked.get("item", {}).get("stock_remaining") == 3, status, restocked, "201, 3 free")
+    status, svg, headers = raw_get(vendor, "/vendor/stall/qr.svg")
+    check("the stall's QR is an SVG, never cached or sniffed (FR-RDM-9)", status == 200 and headers.get("content-type", "").startswith("image/svg+xml") and "no-store" in headers.get("cache-control", "") and svg.startswith(b"<svg"), status, {}, "200 image/svg+xml no-store")
+    expect("a participant cannot read the stall's QR: 403", coin_user.call("GET", "/vendor/stall"), 403, "FORBIDDEN")
+    payload = qr_payload(stall.get("ref"))
+    expect("a participant scans a damaged QR: 404", coin_user.call("POST", "/redemptions/scan", {"token": payload[:-3] + "AAA"}), 404, "NOT_FOUND")
+    scanned = expect("the participant scans the stall's QR: 200", coin_user.call("POST", "/redemptions/scan", {"token": payload}), 200)
+    check("  the stall offers the item, in stock, with no counts", [(i.get("ref"), i.get("in_stock")) for i in scanned.get("items", [])] == [(item.get("ref"), True)], 200, scanned, "item in stock")
+    status, started, _ = coin_user.call_full("POST", "/redemptions", {"token": payload, "item": item.get("ref")}, headers={"Idempotency-Key": f"walk-start-{run}"})
+    redemption = started.get("redemption", {})
+    check("the participant starts a redemption: 201 PENDING with a six-character code (FR-RDM-11)", status == 201 and redemption.get("state") == "PENDING" and len(redemption.get("code") or "") == 6, status, started, "201 PENDING code")
+    status, again, _ = coin_user.call_full("POST", "/redemptions", {"token": payload, "item": item.get("ref")}, headers={"Idempotency-Key": f"walk-start-{run}"})
+    check("the same key replays the start: 201, replayed true (FR-API-6)", status == 201 and again.get("replayed") is True and again.get("redemption", {}).get("ref") == redemption.get("ref"), status, again, "201 replayed")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the 70 coins are held, not spent: balance 200, available 130 (OD-05 (a))", status == 200 and balance.get("confirmed_balance") == 200 and balance.get("available_balance") == 130, status, balance, "200 / 130")
+    found = expect("the stall looks the code up: 200 with the participant's name and the item only", vendor.call("POST", "/vendor/redemptions/lookup", {"code": redemption.get("code")}), 200)
+    check("  nothing else about the participant is shown (FR-RDM-17)", set(found) == {"ok", "redemption", "participant_name", "item", "price_coins", "created_at", "expires_at"} and email not in json.dumps(found) and uid not in json.dumps(found), 200, found, "name and item only")
+    cancel = expect("the participant cancels it: 200 CANCELLED", coin_user.call("DELETE", f"/redemptions/{redemption.get('ref')}"), 200)
+    check("  the hold is released and the unit returns", cancel.get("redemption", {}).get("state") == "CANCELLED", 200, cancel, "CANCELLED")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the balance reads 200, available 200 again", status == 200 and balance.get("available_balance") == 200, status, balance, "200 / 200")
+    status, started, _ = coin_user.call_full("POST", "/redemptions", {"token": payload, "item": item.get("ref")}, headers={"Idempotency-Key": f"walk-start2-{run}"})
+    second = started.get("redemption", {})
+    expect("a second redemption starts: 201", (status, started), 201)
+    status, done, _ = vendor.call_full("POST", "/vendor/redemptions/confirm", {"redemption": second.get("ref"), "code": second.get("code")}, headers={"Idempotency-Key": f"walk-confirm-{run}"})
+    check("the stall confirms the handover by code: 200 CONFIRMED (FR-RDM-13)", status == 200 and done.get("redemption", {}).get("state") == "CONFIRMED" and done.get("redemption", {}).get("method") == "CODE", status, done, "200 CONFIRMED")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the 70 coins are now spent: balance 130, nothing held (FR-RDM-13)", status == 200 and balance.get("confirmed_balance") == 130 and balance.get("available_balance") == 130, status, balance, "130 / 130")
+    status, inventory, _ = vendor.call_full("GET", "/vendor/inventory")
+    check("the stall's inventory shows 2 free units", status == 200 and [r.get("stock_remaining") for r in inventory.get("results", [])] == [2], status, inventory, "200, 2 free")
+    status, stock, _ = admin.call_full("GET", "/admin/inventory/stock")
+    check("the Admin's stock view shows the pool with its flags and a summary", status == 200 and "summary" in stock and any(r.get("item", {}).get("ref") == item.get("ref") for r in stock.get("results", [])), status, stock, "200 with summary")
+    expect("Admin rotates the QR with a reason: 200", admin.call("POST", f"/admin/vendors/{stall.get('ref')}/qr/rotate", {"reason": "Runtime walk: sticker replaced"}), 200)
+    expect("the old payload no longer scans: 404", coin_user.call("POST", "/redemptions/scan", {"token": payload}), 404, "NOT_FOUND")
+    vendor.call("POST", "/auth/logout")
     coin_manager.call("POST", "/auth/logout")
     coin_user.call("POST", "/auth/logout")
 
@@ -647,6 +720,59 @@ def main() -> int:
         "400 errors.slots 'Only an Admin ...'",
     )
 
+    print("== predictions: a market on the live event is opened, staked on, closed, refused a settlement and voided (slice 4.10)")
+    market_body = {
+        "event_id": event.get("id"),
+        "question": "Walk: which side wins?",
+        "description": "",
+        "min_stake": 10,
+        "max_stake": 100,
+        "opens_at": later(-0.01),
+        "closes_at": later(1),
+        "outcomes": [{"label": "Walk Alpha", "bonus_rate": "1.50"}, {"label": "Walk Beta", "bonus_rate": "2.00"}],
+    }
+    status, market_created = admin.call("POST", "/admin/predictions/markets", market_body)
+    market = market_created.get("market", {})
+    check("Admin creates a prediction market on the live event: 201 DRAFT (FR-PRD-2)", status == 201 and market.get("state") == "DRAFT", status, market_created, "201 DRAFT")
+    market_ref = market.get("id")
+    expect("the participant signs in again: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
+    expect("a participant cannot create a market: 403 FORBIDDEN (FR-PRD-3)", coin_user.call("POST", "/admin/predictions/markets", market_body), 403, "FORBIDDEN")
+    opened = expect("Admin opens it: 200", admin.call("POST", f"/admin/predictions/markets/{market_ref}/open", {"revision": market.get("revision")}), 200)
+    market = opened.get("market", {})
+    check("  the market is OPEN", market.get("state") == "OPEN", 200, opened, "OPEN")
+    status, listed = coin_user.call("GET", "/predictions/markets")
+    check("the participant sees the open market (FR-PRD-21)", status == 200 and market_ref in [row.get("id") for row in listed.get("results", [])], status, listed, "200, the market listed")
+    stake_key = f"walk-stake-{run}"
+    stake_body = {"outcome": 1, "amount": 30, "basis_version": market.get("basis_version")}
+    status, staked, _ = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", stake_body, headers={"Idempotency-Key": stake_key})
+    check("the participant stakes 30 on outcome 1: 201 ACTIVE (AT-PRD-01)", status == 201 and staked.get("stake", {}).get("state") == "ACTIVE" and staked.get("replayed") is False, status, staked, "201 ACTIVE")
+    status, again, _ = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", stake_body, headers={"Idempotency-Key": stake_key})
+    check("the same key and body replays the stake: 201, replayed true, one stake only", status == 201 and again.get("replayed") is True and again.get("stake", {}).get("id") == staked.get("stake", {}).get("id"), status, again, "201 replayed")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the stake holds 30 coins: confirmed 200, held 30, available 170", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds"), balance.get("available_balance")) == (200, 30, 170), status, balance, "200, 200/30/170")
+    expect("the participant cannot stake again with a stale basis version: 409", coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", {**stake_body, "basis_version": 99}, headers={"Idempotency-Key": f"walk-stale-{run}"})[:2], 409)
+    closed = expect("Admin closes the market with a reason: 200", admin.call("POST", f"/admin/predictions/markets/{market_ref}/close", {"revision": market.get("revision"), "reason": "Runtime walk: closing"}), 200)
+    market = closed.get("market", {})
+    status, refused_settle = admin.call("POST", f"/admin/predictions/markets/{market_ref}/settle", {"revision": market.get("revision"), "winning_outcome": 1})
+    check("Admin settles while the event is LIVE: 409 errors.event (AT-PRD-06)", status == 409 and "event" in refused_settle.get("errors", {}), status, refused_settle, "409 errors.event")
+    status, refused_stake = coin_user.call_full("POST", f"/predictions/markets/{market_ref}/stake", {**stake_body, "amount": 10}, headers={"Idempotency-Key": f"walk-closed-{run}"})[:2]
+    check("a stake on the closed market: 409 MARKET_CLOSED (AT-PRD-04)", status == 409 and refused_stake.get("code") == "MARKET_CLOSED", status, refused_stake, "409 MARKET_CLOSED")
+    status, voided = admin.call("POST", f"/admin/predictions/markets/{market_ref}/void", {"revision": market.get("revision"), "reason": "Runtime walk: voiding"})
+    check("Admin voids the market: 202 (the stake is returned in the background, FR-PRD-7)", status == 202, status, voided, "202")
+    final_state = None
+    for _ in range(40):
+        status, detail = admin.call("GET", f"/admin/predictions/markets/{market_ref}")
+        final_state = detail.get("market", {}).get("state")
+        if final_state == "VOIDED":
+            break
+        time.sleep(1)
+    check("the worker applies the void: the market reaches VOIDED", final_state == "VOIDED", status, detail, "VOIDED")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the stake came back in full: confirmed 200, held 0 (AT-PRD-09)", status == 200 and (balance.get("confirmed_balance"), balance.get("active_holds")) == (200, 0), status, balance, "200, 200/0")
+    status, mine = coin_user.call("GET", "/predictions/mine?state=settled")
+    check("the stake reads RETURNED in the participant's own list (FR-PRD-21)", status == 200 and [r.get("state") for r in mine.get("results", [])] == ["RETURNED"], status, mine, "200, RETURNED")
+    coin_user.call("POST", "/auth/logout")
+
     # Slice 4.2b: an archived event leaves the public feed (a PUBLISHED event may be archived; a LIVE one may not).
     gone_slug = f"walk-archived-{run}"
     status, created = admin.call("POST", "/admin/events", {**event_body, "title": "Walk Archived", "slug": gone_slug})
@@ -810,6 +936,29 @@ def main() -> int:
         restricted.call("GET", "/audit/mine"),
         403,
         "PASSWORD_CHANGE_REQUIRED",
+    )
+
+    # Slice 4.5 (payments core): no payable is registered in production code until 4.6a, so initiation finds no
+    # target; the webhook rejects what it cannot verify; the Admin sets the pending timeout.
+    coin_user.bootstrap()
+    expect("the participant signs in again for the payment routes: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
+    for target_type in ("REGISTRATION_ORDER", "TOPUP", "ACCOMMODATION_APPLICATION"):
+        expect(
+            f"POST /api/payments/initiate for {target_type} with no payable registered: 404",
+            coin_user.call_full("POST", "/payments/initiate", {"target_type": target_type, "target_id": "OR-ABCD1234"}, headers={"Idempotency-Key": "walk-key-000001"})[:2],
+            404,
+            "NOT_FOUND",
+        )
+    expect("a staff caller on payment initiation: 403 FORBIDDEN", admin.call_full("POST", "/payments/initiate", {"target_type": "TOPUP", "target_id": "TP-1"}, headers={"Idempotency-Key": "walk-key-000002"})[:2], 403, "FORBIDDEN")
+    expect("GET /api/payments/<unknown PY ref>: 404", coin_user.call("GET", "/payments/PY-00000000"), 404, "NOT_FOUND")
+    gateway = Client(args.base, "gateway")  # no session, no CSRF cookie: a gateway carries neither
+    expect("a forged webhook (no signature): 400 VALIDATION_FAILED", gateway.call("POST", "/webhooks/payment", {"event": "payment.captured"}, csrf=False), 400, "VALIDATION_FAILED")
+    status, config = admin.call("GET", "/admin/config")
+    check("the payment pending timeout defaults to 30", status == 200 and config.get("config", {}).get("payment_pending_timeout_minutes") == 30, status, config, "30")
+    expect(
+        "Admin sets the payment pending timeout to 45 with a reason: 200 (PY-18)",
+        admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: payment timeout", "payment_pending_timeout_minutes": 45}),
+        200,
     )
 
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")

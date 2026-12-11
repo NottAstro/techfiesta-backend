@@ -14,13 +14,13 @@ export function Content() {
   return (
     <ContentPageShell title="Content">
       <p>Public website content. Nothing shows on the public site until it is marked active or published.</p>
-      <ul>
+      <ul className="link-cards">
         {SECTIONS.map((s) => (
           <li key={s.to}>
             <Link to={s.to} className="tap-link">
               {s.label}
             </Link>
-            : {s.text}
+            <span>{s.text}</span>
           </li>
         ))}
       </ul>

@@ -63,7 +63,9 @@ def test_a_credential_template_carries_no_sign_in_identifier_placeholder():
 
 def test_only_name_may_appear_in_a_subject_and_a_credential_is_never_allowed_there():
     for spec in REGISTRY.values():
-        assert spec.subject_names == ("name",), spec.key
+        # OD-42 (ED-02) deliberate change: `email_changed` has no `name` placeholder at all (an attacker who
+        # holds the account can set the name), so its subject takes no placeholder.
+        assert spec.subject_names == (() if spec.key == "email_changed" else ("name",)), spec.key
         assert not set(spec.credential_names) & set(spec.subject_names)
 
 

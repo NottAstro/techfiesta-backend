@@ -589,7 +589,8 @@ HELD_PARTIAL: dict[str, str] = {
     # FR-TEAM-50's hold ended 2026-12-09: the owner decided OD-38 P-2/P-3 and the FR-TEAM-11 freeze (SD-101).
     "NFR-SEC-8": (
         "4.2a: the public content routes are now limited per address (CS-9, SD-112: fail-open behind a circuit "
-        "breaker, the one exception to SD-40); QR scanning, redemption, top-up and result upload are rate-limited "
+        "breaker, the one exception to SD-40); 4.12a RD-15: QR scans and redemption starts are limited per "
+        "participant and code misses per stall, failing closed; top-up and result upload are rate-limited "
         "when their endpoints arrive in Phase 4"
     ),
     "FR-TEAM-3": (
@@ -640,8 +641,9 @@ HELD_PARTIAL: dict[str, str] = {
     ),
     "FR-LDG-8": (
         "4.4a LG-23 (TD-24): the engine proves its own postings are atomic with their audit row (AT-PAY-09 at "
-        "the engine); 'one transaction' with the business change that caused the entry is each consumer slice's "
-        "to re-prove (4.6b, 4.9 to 4.12), so the requirement is not yet fully evidenced."
+        "the engine); 4.12a re-proves 'one transaction' for redemption (hold, reserve, settle and expiry); the "
+        "other consumer slices (4.6b, 4.9 to 4.11) must each re-prove it, so the requirement is not yet fully "
+        "evidenced."
     ),
     "FR-TOP-17": (
         "4.4a LG-23 (TD-24): the coin expiry setting and the spending cut-off are proven; the sweep that expires "
@@ -657,14 +659,26 @@ HELD_PARTIAL: dict[str, str] = {
         "staff; 'surfaced in reconciliation (section 14.5)' is FR-ANL-19, slice 4.14."
     ),
     "FR-RBAC-4": (
-        "4.4b plan section 1 (TD-24): every 4.4b Coin Manager action is audited with the five facts; the pool "
-        "(4.9), top-up exception (4.11a) and inventory (4.12) actions are still to come and must each re-prove it."
+        "4.4b plan section 1 (TD-24): every 4.4b Coin Manager action is audited with the five facts; 4.12a "
+        "audits every stock adjustment with its actor, reason, counters and time; the pool (4.9) and top-up "
+        "exception (4.11a) actions are still to come and must each re-prove it."
     ),
     "FR-RBAC-5": (
         "4.4b review M-3: both halves are proven for the manual credit, debit, adjustment and reversal paths, "
         "and an AST guard plus the ledger_verify converse check confine correction postings to the approval "
         "workflow; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that "
         "must each go through it before the requirement is Tested."
+    ),
+    "FR-PAY-7": (
+        "4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one "
+        "transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or "
+        "registrations' are consumer effects: 4.6b (confirmations, registrations) and 4.11a (coins) must each "
+        "re-prove them."
+    ),
+    "FR-PAY-11": (
+        "4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at "
+        "infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, "
+        "proven per slice by the payable contract suite (4.6b for registration orders, 4.11a, 4.13)."
     ),
     "FR-LDG-17": (
         "4.4b review M-3: a Coin Manager's reversal is held for an Admin and a direct reversal is refused "
@@ -674,6 +688,46 @@ HELD_PARTIAL: dict[str, str] = {
     "FR-REG-4": (
         "4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per "
         "event), but the per-record team association, the Base Coin award and the QR come with 4.6b and 4.6c."
+    ),
+    "FR-LDG-9": (
+        "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "
+        "race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route."
+    ),
+    "FR-TOP-19": (
+        "4.12a plan section 1 (TD-24): AT-TOP-11 passes for the redemption start (SD-114 (2)); slice 4.11b's "
+        "expiry sweep must not use the end date either, and re-proves it."
+    ),
+    "NFR-PRIV-1": (
+        "4.12a plan section 1 (TD-24): AT-RBAC-13 is its only acceptance test and passes for the redemption "
+        "routes; every later slice that returns personal data must re-prove it."
+    ),
+    "FR-PRD-1": (
+        "4.10 plan section 1 (TD-24): the Event Coin and Gamification SRS v1.1 was never supplied, so 'carried "
+        "forward unchanged in substance' cannot be checked."
+    ),
+    "FR-PRD-2": (
+        "4.10 review M-7: the market fields are built, but 'eligibility rules' is the FR-PRD-14 restriction "
+        "only, and its registration checker is slices 4.6a and 4.6b's."
+    ),
+    "FR-PRD-5": (
+        "4.10 adoption (SD-120 C3): markets close at their time and `close_open_markets(event)` closes the rest, "
+        "but the call belongs inside the event's move to RESULTS_PENDING, which slice 4.6f builds."
+    ),
+    "FR-PRD-14": (
+        "4.10 plan PR-10: the per-market restriction (default on, B-18 (a)) is enforced through a hook, and the "
+        "registration checker that fills it is slices 4.6a and 4.6b's."
+    ),
+    "FR-PRD-19": (
+        "4.10 plan section 1: every prediction hold ends in a terminal state and none expires; 'the system must "
+        "report any hold that has not' is the active-holds report, FR-ANL-14, slice 4.14a."
+    ),
+    "FR-PRD-21": (
+        "4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a "
+        "and 4.6b; until it exists every participant is eligible."
+    ),
+    "FR-LDG-19": (
+        "4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but "
+        "'returning the stock to inventory' is FR-RDM-14, slice 4.12."
     ),
 }
 
@@ -697,6 +751,22 @@ HELD_PARTIAL_ATS: dict[str, str] = {
     "AT-TOP-11b": (
         "4.4a review M-7: the null expiry and the spendable result are proven at the API; the portal warning "
         "the AT also expects is proven by Vitest, which srs_trace does not read."
+    ),
+    "AT-RDM-15": (
+        "4.12a plan section 1: the stock flags are proven per pool at the API; the portal banner the AT also "
+        "expects is proven by Vitest, which srs_trace does not read."
+    ),
+    "AT-RDM-16": (
+        "4.12a plan section 1: lookup returns name, item and reference and writes nothing, and confirm needs "
+        "the reference; 'the preview comes before Confirm' is the portal's, proven by Vitest."
+    ),
+    "AT-RDM-19": (
+        "4.12a plan section 1: selection and code give identical entries and state, and the stall account is "
+        "recorded; the operating staff member's own identity is slice 4.12b's (FR-RDM-12d)."
+    ),
+    "AT-RDM-20": (
+        "4.12a plan section 1: no route takes a client time or a batch; 'Not confirmed' with nothing kept for "
+        "later is the portal's, proven by Vitest, which srs_trace does not read."
     ),
 }
 

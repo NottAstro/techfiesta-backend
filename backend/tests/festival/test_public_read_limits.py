@@ -84,10 +84,10 @@ def test_the_version_1_history_row_keeps_its_original_19_keys():
 
 @pytest.mark.parametrize("field", NEW)
 def test_each_new_setting_must_be_positive_in_the_database(field):
-    """The generated CHECK covers all 24 integer settings (4.4a plan §12.2: 22 + the redemption hold expiry;
-    4.6a1 plan §14.3: + the registration hold).
-    Mutation caught: a constraint left at 19 columns."""
-    assert set(NEW) <= _positive_columns() and len(_positive_columns()) == 24
+    """The generated CHECK covers all 29 integer settings (4.4a: 22 + the redemption hold expiry; 4.12a: + 4
+    redemption limits = 27; 4.5 PY-18: + the payment pending timeout = 28; 4.6a1 CK-13: + the registration
+    hold = 29). Mutation caught: a constraint left at 19 columns."""
+    assert set(NEW) <= _positive_columns() and len(_positive_columns()) == 29
     with pytest.raises(DatabaseError) as refused, transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute(f"UPDATE festival_platformsettings SET {field} = 0 WHERE id = 1")
@@ -104,13 +104,13 @@ def test_0003_adds_only_the_three_columns_and_replaces_the_positive_check():
 def test_0003_runs_forward_and_back_twice_and_leaves_the_row_with_its_defaults():
     """Reversible: back drops the columns and restores the 19-column CHECK; forward gives the defaults again.
 
-    Mutation caught: an irreversible operation, or a reverse that leaves the 24-column constraint behind."""
+    Mutation caught: an irreversible operation, or a reverse that leaves the 29-column constraint behind."""
     try:
         for _ in range(2):
             _migrate(BACK)
             assert not set(NEW) & _columns() and len(_positive_columns()) == 19
             _migrate_to_latest()
             row = PlatformSettings.objects.get()
-            assert {name: getattr(row, name) for name in NEW} == DEFAULTS and len(_positive_columns()) == 24
+            assert {name: getattr(row, name) for name in NEW} == DEFAULTS and len(_positive_columns()) == 29
     finally:
         _migrate_to_latest()

@@ -50,6 +50,22 @@ SRS_2_4 = {
     # (Participant only; 18 -> 20 capabilities, relative to the integration base).
     Capability.REGISTER_FOR_EVENTS: {PART},
     Capability.VIEW_OWN_REGISTRATIONS: {PART},
+    # Deliberate change (4.12a plan section 13.2, 9): the §2.4 Redemption rows; 18 -> 22 capabilities.
+    Capability.REDEEM_COINS: {PART},  # "Scan to redeem"
+    Capability.OPERATE_STALL: {VENDOR},  # "Display stall QR"; "Manage inventory: S" (its own stall)
+    Capability.MANAGE_INVENTORY: {ADMIN, COIN},  # FR-RDM-22 to 24
+    Capability.MANAGE_VENDORS: {ADMIN},  # FR-RDM-4, 6, 10, 23, 24
+    # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
+    Capability.REQUEST_ACCOMMODATION: {PART},
+    Capability.MANAGE_ACCOMMODATION: {ADMIN},
+    # Deliberate change (4.5 plan section 12.2, section 8): a participant pays for their own order; staff
+    # never.
+    Capability.MAKE_PAYMENTS: {PART},
+    # Deliberate change (4.10 plan section 7 and 11.3, PR-18): §2.4 "Change coin rules" and §2.2.2 (a Coin
+    # Manager may not change prediction bonuses without Admin approval) give Admin the market routes; a
+    # participant stakes and reads their own (FR-PRD-8, 21). No named permission confers either (FR-RBAC-3a).
+    Capability.MANAGE_PREDICTIONS: {ADMIN},
+    Capability.PLACE_PREDICTIONS: {PART},
 }
 
 

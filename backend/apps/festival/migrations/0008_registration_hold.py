@@ -1,10 +1,10 @@
 # 4.6a1 CK-13 / A-M3 (docs/phase-4/4.6a-CHECKOUT-CP0-PLAN.md section 4; adoption section 4): the unpaid
 # registration hold, `registration_hold_minutes` (default 20; 5 to 1,440). Additive and reversible. The column
-# joins SETTING_FIELDS, so `festival_ps_values_positive` is dropped and created again over the 24 integer
+# joins SETTING_FIELDS, so `festival_ps_values_positive` is dropped and created again over the 29 integer
 # columns, and the range CHECK `festival_ps_registration_hold_range` is added (the 0005 pattern; both bounds
 # are NOT NULL-safe because the column is NOT NULL).
-# NUMBERING: named 0006 on the feature branch; the coordinator renumbers it on the integration leaf (4.12a
-# holds festival.0006 in the main tree). Reverse: refuses while the value differs from 20 or any order exists
+# NUMBERING: renumbered 0006 -> 0008 at integration (4.12a holds 0006, 4.5 holds 0007). Reverse: refuses while
+# the value differs from 20 or any order exists
 # (TD-42), with the tables locked first.
 
 from django.db import migrations, models
@@ -35,7 +35,7 @@ def refuse_reverse_while_in_use(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('festival', '0005_adjustment_threshold'),
+        ('festival', '0007_payment_settings'),
     ]
 
     operations = [
@@ -50,7 +50,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='platformsettings',
-            constraint=models.CheckConstraint(condition=models.Q(('id_document_max_bytes__gt', 0), ('login_failure_window_minutes__gt', 0), ('login_failures_per_account__gt', 0), ('login_failures_per_ip__gt', 0), ('otp_cooldown_minutes__gt', 0), ('otp_max_failed_verifications__gt', 0), ('otp_request_window_minutes__gt', 0), ('otp_requests_per_window__gt', 0), ('otp_validity_minutes__gt', 0), ('public_image_reads_per_ip__gt', 0), ('public_read_window_minutes__gt', 0), ('public_reads_per_ip__gt', 0), ('redemption_hold_expiry_minutes__gt', 0), ('registration_hold_minutes__gt', 0), ('reset_request_window_minutes__gt', 0), ('reset_requests_per_account__gt', 0), ('reset_requests_per_ip__gt', 0), ('reset_token_validity_minutes__gt', 0), ('session_inactivity_participant_minutes__gt', 0), ('session_inactivity_staff_minutes__gt', 0), ('setup_link_validity_hours__gt', 0), ('signup_window_minutes__gt', 0), ('signups_per_ip__gt', 0), ('temporary_password_validity_hours__gt', 0)), name='festival_ps_values_positive'),
+            constraint=models.CheckConstraint(condition=models.Q(('id_document_max_bytes__gt', 0), ('login_failure_window_minutes__gt', 0), ('login_failures_per_account__gt', 0), ('login_failures_per_ip__gt', 0), ('otp_cooldown_minutes__gt', 0), ('otp_max_failed_verifications__gt', 0), ('otp_request_window_minutes__gt', 0), ('otp_requests_per_window__gt', 0), ('otp_validity_minutes__gt', 0), ('payment_pending_timeout_minutes__gt', 0), ('public_image_reads_per_ip__gt', 0), ('public_read_window_minutes__gt', 0), ('public_reads_per_ip__gt', 0), ('redemption_code_misses_per_stall__gt', 0), ('redemption_hold_expiry_minutes__gt', 0), ('redemption_limit_window_minutes__gt', 0), ('redemption_scans_per_participant__gt', 0), ('redemption_starts_per_participant__gt', 0), ('registration_hold_minutes__gt', 0), ('reset_request_window_minutes__gt', 0), ('reset_requests_per_account__gt', 0), ('reset_requests_per_ip__gt', 0), ('reset_token_validity_minutes__gt', 0), ('session_inactivity_participant_minutes__gt', 0), ('session_inactivity_staff_minutes__gt', 0), ('setup_link_validity_hours__gt', 0), ('signup_window_minutes__gt', 0), ('signups_per_ip__gt', 0), ('temporary_password_validity_hours__gt', 0)), name='festival_ps_values_positive'),
         ),
         migrations.AddConstraint(
             model_name='platformsettings',

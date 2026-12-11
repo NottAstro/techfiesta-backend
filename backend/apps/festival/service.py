@@ -41,7 +41,9 @@ from . import days, registry
 from .models import (
     COIN_SETTING_FIELDS,
     FESTIVAL_SETTING_FIELDS,
+    MAX_PAYMENT_TIMEOUT,
     MAX_REGISTRATION_HOLD_MINUTES,
+    MIN_PAYMENT_TIMEOUT,
     MIN_REGISTRATION_HOLD_MINUTES,
     SETTING_FIELDS,
     PlatformSettings,
@@ -91,9 +93,20 @@ BOUNDS: dict[str, int] = {
     "redemption_hold_expiry_minutes": MAX_MINUTES,
     # 4.6a1 CK-13: one day at most; the lower bound is in MINIMUMS.
     "registration_hold_minutes": MAX_REGISTRATION_HOLD_MINUTES,
+    # 4.12a RD-15 (TD-14): the redemption limits and their window.
+    "redemption_scans_per_participant": MAX_COUNT,
+    "redemption_starts_per_participant": MAX_COUNT,
+    "redemption_code_misses_per_stall": MAX_COUNT,
+    "redemption_limit_window_minutes": MAX_MINUTES,
+    # 4.5 PY-18 (TD-14): 5 minutes to one day (the lower bound is MINIMUMS and the CHECK).
+    "payment_pending_timeout_minutes": MAX_PAYMENT_TIMEOUT,
 }
-# A lower bound above 1 (the default floor is "greater than zero"). 4.6a1 CK-13: at least 5 minutes.
-MINIMUMS: dict[str, int] = {"registration_hold_minutes": MIN_REGISTRATION_HOLD_MINUTES}
+# A lower bound above zero, for the settings that have one (4.5 PY-18, 4.6a1 CK-13); every other setting only
+# needs > 0.
+MINIMUMS: dict[str, int] = {
+    "payment_pending_timeout_minutes": MIN_PAYMENT_TIMEOUT,
+    "registration_hold_minutes": MIN_REGISTRATION_HOLD_MINUTES,
+}
 # Every setting is classified: test_config_bounds.py asserts set(BOUNDS) == set(SETTING_FIELDS).
 STAFF_TIMEOUT = "session_inactivity_staff_minutes"
 PARTICIPANT_TIMEOUT = "session_inactivity_participant_minutes"
@@ -159,11 +172,10 @@ def _validate_request(changes: Mapping[str, Any], reason: str, actor: object) ->
                 errors[field] = "Must be a whole number."
             elif value <= 0:
                 errors[field] = "Must be greater than zero."
-            elif value < MINIMUMS.get(field, 1) or value > BOUNDS[field]:
-                if field in MINIMUMS:
-                    errors[field] = f"Must be from {MINIMUMS[field]} to {BOUNDS[field]}."
-                else:
-                    errors[field] = f"Must be at most {BOUNDS[field]}."
+            elif value < MINIMUMS.get(field, 1):
+                errors[field] = f"Must be at least {MINIMUMS[field]}."
+            elif value > BOUNDS[field]:
+                errors[field] = f"Must be at most {BOUNDS[field]}."
             else:
                 parsed[field] = value
         else:

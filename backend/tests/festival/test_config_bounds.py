@@ -62,6 +62,9 @@ def test_every_setting_has_a_bound_and_the_units_are_as_decided():
             assert bound == 60  # Deliberate change (4.2a review B L-4): an hour at most
         elif field == "registration_hold_minutes":
             assert bound == 1_440  # Deliberate change (4.6a1 plan §14.3, CK-13): one day; the floor is 5
+        elif field == "payment_pending_timeout_minutes":
+            # Deliberate change (4.5 PY-18): one day at most (the CHECK says 5 to 1,440)
+            assert bound == 1_440
         elif field.endswith("_minutes"):
             assert bound == 525_600
         elif field.endswith("_hours"):

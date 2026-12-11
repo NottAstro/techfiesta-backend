@@ -79,6 +79,13 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             f"Reason: {row.account.approval_reason}\n\n"
             "You may reapply with corrected details.\n"
         )
+    if key == "email_changed":  # OD-42 (ED-02): added with the notice; no greeting, no name, no address
+        when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
+        return "Techfiesta '26: your email address was changed", (
+            f"The email address of your Techfiesta '26 account was changed on {when}.\n\n"
+            "Messages for the account now go to the new address.\n\n"
+            "If you did not make this change, contact the organisers immediately.\n"
+        )
     assert key == "password_changed", f"add the Phase 2 reference for {key}"
     when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
     return "Techfiesta '26: your password was changed", (

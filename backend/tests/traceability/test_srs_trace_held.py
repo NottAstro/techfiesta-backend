@@ -58,6 +58,12 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-LDG-8",
         "FR-TOP-17",
         "FR-TOP-19b",
+        # 4.12a (deliberate addition, plan section 1 and 13.2, TD-24): FR-LDG-9 (a redemption concurrent with
+        # a prediction stake needs 4.10), FR-TOP-19 (4.11b's sweep must not use the end date) and NFR-PRIV-1
+        # (every later slice that returns personal data re-proves AT-RBAC-13). 19 -> 22 holds.
+        "FR-LDG-9",
+        "FR-TOP-19",
+        "NFR-PRIV-1",
         # Deliberate addition (4.4b plan section 1 and review M-3): FR-LDG-18 and FR-RBAC-4 (their text
         # reaches past what 4.4b builds), and FR-RBAC-5 and FR-LDG-17 (slices 4.8 and 4.11a add reversal
         # paths). 15 -> 19 holds.
@@ -68,6 +74,23 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         # Deliberate addition (4.6a1 plan §1, §14.3): AT-REG-02 passes, but per-record team association, Base
         # Coins and the QR come with 4.6b and 4.6c. 19 -> 20 holds (relative to the integration base).
         "FR-REG-4",
+        # Deliberate addition (4.5 PY-21): 19 -> 21. Webhook idempotency and the expiry job are built;
+        # their consumer effects (confirmations, coins, registrations) are re-proved by 4.6b and 4.11a.
+        "FR-PAY-7",
+        "FR-PAY-11",
+        # Deliberate addition (4.10 plan section 1, review M-7, adoption 11 December): FR-PRD-1 (the Event
+        # Coin
+        # SRS v1.1 was never supplied), FR-PRD-2 and FR-PRD-21 (the eligibility hook that 4.6a and 4.6b fill),
+        # FR-PRD-5 (the RESULTS_PENDING half is a hook until 4.6f calls it), FR-PRD-14 (the registration
+        # checker is 4.6a and 4.6b's), FR-PRD-19 ("report" is FR-ANL-14, 4.14a) and FR-LDG-19 ("stock to
+        # inventory" is FR-RDM-14, 4.12). 19 -> 26 holds.
+        "FR-PRD-1",
+        "FR-PRD-2",
+        "FR-PRD-5",
+        "FR-PRD-14",
+        "FR-PRD-19",
+        "FR-PRD-21",
+        "FR-LDG-19",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)
@@ -78,7 +101,17 @@ def test_the_held_acceptance_test_table_is_the_aud_08_list_and_names_only_define
     Phase 7 deployment check (SD-96 / R-1)."""
     # Deliberate change (4.4a plan §12.2, review M-7): AT-PAY-09 (no business event exists until 4.6b) and
     # AT-TOP-11b (the portal warning is proven by Vitest, which srs_trace does not read) join the hold.
-    assert set(srs_trace.HELD_PARTIAL_ATS) == {"AT-RBAC-20", "AT-SEC-01", "AT-PAY-09", "AT-TOP-11b"}
+    assert set(srs_trace.HELD_PARTIAL_ATS) == {
+        "AT-RBAC-20",
+        "AT-SEC-01",
+        "AT-PAY-09",
+        "AT-TOP-11b",
+        # Deliberate change (4.12a plan section 13.2): + AT-RDM-15, 16, 19, 20. 4 -> 8 held acceptance tests.
+        "AT-RDM-15",
+        "AT-RDM-16",
+        "AT-RDM-19",
+        "AT-RDM-20",
+    }
     assert all(srs_trace.HELD_PARTIAL_ATS.values())
     assert set(srs_trace.HELD_PARTIAL_ATS) <= set(srs_doc.ats)
 

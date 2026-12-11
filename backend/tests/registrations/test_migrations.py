@@ -109,7 +109,7 @@ def test_the_festival_reverse_refuses_while_the_hold_is_not_the_default_or_an_or
     executor = MigrationExecutor(connection)
     try:
         with pytest.raises(RuntimeError, match="not the default 20"):
-            executor.migrate([("festival", "0005_adjustment_threshold")])
+            executor.migrate([("festival", "0007_payment_settings")])
     finally:
         _restore_leaf(executor)
     PlatformSettings.objects.filter(pk=1).update(registration_hold_minutes=20)
@@ -117,7 +117,7 @@ def test_the_festival_reverse_refuses_while_the_hold_is_not_the_default_or_an_or
     all_immediate()
     try:
         with pytest.raises(RuntimeError, match="holds rows"):
-            MigrationExecutor(connection).migrate([("festival", "0005_adjustment_threshold")])
+            MigrationExecutor(connection).migrate([("festival", "0007_payment_settings")])
     finally:
         _restore_leaf(MigrationExecutor(connection))
 
