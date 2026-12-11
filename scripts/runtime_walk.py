@@ -307,11 +307,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the seven templates, password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 7 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the eight templates (OD-42 added email_changed), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 8 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 7 templates, password_changed SECURITY",
+        "200, 8 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag

@@ -49,5 +49,7 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_the
         for name in names:
             assert name in REGISTRY, (trigger, name)
     named = {name for _, names in FR_CNT_13_TRIGGERS for name in names}
-    assert set(REGISTRY) - named == {"profile_otp"}  # FR-TEAM-50, not an FR-CNT-13 row
+    # FR-TEAM-50 (profile_otp) and OD-42 / ED-02 (email_changed, the notice to the old address) are not
+    # FR-CNT-13 rows; deliberate change for ED-02.
+    assert set(REGISTRY) - named == {"profile_otp", "email_changed"}
     assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 13  # arrive with their slices

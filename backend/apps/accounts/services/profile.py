@@ -343,6 +343,7 @@ def confirm_change(account: Account, purpose: str, code: str, *, source_address:
                 "The code is incorrect."
             )  # consumed or expired meanwhile, or issued for an older request
         name = API_FIELD[field]
+        old_email = locked.email  # OD-42: the address the notice goes to, captured before the change
         if _is_taken(locked, field, pending.new_value):
             taken_fields = {name}
         else:
@@ -378,6 +379,15 @@ def confirm_change(account: Account, purpose: str, code: str, *, source_address:
             details = {"pending_change_id": pending.pk}
             if field == ProfileField.EMAIL:
                 retired = _retire_what_names_the_old_address(locked, now)
+                # OD-42 (ED-02): a plain notice to the OLD address, queued after the retire step so that step
+                # cannot cancel it (it is no credential template); no address in it, no audit change (SD-88).
+                queue_email(
+                    Template.EMAIL_CHANGED,
+                    account=locked,
+                    recipient=old_email,
+                    trigger="profile.email_changed",
+                    correlation_id=correlation_id,
+                )
                 if retired:  # P-5: the SAP ID change(s) retired because their code went to the old address
                     details["retired_pending_change_ids"] = retired
             audit.record(AuditAction.OTP_VERIFIED, metadata={"purpose": str(purpose), **details}, **common)
