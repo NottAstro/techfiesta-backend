@@ -42,7 +42,8 @@ def test_s_1_the_positive_check_covers_exactly_the_integer_settings():
     # Deliberate change (4.2a plan §12.1, CS-9): 19 + 3 public-read limits;
     # (4.4a plan §12.2, LG-13): + 1 = 23;
     # (4.12a plan §13.2, RD-15): + 4 redemption limits = 27; (4.5 plan section 12.2, PY-18): + 1 = 28
-    assert len(SETTING_FIELDS) == 28
+    # Deliberate change (4.11a plan section 13.3, TU-15): + the two top-up initiation limits, 28 -> 30.
+    assert len(SETTING_FIELDS) == 30
     assert not re.search(r"festival_|provisional|social|contact", definition)
 
 

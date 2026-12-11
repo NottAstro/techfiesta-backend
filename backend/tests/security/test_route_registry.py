@@ -129,6 +129,11 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "payments-initiate": frozenset({"POST"}),
     "payments-detail": frozenset({"GET"}),
     "payments-webhook": frozenset({"POST"}),
+    # Deliberate change (4.11a plan section 13.3, TU-9): +3 routes for a participant (the terms, initiation
+    # and detail of a top-up), all non-public.
+    "topups-terms": frozenset({"GET"}),
+    "topups-initiate": frozenset({"POST"}),
+    "topups-detail": frozenset({"GET"}),
     # Deliberate change (4.10 plan section 6, 11.3): +9 names (11 name-method pairs), all non-public: three
     # participant routes and six Admin routes. 88 -> 97 entries.
     "predictions-markets": frozenset({"GET"}),

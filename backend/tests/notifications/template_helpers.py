@@ -100,6 +100,15 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
         Account.objects.filter(pk=target.pk).update(approval_reason=REJECTION_REASON)
         target.refresh_from_db()
         return target, queue(target, template)
+    if (
+        template == Template.TOPUP_CONFIRMED
+    ):  # 4.11a: the email belongs to a CREDITED top-up (read by its provider)
+        from tests.topups.world import credited_topup_with_email
+
+        target = person(name=name)
+        row = queue(target, template)
+        credited_topup_with_email(target, row)
+        return target, row
     target = person(name=name)  # external_approved, password_changed
     return target, queue(target, template)
 

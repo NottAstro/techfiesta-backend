@@ -86,6 +86,25 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             "Messages for the account now go to the new address.\n\n"
             "If you did not make this change, contact the organisers immediately.\n"
         )
+    if key == "topup_confirmed":  # 4.11a plan section 8.3: the wording as the plan states it
+        from apps.ledger.models import LedgerEntry
+        from apps.topups.models import TopUp
+
+        topup = TopUp.objects.get(confirmation_email_id=row.pk)
+        transaction_id = LedgerEntry.objects.get(pk=topup.credit_entry_id).ref
+        return "Techfiesta '26: your coin top-up is confirmed", (
+            f"{greeting}\n\n"
+            f"Your top-up {topup.ref} is confirmed.\n\n"
+            f"Amount paid: Rs {topup.amount_paise // 100}\n"
+            f"Coins credited: {topup.coins}\n"
+            f"Rate applied: 1 rupee = {topup.rate_coins_per_rupee} coins\n"
+            f"Transaction ID: {transaction_id}\n\n"
+            "Please note:\n"
+            "No expiry has been set yet. The organisers may set one, and coins have no value after it.\n"
+            "Top-ups are non-refundable.\n"
+            "Coins cannot be converted back into money.\n"
+            "Redemption is subject to availability: items may run out of stock.\n"
+        )
     assert key == "password_changed", f"add the Phase 2 reference for {key}"
     when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
     return "Techfiesta '26: your password was changed", (

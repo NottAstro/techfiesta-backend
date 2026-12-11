@@ -316,6 +316,8 @@ def test_the_retry_sweep_and_session_purge_are_scheduled():
         # (FR-PRD-15), 6 -> 8 tasks.
         "predictions.close_due_markets",
         "predictions.apply_resolutions",
+        # Deliberate change (4.11a plan section 13.3, TU-16): the top-up expiry job (FR-PAY-11).
+        "topups.expire_due",
     }
     compose = (Path(settings.BASE_DIR).parent / "docker-compose.yml").read_text(encoding="utf-8")
     assert "\n  beat:\n" in compose and '"celery", "-A", "config", "beat"' in compose

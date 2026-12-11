@@ -20,7 +20,10 @@ from tests.payments.schema_helpers import insert_history, insert_payment, insert
 pytestmark = pytest.mark.django_db
 CHECK_VIOLATION, UNIQUE_VIOLATION, FK_VIOLATION, RESTRICT = "23514", "23505", "23503", "23001"
 # the three tables reference one another, so a TRUNCATE must name them all to reach the refusing trigger
-TRUNCATE_ALL = "TRUNCATE payments_payment, payments_webhookreceipt, payments_paymenthistory"
+# Deliberate change (4.11a): the top-up link table references a payment, so it joins the group.
+TRUNCATE_ALL = (
+    "TRUNCATE payments_payment, payments_webhookreceipt, payments_paymenthistory, topups_topuppayment"
+)
 migration = importlib.import_module("apps.payments.migrations.0001_initial")
 
 

@@ -86,8 +86,9 @@ def test_the_version_1_history_row_keeps_its_original_19_keys():
 def test_each_new_setting_must_be_positive_in_the_database(field):
     """The generated CHECK covers all 27 integer settings (4.4a: 22 + hold expiry; 4.12a: + 4).
     Mutation caught: a constraint left at 19 columns."""
-    # 4.12a + 4 redemption limits (27), + 4.5 PY-18 the payment pending timeout (28)
-    assert set(NEW) <= _positive_columns() and len(_positive_columns()) == 28
+    # 4.12a + 4 redemption limits (27), + 4.5 PY-18 the payment pending timeout (28), + 4.11a the two top-up
+    # initiation limits (30; deliberate change, plan section 13.3)
+    assert set(NEW) <= _positive_columns() and len(_positive_columns()) == 30
     with pytest.raises(DatabaseError) as refused, transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute(f"UPDATE festival_platformsettings SET {field} = 0 WHERE id = 1")
@@ -111,7 +112,8 @@ def test_0003_runs_forward_and_back_twice_and_leaves_the_row_with_its_defaults()
             assert not set(NEW) & _columns() and len(_positive_columns()) == 19
             _migrate_to_latest()
             row = PlatformSettings.objects.get()
-            # 4.12a + 4 redemption limits (27), + 4.5 PY-18 the payment pending timeout (28)
-            assert {name: getattr(row, name) for name in NEW} == DEFAULTS and len(_positive_columns()) == 28
+            # 4.12a + 4 redemption limits (27), + 4.5 PY-18 the payment pending timeout (28), + 4.11a the two
+            # top-up initiation limits (30; deliberate change, plan section 13.3)
+            assert {name: getattr(row, name) for name in NEW} == DEFAULTS and len(_positive_columns()) == 30
     finally:
         _migrate_to_latest()

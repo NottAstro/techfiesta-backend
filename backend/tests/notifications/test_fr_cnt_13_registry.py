@@ -21,6 +21,8 @@ BUILT_IN_4_7A = {
     "Password changed confirmation",
     "Staff initial credentials",
     "External account approval or rejection",
+    # Deliberate change (4.11a plan section 13.3, TU-17): the top-up confirmation email.
+    "Top-up confirmed, with terms",
 }
 
 
@@ -52,4 +54,5 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_the
     # FR-TEAM-50 (profile_otp) and OD-42 / ED-02 (email_changed, the notice to the old address) are not
     # FR-CNT-13 rows; deliberate change for ED-02.
     assert set(REGISTRY) - named == {"profile_otp", "email_changed"}
-    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 13  # arrive with their slices
+    # Deliberate change (4.11a plan section 13.3): 13 -> 12 empty rows, the top-up confirmation is built.
+    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 12  # arrive with their slices

@@ -341,6 +341,10 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     },
     "predictions.Outcome": {"label": FREE},
     "predictions.Stake": {"ref": FIXED, "state": FIXED, "request_key": FIXED, "request_hash": FIXED},
+    # 4.11a (deliberate addition, plan section 13.3, TD-38 pattern): the top-up tables. Every text column is a
+    # format-checked reference or a fixed vocabulary (CHECK constraints): none is free text.
+    "topups.TopUp": {"ref": FIXED, "state": FIXED, "close_reason": FIXED},
+    "topups.TopUpPayment": {"target_type": FIXED},
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".
 # 4.4a (plan §12.2): so does "ledger".
@@ -358,6 +362,7 @@ PROJECT_APP_LABELS = (
     "payments",
     "idempotency",
     "predictions",
+    "topups",  # 4.11a (deliberate addition, plan section 13.3)
 )
 LABEL_COLUMN = {"audit.AuditLog": "action", "notifications.EmailLog": "template"}  # row label in a report
 
