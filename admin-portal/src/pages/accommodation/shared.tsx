@@ -91,14 +91,18 @@ export type Load<T> = { kind: 'loading' } | { kind: 'error'; message: string; no
 export function useAccommodationLoad<T>(fetcher: () => Promise<T>, deps: readonly unknown[]): { load: Load<T>; reload: () => void } {
   const [load, setLoad] = useState<Load<T>>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [first, setFirst] = useState(true)
+  const seen = useRef<string | null>(null)
+  const depsKey = JSON.stringify(deps)
   useEffect(() => {
     let cancelled = false
-    if (first) setLoad({ kind: 'loading' })
+    // M-4: a change of what is loaded (not a reload of the same thing) goes back to loading, so stale data never shows.
+    if (seen.current !== depsKey) {
+      seen.current = depsKey
+      setLoad({ kind: 'loading' })
+    }
     fetcher()
       .then((value) => {
         if (cancelled) return
-        setFirst(false)
         setLoad({ kind: 'ready', value })
       })
       .catch((error: unknown) => {

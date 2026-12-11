@@ -12,7 +12,7 @@ import { useApiForm } from '../../hooks/useApiForm'
 import { toIstIso } from '../permissions/Grants'
 import { istLocal, rupees, toPaise } from '../events/eventShared'
 import { ConflictNotice } from '../settings/festivalShared'
-import { AccommodationShell, LoadView, useAccommodationLoad, useDelayedToast } from './shared'
+import { AccommodationShell, errorMessage, LoadView, useAccommodationLoad, useDelayedToast } from './shared'
 
 // FR-ACM-10, 11 (and plan section 14, "Settings tab"). Every change carries the settings version and a reason.
 // Validation here is a hint only: the server decides.
@@ -85,7 +85,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
   const [d, setD] = useState<Draft>(() => draftOf(initial))
   const [reason, setReason] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
-  const [conflict, setConflict] = useState(false)
+  const [conflict, setConflict] = useState<null | { reloaded: boolean; problem: string }>(null)
   const [toast, notify] = useDelayedToast()
   const form = useApiForm(INPUTS)
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setD((s) => ({ ...s, [key]: value }))
@@ -125,7 +125,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
     }
     if (d.capacity.trim() === '') {
       if (base.capacity !== null) c.capacity = null
-    } else if (!WHOLE.test(d.capacity.trim())) errors.capacity = 'Enter a whole number of places, or leave empty for no limit.'
+    } else if (!WHOLE.test(d.capacity.trim())) errors.capacity = 'Enter a whole number of places.'
     else if (Number(d.capacity.trim()) !== base.capacity) c.capacity = Number(d.capacity.trim())
     if ((d.eligibility === 'everyone') !== base.nmims_eligible) c.nmims_eligible = d.eligibility === 'everyone'
     if (d.review !== base.review_required) c.review_required = d.review
@@ -139,7 +139,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
     const c = changes(errors)
     if (reason.trim() === '') errors.reason = 'A reason is required.'
     setLocal(errors)
-    setConflict(false)
+    setConflict(null)
     if (Object.keys(errors).length > 0) {
       form.clearErrors()
       window.setTimeout(() => form.formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0)
@@ -152,6 +152,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
     }
     let saved: Settings | null = null
     let stale = false
+    let reloadProblem: string | null = null
     const ok = await form.run(async () => {
       try {
         saved = await patchAccommodationSettings({ version: base.version, reason: reason.trim(), ...c })
@@ -159,12 +160,16 @@ function SettingsForm({ initial }: { initial: Settings }) {
         if (error instanceof ApiError && error.errors.version !== undefined) {
           stale = true
           // Keep the admin's edits; show the current values as the new baseline.
-          setBase(await getAccommodationSettings())
+          try {
+            setBase(await getAccommodationSettings())
+          } catch (reloadError) {
+            reloadProblem = errorMessage(reloadError).message
+          }
         }
         throw error
       }
     })
-    if (stale) setConflict(true)
+    if (stale) setConflict({ reloaded: reloadProblem === null, problem: reloadProblem ?? '' })
     if (ok && saved !== null) {
       setBase(saved)
       setD(draftOf(saved))
@@ -190,7 +195,12 @@ function SettingsForm({ initial }: { initial: Settings }) {
         </ul>
       </section>
       <form ref={form.formRef} onSubmit={onSubmit} noValidate>
-        {conflict && <ConflictNotice keys={[]} />}
+        {conflict?.reloaded && <ConflictNotice keys={[]} />}
+        {conflict !== null && !conflict.reloaded && (
+          <p role="alert" className="form-error">
+            Changed by someone else. Your edits are kept, but the current values could not be loaded: {conflict.problem} Reload the page before saving again.
+          </p>
+        )}
         <fieldset>
           <legend>Intake</legend>
           <SelectField
@@ -211,7 +221,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
           <Field id="acm-charge" label="Charge per person (rupees)" value={d.charge} onChange={(v) => set('charge', v)} error={errorOf('charge_per_person_paise')} autoComplete="off" inputMode="numeric" hint="A flat charge in whole rupees for the covered nights, per person." />
           <Field id="acm-first-night" label="First covered night" type="date" value={d.firstNight} onChange={(v) => set('firstNight', v)} error={errorOf('first_night')} />
           <Field id="acm-last-night" label="Last covered night" type="date" value={d.lastNight} onChange={(v) => set('lastNight', v)} error={errorOf('last_night')} hint="At most 31 nights, set against the festival dates." />
-          <Field id="acm-capacity" label="Capacity (places)" value={d.capacity} onChange={(v) => set('capacity', v)} error={errorOf('capacity')} autoComplete="off" inputMode="numeric" hint={`Needed before booking can open. It cannot be set below the ${base.places_held} places held.`} />
+          <Field id="acm-capacity" label="Capacity (places)" value={d.capacity} onChange={(v) => set('capacity', v)} error={errorOf('capacity')} autoComplete="off" inputMode="numeric" hint={`Required before booking can open. It cannot be set below the ${base.places_held} places held.`} />
         </fieldset>
         <fieldset>
           <legend>Welfare information</legend>
@@ -240,7 +250,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
           <Field id="acm-instructions" label="Form instructions" multiline rows={5} value={d.instructions} onChange={(v) => set('instructions', v)} error={errorOf('instructions')} hint="Shown to participants on the application form. Up to 4000 characters." />
         </fieldset>
         <ReasonField id="acm-reason" value={reason} onChange={setReason} error={errorOf('reason')} lead="Required. It is recorded in the audit log." />
-        <FormError message={form.formError ?? (conflict ? null : (form.fieldErrors.version ?? null))} />
+        <FormError message={form.formError ?? (conflict !== null ? null : (form.fieldErrors.version ?? null))} />
         <RetryAfter message={form.retry.message} wait={form.retry.wait} />
         <p>
           <button type="submit" disabled={form.disabled}>

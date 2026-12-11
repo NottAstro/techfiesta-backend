@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router'
 import { APPLICATION_STATES, getAccommodationSettings, listApplications } from '../../api/accommodation'
@@ -125,19 +125,13 @@ function ApplicationList() {
 function Capacity({ summary, listed }: { summary: CapacitySummary | undefined; listed: boolean }) {
   const [fallback, setFallback] = useState<CapacitySummary | null>(null)
   const [failed, setFailed] = useState(false)
+  const asked = useRef(false) // the settings route is read once, not on every page change
   useEffect(() => {
-    if (!listed || summary !== undefined) return
-    let cancelled = false
+    if (!listed || summary !== undefined || asked.current) return
+    asked.current = true
     getAccommodationSettings()
-      .then((s) => {
-        if (!cancelled) setFallback({ capacity: s.capacity, booked: -1, held: s.places_held, free: s.capacity === null ? null : Math.max(0, s.capacity - s.places_held) })
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true)
-      })
-    return () => {
-      cancelled = true
-    }
+      .then((s) => setFallback({ capacity: s.capacity, booked: -1, held: s.places_held, free: null }))
+      .catch(() => setFailed(true))
   }, [summary, listed])
   const c = summary ?? fallback
   if (c === null) return failed ? <p>Capacity could not be loaded.</p> : null
@@ -152,7 +146,7 @@ function Capacity({ summary, listed }: { summary: CapacitySummary | undefined; l
         <dt>{c.booked < 0 ? 'Held or booked' : 'Held'}</dt>
         <dd>{c.held}</dd>
         <dt>Free</dt>
-        <dd>{c.free === null ? 'No limit' : c.free}</dd>
+        <dd>{c.booked < 0 ? '\u2014' : c.free === null ? 'No limit' : c.free}</dd>
       </dl>
     </section>
   )

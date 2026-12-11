@@ -10,6 +10,8 @@ const FORBIDDEN = new RegExp(['re' + 'fund', 'money\\s+back', 'return\\s+the\\s+
 
 const sources = import.meta.glob(['./*.tsx', '!./*.test.tsx', '!./testkit.tsx'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
+const ALLOWED = { file: './ApplicationDetail.tsx', linePrefix: 'const PAYMENT_RETURN_WORDS = ' }
+
 describe('no refund wording', () => {
   const REF = 'AC-ABCDEFGH'
   const detail = (over = {}): Reply => ({ json: { ok: true, application: fakeDetail(REF, over) } })
@@ -66,9 +68,11 @@ describe('no refund wording', () => {
   it('no string in the accommodation page sources holds such wording', () => {
     const files = Object.entries(sources)
     expect(files.length).toBeGreaterThan(3)
+    expect(files.find(([p]) => p === ALLOWED.file)?.[1]).toContain(ALLOWED.linePrefix)
     for (const [path, text] of files) {
-      // The one place that names the words, to refuse them in a reason, builds them from pieces.
-      expect(text.replace(/new RegExp\(\[[^\]]*\]\.join\('\|'\), 'i'\)/g, ''), path).not.toMatch(FORBIDDEN)
+      // The explicit allow-list: the one line that names such wording, to refuse it in a reason.
+      const kept = text.split(/\r?\n/).filter((line) => !(path === ALLOWED.file && line.startsWith(ALLOWED.linePrefix)))
+      expect(kept.join('\n'), path).not.toMatch(FORBIDDEN)
     }
   })
 })

@@ -1,7 +1,11 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, useNavigate } from 'react-router'
+import { App } from '../../App'
+import { AuthProvider } from '../../auth/AuthProvider'
 import { describe, expect, it } from 'vitest'
 import type { Role } from '../../api/types'
-import { envelope, installFetch } from '../../test/fetchMock'
+import { envelope, installFetch, setCsrfCookie } from '../../test/fetchMock'
 import type { Reply } from '../../test/fetchMock'
 import { renderApp } from '../../test/render'
 import { fakeDetail, fakeRow, fakeSettings } from './fixtures'
@@ -78,7 +82,25 @@ describe('applications list', () => {
     await open('/accommodation/applications', { [PAGE1]: list(rows), [SETTINGS]: { json: { ok: true, settings: fakeSettings() } } }, 'Booking applications')
     const capacity = await screen.findByRole('region', { name: 'Capacity' })
     expect(await within(capacity).findByText('Held or booked')).toBeInTheDocument()
-    expect(within(capacity).getByText('Free').nextElementSibling).toHaveTextContent('88')
+    expect(within(capacity).getByText('Free').nextElementSibling).toHaveTextContent('\u2014')
+  })
+
+  it('reads the settings fallback once, not on every page change', async () => {
+    const many = Array.from({ length: 3 }, (_, i) => fakeRow(`AC-AAAAAAA${i}`))
+    const { user, calls } = await open(
+      '/accommodation/applications',
+      {
+        [PAGE1]: { json: { ok: true, count: 40, next: 'x', previous: null, results: many } },
+        'GET /api/admin/accommodation/applications?page=2&page_size=25': list([rows[0]]),
+        [SETTINGS]: { json: { ok: true, settings: fakeSettings() } },
+      },
+      'Booking applications',
+    )
+    await screen.findByRole('region', { name: 'Capacity' })
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(calls.some((c) => c.path.includes('page=2'))).toBe(true))
+    await screen.findByText('AC-AAAAAAAA')
+    expect(calls.filter((c) => c.path.endsWith('/admin/accommodation/settings'))).toHaveLength(1)
   })
 
   it('searches and filters with exact query parameters', async () => {
@@ -282,6 +304,68 @@ describe('application detail', () => {
       expect(await screen.findByText('You do not have access to this.')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Show welfare information' })).toBeInTheDocument()
     })
+  })
+
+  it('navigating from application A to B shows B, drops the welfare data of A and targets B', async () => {
+    const A = 'AC-AAAAAAAA'
+    const B = 'AC-BBBBBBBB'
+    const people = [{ ...fakeDetail(B).people[0]!, full_name: 'Ravi Das' }]
+    const routes = {
+      'GET /api/auth/me': meAs('ADMIN'),
+      [`GET /api/admin/accommodation/applications/${A}`]: { json: { ok: true, application: fakeDetail(A) } },
+      [`GET /api/admin/accommodation/applications/${B}`]: { json: { ok: true, application: fakeDetail(B, { people, applicant: { id: 9, full_name: 'Ravi Das', unique_user_id: null } }) } },
+      [`GET /api/admin/accommodation/applications/${A}/welfare`]: {
+        json: { ok: true, welfare: [{ account_id: 7, medical: { status: 'DECLARED', description: 'Only A has this' }, accessibility: { status: 'NONE', description: null }, emergency_contact: { name: 'X', relationship: 'Y', phone: '9000000002' } }] },
+      },
+      [`POST /api/admin/accommodation/applications/${B}/reject`]: { json: { ok: true } },
+    }
+    setCsrfCookie('tok')
+    const { calls } = installFetch(routes)
+    const user = userEvent.setup()
+    function Jump() {
+      const navigate = useNavigate()
+      return (
+        <button type="button" onClick={() => navigate(`/accommodation/applications/${B}`)}>
+          Jump to B
+        </button>
+      )
+    }
+    render(
+      <MemoryRouter initialEntries={[`/accommodation/applications/${A}`]}>
+        <AuthProvider>
+          <App />
+          <Jump />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+    await screen.findByRole('heading', { level: 1, name: `Application ${A}` })
+    await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+    await screen.findByText('Only A has this')
+    await user.click(screen.getByRole('button', { name: 'Jump to B' }))
+    await screen.findByRole('heading', { level: 1, name: `Application ${B}` })
+    expect((await screen.findAllByText('Ravi Das')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('Asha Rao')).not.toBeInTheDocument()
+    expect(screen.queryByText('Only A has this')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show welfare information' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reject application' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText('Reason'), 'grounds')
+    await user.click(within(dialog).getByRole('button', { name: 'Reject application' }))
+    await screen.findByText('Application rejected.')
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual([`/api/admin/accommodation/applications/${B}/reject`])
+  })
+
+  it('requests the audited welfare data with cache: no-store, and other reads without a cache setting', async () => {
+    const { user, fetchStub } = await open(
+      PATH,
+      { [URL]: detail(), [`GET /api/admin/accommodation/applications/${REF}/welfare`]: { json: { ok: true, welfare: [] } } },
+      HEAD,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+    await waitFor(() => expect(fetchStub.mock.calls.some(([u]) => String(u).endsWith('/welfare'))).toBe(true))
+    const init = (suffix: string) => fetchStub.mock.calls.find(([u]) => String(u).endsWith(suffix))?.[1] as RequestInit
+    expect(init('/welfare').cache).toBe('no-store')
+    expect(init(`/applications/${REF}`).cache).toBeUndefined()
   })
 
   it('shows a 404 as an error', async () => {

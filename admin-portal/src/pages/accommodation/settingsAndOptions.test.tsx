@@ -106,6 +106,35 @@ describe('settings', () => {
     expect((calls.filter((c) => c.method === 'PATCH')[1]?.body as { version: number }).version).toBe(9)
   })
 
+  it('keeps the conflict message and adds the network error when the reload after a 409 fails', async () => {
+    let reads = 0
+    const { user } = await open(
+      PATH,
+      {
+        [SETTINGS]: (): Reply => {
+          reads += 1
+          return reads === 1 ? wrap() : { networkError: true }
+        },
+        [PATCH]: { status: 409, json: envelope('VALIDATION_FAILED', 'Invalid.', { version: 'Someone else changed these settings.' }) },
+      },
+      HEAD,
+    )
+    const capacity = await screen.findByLabelText('Capacity (places)')
+    await user.clear(capacity)
+    await user.type(capacity, '90')
+    await user.type(screen.getByLabelText('Reason'), 'r')
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+    const alert = await screen.findByText(/Changed by someone else\. Your edits are kept, but the current values could not be loaded/)
+    expect(alert).toHaveTextContent('Could not reach the server')
+    expect(capacity).toHaveValue('90')
+  })
+
+  it('words the capacity requirement consistently', async () => {
+    await open(PATH, { [SETTINGS]: wrap() }, HEAD)
+    expect(await screen.findByLabelText('Capacity (places)')).toHaveAccessibleDescription(/Required before booking can open/)
+    expect(document.body.textContent).not.toMatch(/leave empty for no limit/i)
+  })
+
   it('shows the intake mode, the privacy approval and the retention days', async () => {
     await open(PATH, { [SETTINGS]: wrap(fakeSettings({ intake_mode: 'REQUESTS' })) }, HEAD)
     expect(await screen.findByLabelText('Participant intake')).toHaveValue('REQUESTS')

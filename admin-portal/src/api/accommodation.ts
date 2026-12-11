@@ -281,7 +281,7 @@ export const getApplication = async (ref: string): Promise<ApplicationDetail> =>
 /** Every call is audited by the server (accommodation.welfare_viewed). Callers keep the result in component state
  *  only, never in web storage, and drop it when the view is hidden. */
 export const getApplicationWelfare = async (ref: string): Promise<WelfareDeclaration[]> =>
-  (await api.get<{ ok: true; welfare: WelfareDeclaration[] }>(`${BASE}/applications/${seg(ref)}/welfare`)).welfare
+  (await api.get<{ ok: true; welfare: WelfareDeclaration[] }>(`${BASE}/applications/${seg(ref)}/welfare`, { cache: 'no-store' })).welfare
 
 export const confirmApplication = (ref: string) => api.post<{ ok: true; replayed?: boolean }>(`${BASE}/applications/${seg(ref)}/confirm`, {})
 

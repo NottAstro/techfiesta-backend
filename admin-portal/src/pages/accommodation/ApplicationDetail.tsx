@@ -21,9 +21,9 @@ import { AccommodationShell, errorMessage, LoadView, money, stateLabel, useAccom
 /** Reject is offered for these states (plan 5.6). */
 export const REJECTABLE = ['PAID', 'CONFIRMED'] as const
 
-/** A hint only: the server refuses a reason that talks about returning payments. Built from pieces so this
- *  file holds none of the words the wording guard looks for in rendered text. */
-const PAYMENT_RETURN_WORDS = new RegExp(['re' + 'fund', 'money\\s*back', 'return(ed|ing)?\\s+(the\\s+)?(amount|money|payment)', 'reimburs', 'charge\\s*back', 'pay\\s*back'].join('|'), 'i')
+/** A hint only: the server refuses a reason that talks about returning payments. This is the one place the source
+ *  names such words; wording.test.tsx allow-lists exactly this line. */
+const PAYMENT_RETURN_WORDS = /refund|money\s*back|return(ed|ing)?\s+(the\s+)?(amount|money|payment)|reimburs|charge\s*back|pay\s*back/i
 
 export function ApplicationDetail() {
   const { ref = '' } = useParams()
@@ -32,7 +32,7 @@ export function ApplicationDetail() {
       <p>
         <Link to="/accommodation/applications">All booking applications</Link>
       </p>
-      <DetailLoader refCode={ref} />
+      <DetailLoader key={ref} refCode={ref} />
     </AccommodationShell>
   )
 }
@@ -134,7 +134,7 @@ function DetailBody({ application: a, reload }: { application: Detail; reload: (
         ))}
       </ul>
 
-      <WelfareSection application={a} />
+      <WelfareSection key={a.ref} application={a} />
 
       <h2>Payments</h2>
       {a.payments.length === 0 ? (
