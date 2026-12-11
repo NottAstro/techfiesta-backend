@@ -210,6 +210,17 @@ def qr_payload(vendor_ref: str) -> str:
     return done.stdout.strip().splitlines()[-1]
 
 
+def run_django(code: str) -> str:
+    """Run a snippet in the walk's own application and database (as `qr_payload` does); its last output line."""
+    backend = Path(__file__).resolve().parents[1] / "backend"
+    done = subprocess.run(  # noqa: S603  (fixed command; the interpreter running this walk)
+        [sys.executable, "manage.py", "shell", "-c", code], cwd=backend, capture_output=True, text=True, check=False
+    )
+    if done.returncode != 0:
+        raise SystemExit("FAIL  could not run a snippet in the application (is the walk environment passed through?)")
+    return (done.stdout.strip().splitlines() or [""])[-1]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", required=True)
@@ -962,6 +973,58 @@ def main() -> int:
     expect(
         "Admin sets the payment pending timeout to 45 with a reason: 200 (PY-18)",
         admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: payment timeout", "payment_pending_timeout_minutes": 45}),
+        200,
+    )
+
+    # Slice 4.7b1 (announcements and the announcement email): an Admin publishes an email-marked announcement; the
+    # public list and the dashboard show it; the fan-out job queues the active participants and the worker's sweep
+    # sends them; the participant turns announcement email off and a second announcement is suppressed for them;
+    # an unpublish states what cannot be recalled and removes it from the public list.
+    anonymous = Client(args.base, "announcements-public")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    created = expect(
+        "Admin publishes an announcement with email and the acknowledgement: 201",
+        admin.call("POST", "/admin/announcements", {"title": "Walk notice one", "body": "Walk body one.\n\nSecond paragraph.", "severity": "IMPORTANT", "published_at": now_iso, "email_dispatch": True, "acknowledge_email_irrevocable": True}),
+        201,
+    )
+    first = created.get("announcement", {})
+    expect("Admin tries email without the acknowledgement: 400 VALIDATION_FAILED", admin.call("POST", "/admin/announcements", {"title": "Walk notice x", "body": "x", "severity": "INFO", "email_dispatch": True}), 400, "VALIDATION_FAILED")
+    status, listing = anonymous.call("GET", "/announcements")
+    check("the public list shows it", status == 200 and any(r.get("id") == first.get("id") for r in listing.get("results", [])), status, listing, "the announcement listed")
+    status, feed = coin_user.call("GET", "/dashboard/announcements")
+    check("the participant's dashboard shows it (email PENDING)", status == 200 and any(r.get("id") == first.get("id") and r.get("email") == "PENDING" for r in feed.get("results", [])), status, feed, "email PENDING")
+    before = mail.size()
+    run_django("from apps.content import fanout; print(fanout.run())")
+    run_django("from apps.notifications.tasks import retry_pending_emails; retry_pending_emails.delay(); print('queued')")
+    check("the worker sends the announcement email to the participant", mail.has_text(email, "Walk body one.", before), 200, {}, "email logged")
+    for _ in range(20):  # the worker records SENT just after it prints the email
+        status, feed = coin_user.call("GET", "/dashboard/announcements")
+        if any(r.get("id") == first.get("id") and r.get("email") == "SENT" for r in feed.get("results", [])):
+            break
+        time.sleep(0.5)
+    check("the dashboard now shows email SENT", status == 200 and any(r.get("id") == first.get("id") and r.get("email") == "SENT" for r in feed.get("results", [])), status, feed, "email SENT")
+    expect("the participant turns announcement email off: 200", coin_user.call("PUT", "/notifications/preferences", {"announcement_email": False}), 200)
+    second = expect(
+        "Admin publishes a second email-marked announcement: 201",
+        admin.call("POST", "/admin/announcements", {"title": "Walk notice two", "body": "Walk body two.", "severity": "INFO", "published_at": datetime.now(timezone.utc).isoformat(), "email_dispatch": True, "acknowledge_email_irrevocable": True}),
+        201,
+    ).get("announcement", {})
+    run_django("from apps.content import fanout; print(fanout.run())")
+    status, detail = admin.call("GET", f"/admin/announcements/{second.get('id')}")
+    email_state = detail.get("announcement", {}).get("email") or {}
+    check("the second announcement shows the opt-out as suppressed", status == 200 and email_state.get("suppressed", 0) >= 1, status, detail, "suppressed >= 1")
+    status, deliveries = admin.call("GET", f"/admin/announcements/{second.get('id')}/deliveries")
+    check("the opted-out participant has no delivery row", status == 200 and not any(r.get("recipient", {}).get("email") == email for r in deliveries.get("results", [])), status, deliveries, "no row for the participant")
+    done = expect("Admin unpublishes the first announcement: 200", admin.call("POST", f"/admin/announcements/{first.get('id')}/unpublish", {"version": first.get("version"), "reason": "Runtime walk: unpublish"}), 200)
+    check("the unpublish states what cannot be recalled", "cannot be recalled" in str(done.get("email_notice", "")), 200, done, "notice with 'cannot be recalled'")
+    status, listing = anonymous.call("GET", "/announcements")
+    check("the public list no longer shows it", status == 200 and not any(r.get("id") == first.get("id") for r in listing.get("results", [])), status, listing, "the announcement gone")
+    expect("a participant on an Admin announcement route: 403 FORBIDDEN", coin_user.call("GET", "/admin/announcements"), 403, "FORBIDDEN")
+    status, config = admin.call("GET", "/admin/config")
+    check("the announcement email rate defaults to 60", status == 200 and config.get("config", {}).get("announcement_emails_per_minute") == 60, status, config, "60")
+    expect(
+        "Admin sets the announcement email rate to 30 with a reason: 200 (AN-9)",
+        admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: announcement rate", "announcement_emails_per_minute": 30}),
         200,
     )
 
