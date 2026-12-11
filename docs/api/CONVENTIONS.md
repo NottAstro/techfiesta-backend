@@ -554,7 +554,7 @@ Stall routes (`OPERATE_STALL`, a Vendor account with a stall) and staff routes (
 | `GET`, `POST …/items/:ref/adjustments` `{kind (RESTOCK, WRITE_OFF, CORRECTION), quantity, direction? (UP, DOWN; CORRECTION only), vendor? (per-stall items), reason}` | `MANAGE_INVENTORY` | `Idempotency-Key` required; 201 `{movement, item, replayed: false}`, a replay 200. More than the free units is 409 `errors.quantity`; a reason is required |
 | `GET /api/admin/inventory/stock?low=&out=&archived=&vendor=&category=&page=` | `MANAGE_INVENTORY` | One row per pool `{item, scope, vendor, stock_remaining, reserved, low_stock_threshold, low_stock, out_of_stock}` plus `summary {low_stock, out_of_stock}`; a bad filter is 400 `errors.<name>` |
 
-Stock is `stock_remaining` (free), `reserved` (under a waiting redemption) and `dispensed`. Settlement, reconciliation and exports are planned for slice 4.12b (section 13).
+Stock is `stock_remaining` (free), `reserved` (under a waiting redemption) and `dispensed`. Settlement, reconciliation and exports (slice 4.12b1) are in section 9q; the shift operator is planned for slice 4.12b2.
 ## 9i. Payments (slice 4.5) — LIVE-PENDING (4.5 plan, adoption of 11 December; owner decisions SD-120)
 
 Payment initiation and detail are live for a registered payable only; **no payable is registered until slice 4.6a**, so initiation answers 404 for every target today. The gateway is the signed fake (OD-01); no live key exists.

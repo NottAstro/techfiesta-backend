@@ -685,17 +685,32 @@ def test_no_vendor_body_carries_a_balance_a_contact_value_or_an_identifier():
             key=new_key(),
         ),
     ]
-    text = "".join(response.content.decode() for response in seen)
+    # Structural, not a substring search: digits such as 345 also occur inside timestamps' microseconds, which
+    # made the earlier text search fail at random. Keys and leaf values are checked by type.
+    bodies = [response.json() for response in seen]
     p = scene.participant
-    for secret in (
-        p.email,
-        p.unique_user_id,
-        str(p.sap_id or "@@@"),
-        str(p.mobile or "@@@") if hasattr(p, "mobile") else "@@@",
-        "345",
-    ):
-        assert secret not in text, secret
-    assert Vendor.objects.get(pk=scene.vendor.pk).qr_token not in text
+    forbidden_key_parts = ("balance", "email", "mobile", "phone", "sap", "unique_user", "account")
+
+    def walk(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield "key", key
+                yield from walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from walk(value)
+        else:
+            yield "value", node
+
+    keys = [item for kind, item in (w for body in bodies for w in walk(body)) if kind == "key"]
+    values = [item for kind, item in (w for body in bodies for w in walk(body)) if kind == "value"]
+    assert not [k for k in keys if k == "id" or k.endswith("_id") or any(t in k for t in forbidden_key_parts)]
+    secrets_ = {p.email, p.unique_user_id, str(p.pk)}
+    secrets_ |= {str(v) for v in (getattr(p, "sap_id", None), getattr(p, "mobile", None)) if v}
+    secrets_ |= {Vendor.objects.get(pk=scene.vendor.pk).qr_token}
+    assert not [v for v in values if isinstance(v, str) and v in secrets_]
+    assert 345 not in [v for v in values if isinstance(v, int) and not isinstance(v, bool)]  # the balance
+    assert "345" not in [v for v in values if isinstance(v, str)]
     inventory = seen[2].json()["results"]
     assert set(inventory[0]) == {"item", "scope", "stock_remaining", "reserved", "low_stock", "out_of_stock"}
 
