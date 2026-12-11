@@ -60,6 +60,10 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-inventory-item-vendors": {"PUT": ADMIN_ONLY},
     "admin-inventory-item-adjustments": {"GET": ADMIN_COIN, "POST": ADMIN_COIN},
     "admin-inventory-stock": {"GET": ADMIN_COIN},
+    "admin-redemption-settlement": {"GET": ADMIN_COIN},  # 4.12b1
+    "admin-redemption-reconciliation": {"GET": ADMIN_COIN},
+    "admin-redemption-export-settlement": {"GET": ADMIN_ONLY},
+    "admin-redemption-export-inventory": {"GET": ADMIN_ONLY},
     "admin-exhibits": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-exhibit": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-exhibit-archive": {"POST": ADMIN_ONLY},

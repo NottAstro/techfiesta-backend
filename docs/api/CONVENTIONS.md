@@ -567,7 +567,7 @@ Stall routes (`OPERATE_STALL`, a Vendor account with a stall) and staff routes (
 | `GET`, `POST …/items/:ref/adjustments` `{kind (RESTOCK, WRITE_OFF, CORRECTION), quantity, direction? (UP, DOWN; CORRECTION only), vendor? (per-stall items), reason}` | `MANAGE_INVENTORY` | `Idempotency-Key` required; 201 `{movement, item, replayed: false}`, a replay 200. More than the free units is 409 `errors.quantity`; a reason is required |
 | `GET /api/admin/inventory/stock?low=&out=&archived=&vendor=&category=&page=` | `MANAGE_INVENTORY` | One row per pool `{item, scope, vendor, stock_remaining, reserved, low_stock_threshold, low_stock, out_of_stock}` plus `summary {low_stock, out_of_stock}`; a bad filter is 400 `errors.<name>` |
 
-Stock is `stock_remaining` (free), `reserved` (under a waiting redemption) and `dispensed`. Settlement, reconciliation and exports are planned for slice 4.12b (section 13).
+Stock is `stock_remaining` (free), `reserved` (under a waiting redemption) and `dispensed`. Settlement, reconciliation and exports (slice 4.12b1) are in section 9q; the shift operator is planned for slice 4.12b2.
 ## 9i. Payments (slice 4.5) — LIVE-PENDING (4.5 plan, adoption of 11 December; owner decisions SD-120)
 
 Payment initiation and detail are live for a registered payable only; **the top-up payable (`TOPUP`, section 9m) is registered from slice 4.11a1a, and no other until slice 4.6a**, so initiation answers 404 for every other target today. The gateway is the signed fake (OD-01); no live key exists.
@@ -781,6 +781,18 @@ The auth, Admin account, approval, configuration, permission-grant (9a), profile
 - **CSV safety.** Cells that would start a spreadsheet formula (after leading whitespace and invisible format characters, and allowing full-width or small-form variants of `= + - @`) are prefixed with `'`.
 - **Export cap.** An export over the row cap is refused (`400`; narrow `from`/`to`). Known limitation: rows sharing one timestamp cannot be split by a date range, so more same-timestamp rows than the cap cannot be exported.
 - Debt, not built: the export is a plain `GET` with no rate limit; `created_at` is trusted as stored.
+
+## 9q. Vendor settlement, reconciliation and exports (slice 4.12b1) — LIVE-PENDING (plan `docs/phase-4/4.12b1-SETTLEMENT-CP0-PLAN.md`; CADO-10)
+Read-only reports over the redemption data; nothing here changes stock or coins. Every success has `ok: true`. A stall sees only its own figures (the stall comes from the session; no stall or participant parameter is accepted). Figures are all-time, in whole coins and whole units. The shift operator (FR-RDM-5, 12d) is slice 4.12b2: until then the stall account alone is recorded.
+
+| Route | Capability | Notes |
+|---|---|---|
+| `GET /api/vendor/settlement` | `OPERATE_STALL` | `{settlement {stall {ref, stall_name}, redemptions_completed, coins_redeemed, coins_reversed, items_dispensed {total, by_category [{category, units}], by_item [{item {ref, name}, units}]}, stock [{item, scope, stock_remaining, reserved, low_stock, out_of_stock}]}}`. No participant value. A suspended stall may still read it |
+| `GET /api/admin/redemption/settlement` | `MANAGE_INVENTORY` (Admin, Coin Manager) | `{results [{stall {ref, stall_name, state}, …the same figures}], totals}` |
+| `GET /api/admin/redemption/reconciliation?divergent=&vendor=` | `MANAGE_INVENTORY` | `{results [{stall, item, redemptions_completed, coins_redeemed, coins_debited, coins_reversed, coins_net, units_dispensed, expected_coins, difference_coins, written_off_units, corrected_down_units, corrected_up_units, flags, divergent, adjusted}], summary {stalls, rows, divergent_rows, adjusted_rows, unattributed_debits}}`. `stall` is null for adjustments of a shared pool. `flags`: `COINS_WITHOUT_STOCK`, `STOCK_WITHOUT_COINS`, `AMOUNT_MISMATCH` (each makes the row `divergent`; tolerance zero) and `STOCK_ADJUSTED` (listed and flagged, not divergent). `divergent` is `true` or `false`, `vendor` a `VN-` reference; anything else is 400 `errors.<name>`. The summary counts all rows whatever the filters say |
+| `GET /api/admin/redemption/export/settlement`, `GET /api/admin/redemption/export/inventory` | `MANAGE_VENDORS` (Admin only) | A CSV attachment (`text/csv; charset=utf-8`, UTF-8 with a byte-order mark, every field quoted, spreadsheet formulas neutralised), `Cache-Control: no-store`, `nosniff`. Each download is audited (`redemption.settlement_exported`, `redemption.inventory_exported`). A failure is the JSON envelope |
+
+Anonymous 401; any other role 403 before any lookup.
 
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.
