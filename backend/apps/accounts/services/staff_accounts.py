@@ -50,6 +50,27 @@ COORDINATOR_ROLES = frozenset({Role.VOLUNTEER})  # OD-11: the only role an Event
 MANAGER_ROLES = frozenset({Role.ADMIN, Role.EVENT_COORDINATOR})  # who may suspend or reinstate (AUD-30)
 SELF_SUSPEND_MESSAGE = "You cannot suspend your own account."  # AUD-24
 SELF_ROLE_MESSAGE = "You cannot change your own role."  # AUD-24
+# SD-121, owner policy 2026-12-11: only the President and the Vice President hold Admin accounts. A code
+# constant, deliberately not an Admin-editable setting, so no Admin can raise it.
+MAX_ADMIN_ACCOUNTS = 2
+ADMIN_CAP_MESSAGE = "At most two Admin accounts may exist (owner policy: President and Vice President only)."
+
+
+def count_admin_accounts() -> int:
+    """Admin accounts that count against the cap: role ADMIN, any state but SUSPENDED (so an ACTIVE Admin
+    still pending password setup counts)."""
+    return Account.objects.filter(role=Role.ADMIN).exclude(state=AccountState.SUSPENDED).count()
+
+
+def guard_admin_cap() -> None:
+    """Refuse (409) adding one more counted Admin when the cap is reached (SD-121).
+
+    Call under `lock_admin_set()` (D-2), before any write, email or session change. Not audited, like every
+    other refusal in this module."""
+    if count_admin_accounts() >= MAX_ADMIN_ACCOUNTS:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED, ADMIN_CAP_MESSAGE, status=409, errors={"role": ADMIN_CAP_MESSAGE}
+        )
 
 
 def _forbidden(message: str) -> ApiError:
@@ -110,6 +131,8 @@ def create_staff_account(data: dict, *, actor: Account, source_address: str | No
             actor = current_actor(actor.pk, roles=allowed)
             if role not in creatable_roles(actor):
                 raise _forbidden("You may not create an account with this role.")
+            if role == Role.ADMIN:
+                guard_admin_cap()  # SD-121
             account = create_account_with_setup_link(
                 data["email"],
                 data["name"],
@@ -208,6 +231,8 @@ def reinstate(account_id: int, *, reason: str, actor: Account, source_address: s
         actor, target = _locked_target(account_id, actor=actor, roles=MANAGER_ROLES)
         if target.state != AccountState.SUSPENDED:
             raise _invalid("account", "Only a suspended account can be reinstated.")
+        if target.role == Role.ADMIN:
+            guard_admin_cap()  # SD-121: a suspended Admin is not counted until reinstated
         target.state = AccountState.ACTIVE  # the state only: security state and credentials untouched
         target.save(update_fields=["state", "updated_at"])
         audit.record(
@@ -242,6 +267,8 @@ def change_role(
             raise _invalid("role", "The account already has this role.")
         if role != Role.ADMIN:
             guard_last_active_admin(target)  # a demotion of the last active Admin (TB-69)
+        elif target.state != AccountState.SUSPENDED:
+            guard_admin_cap()  # SD-121: a promotion adds a counted Admin (a suspended one: at reinstatement)
         previous = target.role
         target.role = role
         target.save(update_fields=["role", "updated_at"])
