@@ -8,6 +8,22 @@ import { FormError } from '../../components/FormError'
 // ED-33: welfare information is read only for a stated purpose, and every read is logged. This form asks for the
 // purpose (required) and a note (optional, at most 300 characters), and says the view is logged.
 
+/** Server limit on a welfare note (M-4): 400 `errors.note` above it. */
+export const NOTE_MAX = 120
+export const NOTE_HINT = 'Do not enter health details in this note.'
+
+/** The note field every welfare form uses: a 120-character limit, a live counter and the no-health-details hint. */
+export function NoteField({ id, value, onChange, error }: { id: string; value: string; onChange: (v: string) => void; error?: string | undefined }) {
+  return (
+    <>
+      <Field id={id} label="Note (optional)" multiline rows={2} maxLength={NOTE_MAX} value={value} onChange={onChange} error={error} hint={`${NOTE_HINT} Why you need it, in a few words.`} />
+      <p className="hint" id={`${id}-count`}>
+        {value.length} of {NOTE_MAX} characters
+      </p>
+    </>
+  )
+}
+
 export const LOGGED_NOTICE = 'Showing this information is recorded in the audit log: who looked, which record, the purpose and your note.'
 
 interface Props {
@@ -34,7 +50,7 @@ export function WelfareAccessForm({ idPrefix, submitLabel, busy = false, error =
     event.preventDefault()
     const found: Record<string, string> = {}
     if (purpose === '') found.purpose = 'Choose why you are looking at this information.'
-    if (note.length > 300) found.note = 'Use at most 300 characters.'
+    if (note.length > NOTE_MAX) found.note = `Use at most ${NOTE_MAX} characters.`
     setLocal(found)
     const extraOk = validateExtra ? validateExtra() : true
     if (Object.keys(found).length > 0 || !extraOk || purpose === '') return
@@ -52,7 +68,7 @@ export function WelfareAccessForm({ idPrefix, submitLabel, busy = false, error =
         error={local.purpose ?? errors.purpose}
         options={[{ value: '', label: 'Choose a purpose' }, ...WELFARE_PURPOSES]}
       />
-      <Field id={`${idPrefix}-note`} label="Note (optional)" multiline rows={2} value={note} onChange={setNote} error={local.note ?? errors.note} hint="Why you need it, in a few words. At most 300 characters. Never copy health details into it." />
+      <NoteField id={`${idPrefix}-note`} value={note} onChange={setNote} error={local.note ?? errors.note} />
       <p>{LOGGED_NOTICE}</p>
       <FormError message={error} />
       <p>

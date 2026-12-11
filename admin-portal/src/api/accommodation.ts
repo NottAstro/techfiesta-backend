@@ -43,14 +43,12 @@ export interface StaySummary {
   ok: true
   total: number
   by_status: Record<StayStatus, number>
-  /** Optional since the owner audit (CADO-05): the staff summary may no longer break down by gender. */
-  by_gender?: Record<'MALE' | 'FEMALE', number>
+  by_gender: Record<'MALE' | 'FEMALE', number>
   by_room_type: Record<'AC' | 'NON_AC', number>
 }
 
 export interface StayFilters {
   status: string
-  gender: string
   room_type: string
   q: string
 }
@@ -59,7 +57,6 @@ export const listStays = (page: number, pageSize: number, f: StayFilters) =>
   api.get<Page<HostelRequest>>(
     `/admin/accommodation/requests${buildQuery([
       ['status', f.status || undefined],
-      ['gender', f.gender || undefined],
       ['room_type', f.room_type || undefined],
       ['q', f.q || undefined],
       ['page', page],
@@ -196,8 +193,7 @@ export interface ApplicationRow {
   paid_at: string | null
   confirmed_at: string | null
   hold_expires_at: string | null
-  /** Optional: Admin-only data the list may carry. */
-  gender?: { code: string; label: string }
+  /** The booking list row carries no gender (it is shown on the detail page only). */
   payment_state?: string
 }
 

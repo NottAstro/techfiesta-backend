@@ -25,7 +25,7 @@ const STAY = {
   decided_by: null,
   participant: { id: 9, unique_user_id: 'TF26-ASHA-0001', name: 'Asha Rao', email: 'asha@example.invalid', mobile: '9000000001', sap_id: null, participant_type: 'EXTERNAL', campus: '', institution: 'Example College', city: 'Pune', programme: 'BSc', year_of_study: '2' },
 }
-const SUMMARY = { ok: true, total: 1, by_status: { PENDING: 1, APPROVED: 0, WAITLISTED: 0, REJECTED: 0 }, by_room_type: { AC: 1, NON_AC: 0 } }
+const SUMMARY = { ok: true, total: 1, by_status: { PENDING: 1, APPROVED: 0, WAITLISTED: 0, REJECTED: 0 }, by_gender: { MALE: 0, FEMALE: 1 }, by_room_type: { AC: 1, NON_AC: 0 } }
 const ROUTES = {
   'GET /api/admin/accommodation/summary': { json: SUMMARY },
   'GET /api/admin/accommodation/requests?page=1&page_size=25': list([STAY]),
@@ -43,6 +43,25 @@ describe('hostel requests (hardened)', () => {
     expect(within(dialog).queryByText('Medical')).not.toBeInTheDocument()
     expect(within(dialog).queryByText('Emergency contact')).not.toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Show welfare information' })).toBeInTheDocument()
+  })
+
+  it('has no gender filter, and sends no gender parameter', async () => {
+    const { calls } = await open('/accommodation/requests', ROUTES, HEAD)
+    await screen.findByRole('table')
+    expect(screen.queryByLabelText('Hostel')).not.toBeInTheDocument()
+    expect(calls.some((c) => c.path.includes('gender'))).toBe(false)
+  })
+
+  it('limits the welfare note to 120 characters with a counter and the health-details hint', async () => {
+    const { user } = await open('/accommodation/requests', ROUTES, HEAD)
+    await user.click(await screen.findByRole('button', { name: 'Review: Asha Rao' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Show welfare information' }))
+    const note = within(dialog).getByLabelText('Note (optional)')
+    expect(note).toHaveAttribute('maxlength', '120')
+    expect(note).toHaveAccessibleDescription(/Do not enter health details in this note\./)
+    await user.type(note, 'abc')
+    expect(within(dialog).getByText('3 of 120 characters')).toBeInTheDocument()
   })
 
   it('reads the welfare data only after a purpose, with a no-store POST, and drops it on hide', async () => {
