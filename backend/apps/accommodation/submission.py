@@ -267,6 +267,8 @@ def submit(
     # submission stays counted: the limit bounds probing for who is named where.
     reservation = AttemptLimiter(ACCOMMODATION_SUBMISSIONS).reserve(applicant.pk)
     check_own_gender(applicant, gender)  # H-1: before anyone named is resolved or checked
+    # M-1: every declaration is checked before anyone named is resolved
+    declarations = welfare.parse_all(welfare_raw, count=1 + len(others), applicant=applicant)
     resolved = _resolve(others)
     if len({a.pk for a, _ in resolved}) != len(resolved) or any(a.pk == applicant.pk for a, _ in resolved):
         raise invalid("others", "Each person may be named once, and you are already included.")
@@ -303,7 +305,6 @@ def submit(
             total = row.charge_per_person_paise * len(people)
             if expected_total_paise != total:
                 raise conflict("expected_total_paise", "The price changed. Review the total and try again.")
-            declarations = welfare.parse_all(welfare_raw, [p.account for p in people])
             _check_people(people, group_gender)
             _check_capacity(row, len(people))
             application = _insert(

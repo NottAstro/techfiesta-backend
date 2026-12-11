@@ -126,14 +126,21 @@ def parse_declaration(
     }
 
 
-def parse_all(raw: object, accounts: list[Account]) -> list[dict[str, Any]]:
-    """The submission's `welfare` list: exactly one declaration per person, applicant first."""
+def parse_all(raw: object, *, count: int, applicant: Account) -> list[dict[str, Any]]:
+    """The submission's `welfare` list: exactly one declaration per person, applicant first.
+
+    Security review M-1: the "not the person's own number" rule applies to the applicant's OWN row only. A
+    named person's registered mobile is never compared (a refusal would confirm it), and the whole
+    list is checked BEFORE any named person is resolved, so no welfare error can tell a person who exists and
+    is eligible from one who cannot be added."""
     errors: dict[str, str] = {}
-    if not isinstance(raw, list) or len(raw) != len(accounts):
+    if not isinstance(raw, list) or len(raw) != count:
         raise invalid_many({"welfare": "Send one declaration for each person, you first."})
     parsed = [
-        parse_declaration(item, f"welfare[{index}]", errors, own_mobile=_own_digits(account))
-        for index, (item, account) in enumerate(zip(raw, accounts, strict=True))
+        parse_declaration(
+            item, f"welfare[{index}]", errors, own_mobile=_own_digits(applicant) if index == 0 else ""
+        )
+        for index, item in enumerate(raw)
     ]
     if errors:
         raise invalid_many(errors)
