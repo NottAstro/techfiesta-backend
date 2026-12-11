@@ -7,16 +7,19 @@ deferred triggers fired (`settled`)."""
 
 from __future__ import annotations
 
+import uuid
 from datetime import timedelta
 
 import pytest
 from django.utils import timezone
 
-from apps.accounts.models import AccountState
+from apps.accounts.models import Account, AccountState
 from apps.audit.models import AuditLog
+from apps.core.errors import ApiError
 from apps.events.models import RegisterableEvent
 from apps.ledger import engine
 from apps.ledger.models import LedgerEntry
+from apps.payments.adapters import fake_simulator as sim
 from apps.payments.models import Payment
 from apps.registrations import qr
 from apps.registrations.models import CapacityReservation, OrderStateChange, Registration, RegistrationOrder
@@ -429,3 +432,50 @@ def test_the_schema_refuses_a_malformed_or_repeated_qr_token_and_a_double_confir
         )
         is not None
     )
+
+
+@pytest.mark.srs("AT-PAY-26", "FR-ANL-17", scope="infrastructure")
+def test_apply_missed_confirms_through_the_same_callback_with_the_admin_as_the_actor(shopper):
+    """SD-120 B2: a missed capture applied by an Admin reaches `on_success` through the normal Tx-P; the reward's
+    ledger actor, the order history and the audit rows name the Admin (never SYSTEM)."""
+    from apps.accounts.models import Role
+    from apps.payments import reconcile
+    from tests.festival.fest_helpers import make_account
+
+    account, client = shopper
+    admin = make_account(Role.ADMIN)
+    event = make_event(fee=10000, base_coin_reward=30)
+    payment, ref = start(client, [event], 10000)
+    sim.capture(
+        gateway_order_id=payment.gateway_order_id, gateway_payment_id="pay_missed_reg"
+    )  # no webhook came
+    result = reconcile.apply_missed(
+        payment_ref=payment.ref,
+        actor_id=admin.pk,
+        correlation_id=uuid.uuid4(),
+        reason="The webhook was missed",
+    )
+    assert result.outcome == "APPLIED"
+    order = order_of(ref)
+    assert order.state == "PAID" and Registration.objects.get(order=order).state == "CONFIRMED"
+    [entry] = rewards(account)
+    assert entry.amount == 30
+    history = list(
+        OrderStateChange.objects.filter(order=order).order_by("id").values_list("to_state", "actor_type")
+    )
+    assert history[-1] == ("PAID", "STAFF")
+    confirmed = AuditLog.objects.get(action="registration.confirmed")
+    assert confirmed.actor_id == admin.pk
+    # a suspended Admin is refused before any write
+    other_payment, other_ref = start(make_participant_client(), [make_event(fee=5000)], 5000)
+    sim.capture(gateway_order_id=other_payment.gateway_order_id)
+    Account.objects.filter(pk=admin.pk).update(state=AccountState.SUSPENDED)
+    with pytest.raises(ApiError):
+        reconcile.apply_missed(
+            payment_ref=other_payment.ref, actor_id=admin.pk, correlation_id=uuid.uuid4(), reason="x"
+        )
+    assert order_of(other_ref).state == "AWAITING_PAYMENT"
+
+
+def make_participant_client():
+    return client_for(make_participant())

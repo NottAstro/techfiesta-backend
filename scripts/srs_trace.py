@@ -642,8 +642,8 @@ HELD_PARTIAL: dict[str, str] = {
     "FR-LDG-8": (
         "4.4a LG-23 (TD-24): the engine proves its own postings are atomic with their audit row (AT-PAY-09 at "
         "the engine); 4.12a re-proves 'one transaction' for redemption (hold, reserve, settle and expiry); the "
-        "other consumer slices (4.6b, 4.9 to 4.11) must each re-prove it, so the requirement is not yet fully "
-        "evidenced."
+        "other consumer slices (4.9 to 4.11) must each re-prove it (4.6b1a proves it for the registration "
+        "confirmation: AT-PAY-09 with a real event), so the requirement is not yet fully evidenced."
     ),
     "FR-TOP-17": (
         "4.4a LG-23 (TD-24): the coin expiry setting and the spending cut-off are proven; the sweep that expires "
@@ -672,13 +672,14 @@ HELD_PARTIAL: dict[str, str] = {
     "FR-PAY-7": (
         "4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one "
         "transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or "
-        "registrations' are consumer effects: 4.6b (confirmations, registrations) and 4.11a (coins) must each "
-        "re-prove them."
+        "registrations' are consumer effects: 4.6b1a re-proves them for registration orders (one PAID, one "
+        "reward per registration); 4.11a (coin top-ups) must re-prove them for coins."
     ),
     "FR-PAY-11": (
         "4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at "
         "infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, "
-        "proven per slice by the payable contract suite (4.6b for registration orders, 4.11a, 4.13)."
+        "proven per slice by the payable contract suite (done for registration orders by 4.6b1a; 4.11a and "
+        "4.13 remain)."
     ),
     "FR-LDG-17": (
         "4.4b review M-3: a Coin Manager's reversal is held for an Admin and a direct reversal is refused "
@@ -687,7 +688,12 @@ HELD_PARTIAL: dict[str, str] = {
     ),
     "FR-REG-4": (
         "4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per "
-        "event), but the per-record team association, the Base Coin award and the QR come with 4.6b and 4.6c."
+        "event) and 4.6b1a adds the Base Coin award and the QR, but the per-record team association comes "
+        "with 4.6c."
+    ),
+    "FR-REG-6b": (
+        "4.6b plan section 1 (TD-24): AT-REG-03b and AT-REG-21 pass for solo registrations, but step 4's "
+        "'PENDING_TEAM_CONFIRMATION where invitations remain' needs teams (slice 4.6c)."
     ),
     "FR-LDG-9": (
         "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "
@@ -760,10 +766,8 @@ HELD_PARTIAL_ATS: dict[str, str] = {
         "AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; "
         "the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8."
     ),
-    "AT-PAY-09": (
-        "4.4a review M-7: the engine's atomic posting is proven at the engine, but the AT's 'failure during a "
-        "business event' needs a real event, which exists from slice 4.6b; held until a consumer re-proves it."
-    ),
+    # Deliberate change (4.6b1a): AT-PAY-09 leaves the hold; the registration confirmation is a real business
+    # event (tests/registrations/test_confirmation.py).
     "AT-TOP-11b": (
         "4.4a review M-7: the null expiry and the spendable result are proven at the API; the portal warning "
         "the AT also expects is proven by Vitest, which srs_trace does not read."

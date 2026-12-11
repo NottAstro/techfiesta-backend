@@ -210,6 +210,20 @@ def qr_payload(vendor_ref: str) -> str:
     return done.stdout.strip().splitlines()[-1]
 
 
+def settle(base: str, payment_ref: str, outcome: str) -> bool:
+    """Plays the fake gateway: posts a signed webhook through the application's own command (slice 4.5). Used with
+    the walk's database and webhook settings; nothing is printed."""
+    backend = Path(__file__).resolve().parents[1] / "backend"
+    done = subprocess.run(  # noqa: S603  (fixed command; the interpreter running this walk)
+        [sys.executable, "manage.py", "payments_fake_settle", payment_ref, "--outcome", outcome, "--url", f"{base.rstrip('/')}/api/webhooks/payment"],
+        cwd=backend,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.returncode == 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base", required=True)
@@ -819,6 +833,7 @@ def main() -> int:
                 "category_id": category_id,
                 "fee_type": "PAID",
                 "fee_amount": 25000,
+                "base_coin_reward": 40,
                 "capacity_limit": 5,
                 "registration_opens_at": later(-0.02),
                 "registration_closes_at": later(5),
@@ -854,6 +869,47 @@ def main() -> int:
     status, staff_view = admin.call("GET", f"/admin/events/{paid.get('id')}")
     check("the Admin event shows places_reserved = 1", status == 200 and staff_view["event"].get("places_reserved") == 1, status, staff_view, "reserved 1")
     expect("a staff account cannot submit: 403 FORBIDDEN", admin.call("POST", "/registrations/validate", selection), 403, "FORBIDDEN")
+
+    print("== registration confirmation: pay, the webhook, PAID, the QR, Base Coins, zero total, failure (slice 4.6b1)")
+    status, started, _ = coin_user.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": order.get("order_id")}, headers={"Idempotency-Key": f"walk-pay-{run}-0001"})
+    payment_ref = (started.get("payment") or {}).get("id", "")
+    check("the participant starts the payment for the order: 201 with a payment reference", status == 201 and payment_ref.startswith("PY-"), status, started, "201 PY-ref")
+    check("the fake gateway captures: the signed webhook is accepted", settle(args.base, payment_ref, "captured"), 200, {}, "settle ok")
+    status, paid_order = coin_user.call("GET", f"/orders/{order.get('order_id')}")
+    child = (paid_order.get("order") or {}).get("line_items", [{}])[0]
+    check("polling the order: PAID, the registration CONFIRMED, paid_at set", status == 200 and paid_order["order"]["state"] == "PAID" and paid_order["order"].get("paid_at") and child.get("registration_state") == "CONFIRMED", status, paid_order, "PAID/CONFIRMED")
+    status, mine = coin_user.call("GET", f"/registrations/{child.get('registration_id')}")
+    registration = mine.get("registration", {})
+    check("the registration shows its QR payload, 40 Base Coins and is_paid", status == 200 and registration.get("state") == "CONFIRMED" and registration.get("is_paid") is True and registration.get("base_coins_awarded") == 40 and str((registration.get("qr") or {}).get("payload", "")).startswith("R1."), status, {"state": registration.get("state")}, "QR present")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the balance shows the 40 coin reward", status == 200 and balance.get("confirmed_balance") == 40, status, balance, "40")
+    settle(args.base, payment_ref, "captured")  # a second delivery of the same capture
+    status, balance = coin_user.call("GET", "/coins/balance")
+    status2, again_order = coin_user.call("GET", f"/orders/{order.get('order_id')}")
+    check("a second capture changes nothing: still 40 coins, one history row for PAID", status == 200 and balance.get("confirmed_balance") == 40 and [h["to"] for h in again_order["order"]["state_history"]].count("PAID") == 1, status2, again_order, "unchanged")
+    status, staff_view = admin.call("GET", f"/admin/events/{paid.get('id')}")
+    check("the Admin event shows places_taken 1 and places_reserved 0", status == 200 and staff_view["event"].get("places_taken") == 1 and staff_view["event"].get("places_reserved") == 0, status, staff_view, "taken 1 reserved 0")
+
+    def open_event(slug: str, fee: int, reward: int) -> dict:
+        made = expect(f"Admin creates {slug}: 201", admin.call("POST", "/admin/events", {"title": slug, "slug": slug, "category_id": category_id, "fee_type": "PAID" if fee else "FREE", "fee_amount": fee, "base_coin_reward": reward, "registration_opens_at": later(-0.02), "registration_closes_at": later(5)}), 201).get("event", {})
+        for target, was in (("PUBLISHED", "DRAFT"), ("REGISTRATION_OPEN", "PUBLISHED")):
+            expect(f"Admin moves {slug} to {target}: 200", admin.call("POST", f"/admin/events/{made.get('id')}/transition", {"to": target, "expected_state": was, "reason": "Runtime walk"}), 200)
+        return made
+
+    free_slug = f"walk-free-{run}"
+    open_event(free_slug, 0, 15)
+    status, free_order, _ = coin_user.call_full("POST", "/registrations", {"events": [{"event": free_slug}], "expected_total_amount": 0}, headers={"Idempotency-Key": f"walk-key-{run}-0003"})
+    check("an all-free selection is PAID in the 201: no payment, the registration CONFIRMED", status == 201 and free_order["order"]["state"] == "PAID" and free_order["order"]["payment"] is None and free_order["order"]["line_items"][0]["registration_state"] == "CONFIRMED", status, free_order, "201 PAID")
+    expect("initiating payment for the free order: 409 ORDER_ALREADY_PAID", coin_user.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": free_order["order"]["order_id"]}, headers={"Idempotency-Key": f"walk-pay-{run}-0002"})[:2], 409, "ORDER_ALREADY_PAID")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the free registration's 15 coins are credited: balance 55", status == 200 and balance.get("confirmed_balance") == 55, status, balance, "55")
+    failing_slug = f"walk-fail-{run}"
+    open_event(failing_slug, 12000, 5)
+    status, failing, _ = coin_user.call_full("POST", "/registrations", {"events": [{"event": failing_slug}], "expected_total_amount": 12000}, headers={"Idempotency-Key": f"walk-key-{run}-0004"})
+    failing_ref = failing.get("order", {}).get("order_id", "")
+    status, failing_pay, _ = coin_user.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": failing_ref}, headers={"Idempotency-Key": f"walk-pay-{run}-0003"})
+    check("the gateway reports a failure: the order becomes FAILED and its place is released", settle(args.base, (failing_pay.get("payment") or {}).get("id", "PY-00000000"), "failed") and coin_user.call("GET", f"/orders/{failing_ref}")[1].get("order", {}).get("state") == "FAILED", 200, failing, "FAILED")
+    expect("initiating payment for the failed order: 409 RESERVATION_EXPIRED", coin_user.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": failing_ref}, headers={"Idempotency-Key": f"walk-pay-{run}-0004"})[:2], 409, "RESERVATION_EXPIRED")
 
     print("== content: sponsors, logo, FAQ and public caching (slice 4.2a)")
     anonymous = Client(args.base, "public")
