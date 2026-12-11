@@ -65,14 +65,13 @@ from .services import staff_accounts, staff_credentials
 
 # Capability swaps (Task 11, C-8): the same roles are admitted and the same refusal text is kept.
 _ADMIN_ONLY = "Only an Admin may do this."
-_ADMIN_OR_COORDINATOR = "Only an Admin or an Event Coordinator may do this."
 CanApproveExternal = requires(Capability.APPROVE_EXTERNAL, _ADMIN_ONLY)
-CanManageVolunteers = requires(Capability.MANAGE_VOLUNTEERS, _ADMIN_OR_COORDINATOR)
-CanIssueCredentials = requires(Capability.ISSUE_CREDENTIALS, _ADMIN_OR_COORDINATOR)
+CanManageVolunteers = requires(Capability.MANAGE_VOLUNTEERS, _ADMIN_ONLY)  # ED-C16 (SD-122)
+CanIssueCredentials = requires(Capability.ISSUE_CREDENTIALS, _ADMIN_ONLY)  # ED-C16 (SD-122)
 CanGrantProctor = requires(Capability.GRANT_PROCTOR, "You may not grant this permission.")
 CanLookUpStaff = requires(
     Capability.GRANT_PROCTOR,
-    "Only Admins, SideQuest Managers and Event Coordinators can look up staff accounts.",
+    "Only an Admin can look up staff accounts.",  # ED-C17 (SD-123)
 )
 
 logger = logging.getLogger(__name__)
@@ -266,6 +265,13 @@ class IdDocumentView(APIView):
         except FileNotFoundError:  # AUD-17: a stored reference whose file is gone is a 404, not a 500
             logger.warning("ID document file is missing for account %s", account.pk)  # never name or content
             raise NotFound("There is no ID document for this account.") from None
+        try:  # audit finding 8: the view is recorded in this request, before the file is returned
+            approval_service.record_id_document_view(
+                account, admin=request.user, source_address=client_address(request)
+            )
+        except Exception:
+            document.close()
+            raise
         response = FileResponse(
             document,
             as_attachment=True,
@@ -413,8 +419,8 @@ class ForcePasswordResetView(APIView):
 
 
 class AccountsView(APIView):
-    """`GET` / `POST /api/admin/accounts` (TB-32). Admin: every account, any staff role. Event Coordinator:
-    Volunteers only (OD-11, D-4), enforced in the service. Responses use the D-5 summary allowlist."""
+    """`GET` / `POST /api/admin/accounts` (TB-32). Admin only (ED-C16, SD-122; OD-11 superseded).
+    Responses use the D-5 summary allowlist."""
 
     permission_classes = [IsAuthenticated, CanManageVolunteers]
 
@@ -450,8 +456,7 @@ class AccountLookupView(APIView):
 
 
 class AccountSuspendView(APIView):
-    """`POST /api/admin/accounts/:id/suspend` (D-3, D-11; TB-69). Admin: any account; Coordinator: Volunteers
-    only."""
+    """`POST /api/admin/accounts/:id/suspend` (D-3, D-11; TB-69). Admin only (ED-C16)."""
 
     permission_classes = [IsAuthenticated, CanManageVolunteers]
 
@@ -464,7 +469,7 @@ class AccountSuspendView(APIView):
 
 
 class AccountReinstateView(APIView):
-    """`POST /api/admin/accounts/:id/reinstate` (OD-29, D-3). Admin: any account; Coordinator: Volunteers."""
+    """`POST /api/admin/accounts/:id/reinstate` (OD-29, D-3). Admin only (ED-C16)."""
 
     permission_classes = [IsAuthenticated, CanManageVolunteers]
 

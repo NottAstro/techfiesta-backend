@@ -28,13 +28,20 @@ async function open(role: Role, routes: Record<string, Handler> = {}) {
 const lookups = (calls: { path: string }[]) => calls.filter((c) => c.path.startsWith('/api/admin/accounts/lookup'))
 
 describe('staff lookup (N-8)', () => {
-  it.each(['ADMIN', 'SIDEQUEST_MANAGER', 'EVENT_COORDINATOR'] as Role[])('the page is available to %s', async (role) => {
-    const { box } = await open(role)
+  it('the page is available to ADMIN', async () => {
+    const { box } = await open('ADMIN')
     expect(box).toBeInTheDocument()
   })
 
+  // Deliberate change, ED-C17 (SD-123): was "available to SIDEQUEST_MANAGER and EVENT_COORDINATOR".
+  it.each(['SIDEQUEST_MANAGER', 'EVENT_COORDINATOR'] as Role[])('the page is "No access" for %s', async (role) => {
+    installFetch({ 'GET /api/auth/me': meAs(role) })
+    renderApp('/permissions')
+    expect(await screen.findByRole('heading', { name: 'No access' })).toBeInTheDocument()
+  })
+
   it('sends no request below 2 characters, and says so on submit', async () => {
-    const { user, box, calls } = await open('SIDEQUEST_MANAGER')
+    const { user, box, calls } = await open('ADMIN')
     await user.type(box, 'a')
     await new Promise((r) => setTimeout(r, 450))
     expect(lookups(calls)).toHaveLength(0)
@@ -45,7 +52,7 @@ describe('staff lookup (N-8)', () => {
   })
 
   it('debounces: one request with the settled, encoded query', async () => {
-    const { user, box, calls } = await open('SIDEQUEST_MANAGER', { 'GET /api/admin/accounts/lookup?q=ve%20ra': found(1) })
+    const { user, box, calls } = await open('ADMIN', { 'GET /api/admin/accounts/lookup?q=ve%20ra': found(1) })
     await user.type(box, 've ra')
     expect(lookups(calls)).toHaveLength(0) // still within the debounce window
     expect(await screen.findByText(/Vera 0/)).toBeInTheDocument()
@@ -65,8 +72,8 @@ describe('staff lookup (N-8)', () => {
     expect(await screen.findByText('No accounts found')).toBeInTheDocument()
   })
 
-  it('selecting a result loads that account grants; PROCTOR is offered to a SideQuest Manager', async () => {
-    const { user, box, calls } = await open('SIDEQUEST_MANAGER', {
+  it('selecting a result loads that account grants; PROCTOR is offered to an Admin', async () => {
+    const { user, box, calls } = await open('ADMIN', {
       'GET /api/admin/accounts/lookup?q=ver': found(2),
       'GET /api/admin/accounts/21/grants?page=1&page_size=10': grantsReply,
     })
@@ -76,10 +83,8 @@ describe('staff lookup (N-8)', () => {
     expect(calls.some((c) => c.path === '/api/admin/accounts/21/grants?page=1&page_size=10')).toBe(true)
     const select = screen.getByLabelText('Permission') as HTMLSelectElement
     expect(within(select).getByRole('option', { name: 'Proctor' })).toBeInTheDocument()
-    // TD-39 (4.3 security review L-4): a SideQuest Manager's Proctor grants are platform-wide; the server
-    // refuses a scope from that role, so no scope is offered and no event list is requested.
-    expect(screen.queryByLabelText('Scope')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText(/^Event/)).not.toBeInTheDocument()
+    // ED-C17 (SD-123): only an Admin gets here now; the scope choice defaults to the whole platform and no
+    // event list is requested until one is chosen.
     expect(calls.some((c) => c.path.startsWith('/api/admin/events'))).toBe(false)
     // Close returns to the search.
     await user.click(screen.getByRole('button', { name: 'Close' }))
@@ -156,7 +161,7 @@ describe('staff lookup (N-8)', () => {
   })
 
   it('shows the server message for 403 and the field message for 400', async () => {
-    const { user, box } = await open('EVENT_COORDINATOR', {
+    const { user, box } = await open('ADMIN', {
       'GET /api/admin/accounts/lookup?q=aaa': { status: 403, json: envelope('FORBIDDEN', 'You may not search accounts.') },
       'GET /api/admin/accounts/lookup?q=bbb': { status: 400, json: { ok: false, code: 'VALIDATION_FAILED', message: 'Invalid.', errors: { q: 'Enter 2 to 100 characters.' } } },
     })

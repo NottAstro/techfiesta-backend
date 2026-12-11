@@ -71,12 +71,13 @@ _ADMIN = frozenset({Role.ADMIN})
 
 CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.CREATE_STAFF_ACCOUNT: _ADMIN,
-    Capability.MANAGE_VOLUNTEERS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),  # OD-11
+    Capability.MANAGE_VOLUNTEERS: _ADMIN,  # OD-11 superseded by ED-C16 (SD-122): Admin only
     Capability.APPROVE_EXTERNAL: _ADMIN,
-    Capability.GRANT_PROCTOR: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR}),
+    # ED-C17 (SD-123, 2026-12-11): only an Admin grants or revokes PROCTOR; supersedes the FR-RBAC-8
+    # delegation to the SideQuest Manager and the Event Coordinator.
+    Capability.GRANT_PROCTOR: _ADMIN,
     Capability.GRANT_ANY: _ADMIN,
-    # Admin, plus the Event Coordinator's Volunteer setup-link reissue (SD-79); scope stays in the service.
-    Capability.ISSUE_CREDENTIALS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
+    Capability.ISSUE_CREDENTIALS: _ADMIN,  # SD-79; the Coordinator reissue ended (ED-C16, SD-122)
     Capability.CONFIGURE_PLATFORM: _ADMIN,
     Capability.VIEW_FULL_AUDIT: _ADMIN,
     Capability.VIEW_OWN_HISTORY: frozenset(Role.values),

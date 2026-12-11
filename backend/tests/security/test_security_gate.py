@@ -414,7 +414,8 @@ def _real_call(api: auth_api.Api, category: str, volunteer: Account):
     return {
         "participant": lambda: _patch_json(api, "/api/auth/profile", {"name": "Renamed Person"}),
         "staff": lambda: api.post(
-            "/api/admin/permissions/grant", {"account_id": volunteer.pk, "permission": "PROCTOR"}
+            "/api/admin/permissions/grant",
+            {"account_id": volunteer.pk, "permission": "PROCTOR", "reason": "Gate probe"},  # ED-C17: a reason
         ),
         "admin": lambda: _patch_json(api, "/api/admin/config", CONFIG_BODY),
         "read-only": lambda: api.get("/api/audit/mine"),
@@ -472,9 +473,9 @@ def test_AT_ACC_47_a_restricted_account_calling_a_staff_an_admin_and_a_read_only
     # Control: lifted, each call reaches its own view (the verdict is the endpoint's, not the gate's).
     Account.objects.filter(pk=person.pk).update(security_state=SecurityState.NONE)
     assert _real_call(api, "read-only", volunteer).status_code == 200
-    # 4.3 CP-6, TD-38 pattern (plan 4.3 section 12.1 family, SD-106 (5)): an Event Coordinator's unscoped
-    # Proctor grant is now 400 `errors.scope`; the verdict is still the endpoint's (the gate let it through).
-    wanted = 400 if role == Role.EVENT_COORDINATOR else 201
+    # Deliberate change, ED-C17 (SD-123): only an Admin grants Proctor; the SideQuest Manager and the Event
+    # Coordinator now get the endpoint's 403 (was 201 and 400); the gate still let the request through.
+    wanted = 201 if role == Role.ADMIN else 403
     assert _real_call(api, "staff", volunteer).status_code == wanted
     assert _real_call(api, "admin", volunteer).status_code == (200 if role == Role.ADMIN else 403)
 

@@ -36,13 +36,10 @@ SELF_TEMPORARY_MESSAGE = "You may not issue yourself a temporary password."
 PENDING_SETUP_MESSAGE = "This account has not set up its password yet. Reissue its setup link instead."
 
 
-def _staff_target(account_id: int, *, allow_suspended: bool = False, actor: Account | None = None) -> Account:
+def _staff_target(account_id: int, *, allow_suspended: bool = False) -> Account:
     account = Account.objects.select_for_update().filter(pk=account_id).first()
     if account is None:
         raise ApiError(ErrorCode.NOT_FOUND, "There is no such account.", status=404)
-    if actor is not None and actor.role != Role.ADMIN and account.role != Role.VOLUNTEER:
-        # Task 10 D-10: a Coordinator manages Volunteers only, judged on the stored row read under lock.
-        raise ApiError(ErrorCode.FORBIDDEN, "You may manage Volunteer accounts only.", status=403)
     if account.participant_type != ParticipantType.STAFF:
         raise ApiError(ErrorCode.VALIDATION_FAILED, "Only staff accounts are managed here (I-6).", status=400)
     allowed = {AccountState.ACTIVE, AccountState.SUSPENDED} if allow_suspended else {AccountState.ACTIVE}
@@ -51,14 +48,14 @@ def _staff_target(account_id: int, *, allow_suspended: bool = False, actor: Acco
     return account
 
 
-def _refuse_mechanism(actor: Account, mechanism: str) -> None:
-    if actor.role != Role.ADMIN and (actor.role != Role.EVENT_COORDINATOR or mechanism != SETUP_LINK):
-        raise ApiError(ErrorCode.FORBIDDEN, "An Event Coordinator may issue setup links only.", status=403)
+def _refuse_mechanism(actor: Account, mechanism: str) -> None:  # noqa: ARG001
+    if actor.role != Role.ADMIN:  # ED-C16 (SD-122): only an Admin issues credentials
+        raise ApiError(ErrorCode.FORBIDDEN, "Only an Admin may issue credentials.", status=403)
 
 
 def issue_credentials(account_id: int, mechanism: str, *, actor: Account, source_address: str | None) -> dict:
-    """Admin: either mechanism for an `ACTIVE` staff account (Task 9). Event Coordinator: `SETUP_LINK` only,
-    for Volunteers only (Task 10 D-10, OD-11); anything else is refused 403 before anything is written.
+    """Admin only (ED-C16, SD-122): either mechanism for an `ACTIVE` staff account (Task 9); any other role is
+    refused 403 before anything is written.
 
     R-7 / SD-97: nobody may issue **themselves** a `TEMPORARY_PASSWORD` (403, before any state change: no
     credential, state, password, session or audit change); a setup link to oneself and a temporary password
@@ -70,9 +67,9 @@ def issue_credentials(account_id: int, mechanism: str, *, actor: Account, source
     correlation_id = audit.new_correlation_id()
     with transaction.atomic():
         lock_admin_set()  # Task 10 D-2: may move an Admin into or out of the active set; first lock
-        actor = current_actor(actor.pk, roles=frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}))  # AUD-30
+        actor = current_actor(actor.pk, roles=frozenset({Role.ADMIN}))  # AUD-30
         _refuse_mechanism(actor, mechanism)
-        target = _staff_target(account_id, actor=actor)
+        target = _staff_target(account_id)
         if mechanism == SETUP_LINK:
             # → PENDING_PASSWORD_SETUP, which no longer counts as an active Admin (D-1): never the last one.
             guard_last_active_admin(target)

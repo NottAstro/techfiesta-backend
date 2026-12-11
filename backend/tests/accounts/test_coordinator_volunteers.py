@@ -7,7 +7,6 @@ setup-link invalidation (FR-RBAC-14c), email queue and audit conventions are tho
 
 from __future__ import annotations
 
-import json
 import re
 
 import pytest
@@ -78,68 +77,29 @@ def _untouched(target: Account) -> None:
 # --- What a Coordinator may do ------------------------------------------------------------------------------
 
 
+# Deliberate change, ED-C16 (SD-122, supersedes OD-11): the tests that proved a Coordinator could reissue a
+# Volunteer's setup link are now refusal tests; nothing is written, emailed or ended.
 @pytest.mark.srs("FR-RBAC-14c", scope="infrastructure")
-def test_a_coordinator_reissues_a_volunteer_setup_link(sent):
+def test_a_coordinator_can_no_longer_reissue_a_volunteer_setup_link(sent):
     coordinator = _signed_in(Role.EVENT_COORDINATOR)
     volunteer = account(role=Role.VOLUNTEER)
     session = Api()
     session.login(volunteer.email)
-    response = sent(lambda: _issue(coordinator, volunteer))
-    assert response.status_code == 200 and response["Cache-Control"] == "no-store"
-    assert response.json() == {
-        "ok": True,
-        "mechanism": "SETUP_LINK",
-        "expires_at": None,
-        "validity_hours": 24,
-    }
-    volunteer.refresh_from_db()
-    assert volunteer.security_state == SecurityState.PENDING_PASSWORD_SETUP
-    refused(session.get("/api/auth/me"), 401, "AUTHENTICATION_REQUIRED")  # sessions ended (FR-RBAC-14t)
-    assert mail.outbox[-1].to == [volunteer.email]
-    token = _link()
-    assert token not in response.content.decode()
-    entry = AuditLog.objects.get(
-        action=AuditAction.SETUP_LINK_ISSUED, target_type="account", target_id=str(volunteer.pk)
-    )
-    assert (
-        entry.actor_role == Role.EVENT_COORDINATOR
-        and entry.new_status == SecurityState.PENDING_PASSWORD_SETUP
-    )
-    assert token not in json.dumps(list(AuditLog.objects.values()), default=str)
-    email = EmailLog.objects.get(account=volunteer)
-    assert (email.template, email.correlation_id) == ("staff_setup_link", entry.correlation_id)
-    assert _setup(token).status_code == 200  # the reissued link works
-
-
-@pytest.mark.srs("FR-RBAC-14c", scope="infrastructure")
-def test_a_coordinator_reissue_makes_the_previous_link_stop_working(sent):
-    coordinator = _signed_in(Role.EVENT_COORDINATOR)
-    volunteer = sent(
-        lambda: coordinator.post(
-            "/api/admin/accounts", {"name": "New Volunteer", "email": "vol@x.test", "role": "VOLUNTEER"}
-        )
-    ).json()["account"]  # noqa: E501
-    target = Account.objects.get(pk=volunteer["id"])
-    first = _link()
-    sent(lambda: _issue(coordinator, target))
-    refused(_setup(first), 400, "SETUP_TOKEN_INVALID")
-    assert _setup(_link()).status_code == 200
-    assert (
-        CredentialSetupToken.objects.filter(
-            account=target, consumed_at__isnull=True, superseded_at__isnull=True
-        ).count()
-        == 0
-    )  # noqa: E501
+    body = refused(sent(lambda: _issue(coordinator, volunteer)), 403, "FORBIDDEN")
+    assert body["message"] == "Only an Admin may do this."
+    assert session.get("/api/auth/me").status_code == 200  # the Volunteer's session is untouched
+    assert mail.outbox == []
+    _untouched(volunteer)
 
 
 # --- What a Coordinator may not do --------------------------------------------------------------------------
 
 
-def test_a_coordinator_cannot_issue_a_temporary_password():
+def test_a_coordinator_cannot_issue_a_temporary_password():  # ED-C16: message changed, still 403
     coordinator = _signed_in(Role.EVENT_COORDINATOR)
     volunteer = account(role=Role.VOLUNTEER)
     body = refused(_issue(coordinator, volunteer, "TEMPORARY_PASSWORD"), 403, "FORBIDDEN")
-    assert body["message"] == "An Event Coordinator may issue setup links only."
+    assert body["message"] == "Only an Admin may do this."
     _untouched(volunteer)
 
 
@@ -174,16 +134,16 @@ def test_a_coordinator_cannot_force_a_reset():
     _untouched(volunteer)
 
 
-def test_a_suspended_or_missing_volunteer_gets_no_link():
+def test_a_coordinator_is_refused_before_any_lookup_of_a_suspended_or_missing_volunteer():
+    # ED-C16: was "gets no link" (400 / 404); the route refuses the Coordinator first, so nothing is revealed.
     coordinator = _signed_in(Role.EVENT_COORDINATOR)
     suspended = account(role=Role.VOLUNTEER, state=AccountState.SUSPENDED)
-    body = refused(_issue(coordinator, suspended), 400, "VALIDATION_FAILED")
-    assert body["message"] == "This account is not active."
+    refused(_issue(coordinator, suspended), 403, "FORBIDDEN")
     _untouched(suspended)
     refused(
         coordinator.post("/api/admin/accounts/999999/credential-setup", {"mechanism": "SETUP_LINK"}),
-        404,
-        "NOT_FOUND",
+        403,
+        "FORBIDDEN",
     )
 
 
@@ -219,35 +179,21 @@ def test_a_coordinator_demoted_mid_session_loses_the_reissue_on_the_next_request
 
 
 def test_the_request_cannot_name_the_actor_or_change_the_mechanism_rules():
+    # ED-C16: a Coordinator is refused 403 before the body is read (was 400 for the unknown fields).
     coordinator = _signed_in(Role.EVENT_COORDINATOR)
     volunteer = account(role=Role.VOLUNTEER)
     body = {"mechanism": "TEMPORARY_PASSWORD", "actor": "ADMIN", "role": "ADMIN"}
     response = coordinator.post(f"/api/admin/accounts/{volunteer.pk}/credential-setup", body)
-    refused(response, 400, "VALIDATION_FAILED")  # unknown fields are refused outright (IMP-24)
+    refused(response, 403, "FORBIDDEN")
     _untouched(volunteer)
 
 
 # --- Transactions, lock order, Admin behaviour unchanged ----------------------------------------------------
 
 
-def test_a_failure_rolls_back_the_state_the_email_and_the_old_link(monkeypatch, sent):
-    coordinator = _signed_in(Role.EVENT_COORDINATOR)
-    volunteer = account(role=Role.VOLUNTEER, security=SecurityState.PENDING_PASSWORD_SETUP)
-    sent(lambda: _issue(coordinator, volunteer))
-    old = _link()
-    emails = EmailLog.objects.filter(account=volunteer).count()
-
-    def broken(*args, **kwargs):
-        raise RuntimeError("audit store down")
-
-    monkeypatch.setattr("apps.accounts.passwords.audit.record", broken)
-    refused(_issue(coordinator, volunteer), 500, "SERVER_ERROR")
-    assert EmailLog.objects.filter(account=volunteer).count() == emails  # no new email queued
-    monkeypatch.undo()
-    assert _setup(old).status_code == 200  # the earlier link was not superseded
-
-
-def test_the_shared_lock_is_taken_before_the_target_row(monkeypatch, sent):
+def test_a_coordinator_refusal_takes_no_lock_and_reads_no_row(monkeypatch, sent):
+    # ED-C16: replaces the lock-order and rollback tests written for the Coordinator's reissue; the same two
+    # properties stay proved for the Admin by test_staff_account_lifecycle.py.
     order = []
     monkeypatch.setattr(admin_set, "after_lock", lambda: order.append("advisory lock"))
     real_target = staff_credentials._staff_target
@@ -258,10 +204,8 @@ def test_the_shared_lock_is_taken_before_the_target_row(monkeypatch, sent):
 
     monkeypatch.setattr(staff_credentials, "_staff_target", recording_target)
     coordinator = _signed_in(Role.EVENT_COORDINATOR)
-    assert sent(lambda: _issue(coordinator, account(role=Role.VOLUNTEER))).status_code == 200
-    assert order == ["advisory lock", "account row"]
-    order.clear()
-    refused(_issue(coordinator, account(role=Role.VOLUNTEER), "TEMPORARY_PASSWORD"), 403, "FORBIDDEN")
+    for mechanism in ("SETUP_LINK", "TEMPORARY_PASSWORD"):
+        refused(_issue(coordinator, account(role=Role.VOLUNTEER), mechanism), 403, "FORBIDDEN")
     assert order == []  # refused before any lock or row read
 
 

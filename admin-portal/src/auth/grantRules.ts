@@ -19,7 +19,7 @@ export const HOLDER_ROLES: Record<GrantablePermission, readonly Role[]> = {
   SIDEQUEST_REVIEW: ['EVENT_COORDINATOR'],
 }
 
-/** The permissions the actor may grant and revoke: an Admin every one, anyone else PROCTOR only. */
+/** The permissions the actor may grant and revoke: an Admin every one, nobody else (ED-C17, SD-123). */
 export function grantableBy(actor: Role): GrantablePermission[] {
   if (can(actor, 'GRANT_ANY')) return ['PROCTOR', 'SIDEQUEST_MANAGE', 'SIDEQUEST_REVIEW']
   return can(actor, 'GRANT_PROCTOR') ? ['PROCTOR'] : []
