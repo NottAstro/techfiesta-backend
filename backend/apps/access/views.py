@@ -18,7 +18,7 @@ from .capabilities import Capability
 from .permissions import requires
 from .serializers import GrantSerializer, RevokeSerializer, grant_payload
 
-CanGrantProctor = requires(Capability.GRANT_PROCTOR, "You may not manage permissions.")  # Admin, SQM, EC
+CanGrantProctor = requires(Capability.GRANT_PROCTOR, "You may not manage permissions.")  # Admin only, ED-C17
 
 
 def _valid(serializer_class, request) -> dict:
@@ -38,6 +38,7 @@ class GrantView(APIView):
         grant = services.grant_permission(
             data["account_id"],
             data["permission"],
+            reason=data["reason"],
             expires_at=data["expires_at"],
             scope_event_id=data["scope"]["event_id"] if data["scope"] else None,
             actor=request.user,

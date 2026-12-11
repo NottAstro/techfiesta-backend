@@ -240,7 +240,7 @@ export function Grants({ actor, target, onClose, headingRef }: { actor: Role; ta
 
 function GrantForm({ actor, target, ownEvents, onGranted }: { actor: Role; target: GrantTarget; ownEvents: { load: EventsLoad; retry: () => void }; onGranted: () => void }) {
   const options = offeredPermissions(actor, target.role)
-  const form = useApiForm(['account_id', 'permission', 'expires_at', 'scope', 'scope.type', 'scope.event_id'])
+  const form = useApiForm(['account_id', 'permission', 'reason', 'expires_at', 'scope', 'scope.type', 'scope.event_id'])
   // An Event Coordinator's scope is required and is one of their events (SD-106 (5)); an Admin chooses between
   // the whole platform and one event, and the events are loaded only when that is chosen. A SideQuest
   // Manager's grants are platform-wide (TD-39): no scope is offered.
@@ -253,6 +253,7 @@ function GrantForm({ actor, target, ownEvents, onGranted }: { actor: Role; targe
   const scoped = coordinator || scopeKind === 'event'
   const [permission, setPermission] = useState<string>(options.length === 1 ? (options[0] ?? '') : '')
   const [expires, setExpires] = useState('')
+  const [reason, setReason] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
 
   if (options.length === 0) {
@@ -263,6 +264,7 @@ function GrantForm({ actor, target, ownEvents, onGranted }: { actor: Role; targe
     event.preventDefault()
     const errors: Record<string, string> = {}
     if (permission === '') errors.permission = 'Choose a permission.'
+    if (reason.trim() === '') errors.reason = 'Enter a reason.' // ED-C17 (SD-123)
     if (scoped && eventId === '') errors.event_id = coordinator ? 'Choose one of your events.' : 'Choose an event.'
     let expiresAt: string | undefined
     if (expires !== '') {
@@ -277,10 +279,11 @@ function GrantForm({ actor, target, ownEvents, onGranted }: { actor: Role; targe
       return
     }
     const ok = await form.run(async () => {
-      await grantPermission({ account_id: target.id, permission: permission as GrantablePermission, ...(expiresAt ? { expires_at: expiresAt } : {}), ...(scoped ? { scope: { type: 'EVENT' as const, event_id: Number(eventId) } } : {}) })
+      await grantPermission({ account_id: target.id, permission: permission as GrantablePermission, reason: reason.trim(), ...(expiresAt ? { expires_at: expiresAt } : {}), ...(scoped ? { scope: { type: 'EVENT' as const, event_id: Number(eventId) } } : {}) })
     })
     if (ok) {
       setExpires('')
+      setReason('')
       setEventId('')
       onGranted()
     }
@@ -338,6 +341,7 @@ function GrantForm({ actor, target, ownEvents, onGranted }: { actor: Role; targe
         hint="Indian Standard Time (UTC+05:30). Leave empty for no expiry."
         error={local.expires_at ?? form.fieldErrors.expires_at}
       />
+      <ReasonField id="grant-reason" label="Reason" value={reason} onChange={setReason} error={local.reason ?? form.fieldErrors.reason} lead="Required. Recorded in the audit log." />
       <FormError message={form.formError} />
       <RetryAfter message={form.retry.message} wait={form.retry.wait} />
       <p>
@@ -352,6 +356,7 @@ function GrantForm({ actor, target, ownEvents, onGranted }: { actor: Role; targe
 function RevokeForm({ grant, holder, onCancel, onDone, onStale }: { grant: Grant; holder: GrantTarget; onCancel: () => void; onDone: () => void; onStale: () => void }) {
   const form = useApiForm(['grant_id', 'reason'])
   const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState<string | undefined>(undefined)
   const headingRef = useRef<HTMLHeadingElement>(null)
 
   // The confirmation replaces the list, so focus moves to its heading when it mounts.
@@ -361,6 +366,11 @@ function RevokeForm({ grant, holder, onCancel, onDone, onStale }: { grant: Grant
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
+    if (reason.trim() === '') {
+      setReasonError('Enter a reason.') // ED-C17 (SD-123)
+      return
+    }
+    setReasonError(undefined)
     let stale = false
     const ok = await form.run(async () => {
       try {
@@ -383,7 +393,7 @@ function RevokeForm({ grant, holder, onCancel, onDone, onStale }: { grant: Grant
       <p role="note" className="form-error">
         {REVOKE_WARNING}
       </p>
-      <ReasonField id="revoke-reason" label="Reason (optional)" value={reason} onChange={setReason} error={form.fieldErrors.reason} lead="Recorded in the audit log." />
+      <ReasonField id="revoke-reason" label="Reason" value={reason} onChange={setReason} error={reasonError ?? form.fieldErrors.reason} lead="Required. Recorded in the audit log." />
       <FormError message={form.formError ?? (form.fieldErrors.grant_id ?? null)} />
       <RetryAfter message={form.retry.message} wait={form.retry.wait} />
       <p>

@@ -329,7 +329,7 @@ def permission_revocation(sent) -> Scenario:
     target, apis = _target()
     admin = _admin()
     granted = admin[1].post(
-        "/api/admin/permissions/grant", {"account_id": target.pk, "permission": "PROCTOR"}
+        "/api/admin/permissions/grant", {"account_id": target.pk, "permission": "PROCTOR", "reason": "Shift"}
     )
     assert granted.status_code == 201, granted.content
     grant_id = granted.json()["grant"]["id"]
@@ -435,7 +435,7 @@ SCENARIOS = {
     "setup link reissue": setup_link_reissue,
     "role change": role_change,
     "suspension by an Admin": _suspension(Role.ADMIN),
-    "suspension by an Event Coordinator": _suspension(Role.EVENT_COORDINATOR),
+    # ED-C16 (SD-122), deliberate change: "suspension by an Event Coordinator" removed (refused now).
     "permission revocation": permission_revocation,
     "logout": logout,
     "inactivity after the staff timeout is lowered": inactivity_after_a_config_change,

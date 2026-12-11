@@ -143,7 +143,9 @@ def test_a_revoked_then_lapsing_grant_is_never_reported_as_expired():
     admin, holder = staff(Role.ADMIN), staff(Role.VOLUNTEER)
     grant = make_grant(holder, admin, expires_at=timezone.now() + timedelta(hours=1))
     api = signed_in(admin)
-    assert api.post("/api/admin/permissions/revoke", {"grant_id": grant.pk}).status_code == 200
+    assert (
+        api.post("/api/admin/permissions/revoke", {"grant_id": grant.pk, "reason": "Done"}).status_code == 200
+    )
     PermissionGrant.objects.filter(pk=grant.pk).update(
         granted_at=timezone.now() - timedelta(hours=3), expires_at=timezone.now() - timedelta(hours=1)
     )

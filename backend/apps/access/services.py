@@ -254,13 +254,16 @@ def grant_permission(
     account_id: int,
     permission: str,
     *,
+    reason: str,
     expires_at: datetime | None,
     scope_event_id: int | None = None,
     actor: Account,
     source_address,
 ) -> PermissionGrant:
     target_role = Account.objects.filter(pk=account_id).values_list("role", flat=True).first()
-    _precheck(actor, permission, account_id, target_role)
+    _precheck(actor, permission, account_id, target_role)  # a non-Admin is refused 403 here, before any write
+    if not reason.strip():
+        raise _invalid("reason", "A reason is required.")  # ED-C17 (SD-123)
     _precheck_grant_scope(actor, scope_event_id)
     if target_role is not None and not role_may_hold(target_role, permission):
         # Same refusal as under the lock, taken before it: an Admin is always "in authority", so without this
@@ -304,6 +307,7 @@ def grant_permission(
             actor=locked_actor,
             correlation_id=audit.new_correlation_id(),
             source_address=source_address,
+            reason=reason,  # ED-C17 (SD-123)
             metadata=_metadata(grant),
             **_subject(grant),
         )
@@ -336,6 +340,8 @@ def _end_grant(
 
 
 def revoke_permission(grant_id: int, *, reason: str, actor: Account, source_address) -> PermissionGrant:
+    if not reason.strip():
+        raise _invalid("reason", "A reason is required.")  # ED-C17 (SD-123)
     existing = (
         PermissionGrant.objects.filter(pk=grant_id)
         .values_list("account_id", "permission", "account__role", "scope_event_id")
