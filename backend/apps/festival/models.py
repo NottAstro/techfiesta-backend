@@ -51,8 +51,11 @@ SETTING_FIELDS: tuple[str, ...] = (
     # (FR-LDG-19, FR-TOP-20); festival.0004.
     "redemption_hold_expiry_minutes",
     # 4.6a1 CK-13 (FR-REG-13 "Admin-configurable"): how long an unpaid order holds its places; 5 to 1,440
-    # (CHECK `festival_ps_registration_hold_range`); festival.00NN_registration_hold.
+    # (CHECK `festival_ps_registration_hold_range`); festival.0008_registration_hold.
     "registration_hold_minutes",
+    # 4.13a AC-16 (NFR-SEC-8, SD-40): the accommodation submission limit, per account; festival.0009.
+    "accommodation_submissions_per_account",
+    "accommodation_submission_window_minutes",
     # 4.12a RD-15 (NFR-SEC-8, SD-40): the redemption rate limits, one shared window; festival.0006.
     "redemption_scans_per_participant",
     "redemption_starts_per_participant",
@@ -156,6 +159,9 @@ class PlatformSettings(models.Model):
     # 4.6a1 CK-13: the unpaid-order hold (FR-REG-13); the default of 20 minutes is the team's (TB-54
     # precedent).
     registration_hold_minutes = models.IntegerField(db_default=20)
+    # 4.13a AC-16: submissions per account over one window (10 per 60 minutes).
+    accommodation_submissions_per_account = models.IntegerField(db_default=10)
+    accommodation_submission_window_minutes = models.IntegerField(db_default=60)
     # 4.12a RD-15: scans and starts per participant, code misses per stall, over one window (10 minutes).
     redemption_scans_per_participant = models.IntegerField(db_default=60)
     redemption_starts_per_participant = models.IntegerField(db_default=20)

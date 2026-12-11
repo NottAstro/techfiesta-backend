@@ -37,6 +37,9 @@ class Template(StrEnum):
     EXTERNAL_APPROVED = "external_approved"  # FR-TEAM-12
     EXTERNAL_REJECTED = "external_rejected"  # FR-TEAM-13
     PASSWORD_CHANGED = "password_changed"  # noqa: S105  (a template name) FR-TEAM-15h
+    ACCOMMODATION_CONFIRMED = "accommodation_confirmed"  # FR-ACM-17 (4.13a)
+    ACCOMMODATION_REJECTED = "accommodation_rejected"  # FR-ACM-16 (4.13a)
+    ACCOMMODATION_PAID = "accommodation_paid"  # 4.13a: payment received, awaiting review
     EMAIL_CHANGED = "email_changed"  # OD-42 (ED-02): the security notice to the OLD address
 
 
@@ -402,7 +405,12 @@ FR_CNT_13_TRIGGERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Registration cancelled by Admin", ()),
     ("Payment confirmed (registration, top-up or accommodation)", ()),
     ("Top-up confirmed, with terms", ()),
-    ("Accommodation confirmed or rejected", ()),
+    # 4.13a (adoption L-5): the "Payment confirmed" row stays empty, because registration and top-up have no
+    # such email yet; `accommodation_paid` exists but does not claim the shared row.
+    (
+        "Accommodation confirmed or rejected",
+        (str(Template.ACCOMMODATION_CONFIRMED), str(Template.ACCOMMODATION_REJECTED)),
+    ),
     ("Challenge assigned", ()),
     ("Challenge completion deadline approaching", ()),
     ("Announcements marked for email", ()),

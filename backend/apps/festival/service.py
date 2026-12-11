@@ -60,6 +60,7 @@ MAX_STORABLE = 2_147_483_647
 MAX_MINUTES = 525_600  # one year
 MAX_HOURS = 8_760  # one year
 MAX_COUNT = 100_000
+MAX_ACCOMMODATION_SUBMISSIONS = 1_000  # 4.13a AC-16 (TD-14)
 # 4.2a review B L-4: the public-read counters live one window on a store that never evicts, so the window is
 # an hour at most (not a year, like the other windows).
 MAX_PUBLIC_WINDOW_MINUTES = 60
@@ -93,6 +94,9 @@ BOUNDS: dict[str, int] = {
     "redemption_hold_expiry_minutes": MAX_MINUTES,
     # 4.6a1 CK-13: one day at most; the lower bound is in MINIMUMS.
     "registration_hold_minutes": MAX_REGISTRATION_HOLD_MINUTES,
+    # 4.13a AC-16 (TD-14): the accommodation submission limit and its window.
+    "accommodation_submissions_per_account": MAX_ACCOMMODATION_SUBMISSIONS,
+    "accommodation_submission_window_minutes": MAX_MINUTES,
     # 4.12a RD-15 (TD-14): the redemption limits and their window.
     "redemption_scans_per_participant": MAX_COUNT,
     "redemption_starts_per_participant": MAX_COUNT,

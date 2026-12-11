@@ -48,6 +48,10 @@
 | **Held at Partial: FR-PRD-19** | 4.10 plan section 1: every prediction hold ends in a terminal state and none expires; 'the system must report any hold that has not' is the active-holds report, FR-ANL-14, slice 4.14a. |
 | **Held at Partial: FR-PRD-21** | 4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a and 4.6b; until it exists every participant is eligible. |
 | **Held at Partial: FR-LDG-19** | 4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but 'returning the stock to inventory' is FR-RDM-14, slice 4.12. |
+| **Held at Partial: FR-ACM-9** | 4.13a plan section 1: gender stays out of every participant response, email, audit row and log line and appears only to an Admin; the warden-export half is slice 4.13b. |
+| **Held at Partial: FR-ACM-12** | 4.13a plan section 1: the API returns the computed charge and the verbatim notices before payment; the form that shows them is the participant website's (Team A). |
+| **Held at Partial: FR-ACM-12c** | 4.13a plan section 1: the config route carries the 'not pro-rated' statement verbatim; the form that states it is the participant website's (Team A). |
+| **Held at Partial: FR-ACM-14** | 4.13a plan section 1: its own flow, payment records and reconciliation data are proved; the per-flow reconciliation report is slice 4.14b's. |
 | **Held at Partial (acceptance test): AT-SEC-01** | SD-96/R-1 implemented (header trusted only with TF_TRUSTED_PROXY_COUNT >= 1), but production terminates TLS at a proxy: rejection of plain HTTP reaching the app directly, and a proxy that overwrites X-Forwarded-Proto, depend on deployment topology; held until the Phase 7 deployment check. |
 | **Held at Partial (acceptance test): AT-RBAC-20** | AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8. |
 | **Held at Partial (acceptance test): AT-PAY-09** | 4.4a review M-7: the engine's atomic posting is proven at the engine, but the AT's 'failure during a business event' needs a real event, which exists from slice 4.6b; held until a consumer re-proves it. |
@@ -56,8 +60,10 @@
 | **Held at Partial (acceptance test): AT-RDM-16** | 4.12a plan section 1: lookup returns name, item and reference and writes nothing, and confirm needs the reference; 'the preview comes before Confirm' is the portal's, proven by Vitest. |
 | **Held at Partial (acceptance test): AT-RDM-19** | 4.12a plan section 1: selection and code give identical entries and state, and the stall account is recorded; the operating staff member's own identity is slice 4.12b's (FR-RDM-12d). |
 | **Held at Partial (acceptance test): AT-RDM-20** | 4.12a plan section 1: no route takes a client time or a batch; 'Not confirmed' with nothing kept for later is the portal's, proven by Vitest, which srs_trace does not read. |
+| **Held at Partial (acceptance test): AT-ACM-06** | 4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the participant website's screen (Team A). |
+| **Held at Partial (acceptance test): AT-ACM-08** | 4.13a plan section 1: the payment is its own flow with its own records; the per-flow reconciliation report the AT also expects is slice 4.14b's. |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 185 `Tested`; 119 `Partial`; 348 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 207 `Tested`; 123 `Partial`; 322 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -198,7 +204,7 @@
 | FR-SEC-2 | 3.5 (L931) | The system must detect and surface the following fraud indicators for Admin review: | — | Security (cross-cutting) | PROPOSED: ReviewFlag (TB-24) | GET /api/admin/reports/* | Admin | No SRS AT | Pending |
 | FR-SEC-3 | 3.5 (L940) | Suspicious-pattern detection must raise a flag for human review. | — | Security (cross-cutting) | PROPOSED: ReviewFlag (TB-24) | GET /api/admin/reports/* | Admin (human decision) | AT-SEC-09 | Pending |
 | NFR-PRIV-1 | 3.5 (L942) | Personal data collected (name, email, mobile, SAP ID, college, year, gender for accommodation, uploaded ID documents) must be visible only to roles whose function… | — | Security (cross-cutting) | Account (personal fields) | Every response that returns personal data | Scoped per §2.4 | AT-RBAC-13 | Partial |
-| NFR-PRIV-2 | 3.5 (L944) | The signup and accommodation forms must state what data is collected and why, and must require explicit consent before submission. | — | Security (cross-cutting) | PROPOSED: consent fields on Account and AccommodationApplication (TB-64) | POST /api/auth/signup/nmims; POST /api/auth/signup/external; POST /api/accommodation/applications | Participant | No SRS AT | Partial |
+| NFR-PRIV-2 | 3.5 (L944) | The signup and accommodation forms must state what data is collected and why, and must require explicit consent before submission. | — | Security (cross-cutting) | PROPOSED: consent fields on Account and AccommodationApplication (TB-64) | POST /api/auth/signup/nmims; POST /api/auth/signup/external; POST /api/accommodation/applications | Participant | No SRS AT | Tested |
 | NFR-PRIV-3 | 3.5 (L946) | Participant personal data must be retained only as long as the festival and its reconciliation require. _[Note: 4.15a: retention jobs SD-90/SD-92 built; export, purge and the Admin-configurable period are 4.15b (SD-94).]_ | — | Security (cross-cutting) | Account (pseudonymisation); LedgerEntry and AuditLog retained | GET /api/admin/exports/*; PROPOSED: purge action (TB-36); scheduled jobs accounts.delete_due_pending_changes (SD-90), accounts.delete_due_id_documents (SD-92) | Admin | No SRS AT | Partial |
 
 ### §4 Admin and Event Configuration
@@ -621,36 +627,36 @@
 
 | Req ID | § (line) | Summary | Origin | Module | DB entity | API | Permission / role | Acceptance tests | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| FR-ACM-1 | 12.1 (L2665) | The system must not assign rooms. | A-51 | Accommodation | — | None (no room assignment) | — | AT-ACM-15 | Pending |
-| FR-ACM-2 | 12.2 (L2671) | An accommodation application must support 1 to 4 people. | A-49 | Accommodation | AccommodationApplication, Occupant | POST /api/accommodation/applications | Participant (applicant) | AT-ACM-01, AT-ACM-02 | Pending |
-| FR-ACM-3 | 12.2 (L2673) | One participant submits the application as the applicant, naming the others. | — | Accommodation | AccommodationApplication, Occupant | POST /api/accommodation/applications | Participant (applicant) | No SRS AT | Pending |
-| FR-ACM-4 | 12.2 (L2675) | Every person named on an application must be linked to an `ACTIVE` platform account, identified by SAP ID or Unique User ID — consistent with the team rule (FR-TEAM-22). | — | Accommodation | AccommodationApplication, Occupant | POST /api/accommodation/applications | Participant (applicant) | AT-ACM-04 | Pending |
-| FR-ACM-5 | 12.2 (L2677) | A participant must not appear on more than one accommodation application. | — | Accommodation | AccommodationApplication, Occupant | POST /api/accommodation/applications | Participant (applicant) | AT-ACM-05 | Pending |
-| FR-ACM-6 | 12.3 (L2681) | The application must collect gender for every person named on it. | A-50 | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Pending |
-| FR-ACM-7 | 12.3 (L2683) | An accommodation group must be single-gender. | A-50; B-04 (unconfirmed) | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | AT-ACM-03 | Pending |
-| FR-ACM-8 | 12.3 (L2687) | Where gender was not captured at signup, the system must collect it on the accommodation form, and must store it against the participant's profile for reuse (FR-TEAM-3,… | — | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Pending |
-| FR-ACM-9 | 12.3 (L2689) | Gender must be treated as restricted personal data, visible only to Admin and to the warden export (NFR-PRIV-1). | — | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Pending |
-| FR-ACM-10 | 12.4 (L2693) | Admin must be able to configure: | B-04 (unconfirmed) | Accommodation | PROPOSED: AccommodationSettings (TB-26) | GET /api/accommodation/config; PATCH /api/admin/config | Admin | No SRS AT | Pending |
-| FR-ACM-11 | 12.4 (L2705) | Admin must be able to configure whether NMIMS participants may apply. | — | Accommodation | PROPOSED: AccommodationSettings (TB-26) | GET /api/accommodation/config; PATCH /api/admin/config | Admin | No SRS AT | Pending |
-| FR-ACM-12 | 12.4 (L2707) | The total charge must be computed as charge per person × number of people, flat for the whole covered period, and must be shown before payment. | — | Accommodation | AccommodationApplication (charge_per_person, total_charge) | POST /api/accommodation/applications | System | AT-ACM-06 | Pending |
-| FR-ACM-12a | 12.4 (L2709) | The charge is flat regardless of how many of the covered nights a person actually stays. | B-30 (unconfirmed) | Accommodation | AccommodationApplication (total_charge) | POST /api/accommodation/applications | System | AT-ACM-16 | Pending |
-| FR-ACM-12b | 12.4 (L2711) | Arrival and departure dates must still be collected, because the warden needs them for planning, and must be validated to fall within the configured covered period. | B-30 (unconfirmed) | Accommodation | AccommodationApplication (arrival_date, departure_date) | POST /api/accommodation/applications | System | AT-ACM-17 | Pending |
-| FR-ACM-12c | 12.4 (L2713) | The form must state that the charge covers the configured period in full and is not pro-rated. | B-30 (unconfirmed) | Accommodation | PROPOSED: AccommodationSettings (TB-26) | GET /api/accommodation/config; PATCH /api/admin/config | Admin | No SRS AT | Pending |
-| FR-ACM-12d | 12.4 (L2717) | Where Admin has set a capacity limit, it must be hard-enforced at submission, with a provisional hold on places while payment is pending, expiring on the same basis as… | B-31 (unconfirmed) | Accommodation | PROPOSED: AccommodationReservation (TB-26) | POST /api/accommodation/applications | System | AT-ACM-18 | Pending |
-| FR-ACM-13 | 12.5 (L2754) | The application must collect: each person's identity key, name (resolved from their account), gender, college, mobile number, arrival date and departure date. | — | Accommodation | AccommodationApplication, Occupant, Payment | POST /api/accommodation/applications; POST /api/payments/initiate; POST /api/webhooks/payment | Participant; Gateway | No SRS AT | Pending |
+| FR-ACM-1 | 12.1 (L2665) | The system must not assign rooms. | A-51 | Accommodation | — | None (no room assignment) | — | AT-ACM-15 | Tested |
+| FR-ACM-2 | 12.2 (L2671) | An accommodation application must support 1 to 4 people. | A-49 | Accommodation | AccommodationApplication, Occupant | POST /api/accommodation/applications | Participant (applicant) | AT-ACM-01, AT-ACM-02 | Tested |
+| FR-ACM-3 | 12.2 (L2673) | One participant submits the application as the applicant, naming the others. | — | Accommodation | AccommodationApplication, Occupant | POST /api/accommodation/applications | Participant (applicant) | No SRS AT | Tested |
+| FR-ACM-4 | 12.2 (L2675) | Every person named on an application must be linked to an `ACTIVE` platform account, identified by SAP ID or Unique User ID — consistent with the team rule (FR-TEAM-22). | — | Accommodation | AccommodationApplication, Occupant | POST /api/accommodation/applications | Participant (applicant) | AT-ACM-04 | Tested |
+| FR-ACM-5 | 12.2 (L2677) | A participant must not appear on more than one accommodation application. | — | Accommodation | AccommodationApplication, Occupant | POST /api/accommodation/applications | Participant (applicant) | AT-ACM-05 | Tested |
+| FR-ACM-6 | 12.3 (L2681) | The application must collect gender for every person named on it. | A-50 | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Tested |
+| FR-ACM-7 | 12.3 (L2683) | An accommodation group must be single-gender. | A-50; B-04 (unconfirmed) | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | AT-ACM-03 | Tested |
+| FR-ACM-8 | 12.3 (L2687) | Where gender was not captured at signup, the system must collect it on the accommodation form, and must store it against the participant's profile for reuse (FR-TEAM-3,… | — | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Tested |
+| FR-ACM-9 | 12.3 (L2689) | Gender must be treated as restricted personal data, visible only to Admin and to the warden export (NFR-PRIV-1). | — | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Partial |
+| FR-ACM-10 | 12.4 (L2693) | Admin must be able to configure: | B-04 (unconfirmed) | Accommodation | PROPOSED: AccommodationSettings (TB-26) | GET /api/accommodation/config; PATCH /api/admin/config | Admin | No SRS AT | Tested |
+| FR-ACM-11 | 12.4 (L2705) | Admin must be able to configure whether NMIMS participants may apply. | — | Accommodation | PROPOSED: AccommodationSettings (TB-26) | GET /api/accommodation/config; PATCH /api/admin/config | Admin | No SRS AT | Tested |
+| FR-ACM-12 | 12.4 (L2707) | The total charge must be computed as charge per person × number of people, flat for the whole covered period, and must be shown before payment. | — | Accommodation | AccommodationApplication (charge_per_person, total_charge) | POST /api/accommodation/applications | System | AT-ACM-06 | Partial |
+| FR-ACM-12a | 12.4 (L2709) | The charge is flat regardless of how many of the covered nights a person actually stays. | B-30 (unconfirmed) | Accommodation | AccommodationApplication (total_charge) | POST /api/accommodation/applications | System | AT-ACM-16 | Tested |
+| FR-ACM-12b | 12.4 (L2711) | Arrival and departure dates must still be collected, because the warden needs them for planning, and must be validated to fall within the configured covered period. | B-30 (unconfirmed) | Accommodation | AccommodationApplication (arrival_date, departure_date) | POST /api/accommodation/applications | System | AT-ACM-17 | Tested |
+| FR-ACM-12c | 12.4 (L2713) | The form must state that the charge covers the configured period in full and is not pro-rated. | B-30 (unconfirmed) | Accommodation | PROPOSED: AccommodationSettings (TB-26) | GET /api/accommodation/config; PATCH /api/admin/config | Admin | No SRS AT | Partial |
+| FR-ACM-12d | 12.4 (L2717) | Where Admin has set a capacity limit, it must be hard-enforced at submission, with a provisional hold on places while payment is pending, expiring on the same basis as… | B-31 (unconfirmed) | Accommodation | PROPOSED: AccommodationReservation (TB-26) | POST /api/accommodation/applications | System | AT-ACM-18 | Tested |
+| FR-ACM-13 | 12.5 (L2754) | The application must collect: each person's identity key, name (resolved from their account), gender, college, mobile number, arrival date and departure date. | — | Accommodation | AccommodationApplication, Occupant, Payment | POST /api/accommodation/applications; POST /api/payments/initiate; POST /api/webhooks/payment | Participant; Gateway | No SRS AT | Partial |
 | FR-ACM-14 | 12.5 (L2756) | Accommodation payment must be its own real-money flow (FR-PAY-2), with its own payment records and reconciliation, never mixed with registration fees or top-ups. | B-06 (unconfirmed) | Accommodation | AccommodationApplication, Occupant, Payment | POST /api/accommodation/applications; POST /api/payments/initiate; POST /api/webhooks/payment | Participant; Gateway | AT-ACM-08 | Pending |
-| FR-ACM-15 | 12.5 (L2758) | An application must reach `CONFIRMED` only on a verified payment webhook (FR-PAY-5). | — | Accommodation | AccommodationApplication, Occupant, Payment | POST /api/accommodation/applications; POST /api/payments/initiate; POST /api/webhooks/payment | Participant; Gateway | AT-ACM-07 | Pending |
-| FR-ACM-16 | 12.5 (L2760) | Admin must be able to review and reject an application after payment, with a mandatory reason — for example where an uploaded ID proves invalid or eligibility was… | B-47 (unconfirmed) | Accommodation | AccommodationApplication, Occupant, Payment | PROPOSED: accommodation decision action (TB-36) | Admin | No SRS AT | Pending |
-| FR-ACM-17 | 12.5 (L2762) | The applicant and every named occupant must receive email confirmation on `CONFIRMED`, stating the nights covered, the amount paid and the group members. | — | Accommodation | PROPOSED: EmailLog (TB-12) | — (confirmation email) | System | No SRS AT | Pending |
-| FR-ACM-18 | 12.6 (L2766) | Accommodation payments are non-refundable, both inside and outside the system. | A-52; A-70; A-76 | Accommodation | AccommodationApplication | None (no refund path) | — | AT-ACM-09 | Pending |
-| FR-ACM-19 | 12.6 (L2768) | Where Admin rejects a paid application, the system must: | A-76 | Accommodation | AccommodationApplication | PROPOSED: accommodation decision action (TB-36) | Admin | AT-ACM-10, AT-ACM-10b | Pending |
-| FR-ACM-19a | 12.6 (L2775) | The system must not contain an automated gateway-refund path for accommodation. | A-76 | Accommodation | AccommodationApplication | None (no refund path) | — | AT-ACM-10a | Pending |
+| FR-ACM-15 | 12.5 (L2758) | An application must reach `CONFIRMED` only on a verified payment webhook (FR-PAY-5). | — | Accommodation | AccommodationApplication, Occupant, Payment | POST /api/accommodation/applications; POST /api/payments/initiate; POST /api/webhooks/payment | Participant; Gateway | AT-ACM-07 | Tested |
+| FR-ACM-16 | 12.5 (L2760) | Admin must be able to review and reject an application after payment, with a mandatory reason — for example where an uploaded ID proves invalid or eligibility was… | B-47 (unconfirmed) | Accommodation | AccommodationApplication, Occupant, Payment | PROPOSED: accommodation decision action (TB-36) | Admin | No SRS AT | Tested |
+| FR-ACM-17 | 12.5 (L2762) | The applicant and every named occupant must receive email confirmation on `CONFIRMED`, stating the nights covered, the amount paid and the group members. | — | Accommodation | PROPOSED: EmailLog (TB-12) | — (confirmation email) | System | No SRS AT | Partial |
+| FR-ACM-18 | 12.6 (L2766) | Accommodation payments are non-refundable, both inside and outside the system. | A-52; A-70; A-76 | Accommodation | AccommodationApplication | None (no refund path) | — | AT-ACM-09 | Tested |
+| FR-ACM-19 | 12.6 (L2768) | Where Admin rejects a paid application, the system must: | A-76 | Accommodation | AccommodationApplication | PROPOSED: accommodation decision action (TB-36) | Admin | AT-ACM-10, AT-ACM-10b | Tested |
+| FR-ACM-19a | 12.6 (L2775) | The system must not contain an automated gateway-refund path for accommodation. | A-76 | Accommodation | AccommodationApplication | None (no refund path) | — | AT-ACM-10a | Tested |
 | FR-ACM-20 | 12.7 (L2779) | Admin must be able to export all `CONFIRMED` accommodation applications as a spreadsheet (Excel) for the hostel warden. | A-51 | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Pending |
 | FR-ACM-21 | 12.7 (L2781) | The export must contain one row per person, with: | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Pending |
 | FR-ACM-22 | 12.7 (L2800) | The export must be sortable and groupable by gender and by group, since that is how the warden allocates. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Pending |
 | FR-ACM-23 | 12.7 (L2802) | Each export must be timestamped and audited, recording who generated it and when, because it contains personal data leaving the system. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-13 | Pending |
 | FR-ACM-24 | 12.7 (L2804) | The export must include only `CONFIRMED` applications. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-12 | Pending |
-| FR-ACM-25 | 12.7 (L2806) | Admin must be able to regenerate the export at any time, and must be able to export a delta — applications confirmed since a given date — so the warden can be sent… | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-14 | Pending |
+| FR-ACM-25 | 12.7 (L2806) | Admin must be able to regenerate the export at any time, and must be able to export a delta — applications confirmed since a given date — so the warden can be sent… | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-14 | Partial |
 
 ### §13 Sponsors, Speakers, Announcements and FAQ
 
@@ -722,7 +728,7 @@
 | FR-API-3 | 15.1 (L3051) | Every state-changing request must be authorised server-side against the caller's role and permissions (FR-RBAC-3). | — | API (cross-cutting) | — | All endpoints | Server-side role and permission check on every state-changing request | No SRS AT | Partial |
 | FR-API-4 | 15.1 (L3053) | Errors must return per-field messages keyed to the same field names as the request payload, plus a general `message`, so the frontend can display errors against the… | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Tested |
 | FR-API-5 | 15.1 (L3067) | Error responses must carry a machine-readable `code` from the catalogue in §15.5, so the frontend can distinguish failure kinds without parsing prose. | B-20 (unconfirmed) | API (cross-cutting) | — | All endpoints | — | No SRS AT | Tested |
-| FR-API-6 | 15.1 (L3069) | Mutating endpoints that could be retried — registration submission, payment initiation, redemption confirmation, result import — must accept a client-supplied… | — | API (cross-cutting) | PROPOSED: IdempotencyRecord (TB-17) | POST /api/registrations; POST /api/payments/initiate; POST /api/vendor/redemptions/confirm; POST /api/staff/sidequest/results/import | — | No SRS AT | Partial |
+| FR-API-6 | 15.1 (L3069) | Mutating endpoints that could be retried — registration submission, payment initiation, redemption confirmation, result import — must accept a client-supplied… | — | API (cross-cutting) | PROPOSED: IdempotencyRecord (TB-17) | POST /api/registrations; POST /api/payments/initiate; POST /api/vendor/redemptions/confirm; POST /api/staff/sidequest/results/import | — | No SRS AT | Tested |
 | FR-API-7 | 15.1 (L3071) | List endpoints must support pagination, and must return a stable total count. | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Tested |
 | FR-API-8 | 15.1 (L3073) | All timestamps must be ISO 8601 with offset. | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Tested |
 | FR-API-9 | 15.1 (L3075) | Monetary amounts must be integers in paise. | — | API (cross-cutting) | — | All endpoints | — | No SRS AT | Partial |
@@ -788,8 +794,8 @@
 | FR-DATA-11 | 16.2 (L3731) | `terms_snapshot` must capture the challenge's terms as at assignment, so a later edit to the definition cannot change what the participant accepted (FR-CHL-4). | — | Challenges | ChallengeAssignment (terms_snapshot) | — | — | AT-CHL-16 | Pending |
 | FR-DATA-12 | 16.2 (L3733) | A unique constraint must prevent two reward entries for one assignment (FR-CHL-26). | — | Challenges | ChallengeAssignment (reward_entry_id unique) | — | — | AT-CHL-15 | Pending |
 | FR-DATA-13 | 16.2 (L3749) | Stock decrement must occur under a row lock on `InventoryItem` inside the redemption transaction (FR-RDM-21). | — | Redemption | InventoryItem (row lock) | — | — | No SRS AT | Partial |
-| FR-DATA-14 | 16.2 (L3757) | A unique constraint on `Occupant.account_id` across active applications must prevent double accommodation (FR-ACM-5). | — | Accommodation | Occupant (account unique across active applications) | — | — | AT-ACM-05 | Pending |
-| FR-DATA-15 | 16.2 (L3759) | A check constraint or equivalent must enforce that all occupants of one application share one gender (FR-ACM-7). | — | Accommodation | AccommodationApplication (gender), Occupant | — | — | AT-ACM-03 | Pending |
+| FR-DATA-14 | 16.2 (L3757) | A unique constraint on `Occupant.account_id` across active applications must prevent double accommodation (FR-ACM-5). | — | Accommodation | Occupant (account unique across active applications) | — | — | AT-ACM-05 | Tested |
+| FR-DATA-15 | 16.2 (L3759) | A check constraint or equivalent must enforce that all occupants of one application share one gender (FR-ACM-7). | — | Accommodation | AccommodationApplication (gender), Occupant | — | — | AT-ACM-03 | Tested |
 | FR-DATA-16 | 16.2 (L3773) | The audit table must be append-only at the database privilege level, as the ledger is (FR-AUD-3, FR-DATA-6). | — | Audit | AuditLog (INSERT/SELECT only for app role) | — | No role may update or delete | AT-RBAC-15 | Tested |
 | FR-DATA-17 | 16.2 (L3775) | Indexes must support retrieval by actor, by participant, by correlation ID, by action type and by date range (FR-AUD-4). | — | Audit | AuditLog (indexes) | — | — | No SRS AT | Tested |
 | FR-DATA-18 | 16.2 (L3779) | Configuration must be versioned. | — | Configuration | Configuration — PROPOSED: PlatformSettings + history (TB-02) | — | — | No SRS AT | Partial |
@@ -1142,23 +1148,23 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 
 | AT ID | Line | Test (abridged) | Req (as cited) | Status |
 |---|---|---|---|---|
-| AT-ACM-01 | L4130 | Solo accommodation application | FR-ACM-2 | Pending |
-| AT-ACM-02 | L4131 | Application for 5 people | FR-ACM-2 | Pending |
-| AT-ACM-03 | L4132 | Application mixing genders | FR-ACM-7, FR-DATA-15 | Pending |
-| AT-ACM-04 | L4133 | Occupant named by free-text name | FR-ACM-4 | Pending |
-| AT-ACM-05 | L4134 | Person already on another application named again | FR-ACM-5, FR-DATA-14 | Pending |
-| AT-ACM-06 | L4135 | Total charge computed | FR-ACM-12 | Pending |
-| AT-ACM-07 | L4136 | Application confirmed without a verified webhook | FR-ACM-15 | Pending |
+| AT-ACM-01 | L4130 | Solo accommodation application | FR-ACM-2 | Tested |
+| AT-ACM-02 | L4131 | Application for 5 people | FR-ACM-2 | Tested |
+| AT-ACM-03 | L4132 | Application mixing genders | FR-ACM-7, FR-DATA-15 | Tested |
+| AT-ACM-04 | L4133 | Occupant named by free-text name | FR-ACM-4 | Tested |
+| AT-ACM-05 | L4134 | Person already on another application named again | FR-ACM-5, FR-DATA-14 | Tested |
+| AT-ACM-06 | L4135 | Total charge computed | FR-ACM-12 | Partial |
+| AT-ACM-07 | L4136 | Application confirmed without a verified webhook | FR-ACM-15 | Tested |
 | AT-ACM-08 | L4137 | Accommodation payment inspected | FR-ACM-14 | Pending |
-| AT-ACM-09 | L4138 | Refund requested for accommodation | FR-ACM-18 | Pending |
-| AT-ACM-10 | L4139 | Admin rejects a paid application | FR-ACM-19 | Pending |
-| AT-ACM-10a | L4140 | Codebase and templates searched for an accommodation gateway-refund path | FR-ACM-19a | Pending |
-| AT-ACM-10b | L4141 | Rejection email text inspected | FR-ACM-19 step 3 | Pending |
+| AT-ACM-09 | L4138 | Refund requested for accommodation | FR-ACM-18 | Tested |
+| AT-ACM-10 | L4139 | Admin rejects a paid application | FR-ACM-19 | Tested |
+| AT-ACM-10a | L4140 | Codebase and templates searched for an accommodation gateway-refund path | FR-ACM-19a | Tested |
+| AT-ACM-10b | L4141 | Rejection email text inspected | FR-ACM-19 step 3 | Tested |
 | AT-ACM-11 | L4142 | Warden export generated | FR-ACM-20, FR-ACM-21, FR-ACM-22 | Pending |
 | AT-ACM-12 | L4143 | Export contents checked | FR-ACM-24 | Pending |
 | AT-ACM-13 | L4144 | Export generated twice | FR-ACM-23 | Pending |
-| AT-ACM-14 | L4145 | Delta export requested | FR-ACM-25 | Pending |
-| AT-ACM-15 | L4146 | Room assignment sought in the system | FR-ACM-1 | Pending |
+| AT-ACM-14 | L4145 | Delta export requested | FR-ACM-25 | Partial |
+| AT-ACM-15 | L4146 | Room assignment sought in the system | FR-ACM-1 | Tested |
 
 ### §17.13 Content and notifications
 
@@ -1243,9 +1249,9 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-RDM-18 | L4228 | Redemption code after its hold expires | FR-RDM-12b | Pending |
 | AT-RDM-19 | L4229 | Confirmation by pending-holds selection | FR-RDM-12c | Pending |
 | AT-RDM-20 | L4230 | Connectivity lost at a stall | FR-SYS-9, FR-SYS-10 | Pending |
-| AT-ACM-16 | L4231 | Applicant tries to pay for 2 of 3 covered nights | FR-ACM-12a | Pending |
-| AT-ACM-17 | L4232 | Arrival date outside the configured covered period | FR-ACM-12b | Pending |
-| AT-ACM-18 | L4233 | Application submitted when accommodation capacity is exhausted | FR-ACM-12d | Pending |
+| AT-ACM-16 | L4231 | Applicant tries to pay for 2 of 3 covered nights | FR-ACM-12a | Tested |
+| AT-ACM-17 | L4232 | Arrival date outside the configured covered period | FR-ACM-12b | Tested |
+| AT-ACM-18 | L4233 | Application submitted when accommodation capacity is exhausted | FR-ACM-12d | Tested |
 | AT-PAY-21 | L4234 | Four paid events selected in one submission | FR-PAY-3a, FR-PAY-3b | Tested |
 | AT-PAY-22 | L4235 | Payment record inspected for a registration order | FR-PAY-3e, FR-DATA-3a | Tested |
 | AT-PAY-23 | L4236 | Order total compared against its line items | FR-DATA-2b, FR-ANL-16a | Partial |

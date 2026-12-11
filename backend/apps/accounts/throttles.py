@@ -121,6 +121,11 @@ PAYMENT_ORDERS_PER_ACCOUNT = Scope(
     "payment-account", "login_failures_per_account", "login_failure_window_minutes"
 )
 
+# 4.13a (AC-16, NFR-SEC-8, SD-40): accommodation submissions per account; Admin-editable, fail-closed.
+ACCOMMODATION_SUBMISSIONS = Scope(
+    "accommodation-submit", "accommodation_submissions_per_account", "accommodation_submission_window_minutes"
+)
+
 
 class RateLimitStoreUnavailable(ApiError):
     """The rate-limit store cannot be used; the request is refused, never allowed (SD-40)."""

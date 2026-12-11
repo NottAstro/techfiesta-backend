@@ -91,6 +91,12 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-PRD-19",
         "FR-PRD-21",
         "FR-LDG-19",
+        # Deliberate addition (4.13a plan section 1): FR-ACM-9 (the warden export is 4.13b), FR-ACM-12 and
+        # 12c (the form is Team A's) and FR-ACM-14 (the per-flow report is 4.14b).
+        "FR-ACM-9",
+        "FR-ACM-12",
+        "FR-ACM-12c",
+        "FR-ACM-14",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)
@@ -111,6 +117,10 @@ def test_the_held_acceptance_test_table_is_the_aud_08_list_and_names_only_define
         "AT-RDM-16",
         "AT-RDM-19",
         "AT-RDM-20",
+        # Deliberate change (4.13a plan section 1): + AT-ACM-06 (the screen is Team A's) and AT-ACM-08 (the
+        # report is 4.14b's).
+        "AT-ACM-06",
+        "AT-ACM-08",
     }
     assert all(srs_trace.HELD_PARTIAL_ATS.values())
     assert set(srs_trace.HELD_PARTIAL_ATS) <= set(srs_doc.ats)

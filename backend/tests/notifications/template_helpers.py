@@ -100,6 +100,15 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
         Account.objects.filter(pk=target.pk).update(approval_reason=REJECTION_REASON)
         target.refresh_from_db()
         return target, queue(target, template)
+    if str(template).startswith("accommodation_"):  # 4.13a: the email reads the application at send time
+        from tests.accommodation.world import make_application
+
+        target = person(name=name)
+        state = {"accommodation_confirmed": "CONFIRMED", "accommodation_rejected": "REJECTED"}.get(
+            str(template), "PAID"
+        )
+        application = make_application(target, state=state)
+        return target, queue(target, template, purpose=application.ref)
     target = person(name=name)  # external_approved, password_changed
     return target, queue(target, template)
 

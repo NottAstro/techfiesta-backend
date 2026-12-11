@@ -58,6 +58,9 @@ SRS_2_4 = {
     # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
     Capability.REQUEST_ACCOMMODATION: {PART},
     Capability.MANAGE_ACCOMMODATION: {ADMIN},
+    # Deliberate change (4.13a plan section 9): the paid booking's participant capability, beside PR #4's
+    # `REQUEST_ACCOMMODATION`, so the intake-mode switch can never let one flow's permission open the other.
+    Capability.APPLY_ACCOMMODATION: {PART},
     # Deliberate change (4.5 plan section 12.2, section 8): a participant pays for their own order; staff
     # never.
     Capability.MAKE_PAYMENTS: {PART},
