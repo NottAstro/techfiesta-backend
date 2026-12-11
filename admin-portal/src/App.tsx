@@ -31,6 +31,7 @@ import { SponsorTiers } from './pages/content/SponsorTiers'
 import { EmailTemplateEditor } from './pages/settings/EmailTemplateEditor'
 import { EmailTemplates } from './pages/settings/EmailTemplates'
 import { ScanDemo } from './pages/dev/ScanDemo'
+import { EventRegistrations } from './pages/events/EventRegistrations'
 import { EventDetails } from './pages/events/EventDetails'
 import { EventLifecycle } from './pages/events/EventLifecycle'
 import { Events } from './pages/events/Events'
@@ -111,6 +112,7 @@ export function App() {
           <Route path="/events/:id/schedule" element={<EventSchedule />} />
           <Route path="/events/:id/lifecycle" element={<EventLifecycle />} />
           <Route path="/events/:id/staff" element={<EventStaff />} />
+          <Route path="/events/:id/registrations" element={<EventRegistrations />} />
           <Route path="/content" element={<Content />} />
           <Route path="/content/sponsor-tiers" element={<SponsorTiers />} />
           <Route path="/content/sponsors" element={<SponsorList />} />

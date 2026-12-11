@@ -527,6 +527,18 @@ Participant routes. Anonymous 401; a signed-in account that is not an ACTIVE par
 - **Limits.** At most a small number of orders per account per window (429 `RATE_LIMITED` with `Retry-After`; sized by the sign-in failure settings). A database timeout is 503 with `Retry-After`; nothing was written.
 - **Own data only.** Another participant's reference answers 404 exactly like an unknown one; a malformed reference is the generic 404.
 - **No email** is sent for an order's creation or expiry.
+
+### 9k.1 Staff registration reads (slice 4.6a2) — LIVE-PENDING
+Read only, no audit. Capability `VIEW_EVENTS` (Admin and Event Coordinator; no other staff role and no participant: 403 `FORBIDDEN`, judged before any lookup; anonymous 401). Scope (ED-35, ED-C16; FR-RBAC-6): an Admin sees every event; an Event Coordinator only the events it is effectively assigned to, judged on the account as stored now.
+
+| Route | Success | Refusals |
+|---|---|---|
+| `GET /api/admin/events/:id/registrations?state=&q=&page=&page_size=` | Paged `{ok, count, next, previous, results, event}`, newest first. `results[]` is `{registration_id, participant {name, unique_user_id}, state, option, is_paid, void_reason, order_id, created_at}`; `event` is `{id, ref, slug, title, capacity_limit, places_taken, places_reserved, places_remaining}` (`places_remaining` null when there is no limit) | 404 unknown event; **403** a Coordinator on an event it is not assigned to; 400 `errors.state` (not one of the six registration states, exact case) or `errors.q` (over 100 characters or a control character, so a NUL is a 400); 404 for a page past the end |
+| `GET /api/admin/registrations/:RG-ref` | `{ok, registration}` with the list fields plus `event {id, ref, slug, title}`, `fee_amount`, `mode`, `paid_at`, `voided_at` and `order {order_id, state, reservation_expires_at, created_at, expired_at, payment {payment_id, state} or null, state_history [{from, to, at}]}` | **404** for an unknown reference **and** for a Coordinator's foreign one (the same body, so a reference cannot be probed) |
+
+- `q` matches the participant's name or Unique User ID, case-insensitively, as a literal substring (`%` and `_` are not wildcards).
+- **Personal data (NFR-PRIV-1, ED-35).** The participant appears by name and Unique User ID only: never email, mobile, SAP ID, year, campus, gender, welfare or emergency data. The order is shown only as far as this registration concerns it: its other line items (other events) and its total are left out.
+- Each response is one consistent snapshot. `POST`, `PUT`, `PATCH` and `DELETE` are 405.
 ## 9g. Redemption: participant routes (slice 4.12a) â€” LIVE-PENDING (TD-55; SD-114, SD-120)
 Participants only (`REDEEM_COINS`): anonymous 401, other roles 403. The QR a participant's device scans is a signed payload (`<26 characters>:<signature>`); post it unchanged as `token` and never rebuild or cache it. A rotated, tampered or unknown payload is 404 `NOT_FOUND` with `errors.token`.
 
