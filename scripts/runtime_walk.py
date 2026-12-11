@@ -1067,6 +1067,7 @@ def main() -> int:
 
     print("== coin expiry: an Admin cohort, its dry run and apply; only Admin may (slice 4.11b; ED-12, ED-C6)")
     cohort_name = f"Walk NMIMS {run}"
+    expect("the Coin Manager signs in again (an earlier step ended that session): 200", coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}), 200)
     expect("a Coin Manager cannot create an expiry cohort: 403 FORBIDDEN (FR-TOP-20a)", coin_manager.call("POST", "/admin/coins/expiry/cohorts", {"name": cohort_name, "participant_type": "NMIMS"}), 403, "FORBIDDEN")
     expect("a participant cannot list the expiry runs: 403 FORBIDDEN", coin_user.call("GET", "/admin/coins/expiry/runs"), 403, "FORBIDDEN")
     expect("a cohort of a named list is refused: 400", admin.call("POST", "/admin/coins/expiry/cohorts", {"name": cohort_name, "participant_type": "NMIMS", "participants": [uid]}), 400, "VALIDATION_FAILED")
