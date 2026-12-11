@@ -23,6 +23,7 @@ from tests.accommodation.world import (
     record_gender,
     staff,
 )
+from tests.accounts.auth_api import account
 
 pytestmark = pytest.mark.django_db
 BASE = "/api/admin/accommodation/applications"
@@ -401,3 +402,51 @@ def test_only_an_admin_reaches_the_welfare_lookup_and_the_disclosure_note():
     assert not AuditLog.objects.filter(
         action__in=["accommodation.welfare_viewed", "accommodation.welfare_disclosed"]
     ).exists()
+
+
+def test_h2_every_welfare_read_shares_one_per_admin_limit_and_fails_closed(monkeypatch):
+    """Security review H-2: the per-application read and PR #4's per-record read use the same bucket as the
+    emergency lookup (30 in 15 minutes per Admin), and a limiter store that is down refuses (503)."""
+    from apps.accommodation import limits
+    from tests.accommodation.world import make_application as make
+    from tests.accommodation.world import post as send
+
+    monkeypatch.setattr(limits, "LIMIT", 3)
+    admin = signed_in(staff())
+    row = make(external())
+    person = row.applicant
+    hostel = f"/api/admin/accommodation/requests/{_hostel_request().pk}/welfare"
+    reads = (
+        lambda: send(admin, f"{BASE}/{row.ref}/welfare", PURPOSE),
+        lambda: send(admin, LOOKUP, {"uid": person.unique_user_id, **PURPOSE}),
+        lambda: send(admin, hostel, PURPOSE),
+    )
+    assert [call().status_code for call in reads] == [200, 200, 200]  # three reads, one bucket
+    for call in reads:
+        limited = call()
+        assert limited.status_code == 429 and "Retry-After" in limited
+    from apps.accounts.throttles import RateLimitStoreUnavailable
+
+    def down(self, key, timeout):
+        raise RateLimitStoreUnavailable
+
+    monkeypatch.setattr(limits.LookupLimiter, "_increment", down)
+    other = signed_in(staff())
+    assert send(other, f"{BASE}/{row.ref}/welfare", PURPOSE).status_code == 503
+    assert send(other, hostel, PURPOSE).status_code == 503
+    assert (
+        AuditLog.objects.filter(action="accommodation.welfare_viewed").count() == 3
+    )  # a refusal reads nothing
+
+
+def _hostel_request():
+    from apps.accommodation.models import HostelRequest
+    from tests.accommodation.world import open_requests
+
+    open_requests()
+    person = account(sap="70011117777")
+    from tests.accommodation.test_requests import body as request_body
+    from tests.accommodation.test_requests import put as request_put
+
+    assert request_put(signed_in(person), request_body()).status_code == 201
+    return HostelRequest.objects.get(account=person)

@@ -312,10 +312,14 @@ class StaffWelfareView(APIView):
 
     def post(self, request, pk: int):
         from . import validation
+        from .limits import LookupLimiter
 
         data = validation.body_of(request, frozenset({"purpose", "note"}))
         purpose = validation.purpose(data.get("purpose"))
         note = validation.note(data.get("note"))
+        LookupLimiter().reserve(
+            request.user.pk
+        )  # review H-2: the same per-Admin bucket as every welfare read
         with transaction.atomic():
             row = HostelRequest.objects.select_related("account").filter(pk=pk).first()
             if row is None:
