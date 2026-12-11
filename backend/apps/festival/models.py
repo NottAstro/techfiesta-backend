@@ -50,6 +50,9 @@ SETTING_FIELDS: tuple[str, ...] = (
     # 4.4a LG-13 (plan section 3.3): how long a redemption hold lasts before the expiry job releases it
     # (FR-LDG-19, FR-TOP-20); festival.0004.
     "redemption_hold_expiry_minutes",
+    # 4.5 PY-18 (FR-PAY-11, FR-CFG-12): how long a started payment may stay unconfirmed; 5 to 1,440;
+    # festival.0006.
+    "payment_pending_timeout_minutes",
 )
 
 # 4.4a LG-13: the coin settings that are not positive integers. `coin_expiry_at` is nullable (null means no
@@ -86,6 +89,8 @@ INFO_TEXT_FIELDS: tuple[str, ...] = (
     "city",
     "contact_email",
 )
+MIN_PAYMENT_TIMEOUT = 5  # 4.5 PY-18: minutes; also the CHECK `festival_ps_payment_timeout_range`
+MAX_PAYMENT_TIMEOUT = 1440
 MAX_FESTIVAL_DAYS = 31  # DP-4: a technical guard (TD-14 precedent), also the CHECK `festival_ps_span_cap`
 
 
@@ -138,6 +143,10 @@ class PlatformSettings(models.Model):
     public_read_window_minutes = models.IntegerField(db_default=1)
     # 4.4a LG-13: the default of 10 minutes follows the TB-54 precedent (FR-LDG-19 leaves it Admin-defined).
     redemption_hold_expiry_minutes = models.IntegerField(db_default=10)
+    # 4.5 PY-18 (FR-PAY-11, FR-CFG-12 "Payment pending timeout"): minutes a payment may stay INITIATED or
+    # PENDING before the expiry job moves it to EXPIRED. The default of 30 follows the TB-54 precedent; the
+    # range 5 to 1,440 is the CHECK `festival_ps_payment_timeout_range`.
+    payment_pending_timeout_minutes = models.IntegerField(db_default=30)
     # 4.4a LG-13 (FR-TOP-17, 19b, 20): the instant after which participant coin spending closes; null = none.
     coin_expiry_at = models.DateTimeField(null=True, blank=True)
     # 4.4b AJ-15 (SD-114 (3), FR-CFG-12): a Coin Manager adjustment of more than this many coins (strictly,
@@ -224,6 +233,13 @@ class PlatformSettings(models.Model):
                     manual_adjustment_approval_threshold__lte=MAX_ADJUSTMENT_THRESHOLD,
                 ),
                 name="festival_ps_adjust_threshold_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    payment_pending_timeout_minutes__gte=MIN_PAYMENT_TIMEOUT,
+                    payment_pending_timeout_minutes__lte=MAX_PAYMENT_TIMEOUT,
+                ),
+                name="festival_ps_payment_timeout_range",
             ),
             models.CheckConstraint(
                 condition=Q(

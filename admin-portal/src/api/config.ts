@@ -29,6 +29,8 @@ export const SETTING_KEYS = [
   'public_read_window_minutes',
   // Slice 4.4a (plan 4.4 LG-13): the redemption hold expiry joins SETTING_FIELDS (22 -> 23).
   'redemption_hold_expiry_minutes',
+  // Slice 4.5 (plan PY-18): how long a started payment may stay unconfirmed (23 -> 24).
+  'payment_pending_timeout_minutes',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]

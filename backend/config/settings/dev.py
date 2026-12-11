@@ -1,7 +1,7 @@
 """Local development on the Windows host (Phase 1 assumption A1)."""
 
 from .base import *  # noqa: F403
-from .base import env_list
+from .base import env, env_list
 
 DEBUG = True
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
@@ -12,3 +12,9 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
 # setup-link token. In development only, print emails to the real stdout instead; production keeps Celery's
 # default redirect, so a stray print there is still redacted.
 CELERY_WORKER_REDIRECT_STDOUTS = False
+
+# 4.5: the fake gateway keeps its state in the cache, shared by the server, the worker and
+# `payments_fake_settle`.
+PAYMENT_FAKE_STORE = "cache"
+# DEBUG is true here, so the fake gateway is allowed; development selects it explicitly.
+PAYMENT_PROVIDER = env("TF_PAYMENT_PROVIDER", "fake")

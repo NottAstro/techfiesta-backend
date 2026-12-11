@@ -46,6 +46,9 @@ SRS_2_4 = {
     Capability.VIEW_COIN_LEDGER: {ADMIN, COIN},  # "View any participant's coin history"
     Capability.ADJUST_COINS: {ADMIN, COIN},  # "Manual credit", "Manual debit", the request half of `A`
     Capability.APPROVE_COIN_ADJUSTMENTS: {ADMIN},  # the approval half of the two `A` rows
+    # Deliberate change (4.5 plan section 12.2, section 8): a participant pays for their own order; staff
+    # never.
+    Capability.MAKE_PAYMENTS: {PART},
 }
 
 

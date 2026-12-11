@@ -43,6 +43,7 @@ const LABELS: Record<SettingKey | 'coin_expiry_at' | 'manual_adjustment_approval
   public_image_reads_per_ip: 'Public image reads per address',
   public_read_window_minutes: 'Public read window (minutes)',
   redemption_hold_expiry_minutes: 'Redemption hold expiry (minutes)',
+  payment_pending_timeout_minutes: 'Payment pending timeout (minutes)',
   coin_expiry_at: 'Coin expiry',
   manual_adjustment_approval_threshold: 'Approval threshold (coins)',
 }
@@ -58,6 +59,8 @@ const GROUPS: Array<{ title: string; keys: SettingKey[] }> = [
   { title: 'Password reset limits', keys: ['reset_requests_per_account', 'reset_requests_per_ip', 'reset_request_window_minutes'] },
   { title: 'Sign-up', keys: ['signups_per_ip', 'signup_window_minutes', 'id_document_max_bytes'] },
   { title: 'Public site limits', keys: ['public_reads_per_ip', 'public_image_reads_per_ip', 'public_read_window_minutes'] },
+  // Slice 4.5 (PY-18, FR-PAY-11): 5 to 1,440 minutes; the server refuses anything else.
+  { title: 'Payments', keys: ['payment_pending_timeout_minutes'] },
 ]
 
 const WHOLE_NUMBER = /^-?\d+$/

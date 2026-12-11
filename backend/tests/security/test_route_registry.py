@@ -104,6 +104,11 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-coins-participant": frozenset({"GET"}),
     "admin-coins-participant-history": frozenset({"GET"}),
     "admin-coins-entry": frozenset({"GET"}),
+    # Deliberate change (4.5 plan section 12.2, section 8): +3 routes (payment initiation and detail for a
+    # participant, and the gateway webhook, which is public to the resolver). 88 -> 91 entries.
+    "payments-initiate": frozenset({"POST"}),
+    "payments-detail": frozenset({"GET"}),
+    "payments-webhook": frozenset({"POST"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),
@@ -160,6 +165,10 @@ PUBLIC_VIEWS = frozenset(
         "public-events",
         "public-event",
         "public-schedule",
+        # Deliberate change (4.5 plan section 12.2): the gateway webhook (SRS 15.4.2) has no session and is
+        # not
+        # public content: it is verified by signature, so the resolver sees it as reachable and answers 400.
+        "payments-webhook",
     }
 )
 # `GET /api/auth/me` is public so that an anonymous caller can obtain the CSRF cookie (I-3); it then answers

@@ -32,7 +32,8 @@ describe('capabilities mirror', () => {
     const backend = parseBackend(text as string)
     // Slice 4.4a (deliberate change, plan section 12.2): VIEW_OWN_COINS, a participant's own balance and history.
     // Slice 4.4b (deliberate change, plan section 7 and 11.3): + VIEW_COIN_LEDGER, ADJUST_COINS, APPROVE_COIN_ADJUSTMENTS (15 -> 18).
-    expect(Object.keys(backend).length).toBe(18)
+    // Slice 4.5 (plan section 12.2): + MAKE_PAYMENTS (18 -> 19).
+    expect(Object.keys(backend).length).toBe(19)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )

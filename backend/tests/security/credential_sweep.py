@@ -247,6 +247,48 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "reason": FREE,
         "decision_reason": FREE,
     },
+    # 4.5 (deliberate addition, plan section 12.2, TD-38 pattern): the payment tables. Every text column is a
+    # vocabulary, a format-checked reference or a gateway identifier (CHECK constraints): none is free
+    # text, and
+    # a gateway id or the webhook's signature header is not a credential of ours. The history `reason` is a
+    # code (`^[A-Z_]*$`). The raw payload is a BinaryField, which the column scan does not read.
+    "payments.Payment": {
+        "ref": FIXED,
+        "flow": FIXED,
+        "target_type": FIXED,
+        "currency": FIXED,
+        "state": FIXED,
+        "provider": FIXED,
+        "gateway_order_id": FIXED,
+        "gateway_payment_id": FIXED,
+        "gateway_signature": FIXED,
+        "deadline_source": FIXED,
+        "terminal_reason": FIXED,
+        "applied_outcome": FIXED,
+        "applied_reason": FIXED,
+    },
+    "payments.PaymentHistory": {"from_state": FIXED, "to_state": FIXED, "source": FIXED, "reason": FIXED},
+    "payments.WebhookReceipt": {
+        "provider": FIXED,
+        "event_key": FIXED,
+        "event_kind": FIXED,
+        "gateway_order_id": FIXED,
+        "gateway_payment_id": FIXED,
+        "payment_ref": FIXED,
+        "currency": FIXED,
+        "body_sha256": FIXED,
+        "signature": FIXED,
+        "source": FIXED,
+        "outcome": FIXED,
+    },
+    "idempotency.IdempotencyRecord": {
+        "scope": FIXED,
+        "key": FIXED,
+        "request_hash": FIXED,
+        "state": FIXED,
+        "resource_ref": FIXED,
+        "response": JSON,
+    },
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".
 # 4.4a (plan §12.2): so does "ledger".
@@ -260,6 +302,8 @@ PROJECT_APP_LABELS = (
     "access",
     "notifications",
     "ledger",
+    "payments",
+    "idempotency",
 )
 LABEL_COLUMN = {"audit.AuditLog": "action", "notifications.EmailLog": "template"}  # row label in a report
 

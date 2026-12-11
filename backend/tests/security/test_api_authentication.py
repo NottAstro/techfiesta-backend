@@ -27,6 +27,12 @@ SESSION_COOKIE = settings.SESSION_COOKIE_NAME
 CSRF_COOKIE = settings.CSRF_COOKIE_NAME
 # Routes deliberately exempt from CSRF: the /api catch-all changes nothing and answers 404 (Phase 1).
 CSRF_EXEMPT_ROUTES = {"api-not-found"}
+# Deliberate change (4.5 plan section 12.2, PY-14, SRS 15.4.2): the payment webhook carries no session, so
+# it has
+# no CSRF class by design (a gateway sends no cookie); its only credential is the verified signature
+# (FR-PAY-6).
+# An unverified request is rejected with 400 and one audit row, so the AT-SEC-05 walk expects exactly that.
+SIGNATURE_VERIFIED_ROUTES = {"payments-webhook"}
 
 
 def _staff() -> Account:
@@ -259,6 +265,9 @@ def test_every_real_route_is_csrf_protected_or_cannot_change_state():
                 issubclass(cls, CsrfEnforcingSessionAuthentication) for cls in view.authentication_classes
             )
             unsafe_handlers = [m for m in UNSAFE_METHODS if route.accepts(m)]
+            if route.name in SIGNATURE_VERIFIED_ROUTES:
+                assert view.authentication_classes == () and not protected  # signature, not session
+                continue
             assert protected or not unsafe_handlers, f"{route.url} accepts {unsafe_handlers} without CSRF"
         elif getattr(route.callback, "csrf_exempt", False):
             assert route.name in CSRF_EXEMPT_ROUTES, f"{route.url} is exempt from CSRF without approval"
@@ -282,6 +291,8 @@ def test_AT_SEC_05_every_real_route_refuses_an_unsafe_request_without_a_csrf_tok
         before["otps"] and before["setup_tokens"] and before["reset_tokens"]
     )  # the fingerprint is not vacuous
     walked = 0
+    # the webhook's rejected requests, each writing exactly one `payments.webhook_rejected` row
+    rejections = 0
     for route in walk("config.urls"):
         for method in UNSAFE_METHODS:
             for headers in ({}, {"HTTP_X_CSRFTOKEN": "x" * 32}):  # no token; a wrong token
@@ -289,7 +300,14 @@ def test_AT_SEC_05_every_real_route_refuses_an_unsafe_request_without_a_csrf_tok
                     method, route.url, **headers
                 )  # no body: the CSRF verdict, not media type
                 walked += 1
-                if route.name in CSRF_EXEMPT_ROUTES:
+                if route.name in SIGNATURE_VERIFIED_ROUTES:
+                    if route.accepts(method):
+                        body = _assert_envelope(response, 400, "VALIDATION_FAILED")
+                        assert body["message"] == "Webhook rejected.", f"{method} {route.url}: {body}"
+                        rejections += 1
+                    else:
+                        assert response.status_code == 405, f"{method} {route.url}"
+                elif route.name in CSRF_EXEMPT_ROUTES:
                     assert response.status_code == 404, f"{method} {route.url}"
                 elif route.accepts(method):
                     body = _assert_envelope(response, 403, "FORBIDDEN")
@@ -300,7 +318,10 @@ def test_AT_SEC_05_every_real_route_refuses_an_unsafe_request_without_a_csrf_tok
                         body = _assert_envelope(response, 403, "FORBIDDEN")
                         assert body["message"] == CSRF_MESSAGE, f"{method} {route.url}: {body}"
     assert walked > 200
-    assert _world_fingerprint() == before  # a refused request wrote no audit row and changed no account
+    after = _world_fingerprint()
+    assert rejections == 2  # one POST, with and without a token
+    assert after.pop("audit_rows") == before.pop("audit_rows") + rejections  # only the webhook's own rows
+    assert after == before  # a refused request changed no account, session, email, grant or setting
     if signed_in:
         assert client.get("/probe/protected").status_code == 200  # the session was not ended either
 

@@ -52,6 +52,9 @@ TB54_CURRENT = {
     # Deliberate change (4.4a plan §12.2, LG-13): festival.0004's column default; TB54_INITIAL (version 1) is
     # unchanged, the migration rewrites no history.
     "redemption_hold_expiry_minutes": 10,
+    # Deliberate change (4.5 plan section 12.2, PY-18): festival.0006's column default; TB54_INITIAL is
+    # unchanged.
+    "payment_pending_timeout_minutes": 30,
 }
 SEED_REASON = "Initial values (TB-54, approved 2026-12-06)"
 SEED_AUDIT_ID = uuid.uuid5(uuid.NAMESPACE_URL, "urn:techfiesta:migration:festival.0001:settings-seed:audit")

@@ -34,13 +34,15 @@
 | **Held at Partial: FR-LDG-18** | 4.4b plan section 1 (TD-24): the shortfall of a clamped reversal is recorded on the entry and shown to staff; 'surfaced in reconciliation (section 14.5)' is FR-ANL-19, slice 4.14. |
 | **Held at Partial: FR-RBAC-4** | 4.4b plan section 1 (TD-24): every 4.4b Coin Manager action is audited with the five facts; the pool (4.9), top-up exception (4.11a) and inventory (4.12) actions are still to come and must each re-prove it. |
 | **Held at Partial: FR-RBAC-5** | 4.4b review M-3: both halves are proven for the manual credit, debit, adjustment and reversal paths, and an AST guard plus the ledger_verify converse check confine correction postings to the approval workflow; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that must each go through it before the requirement is Tested. |
+| **Held at Partial: FR-PAY-7** | 4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or registrations' are consumer effects: 4.6b (confirmations, registrations) and 4.11a (coins) must each re-prove them. |
+| **Held at Partial: FR-PAY-11** | 4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, proven per slice by the payable contract suite (4.6b for registration orders, 4.11a, 4.13). |
 | **Held at Partial: FR-LDG-17** | 4.4b review M-3: a Coin Manager's reversal is held for an Admin and a direct reversal is refused (AT-PAY-16), proven for the 4.4b paths; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that must each re-prove it. |
 | **Held at Partial (acceptance test): AT-SEC-01** | SD-96/R-1 implemented (header trusted only with TF_TRUSTED_PROXY_COUNT >= 1), but production terminates TLS at a proxy: rejection of plain HTTP reaching the app directly, and a proxy that overwrites X-Forwarded-Proto, depend on deployment topology; held until the Phase 7 deployment check. |
 | **Held at Partial (acceptance test): AT-RBAC-20** | AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8. |
 | **Held at Partial (acceptance test): AT-PAY-09** | 4.4a review M-7: the engine's atomic posting is proven at the engine, but the AT's 'failure during a business event' needs a real event, which exists from slice 4.6b; held until a consumer re-proves it. |
 | **Held at Partial (acceptance test): AT-TOP-11b** | 4.4a review M-7: the null expiry and the spendable result are proven at the API; the portal warning the AT also expects is proven by Vitest, which srs_trace does not read. |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 133 `Tested`; 73 `Partial`; 446 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 139 `Tested`; 82 `Partial`; 431 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -127,23 +129,23 @@
 
 | Req ID | § (line) | Summary | Origin | Module | DB entity | API | Permission / role | Acceptance tests | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| FR-PAY-1 | 3.1 (L663) | Coins must not be usable to pay any event registration fee, accommodation charge, or any other real-money obligation. | A-10 | Payments | Payment | POST /api/payments/initiate | Participant (own) | AT-PAY-01 | Pending |
-| FR-PAY-2 | 3.1 (L665) | Real money flows must be accounted for in three isolated categories, each with its own payment records, gateway transaction identifiers, reconciliation report and policy: | A-10; B-06 (unconfirmed) | Payments | Payment | POST /api/payments/initiate | Participant (own) | No SRS AT | Pending |
-| FR-PAY-3 | 3.1 (L673) | A single payment must belong to exactly one flow. | A-10 | Payments | Payment | POST /api/payments/initiate | Participant (own) | AT-PAY-06 | Pending |
+| FR-PAY-1 | 3.1 (L663) | Coins must not be usable to pay any event registration fee, accommodation charge, or any other real-money obligation. | A-10 | Payments | Payment | POST /api/payments/initiate | Participant (own) | AT-PAY-01 | Partial |
+| FR-PAY-2 | 3.1 (L665) | Real money flows must be accounted for in three isolated categories, each with its own payment records, gateway transaction identifiers, reconciliation report and policy: | A-10; B-06 (unconfirmed) | Payments | Payment | POST /api/payments/initiate | Participant (own) | No SRS AT | Partial |
+| FR-PAY-3 | 3.1 (L673) | A single payment must belong to exactly one flow. | A-10 | Payments | Payment | POST /api/payments/initiate | Participant (own) | AT-PAY-06 | Partial |
 | FR-PAY-3a | 3.1.1 (L677) | A participant selecting several paid events in one submission must pay once, through a single combined checkout. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-PAY-21 | Pending |
 | FR-PAY-3b | 3.1.1 (L687) | The system must model this as a `RegistrationOrder` holding one payment and one line item per selected event. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-PAY-21 | Pending |
 | FR-PAY-3c | 3.1.1 (L696) | The order must record: order ID, participant (payer) ID, line items, total amount, gateway order ID, gateway payment ID, payment state and full state history. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | No SRS AT | Pending |
 | FR-PAY-3d | 3.1.1 (L698) | Each line item must record: event ID, the child registration ID, the event fee at the time of checkout, and whether participation is solo or team (with the team… | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | No SRS AT | Pending |
-| FR-PAY-3e | 3.1.1 (L700) | One payment belongs to one order. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-PAY-22 | Pending |
+| FR-PAY-3e | 3.1.1 (L700) | One payment belongs to one order. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-PAY-22 | Partial |
 | FR-PAY-3f | 3.1.1 (L702) | A free event may appear as a line item with a zero fee. | — | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-REG-03j | Pending |
-| FR-PAY-4 | 3.2 (L710) | All real-money collection must go through a configured payment gateway (Razorpay, UPI or equivalent). | — | Payments | Payment | POST /api/payments/initiate | Participant (own) | No SRS AT | Pending |
-| FR-PAY-5 | 3.2 (L712) | Only a verified server-side gateway callback (webhook) may confirm a payment. | A-11 | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | AT-PAY-02 | Pending |
-| FR-PAY-6 | 3.2 (L714) | Every incoming webhook must have its signature verified against the gateway's shared secret before any part of its payload is trusted. | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | AT-PAY-03 | Pending |
-| FR-PAY-7 | 3.2 (L716) | Webhook processing must be idempotent. | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | AT-PAY-04 | Pending |
-| FR-PAY-8 | 3.2 (L718) | Payment states must be: | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | No SRS AT | Pending |
-| FR-PAY-9 | 3.2 (L729) | Each payment record must store: internal payment ID, flow category, participant (payer) ID, target entity — a registration order for the `REGISTRATION` flow (never an… | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | No SRS AT | Pending |
-| FR-PAY-10 | 3.2 (L731) | The system must reconcile against the gateway rather than trusting its own record alone. | — | Payments | Payment | GET /api/admin/reports/* (reconciliation) | Admin | AT-PAY-19 | Pending |
-| FR-PAY-11 | 3.2 (L733) | A payment that remains `PENDING` beyond an Admin-configurable timeout must be moved to `EXPIRED` by a scheduled job, and any entity awaiting it must remain unconfirmed. | — | Payments | Payment | — (scheduled job) | System | AT-PAY-05 | Pending |
+| FR-PAY-4 | 3.2 (L710) | All real-money collection must go through a configured payment gateway (Razorpay, UPI or equivalent). | — | Payments | Payment | POST /api/payments/initiate | Participant (own) | No SRS AT | Partial |
+| FR-PAY-5 | 3.2 (L712) | Only a verified server-side gateway callback (webhook) may confirm a payment. | A-11 | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | AT-PAY-02 | Tested |
+| FR-PAY-6 | 3.2 (L714) | Every incoming webhook must have its signature verified against the gateway's shared secret before any part of its payload is trusted. | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | AT-PAY-03 | Tested |
+| FR-PAY-7 | 3.2 (L716) | Webhook processing must be idempotent. | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | AT-PAY-04 | Partial |
+| FR-PAY-8 | 3.2 (L718) | Payment states must be: | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | No SRS AT | Tested |
+| FR-PAY-9 | 3.2 (L729) | Each payment record must store: internal payment ID, flow category, participant (payer) ID, target entity — a registration order for the `REGISTRATION` flow (never an… | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | No SRS AT | Partial |
+| FR-PAY-10 | 3.2 (L731) | The system must reconcile against the gateway rather than trusting its own record alone. | — | Payments | Payment | GET /api/admin/reports/* (reconciliation) | Admin | AT-PAY-19 | Partial |
+| FR-PAY-11 | 3.2 (L733) | A payment that remains `PENDING` beyond an Admin-configurable timeout must be moved to `EXPIRED` by a scheduled job, and any entity awaiting it must remain unconfirmed. | — | Payments | Payment | — (scheduled job) | System | AT-PAY-05 | Partial |
 | NFR-SEC-4 | 3.2 (L735) | Gateway secrets, webhook signing keys and database credentials must be supplied as environment configuration. | — | Security (cross-cutting) | — | All endpoints and logs | — | AT-SEC-08 | Partial |
 | FR-LDG-1 | 3.3.1 (L741) | The coin ledger must be an append-only transaction log. | A-12 | Coin Ledger | LedgerEntry | GET /api/coins/balance; GET /api/coins/history | System (ledger service) | No SRS AT | Tested |
 | FR-LDG-2 | 3.3.1 (L743) | A participant's coin balance must be derived from their ledger entries, never stored as an independently mutable number. | A-12 | Coin Ledger | LedgerEntry; PROPOSED: ParticipantBalance cache (TB-16; built as ledger_balance, 4.4a) | GET /api/coins/balance; GET /api/coins/history | System (ledger service) | AT-PAY-07 | Tested |
@@ -727,8 +729,8 @@
 | FR-API-20c | 15.4.1 (L3195) | `GET /api/orders/:id` must return the order, its state, its line items and each child registration's current state, so the frontend can show that two events confirmed… | — | Registration | RegistrationOrder, OrderLineItem, Registration, CapacityReservation | GET /api/orders/:id | Participant (own) | No SRS AT | Pending |
 | FR-API-21 | 15.4.1 (L3197) | The registration payload must identify team members by SAP ID or Unique User ID, never by free-text name (FR-TEAM-22). | — | Teams | TeamMember / Invitation | POST /api/registrations | Participant (own) | No SRS AT | Pending |
 | FR-API-22 | 15.4.1 (L3199) | `GET /api/teams/lookup` must return only name and account state, must be rate-limited per caller (NFR-SEC-10), and must not return email, mobile or other profile fields… | — | Teams | Account | GET /api/teams/lookup | Participant (own) | No SRS AT | Pending |
-| FR-API-23 | 15.4.2 (L3209) | `POST /api/webhooks/payment` must verify the gateway signature before trusting any field (FR-PAY-6), must be idempotent (FR-PAY-7), and must return success to the… | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | No SRS AT | Pending |
-| FR-API-24 | 15.4.2 (L3211) | No participant-facing endpoint must be able to mark a payment successful. | — | Payments | Payment | POST /api/payments/initiate; GET /api/payments/:id (cannot mark success) | Participant (own) | No SRS AT | Pending |
+| FR-API-23 | 15.4.2 (L3209) | `POST /api/webhooks/payment` must verify the gateway signature before trusting any field (FR-PAY-6), must be idempotent (FR-PAY-7), and must return success to the… | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | No SRS AT | Tested |
+| FR-API-24 | 15.4.2 (L3211) | No participant-facing endpoint must be able to mark a payment successful. | — | Payments | Payment | POST /api/payments/initiate; GET /api/payments/:id (cannot mark success) | Participant (own) | No SRS AT | Tested |
 | FR-API-25 | 15.4.3 (L3230) | `GET /api/coins/balance` must return confirmed balance, total active holds, and available balance as distinct values (FR-LDG-11), so the frontend never offers a… | — | Coin Ledger | LedgerEntry, Hold | GET /api/coins/balance | Participant (own) | No SRS AT | Tested |
 | FR-API-26 | 15.4.3 (L3232) | `POST /api/topups/initiate` must return the terms required by FR-TOP-22 and must require their acknowledgement in the request. | — | Top-ups | PROPOSED: TopUp (TB-14) | POST /api/topups/initiate | Participant (own) | No SRS AT | Pending |
 | FR-API-27 | 15.4.4 (L3245) | `POST /api/redemptions` must be refused where available balance is insufficient, stock is zero, the vendor is suspended, or the configured coin expiry has passed — each… | — | Redemption | Redemption, Hold, InventoryItem, Vendor | POST /api/redemptions | Participant (own) | No SRS AT | Pending |
@@ -757,7 +759,7 @@
 | FR-DATA-2d | 16.2 (L3613) | A unique constraint must prevent two `ACTIVE` reservations for the same order and event. | B-37 (unconfirmed) | Registration | CapacityReservation (unique ACTIVE per order and event) | — | — | No SRS AT | Pending |
 | FR-DATA-3 | 16.2 (L3621) | A unique constraint must prevent one account holding an active membership on two teams for the same event (`MEMBER_ALREADY_ON_TEAM`, FR-TEAM-32). | — | Teams | TeamMember / Invitation (unique active membership per event) | — | — | AT-TEAM-08 | Pending |
 | FR-DATA-3a | 16.2 (L3627) | For the `REGISTRATION` flow, `target_type` must be `REGISTRATION_ORDER` and `target_id` the order's ID — never an individual registration (FR-PAY-3e). | — | Payments | Payment (target_type, target_id) | — | — | AT-PAY-22 | Pending |
-| FR-DATA-4 | 16.2 (L3629) | A unique constraint on `gateway_payment_id` must prevent duplicate processing of one gateway payment. | — | Payments | Payment (gateway_payment_id unique) | — | — | No SRS AT | Pending |
+| FR-DATA-4 | 16.2 (L3629) | A unique constraint on `gateway_payment_id` must prevent duplicate processing of one gateway payment. | — | Payments | Payment (gateway_payment_id unique) | — | — | No SRS AT | Tested |
 | FR-DATA-5 | 16.2 (L3635) | `idempotency_key` must carry a unique constraint (FR-LDG-5). | — | Coin Ledger | LedgerEntry (idempotency_key unique) | — | — | AT-PAY-08 | Tested |
 | FR-DATA-6 | 16.2 (L3637) | The ledger table must be append-only at the database privilege level: the application's role has `INSERT` and `SELECT`, and no `UPDATE` or `DELETE` (FR-LDG-12). | — | Coin Ledger | LedgerEntry (INSERT/SELECT only for app role) | — | No role may update or delete | AT-RBAC-14, AT-PAY-13 | Tested |
 | FR-DATA-7 | 16.2 (L3639) | Indexes must support: entries by participant ordered by time; lookup by idempotency key; lookup by correlation ID; aggregation by transaction type and date for §14. | — | Coin Ledger | LedgerEntry (indexes) | — | — | No SRS AT | Tested |
@@ -959,12 +961,12 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 
 | AT ID | Line | Test (abridged) | Req (as cited) | Status |
 |---|---|---|---|---|
-| AT-PAY-01 | L3964 | Coins offered as payment for a registration fee | FR-PAY-1 | Pending |
-| AT-PAY-02 | L3965 | Client-side success page reported without a webhook | FR-PAY-5 | Pending |
-| AT-PAY-03 | L3966 | Webhook with an invalid signature | FR-PAY-6 | Pending |
-| AT-PAY-04 | L3967 | Same webhook delivered three times | FR-PAY-7 | Pending |
-| AT-PAY-05 | L3968 | Payment left `PENDING` past the timeout | FR-PAY-11 | Pending |
-| AT-PAY-06 | L3969 | Attempt to apply a top-up payment to a registration | FR-PAY-3 | Pending |
+| AT-PAY-01 | L3964 | Coins offered as payment for a registration fee | FR-PAY-1 | Partial |
+| AT-PAY-02 | L3965 | Client-side success page reported without a webhook | FR-PAY-5 | Tested |
+| AT-PAY-03 | L3966 | Webhook with an invalid signature | FR-PAY-6 | Tested |
+| AT-PAY-04 | L3967 | Same webhook delivered three times | FR-PAY-7 | Partial |
+| AT-PAY-05 | L3968 | Payment left `PENDING` past the timeout | FR-PAY-11 | Partial |
+| AT-PAY-06 | L3969 | Attempt to apply a top-up payment to a registration | FR-PAY-3 | Partial |
 | AT-PAY-07 | L3970 | Ledger balance recomputed from entries | FR-LDG-2 | Tested |
 | AT-PAY-08 | L3971 | Two ledger writes with the same idempotency key | FR-LDG-5, FR-LDG-6, FR-DATA-5 | Tested |
 | AT-PAY-09 | L3972 | Ledger write fails inside a business transaction | FR-LDG-8 | Partial |

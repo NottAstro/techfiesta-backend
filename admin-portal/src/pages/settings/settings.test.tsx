@@ -47,12 +47,13 @@ describe('access', () => {
 })
 
 describe('loading', () => {
-  it('shows all 23 integer settings as labelled inputs with the loaded values and the version', async () => {
+  it('shows all 24 integer settings as labelled inputs with the loaded values and the version', async () => {
     await open()
     // Slice 4.4a: redemption_hold_expiry_minutes joins the integers, 22 -> 23 (plan 4.4 LG-13). The coin expiry is a
     // date-time input and a checkbox, neither of which is a textbox, so the count is 23 settings + the reason.
     // Slice 4.4b (plan section 12): the approval threshold is one more (disabled while unset) textbox, 24 -> 25.
-    expect(screen.getAllByRole('textbox').length).toBe(25)
+    // Slice 4.5 (plan section 13): the payment pending timeout is one more textbox, 25 -> 26.
+    expect(screen.getAllByRole('textbox').length).toBe(26)
     expect(screen.getByLabelText(OTP)).toHaveValue('10')
     expect(screen.getByLabelText('ID document size limit (bytes)')).toHaveValue('5242880')
     expect(screen.getByText(/Version 3\./)).toBeInTheDocument()

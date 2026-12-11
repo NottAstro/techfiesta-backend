@@ -65,6 +65,10 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-RBAC-4",
         "FR-RBAC-5",
         "FR-LDG-17",
+        # Deliberate addition (4.5 PY-21): 19 -> 21. Webhook idempotency and the expiry job are built;
+        # their consumer effects (confirmations, coins, registrations) are re-proved by 4.6b and 4.11a.
+        "FR-PAY-7",
+        "FR-PAY-11",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)

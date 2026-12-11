@@ -812,6 +812,29 @@ def main() -> int:
         "PASSWORD_CHANGE_REQUIRED",
     )
 
+    # Slice 4.5 (payments core): no payable is registered in production code until 4.6a, so initiation finds no
+    # target; the webhook rejects what it cannot verify; the Admin sets the pending timeout.
+    coin_user.bootstrap()
+    expect("the participant signs in again for the payment routes: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
+    for target_type in ("REGISTRATION_ORDER", "TOPUP", "ACCOMMODATION_APPLICATION"):
+        expect(
+            f"POST /api/payments/initiate for {target_type} with no payable registered: 404",
+            coin_user.call_full("POST", "/payments/initiate", {"target_type": target_type, "target_id": "OR-ABCD1234"}, headers={"Idempotency-Key": "walk-key-000001"})[:2],
+            404,
+            "NOT_FOUND",
+        )
+    expect("a staff caller on payment initiation: 403 FORBIDDEN", admin.call_full("POST", "/payments/initiate", {"target_type": "TOPUP", "target_id": "TP-1"}, headers={"Idempotency-Key": "walk-key-000002"})[:2], 403, "FORBIDDEN")
+    expect("GET /api/payments/<unknown PY ref>: 404", coin_user.call("GET", "/payments/PY-00000000"), 404, "NOT_FOUND")
+    gateway = Client(args.base, "gateway")  # no session, no CSRF cookie: a gateway carries neither
+    expect("a forged webhook (no signature): 400 VALIDATION_FAILED", gateway.call("POST", "/webhooks/payment", {"event": "payment.captured"}, csrf=False), 400, "VALIDATION_FAILED")
+    status, config = admin.call("GET", "/admin/config")
+    check("the payment pending timeout defaults to 30", status == 200 and config.get("config", {}).get("payment_pending_timeout_minutes") == 30, status, config, "30")
+    expect(
+        "Admin sets the payment pending timeout to 45 with a reason: 200 (PY-18)",
+        admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: payment timeout", "payment_pending_timeout_minutes": 45}),
+        200,
+    )
+
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
     return 1 if FAILURES else 0
 

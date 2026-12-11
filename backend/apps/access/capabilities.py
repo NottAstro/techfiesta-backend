@@ -45,6 +45,8 @@ class Capability(StrEnum):
     VIEW_COIN_LEDGER = "VIEW_COIN_LEDGER"  # "View any participant's coin history"
     ADJUST_COINS = "ADJUST_COINS"  # "Manual credit", "Manual debit", and the request half of the two `A` rows
     APPROVE_COIN_ADJUSTMENTS = "APPROVE_COIN_ADJUSTMENTS"  # the approval half of the two `A` rows
+    # Slice 4.5 (plan section 8): a participant pays for their own order (SRS 15.4.2 payments; FR-PAY-1).
+    MAKE_PAYMENTS = "MAKE_PAYMENTS"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -70,6 +72,7 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.VIEW_COIN_LEDGER: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.ADJUST_COINS: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.APPROVE_COIN_ADJUSTMENTS: _ADMIN,
+    Capability.MAKE_PAYMENTS: frozenset({Role.PARTICIPANT}),  # 4.5; staff are refused
 }
 
 
