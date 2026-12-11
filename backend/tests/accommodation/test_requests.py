@@ -127,7 +127,8 @@ def test_an_admin_lists_filters_and_decides_and_the_participant_sees_the_note():
     listed = admin.get(ADMIN_LIST).json()
     assert listed["count"] == 2
     assert listed["results"][0]["participant"]["sap_id"] == "70011115555"
-    assert admin.get(ADMIN_LIST, data={"gender": "MALE"}).json()["count"] == 1
+    # review M-2: there is no gender filter; an unknown parameter is ignored, never a way to read a gender
+    assert admin.get(ADMIN_LIST, data={"gender": "MALE"}).json()["count"] == 2
     assert admin.get(ADMIN_LIST, data={"room_type": "NON_AC"}).json()["count"] == 1
     assert admin.get(ADMIN_LIST, data={"q": "70011116666"}).json()["count"] == 1
     assert admin.get(ADMIN_LIST, data={"status": "NOPE"}).status_code == 400

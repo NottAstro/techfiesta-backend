@@ -55,12 +55,12 @@ def test_the_list_filters_searches_and_reports_the_capacity():
         "state",
         "applicant",
         "occupant_count",
-        "gender",
         "total_paise",
         "created_at",
         "payment_state",
     }
-    assert row["gender"]["code"] == "TEST_G1" and row["payment_state"] == "NONE"
+    assert "gender" not in row and row["payment_state"] == "NONE"  # review M-2: no gender in a bulk list
+    assert "TEST_G" not in json.dumps(body)
     assert admin.get(BASE + "?state=PAID").json()["count"] == 1
     assert admin.get(BASE + f"?q={one.ref}").json()["count"] == 1
     assert admin.get(BASE + f"?q={a.unique_user_id}").json()["count"] == 1

@@ -266,7 +266,8 @@ class MyRequestView(APIView):
 def _filtered(params):
     rows = HostelRequest.objects.select_related("account", "account__campus", "decided_by")
     problems: dict[str, str] = {}
-    for field, choices in (("status", RequestStatus), ("gender", Gender), ("room_type", RoomType)):
+    # Security review M-2: there is no `gender` filter (a filtered list would reveal each row's gender).
+    for field, choices in (("status", RequestStatus), ("room_type", RoomType)):
         value = params.get(field, "")
         if value:
             if value not in choices.values:
