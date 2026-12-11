@@ -299,3 +299,12 @@ Full design: `docs/phase-4/4.13-ACCOMMODATION-PRODUCT-DESIGN.md`. SRS §12 gover
 - **SD-122:** OD-11's Coordinator-managed Volunteers are withdrawn. `MANAGE_VOLUNTEERS` becomes Admin only, and every account route refuses a Coordinator server-side (branch `wip/admin-access-policy`).
 - **Verification:** items 4–7 are checked by the independent security review against the existing scoping (redemption stall ownership, event coordinator scope, module capabilities), and any gap is fixed with the smallest change.
 - **Unchanged:** PROCTOR permission grants by SideQuest Managers and Event Coordinators (FR-RBAC-8) are permission grants, not account actions, and stay as the SRS states.
+
+**ED-C17 — DECIDED by the owner, 11 December 17:38: PROCTOR permission management is Admin-only (binding).**
+- Only the President and Vice President (Admin) may grant, revoke or modify the PROCTOR permission of other users. SideQuest Managers, Event Coordinators and every other staff role may not.
+- Enforced server-side: `GRANT_PROCTOR` becomes Admin-only, and the grant and revoke services refuse non-Admins before any write.
+- Every grant and revocation is audited with the acting Admin, the affected user, the time and a reason.
+- Tests cover every staff role being refused.
+- SideQuest Managers keep their own SideQuest operational workflows (none are built yet).
+- Supersedes the FR-RBAC-8 delegation (OD-31, committee C-1..C-8) as SD-123 (branch `wip/admin-access-policy`).
+- The CADO log's offline-emergency-copy question, provisionally numbered ED-C17 there, is renumbered **ED-C18**: whether any offline copy of welfare data is allowed (default: no).

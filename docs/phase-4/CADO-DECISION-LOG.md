@@ -433,7 +433,7 @@ The limits use `AttemptLimiter` (`apps/accounts/throttles.py`). They **fail clos
    - if needed, suspends the account (SD-80), which ends its sessions; CADO-08 then allows a replacement Admin;
    - the institution's incident contact is informed. That contact and the procedure are institutional (§5, gate G-13).
 2. **Evidence preservation:** a setting `welfare_purge_hold` (Admin, reason, audited) pauses the purge during an investigation. The audit rows are append-only and unaffected.
-3. **System unavailable during a medical emergency:** by design, no bulk copy exists (no export). The fallback is the participant's own phone and the on-site medical process. Whether the institution wants a sealed offline emergency sheet is an **owner question** (ED-C17 below). The system will not produce one unless approved.
+3. **System unavailable during a medical emergency:** by design, no bulk copy exists (no export). The fallback is the participant's own phone and the on-site medical process. Whether the institution wants a sealed offline emergency sheet is an **owner question** (ED-C18 below). The system will not produce one unless approved.
 4. **Wrong disclosure:** record it as a disclosure with `OTHER` and a note, then follow the institution's breach process.
 
 ### 4.7 Build slice 4.13w (after the 4.13a commit; same agent and worktree)
@@ -466,7 +466,7 @@ The limits use `AttemptLimiter` (`apps/accounts/throttles.py`). They **fail clos
   - **No code blocks those roles today.** CADO-08 caps only Admins. Until the owner answers:
     - 4.12b2 (shift operator) is deferred (CADO-10);
     - 4.6e and 4.8 plans must state who operates them.
-- **ED-C17 (open, owner).** Whether any offline emergency copy of welfare data is permitted (§4.6 step 3). The default is no.
+- **ED-C18 (open, owner).** Whether any offline emergency copy of welfare data is permitted (§4.6 step 3). The default is no.
 
 ---
 
@@ -490,7 +490,7 @@ The limits use `AttemptLimiter` (`apps/accounts/throttles.py`). They **fail clos
 | G-8 | NMIMS-student eligibility (FR-ACM-11) and review on/off (ED-19, default off) | Owner | The stored values (not blockers) | Owner confirms both explicitly |
 | G-9 | Disclosures: the NFR-PRIV-2 purpose and consent text, the welfare attestation, the no-refund statement (FR-ACM-18/19a; ED-C11 keeps "no refunds") and the late-capture rule (ED-C2) | Institution (wording approval); owner (ED-C2) | Texts versioned in code and echoed with the accepted terms version; refund-wording guard (adoption L-2) | Owner decides ED-C2; the institution approves the text version under G-2 |
 | G-10 | Live payment provider (OD-01: Razorpay live keys, live adapter) | Owner or finance (keys); engineering (adapter follow-up, ED-31) | `payments.E001`/`E002` refuse the fake in production; CADO-11 `PAYMENT_ADAPTER_NOT_LIVE` | **The live adapter is not built.** It is a follow-up slice, and keys are never committed |
-| G-11 | **Operating-process sign-off:** the President/VP emergency retrieval procedure (§4), the warden information-sharing procedure (disclosure records), the incident contact (§4.6) | Owner and institution | The disclosure and access log exist (4.13w) | Runbook section; owner sign-off; ED-C16 and ED-C17 answered |
+| G-11 | **Operating-process sign-off:** the President/VP emergency retrieval procedure (§4), the warden information-sharing procedure (disclosure records), the incident contact (§4.6) | Owner and institution | The disclosure and access log exist (4.13w) | Runbook section; owner sign-off; ED-C16 and ED-C18 answered |
 | G-12 | **Admin set = the President and the VP only** | Owner | CADO-08 cap (≤ 2 non-suspended Admins) | Cap implemented by the coordinator; security review in progress |
 | G-13 | **ED-C15** approval to open intake (BOOKING) | Owner | An Admin sets `intake_mode` with a reason (audited); refused while G-1 to G-7 and G-10 are open | Only after G-14 |
 | G-14 | **Technical verification** | Engineering | — | (1) 4.13a committed; integrated after 4.6a1 (CADO-01); full main, race and walk with the CP-1 round trip green. (2) 4.13w built, with its independent review (CADO-05, 06, 07) closed. (3) CADO-08 reviewed. (4) Portal (`dfedffd` + 4.13w panel) and participant site (`595444b`) browser-checked against the integrated backend. (5) Development DB migrated (SD-107). (6) Email templates registered. (7) 4.13b warden export before the first stay (not required to open intake). |
