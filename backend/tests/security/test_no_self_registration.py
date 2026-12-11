@@ -747,7 +747,12 @@ KNOWN_CREATION_CALLS = {
     "accommodation/preference.py": {"AccommodationPreference.objects.create"},
     "accommodation/submission.py": {"Application.objects.create", "Occupant.objects.create"},
     "accommodation/welfare.py": {"OccupantWelfare.objects.create", "WelfareAccessNote.objects.create"},
-    "notifications/service.py": {"EmailLog.objects.create"},
+    # Slice 4.11a (deliberate addition, plan section 13.3, TD-38 pattern): initiation is the one writer of
+    # top-ups and the payable's `on_initiated` the one writer of the payment link. No Account is made.
+    "topups/initiation.py": {"TopUp.objects.create"},
+    "topups/payable.py": {"TopUpPayment.objects.create"},
+    # 4.7b1: `queue_bulk` is the one bulk writer of email rows (one INSERT; no Account is made).
+    "notifications/service.py": {"EmailLog.objects.create", "EmailLog.objects.bulk_create"},
     # Slice 4.7a (deliberate addition, plan §12.1, TD-38 pattern): the one writer of template versions. It
     # creates a version row; no Account is made.
     "notifications/template_versions.py": {"EmailTemplateVersion.objects.create"},
@@ -756,6 +761,14 @@ KNOWN_CREATION_CALLS = {
     # model); `images.store` inserts the one `ContentImage`. No Account is made.
     "content/services.py": {"res.model.objects.create"},
     "content/images.py": {"ContentImage.objects.create"},
+    # Slice 4.7b1 (deliberate addition, plan 12, TD-38 pattern): the announcement service is the one writer of
+    # announcements, the fan-out the one writer of dispatches (and the only caller of `queue_bulk`), and the
+    # preference service the one writer of preferences. No Account is made.
+    "content/announcements.py": {"Announcement.objects.create"},
+    "content/fanout.py": {"AnnouncementDispatch.objects.create"},
+    # The Admin list view calls the one announcement service to create a row (no Account is made).
+    "content/announcement_views.py": {"announcements.create"},
+    "notifications/preferences.py": {"NotificationPreference.objects.create"},
     # The Admin list views call that one service to create a content row (4.2a CS-17); no Account is made.
     "content/views.py": {"services.create"},
 }

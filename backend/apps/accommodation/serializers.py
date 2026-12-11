@@ -216,4 +216,5 @@ def admin_detail(application: Application, *, review_required: bool) -> dict[str
         "review_required": review_required,
         "expired_at": _iso(application.expired_at),
         "completed_at": _iso(application.completed_at),
+        "group_no": application.group_no,  # 4.13b WX-6: permanent, set when first confirmed
     }

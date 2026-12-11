@@ -80,6 +80,10 @@ Batch settlement at G1, G3 and G12, one participant per transaction (FR-PRD-15),
 3. A stake takes the market `FOR SHARE` after its participant's G1 and G3, so it conflicts with a close, an edit or a declaration, never with another stake. Opening a market takes the event's gate `FOR SHARE` before the market, the blocker-creator rule of the 4.3 plan section 5.5.
 4. Two apply runs on one market take the same participants in the same ascending order: the second waits at G3, then skips what is resolved. `Session.bonus()` (a minting path) is called only from `predictions/settlement.py`, by an AST guard.
 
+### 2.2b Top-ups (slice 4.11a1a; `docs/phase-4/4.11a-TOPUPS-CP0-PLAN.md`, `docs/phase-4/4.6b-4.11a-CP0-ADOPTION.md`)
+
+A top-up is a payable on the 4.5 seam, so its placement is G1, G3, G12, in that order, in every path. `TopupPayable.acquire()` is the only lock-taking call and takes `ledger.lock()` exactly once (the payer at G1 `FOR KEY SHARE`, an Admin applying a missed capture at G1 `FOR SHARE`; the payer's balance at G3 `FOR NO KEY UPDATE`), then the top-up row at G12 `FOR NO KEY UPDATE`; the payments core then locks the payment and the receipt. `on_success` reuses the ledger session `acquire()` kept (`topups/locking.py`), so no second `lock()` is taken in the block. Initiation takes `ledger.lock()` first, then judges the per-participant maximum under G3, so two initiations cannot both pass. The expiry job and the payments core's jobs use `SKIP LOCKED` at every step and never wait. No top-up transaction does network I/O.
+
 ### 2.3 Dependencies and test design
 - **OD-05 (hold accounting) must be decided first.** The balance row's meaning depends on it.
 - **Tests:** two real connections or threads race for the last place, last stock unit and same balance (AT-REG-03f, AT-RDM-09, AT-PAY-10); an advisory-locked job refuses a second concurrent run; deadlock retry converges; `lock_timeout` surfaces as a clean error.

@@ -73,6 +73,11 @@ SRS_2_4 = {
     # participant stakes and reads their own (FR-PRD-8, 21). No named permission confers either (FR-RBAC-3a).
     Capability.MANAGE_PREDICTIONS: {ADMIN},
     Capability.PLACE_PREDICTIONS: {PART},
+    # Deliberate change (4.7b1 plan AN-17; §2.4 "Publish announcements: Admin Y, every other role -";
+    # ED-35, ED-C16): only an Admin manages announcements; a participant reads the feed and sets the email
+    # preference.
+    Capability.MANAGE_ANNOUNCEMENTS: {ADMIN},
+    Capability.MANAGE_OWN_NOTIFICATIONS: {PART},
 }
 
 

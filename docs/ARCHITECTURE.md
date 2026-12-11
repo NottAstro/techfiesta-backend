@@ -83,7 +83,7 @@ Each app maps to an SRS §1.7 module. "Owns" lists SRS §16 entities and, separa
 | `sidequest` | SideQuest | Attempt, ResultFile, ProctorFlag, MysteryQuestConfig | Terminal (TB-18), LabSession (TB-19), ExternalHandleMapping (TB-20), AttemptLimitRule (TB-21), QuestTier / PassThreshold (TB-22), Leaderboard* (TB-23) | registrations, ledger, access |
 | `challenges` | Challenges | ChallengePool, ChallengeDefinition, ChallengeAssignment | — | sidequest, ledger, payments |
 | `predictions` | Predictions *(built, slice 4.10)* | PredictionMarket (`Market`), Stake | MarketOutcome (TB-27; `Outcome`) | events, ledger |
-| `topups` | Top-ups | — | TopUp (TB-14) | payments, ledger, festival |
+| `topups` | Top-ups *(built, slice 4.11a1a)* | TopUp, TopUpPayment (the payable seam's append-only link) | — | payments (`payments.api` and `payments.payables` only), ledger, festival, notifications, idempotency, accounts, audit |
 | `redemption` | Redemption *(built, slice 4.12a)* | Vendor, InventoryItem, Redemption | VendorStockAllocation (TB-25; `Allocation`), `StockMovement` (append-only) | ledger, accounts, festival |
 | `accommodation` | Accommodation | AccommodationApplication, Occupant | AccommodationSettings, AccommodationReservation (TB-26) | payments, accounts |
 | `content` | Content | Sponsor, SponsorTier, Speaker, FAQEntry (built, slice 4.2a); Announcement (4.7b) | ContentImage (sponsor logos and speaker photos, stored in PostgreSQL, 4.2a) | festival, events |
@@ -175,6 +175,7 @@ Run by Celery beat and worker (NFR-SYS-1). Every job is idempotent and safe to r
 | Job | Trigger | Requirement |
 |---|---|---|
 | Expire `PENDING` payments | interval | FR-PAY-11 |
+| Close top-ups past their window, and every unpaid top-up once the coin expiry has passed *(built, slice 4.11a1a: `topups.expire_due`, every 60 s, `SKIP LOCKED`)* | every 60 s | FR-PAY-11, FR-TOP-19c |
 | Expire capacity reservations and their orders | interval | FR-REG-5c, FR-REG-13 |
 | Expire accommodation provisional holds | interval | FR-ACM-12d (state: OD-19) |
 | Release unconfirmed redemption holds (stock and coins) *(built: 4.4a the ledger side, 4.12a the stock side in the same transaction; never waits, skips every busy row)* | every 60 s | FR-LDG-19, FR-RDM-14 |

@@ -41,7 +41,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -94,6 +94,44 @@ def queue_email(
     )
     transaction.on_commit(lambda: _dispatch(row.pk))
     return row
+
+
+def queue_bulk(
+    template: Template | str,
+    *,
+    rows: list[tuple[object, datetime]],
+    trigger: str,
+    correlation_id: uuid.UUID,
+) -> int:
+    """Record many `PENDING` emails of one template in the current transaction with one INSERT, each due
+    at its
+    own `next_attempt_at`, and return how many (4.7b1 AN-9; FR-CNT-11 "rate-controlled and queued").
+
+    `rows` is `[(account, next_attempt_at), ...]`. Unlike `queue_email` nothing is dispatched on commit: the
+    scheduled sweep sends each row once it falls due, so the rate is the spacing of `next_attempt_at`.
+    Only the
+    announcement fan-out calls this (an AST guard); credential templates are refused here, because their
+    credentials are minted one at a time by `queue_email`."""
+    if not connection.in_atomic_block:
+        raise NotInTransaction("queue_bulk must run inside the business transaction.")
+    template = Template(template)
+    if template in CREDENTIAL_TEMPLATES or template in DECISION_TEMPLATES:
+        raise ValueError(f"{template} cannot be queued in bulk.")
+    EmailLog.objects.bulk_create(
+        [
+            EmailLog(
+                recipient=account.email,
+                template=template,
+                trigger=trigger,
+                account=account,
+                purpose="",
+                correlation_id=correlation_id,
+                next_attempt_at=due,
+            )
+            for account, due in rows
+        ]
+    )
+    return len(rows)
 
 
 def _dispatch(email_id: int) -> None:
@@ -170,6 +208,9 @@ def deliver(email_id: int, *, now=None) -> str | None:
             with transaction.atomic():  # savepoint: a minted credential survives only if the email left
                 if template in DECISION_TEMPLATES and not _decision_is_current(row):
                     raise CredentialNotCurrent
+                spec = templates.REGISTRY.get(template)
+                if spec is not None and spec.current is not None and not spec.current(row):
+                    raise CredentialNotCurrent  # 4.7b1 AN-14: withdrawn, or the person opted out
                 selection = templates.select(template)
                 selected_version = selection.version
                 message = templates.render_selection(row, selection)

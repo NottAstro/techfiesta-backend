@@ -150,15 +150,48 @@ def safe_name(name: str) -> str:
     return cleaned
 
 
-def substitute(text: str, value: Callable[[str], str]) -> str:
-    """One pass: each token is replaced by its cleaned value; replaced text is never scanned again."""
-    return TOKEN.sub(lambda match: clean_value(value(match.group(1))), text)
+MAX_BLANK_LINES = 2  # 4.7b1 AN-12: blank lines kept in a row inside a multiline value
+
+
+def clean_multiline(value: object) -> str:
+    """A multiline value as it may enter an email body (4.7b1 AN-12): line breaks are kept as LF (CR is
+    dropped, so CRLF and a lone CR are never sent), at most two blank lines in a row are kept, and every other
+    control or format character, line or paragraph separator becomes a space as in `clean_value`."""
+    text = str(value).replace("\r\n", "\n").replace("\r", "")
+    lines = [clean_value(line) for line in text.split("\n")]
+    out: list[str] = []
+    blanks = 0
+    for line in lines:
+        if line.strip():
+            blanks = 0
+            out.append(line)
+        else:
+            blanks += 1
+            if blanks <= MAX_BLANK_LINES and out:
+                out.append("")
+    while out and not out[-1].strip():
+        out.pop()
+    return "\n".join(out)
+
+
+def substitute(text: str, value: Callable[[str], str], *, multiline: frozenset[str] = frozenset()) -> str:
+    """One pass: each token is replaced by its cleaned value; replaced text is never scanned again. A name in
+    `multiline` keeps its line breaks (AN-12); every other value is folded to one line."""
+
+    def fill(match: re.Match) -> str:
+        clean = clean_multiline if match.group(1) in multiline else clean_value
+        return clean(value(match.group(1)))
+
+    return TOKEN.sub(fill, text)
 
 
 def sample_render(spec: TemplateSpec, subject: str, body: str) -> tuple[str, str]:
     """The preview: fixed sample values, no provider, no mint (M-2)."""
     samples = spec.sample_values()
-    return substitute(subject, samples.__getitem__), substitute(body, samples.__getitem__)
+    multiline = frozenset(p.name for p in spec.placeholders if p.multiline)
+    return substitute(subject, samples.__getitem__), substitute(
+        body, samples.__getitem__, multiline=multiline
+    )
 
 
 # --- checking -----------------------------------------------------------------------------------------------
@@ -200,6 +233,11 @@ def _field_problem(spec: TemplateSpec, text: str, *, in_subject: bool) -> str | 
     if unknown:
         return f"Unknown placeholder: {', '.join(unknown)}. Allowed: {', '.join(allowed)}."
     if in_subject:
+        multiline_refused = sorted(
+            {t.name for t in found if (p := spec.placeholder(t.name)) is not None and p.multiline}
+        )
+        if multiline_refused:  # 4.7b1 AN-12: a subject is one line
+            return f"Not allowed in the subject: {', '.join(multiline_refused)} (it has several lines)."
         refused = sorted({t.name for t in found if t.name not in spec.subject_names})
         if refused:
             return f"Not allowed in the subject: {', '.join(refused)}. Allowed: {', '.join(allowed)}."

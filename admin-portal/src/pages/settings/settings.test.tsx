@@ -55,7 +55,9 @@ describe('loading', () => {
     // Slice 4.12a: the four redemption limits are four more textboxes, 25 -> 29.
     // Slice 4.5 (plan section 13): + the payment pending timeout, 29 -> 30.
     // Slice 4.13a: the two accommodation limits, 31 -> 33.
-    expect(screen.getAllByRole('textbox').length).toBe(33)
+    // Slice 4.11a1a: the two top-up initiation limits, 33 -> 35.
+    // Slice 4.7b1: + the announcement email rate, 35 -> 36.
+    expect(screen.getAllByRole('textbox').length).toBe(36)
     expect(screen.getByLabelText(OTP)).toHaveValue('10')
     expect(screen.getByLabelText('ID document size limit (bytes)')).toHaveValue('5242880')
     expect(screen.getByText(/Version 3\./)).toBeInTheDocument()

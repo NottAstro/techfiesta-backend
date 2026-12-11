@@ -90,6 +90,11 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-faq-entries": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-faq-entry": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY, "DELETE": ADMIN_ONLY},
     "admin-content-image": {"GET": ADMIN_ONLY},
+    # Slice 4.7b1 (ED-35, ED-C16; merged at integration): announcements are Admin only (MANAGE_ANNOUNCEMENTS).
+    "admin-announcements": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-announcement": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
+    "admin-announcement-unpublish": {"POST": ADMIN_ONLY},
+    "admin-announcement-deliveries": {"GET": ADMIN_ONLY},
     "admin-accounts": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-account-lookup": {"GET": ADMIN_ONLY},
     "admin-account-suspend": {"POST": ADMIN_ONLY},
@@ -128,6 +133,8 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-accommodation-welfare-lookup": {"POST": ADMIN_ONLY},
     "admin-accommodation-welfare-disclosures": {"POST": ADMIN_ONLY},
     "admin-accommodation-participant-gender": {"POST": ADMIN_ONLY},
+    # Slice 4.13b (ED-35; merged at integration): the warden export is Admin only (MANAGE_ACCOMMODATION).
+    "admin-accommodation-exports": {"POST": ADMIN_ONLY},
 }
 
 

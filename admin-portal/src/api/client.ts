@@ -185,6 +185,66 @@ export async function download(path: string): Promise<Download> {
   }
 }
 
+/** POST a JSON body and receive a file (the warden export, slice 4.13b). A POST because it audits and moves
+ *  personal data out: it carries X-CSRFToken, is never retried, and a failure arrives as the JSON error envelope. */
+export async function downloadPost(path: string, body: unknown): Promise<Download> {
+  try {
+    let token = readCsrfToken()
+    if (token === null) {
+      try {
+        await send<unknown>('GET', '/auth/me')
+      } catch {
+        /* only the cookie matters */
+      }
+      token = readCsrfToken()
+    }
+    const headers: Record<string, string> = { Accept: '*/*', 'Content-Type': 'application/json' }
+    if (token !== null) headers[CSRF_HEADER_NAME] = token
+    let response: Response
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        credentials: 'same-origin',
+      })
+    } catch {
+      throw networkError(0)
+    }
+    if (response.status === 502) throw networkError(502)
+    if (!response.ok) {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(await response.text())
+      } catch {
+        throw networkError(response.status)
+      }
+      if (!isRecord(parsed)) throw networkError(response.status)
+      throw envelopeError(response, parsed)
+    }
+    let blob: Blob
+    try {
+      blob = await response.blob()
+    } catch {
+      throw networkError(response.status)
+    }
+    const contentType = (response.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+    return { blob, contentType }
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.csrfFailure) {
+        try {
+          await send<unknown>('GET', '/auth/me')
+        } catch {
+          /* cookie refresh only */
+        }
+      }
+      observer?.(error, path)
+    }
+    throw error
+  }
+}
+
 /** Perform a request. Unsafe methods carry X-CSRFToken. Unsafe requests are never retried (A-11: a CSRF
  *  failure refreshes the cookie once through /me and surfaces the error so the user can try again). */
 export async function request<T>(method: HttpMethod, path: string, body?: unknown, headers?: Readonly<Record<string, string>>, init?: CallInit): Promise<T> {

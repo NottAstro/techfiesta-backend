@@ -16,7 +16,7 @@ from django.test import Client
 from django.urls import resolve
 
 from apps.accounts.middleware import PUBLIC_CONTENT_VIEWS
-from apps.content.models import FaqEntry, Speaker, Sponsor
+from apps.content.models import Announcement, FaqEntry, Speaker, Sponsor
 from apps.events.models import RegisterableEvent
 from tests.content.content_helpers import admin_client, new_faq, new_speaker, new_sponsor
 from tests.content.test_public_content_caching import World
@@ -58,6 +58,7 @@ def test_the_public_content_routes_are_read_only(method):
         Speaker.objects.get().version,
         FaqEntry.objects.get().version,
         RegisterableEvent.objects.get().version,
+        Announcement.objects.get().version,  # 4.7b1: announcements join the boundary
     )
     admin = world.admin
     token = admin.cookies[settings.CSRF_COOKIE_NAME].value
@@ -81,6 +82,7 @@ def test_the_public_content_routes_are_read_only(method):
         Speaker.objects.get().version,
         FaqEntry.objects.get().version,
         RegisterableEvent.objects.get().version,
+        Announcement.objects.get().version,
     )
     assert after == stored  # nothing was written through any public route
 
@@ -92,7 +94,17 @@ def test_there_is_no_model_route_or_portal_page_for_about_text_or_club_blurbs():
 
     Mutation caught: a new model or route for editorial text."""
     models = {model.__name__ for model in apps.get_app_config("content").get_models()}
-    assert models == {"SponsorTier", "Sponsor", "Speaker", "FaqEntry", "ContentImage"}
+    # Deliberate change (4.7b1 plan 12): the announcement and its dispatch are content too (editorial text is
+    # still not a model).
+    assert models == {
+        "SponsorTier",
+        "Sponsor",
+        "Speaker",
+        "FaqEntry",
+        "ContentImage",
+        "Announcement",
+        "AnnouncementDispatch",
+    }
     for route in walk("config.urls"):
         assert "about" not in route.url.lower() and "club" not in route.url.lower(), route.url
     pages = Path(settings.BASE_DIR).parent / "admin-portal" / "src" / "pages"

@@ -28,6 +28,10 @@ READERS = {
     "payments/reconcile.py",
     "payments/models.py",
     "payments/initiation.py",
+    # Deliberate change (4.11a plan section 13.3): the top-up body reads a payment's state to show
+    # `confirmed`, and `topups_verify` reads SUCCESS payments. Neither writes a payment.
+    "topups/serializers.py",
+    "topups/verify.py",
 }
 PROCESS_CALLERS = {
     "payments/webhook.py",

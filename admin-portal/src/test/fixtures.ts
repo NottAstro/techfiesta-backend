@@ -59,7 +59,10 @@ export function fakeConfig(overrides: Record<string, number | string | null> = {
     accommodation_submissions_per_account: 10,
     accommodation_submission_window_minutes: 60,
     payment_pending_timeout_minutes: 30,
+    topup_initiations_per_participant: 10,
+    topup_initiation_window_minutes: 60,
     registration_hold_minutes: 20,
+    announcement_emails_per_minute: 60,
     coin_expiry_at: null as string | null,
     // Slice 4.4b (plan 11.3): the approval threshold, null by default.
     manual_adjustment_approval_threshold: null as number | null,

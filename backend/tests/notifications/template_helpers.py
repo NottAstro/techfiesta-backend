@@ -100,6 +100,10 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
         Account.objects.filter(pk=target.pk).update(approval_reason=REJECTION_REASON)
         target.refresh_from_db()
         return target, queue(target, template)
+    if template == Template.ACCOMMODATION_EXPORT_NOTICE:  # 4.13b: the other Admin
+        target = person(name=name, role=Role.ADMIN)
+        exporter = person(name="Export Person", role=Role.ADMIN)
+        return target, queue(target, template, purpose=f"FULL:12:{exporter.pk}")
     if str(template).startswith("accommodation_"):  # 4.13a: the email reads the application at send time
         from tests.accommodation.world import make_application
 
@@ -109,6 +113,28 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
         )
         application = make_application(target, state=state)
         return target, queue(target, template, purpose=application.ref)
+    if (
+        template == Template.TOPUP_CONFIRMED
+    ):  # 4.11a: the email belongs to a CREDITED top-up (read by its provider)
+        from tests.topups.world import credited_topup_with_email
+
+        target = person(name=name)
+        row = queue(target, template)
+        credited_topup_with_email(target, row)
+        return target, row
+    if template == Template.ANNOUNCEMENT:  # 4.7b1: a live announcement, its dispatch and one queued email
+        from tests.content.announcement_helpers import make_announcement, make_dispatch
+
+        dispatch = make_dispatch(make_announcement(title="Venue change", email=True))
+        target = person(name=name)
+        with transaction.atomic():
+            row = queue_email(
+                template,
+                account=target,
+                trigger="test.template",
+                correlation_id=dispatch.correlation_id,
+            )
+        return target, row
     target = person(name=name)  # external_approved, password_changed
     return target, queue(target, template)
 

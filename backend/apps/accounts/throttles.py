@@ -120,6 +120,11 @@ WEBHOOK_REJECTIONS_GLOBAL = Scope(
 PAYMENT_ORDERS_PER_ACCOUNT = Scope(
     "payment-account", "login_failures_per_account", "login_failure_window_minutes"
 )
+# 4.11a (TU-15, NFR-SEC-8 "top-up initiation", SD-40): top-up initiations per participant. Admin-editable and
+# fail-closed like the others.
+TOPUP_INITIATIONS = Scope(
+    "topup-initiations", "topup_initiations_per_participant", "topup_initiation_window_minutes"
+)
 
 # 4.13a (AC-16, NFR-SEC-8, SD-40): accommodation submissions per account; Admin-editable, fail-closed.
 ACCOMMODATION_SUBMISSIONS = Scope(

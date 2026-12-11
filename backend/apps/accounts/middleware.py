@@ -78,6 +78,7 @@ PUBLIC_CONTENT_VIEWS = frozenset(
         "public-events",  # 4.2b EF-1
         "public-event",
         "public-schedule",
+        "public-announcements",  # 4.7b1 (FR-CNT-8)
     }
 )
 # Only reads pass: any other method on a public-content route keeps the account-state refusal (deny by
