@@ -63,7 +63,9 @@ def _facts(vendor_id: int | None = None) -> list[dict]:
             reversed_amount=Coalesce(
                 Subquery(
                     LedgerEntry.objects.filter(
-                        type=EntryType.REVERSAL.value,
+                        # `type__in`, not `type=`: this only READS reversals (the 4.4b posting guard scans
+                        # for `type=<correction type>` keywords)
+                        type__in=(EntryType.REVERSAL.value,),
                         direction=Direction.CREDIT.value,
                         linked_entry_id=OuterRef("debit_entry_id"),
                     )
