@@ -86,6 +86,44 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             "Messages for the account now go to the new address.\n\n"
             "If you did not make this change, contact the organisers immediately.\n"
         )
+    if key.startswith("accommodation_"):  # 4.13a: new texts, written out here line by line
+        member = name if name else "A named person"
+        ref = row.purpose
+        nl = chr(10)
+        if key == "accommodation_confirmed":
+            return "Techfiesta: your accommodation is confirmed", nl.join(
+                [
+                    greeting,
+                    "",
+                    f"Your Techfiesta accommodation booking {ref} is confirmed.",
+                    "",
+                    "Covered nights: 10 Feb 2027 to 12 Feb 2027 (3 nights).",
+                    "Your stay: arrival 10 Feb 2027, departure 13 Feb 2027.",
+                    "Amount paid: Rs 1,000.",
+                    f"Group: {member}.",
+                    "",
+                ]
+            )
+        if key == "accommodation_rejected":
+            return "Techfiesta: your accommodation application", nl.join(
+                [
+                    greeting,
+                    "",
+                    f"The organisers did not accept your accommodation application {ref}.",
+                    "",
+                    "Reason: Test reason.",
+                    "",
+                ]
+            )
+        return "Techfiesta: accommodation payment received", nl.join(
+            [
+                greeting,
+                "",
+                f"Your payment for accommodation application {ref} has been received. "
+                "The organisers will review it, and you will be emailed when it is decided.",
+                "",
+            ]
+        )
     assert key == "password_changed", f"add the Phase 2 reference for {key}"
     when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
     return "Techfiesta '26: your password was changed", (

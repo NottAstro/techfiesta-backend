@@ -6,8 +6,13 @@ import { SETUP_PATH, useScrubbedSetupToken } from './auth/setupToken'
 import { safeNext } from './auth/safeNext'
 import { AppShell } from './components/AppShell'
 import { StaffAccounts } from './pages/accounts/StaffAccounts'
+import { AccommodationSettings } from './pages/accommodation/AccommodationSettings'
+import { ApplicationDetail } from './pages/accommodation/ApplicationDetail'
+import { Applications } from './pages/accommodation/Applications'
+import { EmergencyLookup } from './pages/accommodation/EmergencyLookup'
+import { GenderOptions } from './pages/accommodation/GenderOptions'
 import { ExternalApprovals } from './pages/approvals/ExternalApprovals'
-import { HostelRequests } from './pages/accommodation/HostelRequests'
+import { AccommodationHome, HostelRequestsSection } from './pages/accommodation/AccommodationHome'
 import { AuditLog } from './pages/audit/AuditLog'
 import { EmailLog } from './pages/audit/EmailLog'
 import { CoinRequests } from './pages/coins/CoinRequests'
@@ -116,7 +121,13 @@ export function App() {
           <Route path="/content/faq/:id" element={<FaqEditor />} />
           <Route path="/accounts" element={<StaffAccounts />} />
           <Route path="/approvals" element={<ExternalApprovals />} />
-          <Route path="/accommodation" element={<HostelRequests />} />
+          <Route path="/accommodation" element={<AccommodationHome />} />
+          <Route path="/accommodation/requests" element={<HostelRequestsSection />} />
+          <Route path="/accommodation/applications" element={<Applications />} />
+          <Route path="/accommodation/applications/:ref" element={<ApplicationDetail />} />
+          <Route path="/accommodation/settings" element={<AccommodationSettings />} />
+          <Route path="/accommodation/gender-options" element={<GenderOptions />} />
+          <Route path="/accommodation/welfare" element={<EmergencyLookup />} />
           <Route path="/coins" element={<Coins />} />
           <Route path="/coins/requests" element={<CoinRequests />} />
           <Route path="/predictions" element={<Predictions />} />

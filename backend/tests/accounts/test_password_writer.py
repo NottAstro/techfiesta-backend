@@ -89,6 +89,11 @@ DYNAMIC_ALLOWED = {
     # `**changes` dict for `Payment` and `WebhookReceipt` rows, which have none of the watched fields.
     ("payments", "state.py"),
     ("payments", "processing.py"),
+    # Deliberate change (4.13a plan section 13.3): the accommodation settings and gender-option writers pass a
+    # reviewed `**changes` dict for `Settings` and `GenderOption` rows, which have none of the watched fields.
+    ("accommodation", "configuration.py"),
+    ("accommodation", "genders.py"),
+    ("accommodation", "welfare.py"),  # blanks a hostel request's text fields (no watched field)
 }
 VALUE_CONTAINERS = {"defaults", "create_defaults"}  # update_or_create / get_or_create value dictionaries
 

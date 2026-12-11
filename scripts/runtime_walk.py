@@ -307,11 +307,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the eight templates (OD-42 added email_changed), password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 8 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the eleven templates (OD-42 added email_changed, 4.13a three accommodation emails), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 11 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 8 templates, password_changed SECURITY",
+        "200, 11 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -997,7 +997,7 @@ def main() -> int:
     expect("the participant signs in again for the payment routes: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
     for target_type in ("REGISTRATION_ORDER", "TOPUP", "ACCOMMODATION_APPLICATION"):
         expect(
-            f"POST /api/payments/initiate for {target_type} with no payable registered: 404",
+            f"POST /api/payments/initiate for {target_type} with an unknown ref: 404",
             coin_user.call_full("POST", "/payments/initiate", {"target_type": target_type, "target_id": "OR-ABCD1234"}, headers={"Idempotency-Key": "walk-key-000001"})[:2],
             404,
             "NOT_FOUND",
@@ -1013,6 +1013,57 @@ def main() -> int:
         admin.call("PATCH", "/admin/config", {"version": config.get("version"), "reason": "Runtime walk: payment timeout", "payment_pending_timeout_minutes": 45}),
         200,
     )
+
+    # Slice 4.13a (accommodation booking): applications stay CLOSED until an Admin sets every value; BOOKING cannot
+    # open without them (ED-34, ED-33 launch gate, ED-C5). Test-only values below (SD-13).
+    print("== accommodation booking (4.13a)")
+    status, body = coin_user.call("GET", "/accommodation/config")
+    check("config answers CLOSED by default", status == 200 and body.get("accommodation", {}).get("intake_mode") == "CLOSED" and body["accommodation"]["open"] is False, status, body, "CLOSED")
+    expect("a participant on an Admin accommodation route: 403", coin_user.call("GET", "/admin/accommodation/settings"), 403, "FORBIDDEN")
+    status, acc = admin.call("GET", "/admin/accommodation/settings")
+    check("Admin settings: CLOSED with every blocker", status == 200 and acc["settings"]["intake_mode"] == "CLOSED" and "NO_GENDER_OPTIONS" in acc["settings"]["booking_blockers"], status, acc, "CLOSED + blockers")
+    expect("BOOKING is refused while blockers remain: 409", admin.call("PATCH", "/admin/accommodation/settings", {"version": acc["settings"]["version"], "reason": "Runtime walk: too early", "intake_mode": "BOOKING"}), 409, "VALIDATION_FAILED")
+    expect("Admin adds a test-only gender option: 201", admin.call("POST", "/admin/accommodation/gender-options", {"code": "WALK_G1", "label": "Walk option one", "display_order": 1}), 201)
+    status, done = admin.call(
+        "PATCH",
+        "/admin/accommodation/settings",
+        {
+            "version": acc["settings"]["version"],
+            "reason": "Runtime walk: test values",
+            "charge_per_person_paise": 100000,
+            "first_night": "2027-02-18",
+            "last_night": "2027-02-20",
+            "opens_at": "2026-01-01T00:00:00+05:30",
+            "closes_at": "2099-01-01T00:00:00+05:30",
+            "capacity": 5,
+            "privacy_approval_ref": "WALK-APPROVAL",
+            "welfare_retention_days": 30,
+            "nmims_eligible": False,
+        },
+    )
+    check("Admin sets the institutional test values: 200, no blockers", status == 200 and done["settings"]["booking_blockers"] == [], status, done, "200 []")
+    expect("Admin opens BOOKING: 200", admin.call("PATCH", "/admin/accommodation/settings", {"version": done["settings"]["version"], "reason": "Runtime walk: open", "intake_mode": "BOOKING"}), 200)
+    welfare = {"medical": {"status": "NONE", "description": None}, "accessibility": {"status": "NONE", "description": None}, "emergency_contact": {"name": "Walk Contact", "relationship": "Parent", "phone": "9123456780"}}
+    application = {"others": [], "applicant": {"welfare": welfare}, "gender": "WALK_G1", "arrival_date": "2027-02-18", "departure_date": "2027-02-21", "expected_total_paise": 100000, "consent": True, "terms_accepted": True, "notice_version": 1, "welfare_attestation": True}
+    expect("an NMIMS participant is not eligible while NMIMS eligibility is off: 409 ELIGIBILITY_FAILED", coin_user.call_full("POST", "/accommodation/applications", application, headers={"Idempotency-Key": f"walk-acc-{run}-0"})[:2], 409, "ELIGIBILITY_FAILED")
+    status, current = admin.call("GET", "/admin/accommodation/settings")
+    expect("Admin allows NMIMS participants: 200", admin.call("PATCH", "/admin/accommodation/settings", {"version": current["settings"]["version"], "reason": "Runtime walk: NMIMS eligible", "nmims_eligible": True}), 200)
+    expect("a submission without an Idempotency-Key: 400", coin_user.call("POST", "/accommodation/applications", application), 400, "VALIDATION_FAILED")
+    status, created, _ = coin_user.call_full("POST", "/accommodation/applications", application, headers={"Idempotency-Key": f"walk-acc-{run}-1"})
+    ref = created.get("application", {}).get("ref", "")
+    check("POST /accommodation/applications: 201 SUBMITTED, total 100000 computed by the server", status == 201 and created["application"]["state"] == "SUBMITTED" and created["application"]["total_paise"] == 100000, status, created, "201 SUBMITTED")
+    status, again, _ = coin_user.call_full("POST", "/accommodation/applications", application, headers={"Idempotency-Key": f"walk-acc-{run}-1"})
+    check("the same key and body replays: 200 replayed", status == 200 and again.get("replayed") is True and again["application"]["ref"] == ref, status, again, "200 replayed")
+    status, mine = coin_user.call("GET", "/accommodation/me")
+    check("GET /accommodation/me: AWAITING_PAYMENT, no gender in the body", status == 200 and mine["accommodation"]["state"] == "AWAITING_PAYMENT" and "WALK_G1" not in json.dumps(mine), status, mine, "AWAITING_PAYMENT")
+    status, detail = admin.call("GET", f"/admin/accommodation/applications/{ref}")
+    check("Admin detail shows the group gender and no welfare", status == 200 and detail["application"]["gender"]["code"] == "WALK_G1" and "Walk Contact" not in json.dumps(detail), status, detail, "gender, no welfare")
+    expect("Admin welfare read without a purpose: 400", admin.call("POST", f"/admin/accommodation/applications/{ref}/welfare", {}), 400, "VALIDATION_FAILED")
+    status, read = admin.call("POST", f"/admin/accommodation/applications/{ref}/welfare", {"purpose": "ACCOMMODATION_OPERATIONS", "note": "walk"})
+    check("Admin welfare read with a purpose: 200, the declaration", status == 200 and read["welfare"][0]["emergency_contact"]["name"] == "Walk Contact", status, read, "200 welfare")
+    expect("Admin rejecting an unpaid application: 409 (no payment, no decision)", admin.call("POST", f"/admin/accommodation/applications/{ref}/reject", {"reason": "Runtime walk: not paid"}), 409, "VALIDATION_FAILED")
+    expect("confirming an unpaid application: 409 (only a verified payment confirms)", admin.call("POST", f"/admin/accommodation/applications/{ref}/confirm", {}), 409, "VALIDATION_FAILED")
+    expect("the participant cannot cancel or refund: no such route (404)", coin_user.call("POST", f"/accommodation/applications/{ref}/refund", {}), 404, "NOT_FOUND")
 
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
     return 1 if FAILURES else 0

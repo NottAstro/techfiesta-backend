@@ -84,6 +84,26 @@ class AuditAction(StrEnum):
     REGISTRATION_CREATED = "registration.created"
     REGISTRATION_ORDER_EXPIRED = "registration.order_expired"
     REGISTRATION_VOIDED = "registration.voided"
+    # Accommodation (FR-AUD-1 "Accommodation"; 4.13a plan section 10). Metadata is refs and counts only:
+    # never a
+    # person's gender, identity, name, email, mobile, college or stay dates (SD-88, FR-ACM-9).
+    ACCOMMODATION_SUBMITTED = "accommodation.submitted"
+    ACCOMMODATION_SUBMISSION_REFUSED = "accommodation.submission_refused"
+    ACCOMMODATION_GENDER_RECORDED = "accommodation.gender_recorded"
+    ACCOMMODATION_GENDER_CORRECTED = "accommodation.gender_corrected"
+    ACCOMMODATION_PAYMENT_STARTED = "accommodation.payment_started"
+    ACCOMMODATION_PAYMENT_RETURNED = "accommodation.payment_returned"
+    ACCOMMODATION_PAID = "accommodation.paid"
+    ACCOMMODATION_CONFIRMED = "accommodation.confirmed"
+    ACCOMMODATION_REJECTED = "accommodation.rejected"
+    ACCOMMODATION_EXPIRED = "accommodation.expired"
+    ACCOMMODATION_SETTINGS_CHANGED = "accommodation.settings_changed"
+    ACCOMMODATION_WELFARE_VIEWED = "accommodation.welfare_viewed"  # ED-33: ids only
+    ACCOMMODATION_WELFARE_CORRECTED = "accommodation.welfare_corrected"
+    ACCOMMODATION_WELFARE_PURGED = "accommodation.welfare_purged"
+    ACCOMMODATION_WELFARE_DISCLOSED = "accommodation.welfare_disclosed"  # audit-only note of a disclosure
+    ACCOMMODATION_GENDER_OPTION_CREATED = "accommodation.gender_option_created"
+    ACCOMMODATION_GENDER_OPTION_CHANGED = "accommodation.gender_option_changed"
     # Redemption, inventory and vendors (FR-AUD-1 "Redemption"; 4.12a RD-19). Metadata holds references only,
     # never the QR token, the redemption code, or a personal value (SD-88).
     REDEMPTION_QR_SCANNED = "redemption.qr_scanned"
@@ -150,6 +170,11 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.CORRECTION,
         AuditAction.REGISTRATION_ORDER_EXPIRED,  # 4.6a1 CK-21: "The unpaid registration hold lapsed."
         AuditAction.REGISTRATION_VOIDED,
+        # 4.13a: a settings change, a rejection and an Admin's gender correction each state a reason.
+        AuditAction.ACCOMMODATION_SETTINGS_CHANGED,
+        AuditAction.ACCOMMODATION_REJECTED,
+        AuditAction.ACCOMMODATION_GENDER_CORRECTED,
+        AuditAction.ACCOMMODATION_DECIDED,  # 4.13a: PR #4 robustness fix, a decision states its reason
         # 4.4b (AJ-17): the requester's reason, and the reason of a rejection or a cancellation. An approval
         # note is optional.
         AuditAction.COINS_ADJUSTMENT_REQUESTED,

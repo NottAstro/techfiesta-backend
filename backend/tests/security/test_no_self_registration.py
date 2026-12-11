@@ -738,6 +738,15 @@ KNOWN_CREATION_CALLS = {
     # outcomes and
     # stakes. No Account is made.
     "predictions/service.py": {"Market.objects.create", "Outcome.objects.create", "Stake.objects.create"},
+    # Slice 4.13a (deliberate addition, plan section 13.3, TD-38 pattern): the accommodation writers. They
+    # create
+    # the accommodation app's own rows only (options, recorded genders, preferences, applications, occupants,
+    # welfare declarations, payment links); no Account is made.
+    "accommodation/genders.py": {"GenderOption.objects.create", "ParticipantGender.objects.create"},
+    "accommodation/payable.py": {"ApplicationPayment.objects.create"},
+    "accommodation/preference.py": {"AccommodationPreference.objects.create"},
+    "accommodation/submission.py": {"Application.objects.create", "Occupant.objects.create"},
+    "accommodation/welfare.py": {"OccupantWelfare.objects.create", "WelfareAccessNote.objects.create"},
     "notifications/service.py": {"EmailLog.objects.create"},
     # Slice 4.7a (deliberate addition, plan §12.1, TD-38 pattern): the one writer of template versions. It
     # creates a version row; no Account is made.

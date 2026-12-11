@@ -9,9 +9,10 @@ import {
   TRAVEL_LABEL,
   decideStay,
   listStays,
+  showStayWelfare,
   staySummary,
 } from '../../api/accommodation'
-import type { HostelRequest, StayFilters, StayStatus, StaySummary } from '../../api/accommodation'
+import type { HostelRequest, HostelWelfare, StayFilters, StayStatus, StaySummary } from '../../api/accommodation'
 import { ApiError } from '../../api/errors'
 import { presentError } from '../../api/messages'
 import { formatInstant } from '../../auth/roleLabels'
@@ -23,6 +24,7 @@ import { PageHeading } from '../../components/PageHeading'
 import { Pagination } from '../../components/Pagination'
 import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
+import { WelfareAccessForm } from './WelfareAccessForm'
 
 // Hostel accommodation requests from the public site. Admin only (MANAGE_ACCOMMODATION).
 
@@ -99,7 +101,7 @@ function HostelRequestsPage() {
           <div><dt>Waiting for review</dt><dd>{summary.by_status.PENDING}</dd></div>
           <div><dt>Approved</dt><dd>{summary.by_status.APPROVED}</dd></div>
           <div><dt>Waitlisted</dt><dd>{summary.by_status.WAITLISTED}</dd></div>
-          <div><dt>Male · Female</dt><dd>{summary.by_gender.MALE} · {summary.by_gender.FEMALE}</dd></div>
+          {summary.by_gender && <div><dt>Male · Female</dt><dd>{summary.by_gender.MALE} · {summary.by_gender.FEMALE}</dd></div>}
           <div><dt>AC · Non-AC</dt><dd>{summary.by_room_type.AC} · {summary.by_room_type.NON_AC}</dd></div>
         </dl>
       )}
@@ -144,7 +146,7 @@ function HostelRequestsPage() {
               { header: 'Name', cell: (r) => r.participant.name },
               { header: 'ID', cell: (r) => r.participant.sap_id || r.participant.unique_user_id || '—' },
               { header: 'College', cell: (r) => r.participant.campus || r.participant.institution || '—' },
-              { header: 'Hostel', cell: (r) => `${GENDER_LABEL[r.gender]} · ${ROOM_LABEL[r.room_type]}` },
+              { header: 'Room', cell: (r) => ROOM_LABEL[r.room_type] ?? r.room_type },
               { header: 'Stay', cell: (r) => `${dateText(r.check_in)} – ${dateText(r.check_out)} (${r.nights} ${r.nights === 1 ? 'night' : 'nights'})` },
               { header: 'Food', cell: (r) => FOOD_LABEL[r.food] ?? r.food },
               { header: 'Status', cell: (r) => STATUS_LABEL[r.status] },
@@ -188,10 +190,14 @@ function Review({ request: r, onCancel, onDone }: { request: HostelRequest; onCa
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (note.trim() === '') {
+      setError('A note is required: say why you made this decision.')
+      return
+    }
     setBusy(true)
     setError('')
     try {
-      await decideStay(r.id, status, note)
+      await decideStay(r.id, status, note.trim())
       onDone(status)
     } catch (e) {
       setError(e instanceof ApiError ? presentError(e).message : 'Something went wrong. Try again.')
@@ -205,13 +211,10 @@ function Review({ request: r, onCancel, onDone }: { request: HostelRequest; onCa
     ['SAP ID / User ID', p.sap_id || p.unique_user_id || '—'],
     ['College', [p.campus || p.institution, p.city].filter(Boolean).join(', ') || '—'],
     ['Programme', [p.programme, p.year_of_study && `Year ${p.year_of_study}`].filter(Boolean).join(' · ') || '—'],
-    ['Hostel', `${GENDER_LABEL[r.gender] ?? r.gender} hostel · ${ROOM_LABEL[r.room_type] ?? r.room_type} room`],
+    ['Room', `${ROOM_LABEL[r.room_type] ?? r.room_type} room`],
     ['Stay', `${dateText(r.check_in)} – ${dateText(r.check_out)} · ${r.nights} ${r.nights === 1 ? 'night' : 'nights'}`],
     ['Arrival', `${ARRIVAL_LABEL[r.arrival] ?? r.arrival} · ${TRAVEL_LABEL[r.travel_mode] ?? r.travel_mode} from ${r.travelling_from}`],
-    ['Emergency contact', `${r.emergency_name} (${r.emergency_relation}) · ${r.emergency_phone}`],
     ['Food', FOOD_LABEL[r.food] ?? r.food],
-    ['Medical', r.medical || 'None given'],
-    ['Accessibility', r.accessibility || 'None given'],
     ['Room with', r.roommates || 'No preference'],
     ['Sent', formatInstant(r.created_at)],
   ]
@@ -227,6 +230,7 @@ function Review({ request: r, onCancel, onDone }: { request: HostelRequest; onCa
           </div>
         ))}
       </dl>
+      <WelfareBlock id={r.id} />
       <SelectField
         id="stay-decision"
         label="Decision"
@@ -234,7 +238,7 @@ function Review({ request: r, onCancel, onDone }: { request: HostelRequest; onCa
         onChange={(v) => setStatus(v as StayStatus)}
         options={(Object.keys(STATUS_LABEL) as StayStatus[]).map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
       />
-      <Field id="stay-note" label="Note for the participant (optional, e.g. hostel block and room)" value={note} onChange={setNote} multiline rows={3} hint="At most 500 characters." />
+      <Field id="stay-note" label="Note for the participant (required, e.g. hostel block and room)" value={note} onChange={setNote} multiline rows={3} hint="Required. At most 500 characters." />
       {error && <p className="field-error" role="alert">{error}</p>}
       <p>
         <button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save decision'}</button>{' '}
@@ -243,5 +247,62 @@ function Review({ request: r, onCancel, onDone }: { request: HostelRequest; onCa
         </button>
       </p>
     </form>
+  )
+}
+
+/** Owner audit (CADO-05): gender, medical, accessibility and the emergency contact are not in the list. They are read
+ *  on an explicit action with a stated purpose; each read is logged, answered uncached, and kept in state only. */
+function WelfareBlock({ id }: { id: number }) {
+  const [step, setStep] = useState<'hidden' | 'asking' | 'loading' | 'shown'>('hidden')
+  const [data, setData] = useState<HostelWelfare | null>(null)
+  const [problem, setProblem] = useState<{ message: string; fields: Record<string, string> } | null>(null)
+  async function show(access: { purpose: 'EMERGENCY' | 'ACCOMMODATION_OPERATIONS'; note: string }) {
+    setProblem(null)
+    setStep('loading')
+    try {
+      setData(await showStayWelfare(id, access))
+      setStep('shown')
+    } catch (e) {
+      setProblem(e instanceof ApiError ? { message: presentError(e).message, fields: e.errors } : { message: 'Something went wrong. Try again.', fields: {} })
+      setStep('asking')
+    }
+  }
+  return (
+    <section aria-label="Welfare information">
+      <h3>Welfare information</h3>
+      {step === 'hidden' && (
+        <p>
+          <button type="button" className="button-secondary" onClick={() => setStep('asking')}>
+            Show welfare information
+          </button>
+        </p>
+      )}
+      {step === 'asking' && (
+        <WelfareAccessForm idPrefix={`stay-welfare-${id}`} submitLabel="Show" error={problem?.message ?? null} errors={problem?.fields ?? {}} onSubmit={(a) => void show(a)} onCancel={() => setStep('hidden')} />
+      )}
+      {step === 'loading' && <Loading label="Loading welfare information…" />}
+      {step === 'shown' && data && (
+        <>
+          <dl className="stay-detail">
+            {([
+              ['Hostel', GENDER_LABEL[data.gender] ?? data.gender],
+              ['Emergency contact', `${data.emergency_name} (${data.emergency_relation}) · ${data.emergency_phone}`],
+              ['Medical', data.medical || 'None given'],
+              ['Accessibility', data.accessibility || 'None given'],
+            ] as Array<[string, string]>).map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <p>
+            <button type="button" className="button-secondary" onClick={() => { setData(null); setStep('hidden') }}>
+              Hide welfare information
+            </button>
+          </p>
+        </>
+      )}
+    </section>
   )
 }

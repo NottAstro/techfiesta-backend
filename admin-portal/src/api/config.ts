@@ -31,6 +31,9 @@ export const SETTING_KEYS = [
   'redemption_hold_expiry_minutes',
   // Slice 4.6a1 (plan CK-13): how long places stay reserved for an unpaid order (29 settings in all).
   'registration_hold_minutes',
+  // Slice 4.13a (plan AC-16): the accommodation submission limit per account and its window (29 -> 31).
+  'accommodation_submissions_per_account',
+  'accommodation_submission_window_minutes',
   // Slice 4.12a (adoption H-2): the three fail-closed redemption limits and their window (23 -> 27).
   'redemption_scans_per_participant',
   'redemption_starts_per_participant',

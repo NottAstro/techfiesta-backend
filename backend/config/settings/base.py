@@ -217,6 +217,8 @@ CELERY_BEAT_SCHEDULE = {
     "retention-pending-changes": {"task": "accounts.delete_due_pending_changes", "schedule": 3600.0},
     "retention-id-documents": {"task": "accounts.delete_due_id_documents", "schedule": 3600.0},
     # 4.4a LG-18 (FR-LDG-19): release the redemption holds whose expiry has passed; never waits (SKIP LOCKED)
+    "accommodation-expire-holds": {"task": "accommodation.expire_holds", "schedule": 60.0},  # 4.13a
+    "accommodation-purge-welfare": {"task": "accommodation.purge_welfare", "schedule": 3600.0},  # ED-33
     "release-expired-holds": {"task": "ledger.release_expired_holds", "schedule": 60.0},
     # 4.6a1 CK-14 (FR-REG-5c, 13): expire the unpaid orders whose hold has lapsed; never waits (SKIP LOCKED)
     "expire-registration-orders": {"task": "registrations.expire_orders", "schedule": 60.0},

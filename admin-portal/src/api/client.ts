@@ -57,7 +57,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-async function send<T>(method: HttpMethod, path: string, body?: unknown, extraHeaders?: Readonly<Record<string, string>>): Promise<T> {
+/** Optional fetch settings for one call (M-5: an audited read is sent with `cache: 'no-store'`). Other calls pass none. */
+export interface CallInit {
+  cache?: RequestCache
+}
+
+async function send<T>(method: HttpMethod, path: string, body?: unknown, extraHeaders?: Readonly<Record<string, string>>, init?: CallInit): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (UNSAFE_METHODS.has(method)) {
     let token = readCsrfToken()
@@ -90,6 +95,7 @@ async function send<T>(method: HttpMethod, path: string, body?: unknown, extraHe
       headers,
       body: payload,
       credentials: 'same-origin',
+      ...(init?.cache === undefined ? {} : { cache: init.cache }),
     })
   } catch {
     throw networkError(0)
@@ -181,9 +187,9 @@ export async function download(path: string): Promise<Download> {
 
 /** Perform a request. Unsafe methods carry X-CSRFToken. Unsafe requests are never retried (A-11: a CSRF
  *  failure refreshes the cookie once through /me and surfaces the error so the user can try again). */
-export async function request<T>(method: HttpMethod, path: string, body?: unknown, headers?: Readonly<Record<string, string>>): Promise<T> {
+export async function request<T>(method: HttpMethod, path: string, body?: unknown, headers?: Readonly<Record<string, string>>, init?: CallInit): Promise<T> {
   try {
-    return await send<T>(method, path, body, headers)
+    return await send<T>(method, path, body, headers, init)
   } catch (error) {
     if (error instanceof ApiError) {
       if (error.csrfFailure) {
@@ -200,8 +206,8 @@ export async function request<T>(method: HttpMethod, path: string, body?: unknow
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>('GET', path),
-  post: <T>(path: string, body?: unknown, headers?: Readonly<Record<string, string>>) => request<T>('POST', path, body, headers),
+  get: <T>(path: string, init?: CallInit) => request<T>('GET', path, undefined, undefined, init),
+  post: <T>(path: string, body?: unknown, headers?: Readonly<Record<string, string>>, init?: CallInit) => request<T>('POST', path, body, headers, init),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body),
   /** DELETE with a JSON body (version and reason): Admin traffic never passes a CDN (slice 4.2a plan 6.1). */

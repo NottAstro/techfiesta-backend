@@ -318,6 +318,11 @@ def test_the_retry_sweep_and_session_purge_are_scheduled():
         # (FR-PRD-15), 6 -> 8 tasks.
         "predictions.close_due_markets",
         "predictions.apply_resolutions",
+        # Deliberate change (4.13a plan section 13.3, section 5.5, ED-33): the accommodation hold sweep and
+        # the
+        # welfare purge.
+        "accommodation.expire_holds",
+        "accommodation.purge_welfare",
     }
     compose = (Path(settings.BASE_DIR).parent / "docker-compose.yml").read_text(encoding="utf-8")
     assert "\n  beat:\n" in compose and '"celery", "-A", "config", "beat"' in compose

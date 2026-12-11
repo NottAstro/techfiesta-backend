@@ -10,9 +10,17 @@ from apps.accommodation.models import HostelRequest, RequestStatus
 from apps.accounts.models import Role
 from apps.audit.models import AuditLog
 from tests.access.helpers import signed_in
+from tests.accommodation.world import open_requests
 from tests.accounts.auth_api import Api, account
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _requests_mode():
+    """PR #4's flow answers only while the Admin's intake mode is REQUESTS (ED-34; the default is CLOSED)."""
+    open_requests()
+
 
 URL = "/api/accommodation/request"
 ADMIN_LIST = "/api/admin/accommodation/requests"
@@ -119,7 +127,8 @@ def test_an_admin_lists_filters_and_decides_and_the_participant_sees_the_note():
     listed = admin.get(ADMIN_LIST).json()
     assert listed["count"] == 2
     assert listed["results"][0]["participant"]["sap_id"] == "70011115555"
-    assert admin.get(ADMIN_LIST, data={"gender": "MALE"}).json()["count"] == 1
+    # review M-2: there is no gender filter; an unknown parameter is ignored, never a way to read a gender
+    assert admin.get(ADMIN_LIST, data={"gender": "MALE"}).json()["count"] == 2
     assert admin.get(ADMIN_LIST, data={"room_type": "NON_AC"}).json()["count"] == 1
     assert admin.get(ADMIN_LIST, data={"q": "70011116666"}).json()["count"] == 1
     assert admin.get(ADMIN_LIST, data={"status": "NOPE"}).status_code == 400
@@ -144,7 +153,7 @@ def test_an_admin_lists_filters_and_decides_and_the_participant_sees_the_note():
 
 def test_a_decision_needs_a_known_status_and_an_existing_request():
     admin = signed_in(account(role=Role.ADMIN))
-    assert patch(admin, 999999, {"status": "APPROVED"}).status_code == 404
+    assert patch(admin, 999999, {"status": "APPROVED", "note": "Checked."}).status_code == 404
     put(signed_in(account(sap="70011117777")), body())
     pk = HostelRequest.objects.get().pk
     refused = patch(admin, pk, {"status": "MAYBE"})

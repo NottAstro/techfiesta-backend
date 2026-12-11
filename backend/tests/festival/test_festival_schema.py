@@ -62,6 +62,9 @@ TB54_CURRENT = {
     # Deliberate change (4.5 plan section 12.2, PY-18): festival.0007's column default; TB54_INITIAL is
     # unchanged.
     "payment_pending_timeout_minutes": 30,
+    # Deliberate change (4.13a plan section 13.3, AC-16): festival.0008's column defaults.
+    "accommodation_submissions_per_account": 10,
+    "accommodation_submission_window_minutes": 60,
 }
 SEED_REASON = "Initial values (TB-54, approved 2026-12-06)"
 SEED_AUDIT_ID = uuid.uuid5(uuid.NAMESPACE_URL, "urn:techfiesta:migration:festival.0001:settings-seed:audit")

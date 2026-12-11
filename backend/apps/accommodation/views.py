@@ -14,7 +14,8 @@ Admin (MANAGE_ACCOMMODATION):
 from __future__ import annotations
 
 import re
-from datetime import date
+import unicodedata
+from datetime import date, timedelta
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -30,7 +31,7 @@ from apps.core.errors import ApiError, ErrorCode
 from apps.core.pagination import EnvelopePageNumberPagination
 from apps.core.responses import ok
 
-from .models import Arrival, Food, Gender, HostelRequest, RequestStatus, RoomType, Travel
+from .models import Arrival, Food, Gender, HostelRequest, RequestStatus, RoomType, Settings, Travel
 
 CanRequest = requires(Capability.REQUEST_ACCOMMODATION, "Only a participant can request a hostel room.")
 CanManage = requires(Capability.MANAGE_ACCOMMODATION, "Only an Admin manages hostel requests.")
@@ -53,6 +54,39 @@ CHOICES = {
     "travel_mode": Travel,
     "food": Food,
 }
+
+
+# --- Fixes to Jay Naik's PR #4 code, made on the integration branch (docs/phase-4/ACCOMMODATION-INTEGRATION-
+# PR4.md section 2.6; no other behaviour changes): (1) NUL-safe text and search inputs (TD-42), (2) the dates
+# stay inside the festival period when one is set, (3) an Admin decision states its reason (SD-93 pattern),
+# and
+# the intake-mode switch (ED-34): this flow answers only while `intake_mode` is REQUESTS.
+
+
+def _has_control(value: str) -> bool:
+    return any(unicodedata.category(ch).startswith("C") and ch not in "\n\t" for ch in value)
+
+
+def require_requests_mode() -> None:
+    if Settings.objects.values_list("intake_mode", flat=True).get(pk=1) != "REQUESTS":
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            "Hostel requests are not open.",
+            status=409,
+            errors={"accommodation": "Hostel requests are not open.", "closed_reason": "NOT_OPEN"},
+        )
+
+
+def _within_festival(check_in: date, check_out: date, errors: dict[str, str]) -> None:
+    """The stay lies inside the festival period, with a day either side for travel, once it is set."""
+    from apps.festival.models import PlatformSettings
+
+    festival = PlatformSettings.objects.only("festival_start_date", "festival_end_date").get()
+    start, end = festival.festival_start_date, festival.festival_end_date
+    if start and check_in < start - timedelta(days=1):
+        errors["check_in"] = "Check-in cannot be earlier than the day before the festival starts."
+    if end and check_out > end + timedelta(days=1):
+        errors["check_out"] = "Check-out cannot be later than the day after the festival ends."
 
 
 def _invalid(errors: dict[str, str]) -> ApiError:
@@ -85,6 +119,9 @@ def clean(data, account) -> dict:
             errors[field] = "Must be text."
             continue
         value = value.strip()
+        if _has_control(value):
+            errors[field] = "Must not contain control characters."
+            continue
         if field in REQUIRED_TEXT and not value:
             errors[field] = "This is required."
         elif len(value) > limit:
@@ -98,12 +135,16 @@ def clean(data, account) -> dict:
     out["emergency_phone"] = phone
     check_in = _date(data.get("check_in"), "check_in", errors)
     check_out = _date(data.get("check_out"), "check_out", errors)
+    if check_in and check_in < timezone.localdate():
+        errors["check_in"] = "Check-in cannot be in the past."  # security review L-1
     if check_in and check_out:
         nights = (check_out - check_in).days
         if nights < 1:
             errors["check_out"] = "Check-out has to be after check-in."
         elif nights > MAX_NIGHTS:
             errors["check_out"] = f"At most {MAX_NIGHTS} nights."
+        else:
+            _within_festival(check_in, check_out, errors)
     out["check_in"], out["check_out"] = check_in, check_out
     if errors:
         raise _invalid(errors)
@@ -137,9 +178,20 @@ def own_payload(row: HostelRequest | None) -> dict | None:
     }
 
 
+# Hardening of Jay Naik's PR #4 hostel list (owner audit requirement, CADO-05): the Admin list and a decision
+# answer carry none of the sensitive fields; only the per-record, audited `StaffWelfareView` serves them.
+SENSITIVE = ("gender", "medical", "accessibility", "emergency_name", "emergency_relation", "emergency_phone")
+
+
+def sensitive_payload(row: HostelRequest) -> dict:
+    return {name: getattr(row, name) for name in SENSITIVE}
+
+
 def staff_payload(row: HostelRequest) -> dict:
     a = row.account
     body = own_payload(row)
+    for name in SENSITIVE:
+        body.pop(name)
     body["participant"] = {
         "id": a.pk,
         "unique_user_id": a.unique_user_id,
@@ -163,10 +215,12 @@ class MyRequestView(APIView):
     permission_classes = [IsAuthenticated, CanRequest]
 
     def get(self, request):
+        require_requests_mode()
         row = HostelRequest.objects.filter(account=request.user).first()
         return ok({"request": own_payload(row)})
 
     def put(self, request):
+        require_requests_mode()
         fields = clean(request.data, request.user)
         with transaction.atomic():
             row = HostelRequest.objects.select_for_update().filter(account=request.user).first()
@@ -193,6 +247,7 @@ class MyRequestView(APIView):
         return ok({"request": own_payload(row)}, status=201 if created else 200)
 
     def delete(self, request):
+        require_requests_mode()
         with transaction.atomic():
             row = HostelRequest.objects.select_for_update().filter(account=request.user).first()
             if row is None:
@@ -213,7 +268,8 @@ class MyRequestView(APIView):
 def _filtered(params):
     rows = HostelRequest.objects.select_related("account", "account__campus", "decided_by")
     problems: dict[str, str] = {}
-    for field, choices in (("status", RequestStatus), ("gender", Gender), ("room_type", RoomType)):
+    # Security review M-2: there is no `gender` filter (a filtered list would reveal each row's gender).
+    for field, choices in (("status", RequestStatus), ("room_type", RoomType)):
         value = params.get(field, "")
         if value:
             if value not in choices.values:
@@ -223,6 +279,13 @@ def _filtered(params):
     if problems:
         raise ApiError(ErrorCode.VALIDATION_FAILED, "The filter is invalid.", status=400, errors=problems)
     q = params.get("q", "").strip()[:100]
+    if _has_control(q):
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            "The filter is invalid.",
+            status=400,
+            errors={"q": "Must not contain control characters."},
+        )
     if q:
         rows = rows.filter(
             Q(account__full_name__icontains=q)
@@ -241,6 +304,42 @@ class StaffListView(APIView):
         paginator = EnvelopePageNumberPagination()
         page = paginator.paginate_queryset(_filtered(request.query_params), request, view=self)
         return paginator.get_paginated_response([staff_payload(r) for r in page])
+
+
+class StaffWelfareView(APIView):
+    """`POST /api/admin/accommodation/requests/<id>/welfare {purpose, note}`: one request's gender, medical,
+    accessibility and emergency-contact text. A POST so the reason stays out of access logs; the purpose is
+    required; `Cache-Control: no-store`; audited with ids, the purpose and the note, never a value."""
+
+    permission_classes = [IsAuthenticated, CanManage]
+
+    def post(self, request, pk: int):
+        from . import validation, welfare
+        from .limits import LookupLimiter
+
+        data = validation.body_of(request, frozenset({"purpose", "note"}))
+        purpose = validation.purpose(data.get("purpose"))
+        note = validation.note(data.get("note"))
+        LookupLimiter().reserve(
+            request.user.pk
+        )  # review H-2: the same per-Admin bucket as every welfare read
+        with transaction.atomic():
+            row = HostelRequest.objects.select_related("account").filter(pk=pk).first()
+            if row is None:
+                raise ApiError(ErrorCode.NOT_FOUND, "That hostel request no longer exists.", status=404)
+            entry = audit.record(
+                AuditAction.ACCOMMODATION_WELFARE_VIEWED,
+                actor=request.user,
+                participant=row.account,
+                target=("hostel_request", str(row.pk)),
+                correlation_id=audit.new_correlation_id(),
+                source_address=audit.client_address(request),
+                metadata={"accounts": [row.account_id], "purpose": purpose},  # the note is kept apart (M-4)
+            )
+            welfare.keep_note(entry, note)
+            response = ok({"request": {"id": row.pk, **sensitive_payload(row)}})
+        response["Cache-Control"] = "no-store"
+        return response
 
 
 class StaffSummaryView(APIView):
@@ -270,8 +369,10 @@ class StaffDecisionView(APIView):
         errors = {}
         if new not in RequestStatus.values:
             errors["status"] = f"Choose one of: {', '.join(RequestStatus.values)}."
-        if not isinstance(note, str) or len(note.strip()) > 500:
-            errors["note"] = "At most 500 characters of text."
+        if not isinstance(note, str) or len(note.strip()) > 500 or _has_control(note):
+            errors["note"] = "At most 500 characters of text, no control characters."
+        elif not note.strip():
+            errors["note"] = "A reason is required for a decision."
         if errors:
             raise _invalid(errors)
         with transaction.atomic():
