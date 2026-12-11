@@ -5,21 +5,31 @@ ref); no other role sees any of it; personal data is limited to the name and the
 
 from __future__ import annotations
 
+import uuid
+from datetime import timedelta
+
 import pytest
 from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from apps.accounts.models import Role
+from apps.accounts.models import Account, AccountState, Role, SecurityState
 from apps.events.models import EventStaffAssignment, StaffKind
-from apps.registrations.models import Registration
+from apps.registrations.models import (
+    CapacityReservation,
+    OrderLineItem,
+    OrderStateChange,
+    Registration,
+    RegistrationOrder,
+)
 from tests.registrations.helpers import (
     checkout,
     client_for,
     make_account,
     make_event,
     make_participant,
+    refs_new_registration,
     refused,
     send,
     set_confirmed,
@@ -167,15 +177,116 @@ def test_personal_data_is_limited_to_name_and_unique_user_id(world):
 
 
 @pytest.mark.srs("FR-RBAC-6", scope="infrastructure")
-def test_the_detail_carries_the_order_history_and_payment_but_not_other_events(world):
+def test_the_detail_carries_the_order_history_and_state(world):
     body = world["coord"].get(f"/api/admin/registrations/{world['reg_ada'].ref}").json()["registration"]
     assert body["state"] == "CONFIRMED" and body["event"]["slug"] == world["mine"].slug
     assert body["order"]["state"] == "PAID" and [h["to"] for h in body["order"]["state_history"]] == ["PAID"]
     assert body["order"]["payment"] is None and body["fee_amount"] == 10000
-    text = str(body)
-    assert (
-        world["other"].slug not in text and "line_items" not in body["order"] and "total_amount" not in text
+
+
+def _shared_order(world):
+    """One order holding a registration in `mine` AND one in `other` (a two-event checkout), for Ada."""
+    now = timezone.now()
+    ada, mine, other = make_participant(), world["mine"], world["other"]
+    order = RegistrationOrder.objects.create(
+        ref="OR-SHARED01".replace("0", "A")[:11],
+        payer=ada,
+        state="PAID",
+        total_amount=mine.fee_amount + other.fee_amount,
+        reservation_expires_at=now + timedelta(hours=1),
+        created_at=now - timedelta(minutes=5),
+        paid_at=now,
+        settings_version_id=1,
+        request_key=f"seed-{uuid.uuid4().hex[:16]}",
+        request_hash="0" * 64,
+        correlation_id=uuid.uuid4(),
     )
+    made = []
+    for position, event in enumerate((mine, other)):
+        reservation = CapacityReservation.objects.create(
+            event=event, order=order, state="CONVERTED", places=1,
+            expires_at=order.reservation_expires_at, created_at=order.created_at, resolved_at=now,
+        )  # fmt: skip
+        registration = Registration.objects.create(
+            ref=refs_new_registration(), event=event, participant=ada, order=order,
+            capacity_reservation=reservation, state="CONFIRMED", is_paid=True, paid_at=now,
+            event_config_version=event.config_version,
+        )  # fmt: skip
+        OrderLineItem.objects.create(
+            order=order, event=event, registration=registration, position=position,
+            fee_amount=event.fee_amount, participation_mode=event.participation_mode,
+            event_config_version=event.config_version,
+        )  # fmt: skip
+        made.append(registration)
+    OrderStateChange.objects.create(
+        order=order, from_state=None, to_state="PAID", cause="PAYMENT_SUCCEEDED",
+        actor_type="SYSTEM", correlation_id=uuid.uuid4(),
+    )  # fmt: skip
+    return made
+
+
+@pytest.mark.srs("FR-RBAC-6", scope="infrastructure")
+def test_a_two_event_order_shows_a_coordinator_nothing_of_the_other_event(world):
+    """Mutation caught: serialising the whole order (its line items, total or the other event)."""
+    other = world["other"]
+    other.title, other.fee_amount = "Hidden Zebra Showcase", 73131
+    other.save(update_fields=["title", "fee_amount"])
+    mine_reg, _ = _shared_order(world)
+    listing = world["coord"].get(_list(world["mine"]))
+    detail = world["coord"].get(f"/api/admin/registrations/{mine_reg.ref}")
+    assert detail.status_code == 200 and listing.status_code == 200
+    for response in (listing, detail):
+        text = response.content.decode()
+        for leaked in (other.slug, other.title, other.ref, "73131", "total_amount", "line_items", "73,131"):
+            assert leaked not in text, leaked
+    assert detail.json()["registration"]["fee_amount"] == world["mine"].fee_amount
+
+
+@pytest.mark.srs("FR-RBAC-6", scope="infrastructure")
+def test_searching_a_participant_registered_elsewhere_shows_only_this_events_row(world):
+    body = world["coord"].get(_list(world["mine"]) + "?q=lovelace").json()
+    assert body["count"] == 1 and body["results"][0]["registration_id"] == world["reg_ada"].ref
+    assert world["other"].slug not in str(body) and world["reg_other"].ref not in str(body)
+
+
+@pytest.mark.srs("FR-RBAC-6", scope="infrastructure")
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"state": AccountState.SUSPENDED},
+        {"security_state": SecurityState.MUST_CHANGE_PASSWORD},
+        {"role": Role.VOLUNTEER},  # the assignment row stays live; the role no longer equals its kind
+    ],
+    ids=["suspended", "restricted", "role-changed"],
+)
+def test_a_coordinator_whose_standing_changed_sees_nothing(world, change):
+    account = EventStaffAssignment.objects.get(event=world["mine"]).account
+    Account.objects.filter(pk=account.pk).update(**change)
+    assert EventStaffAssignment.objects.filter(event=world["mine"], removed_at__isnull=True).exists()
+    for url in (_list(world["mine"]), f"/api/admin/registrations/{world['reg_ada'].ref}"):
+        assert world["coord"].get(url).status_code in (401, 403)
+
+
+@pytest.mark.srs("FR-RBAC-6", scope="infrastructure")
+def test_the_detail_shows_only_the_payment_ref_and_state(world, monkeypatch):
+    class _View:
+        ref, state = "PY-ABCD2345", "SUCCESS"
+        amount_paise, raw_payload, signature, gateway_order_id = 10000, "RAW", "SIG", "GW-SECRET"
+
+    monkeypatch.setattr("apps.registrations.payable.open_payment", lambda order: _View())
+    body = world["coord"].get(f"/api/admin/registrations/{world['reg_ada'].ref}")
+    assert body.json()["registration"]["order"]["payment"] == {
+        "payment_id": "PY-ABCD2345",
+        "state": "SUCCESS",
+    }
+    for leaked in ("RAW", "SIG", "GW-SECRET", "amount_paise"):
+        assert leaked not in body.content.decode()
+
+
+def test_a_huge_event_id_is_a_404_not_a_500(world):
+    for client in (world["admin"], world["coord"]):
+        response = client.get("/api/admin/events/99999999999999999999/registrations")
+        assert response.status_code in (403, 404) and response.status_code != 500
 
 
 def test_reads_write_nothing_and_use_one_snapshot(world):
