@@ -21,6 +21,15 @@ def event_has_registrations(event: RegisterableEvent) -> bool:
     )
 
 
+def participant_is_registered(event_id: int, participant_id: int) -> bool:
+    """FR-PRD-14: the participant holds a live registration (any state but CANCELLED or VOID) in the event."""
+    return (
+        Registration.objects.filter(event_id=event_id, participant_id=participant_id)
+        .exclude(state__in=INACTIVE_REGISTRATION_STATES)
+        .exists()
+    )
+
+
 def orders_of(payer_id: int):
     return RegistrationOrder.objects.filter(payer_id=payer_id).order_by("-created_at", "-id")
 

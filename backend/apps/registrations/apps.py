@@ -21,5 +21,9 @@ class RegistrationsConfig(AppConfig):
         register_append_only("registrations_orderpayment")
         # CK-18 (E-14): structural fields freeze once an active registration exists.
         guards.register_registrations_check(selectors.event_has_registrations)
+        # FR-PRD-14 (4.10 review L-3): a participant registered for an event may not stake on its markets.
+        from apps.predictions import eligibility
+
+        eligibility.register_checker(selectors.participant_is_registered)
         # S-1: the `REGISTRATION_ORDER` payable (the payments core never imports this app).
         payable.register()
