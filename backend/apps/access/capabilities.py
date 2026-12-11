@@ -68,6 +68,11 @@ class Capability(StrEnum):
     # own. A Coin Manager has neither (AT-PRD-13).
     MANAGE_PREDICTIONS = "MANAGE_PREDICTIONS"
     PLACE_PREDICTIONS = "PLACE_PREDICTIONS"
+    # Slice 4.7b1 (AN-17; SRS §2.4 "Publish announcements: Admin Y, every other role -"; ED-35, ED-C16). Only
+    # an Admin manages announcements; a participant reads the dashboard feed and sets the announcement email
+    # preference. No named permission confers either (FR-RBAC-3a).
+    MANAGE_ANNOUNCEMENTS = "MANAGE_ANNOUNCEMENTS"
+    MANAGE_OWN_NOTIFICATIONS = "MANAGE_OWN_NOTIFICATIONS"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -107,6 +112,9 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     # Slice 4.10 (PR-18). No named permission confers either (FR-RBAC-3a).
     Capability.MANAGE_PREDICTIONS: _ADMIN,
     Capability.PLACE_PREDICTIONS: frozenset({Role.PARTICIPANT}),
+    # Slice 4.7b1 (AN-17).
+    Capability.MANAGE_ANNOUNCEMENTS: _ADMIN,
+    Capability.MANAGE_OWN_NOTIFICATIONS: frozenset({Role.PARTICIPANT}),
 }
 
 

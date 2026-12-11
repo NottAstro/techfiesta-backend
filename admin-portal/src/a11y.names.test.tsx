@@ -183,7 +183,8 @@ describe('signed-in pages', () => {
     // Slice 4.6a1: + the unpaid registration hold, 33 -> 34.
     // Slice 4.13a: the two accommodation limits join the settings controls, 34 -> 36.
     // Slice 4.11a1a: the two top-up initiation limits, 36 -> 38.
-    expect(document.querySelectorAll(CONTROLS).length).toBe(38)
+    // Slice 4.7b1: + the announcement email rate, 38 -> 39.
+    expect(document.querySelectorAll(CONTROLS).length).toBe(39)
   })
 
   it('the scan-or-enter demo', async () => {

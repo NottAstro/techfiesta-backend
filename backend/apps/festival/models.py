@@ -68,6 +68,10 @@ SETTING_FIELDS: tuple[str, ...] = (
     # festival.0010_topup_settings (renumbered at integration, CADO-02).
     "topup_initiations_per_participant",
     "topup_initiation_window_minutes",
+    # 4.7b1 AN-9 (FR-CNT-11): announcement emails queued per minute, 1 to 100 (the sweep sends at most 100 per
+    # minute); festival.0011_announcement_settings (renumbered at
+    # integration).
+    "announcement_emails_per_minute",
 )
 MIN_REGISTRATION_HOLD_MINUTES = 5
 MAX_REGISTRATION_HOLD_MINUTES = 1440  # one day
@@ -120,6 +124,8 @@ INFO_TEXT_FIELDS: tuple[str, ...] = (
 )
 MIN_PAYMENT_TIMEOUT = 5  # 4.5 PY-18: minutes; also the CHECK `festival_ps_payment_timeout_range`
 MAX_PAYMENT_TIMEOUT = 1440
+MIN_ANNOUNCEMENT_RATE = 1  # 4.7b1 AN-9: also the CHECK `festival_ps_announcement_rate_range`
+MAX_ANNOUNCEMENT_RATE = 100
 MAX_FESTIVAL_DAYS = 31  # DP-4: a technical guard (TD-14 precedent), also the CHECK `festival_ps_span_cap`
 
 
@@ -190,6 +196,11 @@ class PlatformSettings(models.Model):
     # 4.11a TU-15: top-up initiations per participant over one window; defaults 10 per 60 minutes (TB-54).
     topup_initiations_per_participant = models.IntegerField(db_default=10)
     topup_initiation_window_minutes = models.IntegerField(db_default=60)
+    # 4.7b1 AN-9 (FR-CNT-11 "rate-controlled"): announcement emails queued per minute. 100 is the ceiling
+    # because
+    # the retry sweep sends at most 100 due rows per run; 60 leaves room for transactional retries. Technical,
+    # not institutional. The range 1 to 100 is the CHECK `festival_ps_announcement_rate_range`.
+    announcement_emails_per_minute = models.IntegerField(db_default=60)
     # 4.4a LG-13 (FR-TOP-17, 19b, 20): the instant after which participant coin spending closes; null = none.
     coin_expiry_at = models.DateTimeField(null=True, blank=True)
     # 4.4b AJ-15 (SD-114 (3), FR-CFG-12): a Coin Manager adjustment of more than this many coins (strictly,
@@ -336,6 +347,13 @@ class PlatformSettings(models.Model):
                     )
                 ),
                 name="festival_ps_topup_amounts",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    announcement_emails_per_minute__gte=MIN_ANNOUNCEMENT_RATE,
+                    announcement_emails_per_minute__lte=MAX_ANNOUNCEMENT_RATE,
+                ),
+                name="festival_ps_announcement_rate_range",
             ),
             models.CheckConstraint(
                 condition=Q(

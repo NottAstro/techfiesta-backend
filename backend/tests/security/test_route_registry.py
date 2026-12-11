@@ -151,6 +151,16 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-predictions-market-close": frozenset({"POST"}),
     "admin-predictions-market-settle": frozenset({"POST"}),
     "admin-predictions-market-void": frozenset({"POST"}),
+    # Deliberate change (4.7b1 plan 8, 13.4): +7 names (8 name-method pairs). One is public (GET only: the
+    # active announcements); the dashboard feed and the preferences are participant routes; four are Admin
+    # routes (MANAGE_ANNOUNCEMENTS). 97 -> 104 entries.
+    "public-announcements": frozenset({"GET"}),
+    "dashboard-announcements": frozenset({"GET"}),
+    "notification-preferences": frozenset({"GET", "PUT"}),
+    "admin-announcements": frozenset({"GET", "POST"}),
+    "admin-announcement": frozenset({"GET", "PATCH"}),
+    "admin-announcement-unpublish": frozenset({"POST"}),
+    "admin-announcement-deliveries": frozenset({"GET"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),
@@ -235,6 +245,8 @@ PUBLIC_VIEWS = frozenset(
         "public-events",
         "public-event",
         "public-schedule",
+        # Deliberate change (4.7b1 plan 8): the active announcements (SRS 15.3), GET only.
+        "public-announcements",
         # Deliberate change (4.5 plan section 12.2): the gateway webhook (SRS 15.4.2) has no session and is
         # not
         # public content: it is verified by signature, so the resolver sees it as reachable and answers 400.

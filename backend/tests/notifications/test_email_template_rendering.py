@@ -143,6 +143,18 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             "Coins cannot be converted back into money.\n"
             "Redemption is subject to availability: items may run out of stock.\n"
         )
+    if key == "announcement":  # 4.7b1 AN-11: new in 4.7b1 (no Phase 2 text); the built-in wording, read back
+        from apps.content.models import AnnouncementDispatch
+
+        dispatch = AnnouncementDispatch.objects.get(correlation_id=row.correlation_id)
+        label = {"INFO": "Notice", "IMPORTANT": "Important", "URGENT": "Urgent"}[dispatch.severity]
+        festival = settings_row.festival_name or "the festival"
+        return f"{label}: {dispatch.title}", (
+            f"{greeting}\n\n{dispatch.title}\n\n{dispatch.body}\n\n"
+            f"This is an announcement from {festival}. You can turn off announcement emails in your account "
+            "preferences. Emails about your account, sign-in codes, registrations and payments are always "
+            "sent.\n"
+        )
     assert key == "password_changed", f"add the Phase 2 reference for {key}"
     when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
     return "Techfiesta '26: your password was changed", (

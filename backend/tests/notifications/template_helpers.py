@@ -118,6 +118,19 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
         row = queue(target, template)
         credited_topup_with_email(target, row)
         return target, row
+    if template == Template.ANNOUNCEMENT:  # 4.7b1: a live announcement, its dispatch and one queued email
+        from tests.content.announcement_helpers import make_announcement, make_dispatch
+
+        dispatch = make_dispatch(make_announcement(title="Venue change", email=True))
+        target = person(name=name)
+        with transaction.atomic():
+            row = queue_email(
+                template,
+                account=target,
+                trigger="test.template",
+                correlation_id=dispatch.correlation_id,
+            )
+        return target, row
     target = person(name=name)  # external_approved, password_changed
     return target, queue(target, template)
 

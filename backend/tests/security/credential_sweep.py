@@ -402,6 +402,23 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     # format-checked reference or a fixed vocabulary (CHECK constraints): none is free text.
     "topups.TopUp": {"ref": FIXED, "state": FIXED, "close_reason": FIXED},
     "topups.TopUpPayment": {"target_type": FIXED},
+    # 4.7b1 (deliberate addition, plan 12): announcements and their one dispatch. The reference, severity,
+    # audience and state are fixed vocabulary or format-checked values; the Admin's title, body and unpublish
+    # reason are free text (the dispatch's snapshot copies title and body).
+    "content.Announcement": {
+        "ref": FIXED,
+        "title": FREE,
+        "body": FREE,
+        "severity": FIXED,
+        "unpublish_reason": FREE,
+    },
+    "content.AnnouncementDispatch": {
+        "title": FREE,
+        "body": FREE,
+        "severity": FIXED,
+        "audience": FIXED,
+        "state": FIXED,
+    },
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".
 # 4.4a (plan §12.2): so does "ledger".

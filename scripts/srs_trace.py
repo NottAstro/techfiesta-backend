@@ -624,19 +624,14 @@ HELD_PARTIAL: dict[str, str] = {
         "rejection, top-up confirmed with terms); the other 12 triggers arrive with their slices (AT-CNT-05 is "
         "4.6b's). Released when every row of FR_CNT_13_TRIGGERS names a registered template."
     ),
-    "FR-CNT-1": (
-        "4.2a CS-22 (TD-24), reworded by 4.2b EF-16: sponsors, speakers, the FAQ, the festival information, "
-        "the event feed and the schedule are served read-only from the system of record; only announcements "
-        "(slice 4.7b) are not yet, so the requirement is not fully evidenced."
-    ),
-    "FR-CNT-2": (
-        "4.2a CS-22 (TD-24), reworded by 4.2b EF-16: the boundary is proven for the content built so far "
-        "(festival information, sponsors, speakers, FAQ, the event feed and the schedule); only announcements "
-        "(slice 4.7b) must still be added to the same boundary test."
+    "FR-CNT-8": (
+        "4.7b1 (plan section 1): the public list, the dashboard feed and the platform-wide email to every "
+        "ACTIVE participant are proven; email for an event-scoped announcement (FR-CNT-9) is slice 4.7b2 and "
+        "is refused until then. Released when 4.7b2 proves it."
     ),
     "FR-API-10": (
         "4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the "
-        "schedule included, is cacheable with strong ETags and 304s; announcements (slice 4.7b) must join it, "
+        "schedule included, is cacheable with strong ETags and 304s; announcements joined it in 4.7b1, "
         "and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6)."
     ),
     "FR-LDG-8": (

@@ -153,6 +153,16 @@ class AuditAction(StrEnum):
     TOPUPS_INITIATED = "topups.initiated"
     TOPUPS_CREDITED = "topups.credited"
     TOPUPS_CLOSED = "topups.closed"
+    # Announcements (FR-AUD-1 "Content: announcement publication"; 4.7b1 plan section 10). Metadata is ids,
+    # enums and counts only: never a title, a body or an address (SD-88).
+    ANNOUNCEMENT_CREATED = "content.announcement_created"
+    ANNOUNCEMENT_PUBLISHED = "content.announcement_published"
+    ANNOUNCEMENT_CHANGED = "content.announcement_changed"
+    ANNOUNCEMENT_UNPUBLISHED = "content.announcement_unpublished"  # a reason is required
+    ANNOUNCEMENT_EMAIL_STARTED = "content.announcement_email_started"
+    ANNOUNCEMENT_EMAIL_QUEUED = "content.announcement_email_queued"
+    ANNOUNCEMENT_EMAIL_CANCELLED = "content.announcement_email_cancelled"
+    NOTIFICATION_PREFERENCE_CHANGED = "notifications.preference_changed"  # a participant's own (AN-15)
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -197,5 +207,6 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         # 4.5 (OQ-P1 (a)): an Admin applying a missed capture states why.
         AuditAction.PAYMENT_RECONCILIATION_APPLIED,
         AuditAction.PREDICTIONS_MARKET_VOIDED,  # 4.10 FR-PRD-7: the reason a market was voided
+        AuditAction.ANNOUNCEMENT_UNPUBLISHED,  # 4.7b1 FR-CNT-10: the reason an announcement was withdrawn
     }
 )

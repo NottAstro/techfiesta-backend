@@ -42,6 +42,7 @@ class Template(StrEnum):
     ACCOMMODATION_PAID = "accommodation_paid"  # 4.13a: payment received, awaiting review
     EMAIL_CHANGED = "email_changed"  # OD-42 (ED-02): the security notice to the OLD address
     TOPUP_CONFIRMED = "topup_confirmed"  # FR-TOP-12 (4.11a TU-17); spec registered by `apps.topups.emails`
+    ANNOUNCEMENT = "announcement"  # 4.7b1 AN-11 (FR-CNT-8, FR-CNT-13): registered by the content app
 
 
 class Kind(StrEnum):
@@ -69,6 +70,9 @@ class Placeholder:
     # The value can show digits (a code, a count, a date): the digit rule treats it as a number that must not
     # touch other digits (4.7a implementation review, H M-1).
     numeric: bool = False
+    # 4.7b1 AN-12: the value keeps its line breaks (LF only, at most two blank lines in a row); every other
+    # control character still becomes a space. Body only: `register()` refuses it in a subject placeholder.
+    multiline: bool = False
 
 
 class RenderContext:
@@ -99,6 +103,10 @@ class TemplateSpec:
     providers: dict[str, Provider] = field(default_factory=dict)
     # ET-17: later slices add checks, each `(spec, subject, body) -> {field: message}`.
     extra_checks: tuple[Callable[[TemplateSpec, str, str], dict[str, str]], ...] = ()
+    # 4.7b1 AN-14: `current(row)` is called by `deliver()` inside its savepoint, with plain reads; False
+    # ends the
+    # row `FAILED` / `not-current` with no attempt used (the F1 path, generalised). None: always current.
+    current: Callable[[object], bool] | None = None
 
     def sample_values(self) -> dict[str, str]:
         return {p.name: p.sample() if callable(p.sample) else p.sample for p in self.placeholders}
@@ -244,6 +252,9 @@ def register(spec: TemplateSpec) -> TemplateSpec:
     """Add a template (each later slice registers its own, ET-1, ET-17). Keys are unique and stable."""
     if spec.key in REGISTRY:
         raise ValueError(f"Template {spec.key!r} is already registered.")
+    for placeholder in spec.placeholders:  # 4.7b1 AN-12: a subject is one line
+        if placeholder.multiline and placeholder.in_subject:
+            raise ValueError(f"Placeholder {placeholder.name!r} cannot be both multiline and in the subject.")
     REGISTRY[spec.key] = spec
     return spec
 
@@ -414,7 +425,7 @@ FR_CNT_13_TRIGGERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     ("Challenge assigned", ()),
     ("Challenge completion deadline approaching", ()),
-    ("Announcements marked for email", ()),
+    ("Announcements marked for email", (str(Template.ANNOUNCEMENT),)),  # 4.7b1: registered by `content`
     ("Winner notification on finalisation", ()),
 )
 
@@ -467,9 +478,10 @@ def render_selection(row, selection: Selection) -> Rendered:
     def value(name: str) -> str:
         return spec.providers[name](ctx)
 
+    multiline = frozenset(p.name for p in spec.placeholders if p.multiline)  # 4.7b1 AN-12: the body only
     return Rendered(
         rendering.substitute(selection.subject, value),
-        rendering.substitute(selection.body, value),
+        rendering.substitute(selection.body, value, multiline=multiline),
         selection.version,
     )
 

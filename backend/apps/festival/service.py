@@ -41,8 +41,10 @@ from . import days, registry
 from .models import (
     COIN_SETTING_FIELDS,
     FESTIVAL_SETTING_FIELDS,
+    MAX_ANNOUNCEMENT_RATE,
     MAX_PAYMENT_TIMEOUT,
     MAX_REGISTRATION_HOLD_MINUTES,
+    MIN_ANNOUNCEMENT_RATE,
     MIN_PAYMENT_TIMEOUT,
     MIN_REGISTRATION_HOLD_MINUTES,
     SETTING_FIELDS,
@@ -107,12 +109,15 @@ BOUNDS: dict[str, int] = {
     # 4.11a TU-15 (TD-14): the top-up initiation limit and its window.
     "topup_initiations_per_participant": MAX_COUNT,
     "topup_initiation_window_minutes": MAX_MINUTES,
+    # 4.7b1 AN-9 (TD-14): at most 100 a minute (the sweep's own ceiling; the lower bound is MINIMUMS = 1).
+    "announcement_emails_per_minute": MAX_ANNOUNCEMENT_RATE,
 }
-# A lower bound above zero, for the settings that have one (4.5 PY-18, 4.6a1 CK-13); every other setting only
-# needs > 0.
+# A lower bound above zero, for the settings that have one (4.5 PY-18, 4.6a1 CK-13, 4.7b1 AN-9); every other
+# setting only needs > 0.
 MINIMUMS: dict[str, int] = {
     "payment_pending_timeout_minutes": MIN_PAYMENT_TIMEOUT,
     "registration_hold_minutes": MIN_REGISTRATION_HOLD_MINUTES,
+    "announcement_emails_per_minute": MIN_ANNOUNCEMENT_RATE,
 }
 # Every setting is classified: test_config_bounds.py asserts set(BOUNDS) == set(SETTING_FIELDS).
 STAFF_TIMEOUT = "session_inactivity_staff_minutes"

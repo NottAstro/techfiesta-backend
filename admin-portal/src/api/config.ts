@@ -44,6 +44,8 @@ export const SETTING_KEYS = [
   // Slice 4.11a1a (TU-15, NFR-SEC-8; merged at integration): the top-up initiation limit and its window (31 -> 33).
   'topup_initiations_per_participant',
   'topup_initiation_window_minutes',
+  // Slice 4.7b1 (plan AN-9): announcement emails queued per minute, 1 to 100 (24 -> 25).
+  'announcement_emails_per_minute',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]

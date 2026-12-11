@@ -89,7 +89,8 @@ def test_each_new_setting_must_be_positive_in_the_database(field):
     hold = 29; 4.13a AC-16: + 2 accommodation limits = 31).
     Mutation caught: a constraint left at 19 columns."""
     # + 4.11a the two top-up initiation limits (31 -> 33; deliberate change, plan section 13.3)
-    assert set(NEW) <= _positive_columns() and len(_positive_columns()) == 33
+    # + 4.7b1 AN-9 announcement_emails_per_minute (33 -> 34)
+    assert set(NEW) <= _positive_columns() and len(_positive_columns()) == 34
     with pytest.raises(DatabaseError) as refused, transaction.atomic():
         with connection.cursor() as cursor:
             cursor.execute(f"UPDATE festival_platformsettings SET {field} = 0 WHERE id = 1")
@@ -114,6 +115,7 @@ def test_0003_runs_forward_and_back_twice_and_leaves_the_row_with_its_defaults()
             _migrate_to_latest()
             row = PlatformSettings.objects.get()
             # + 4.11a the two top-up initiation limits (31 -> 33; deliberate change, plan section 13.3)
-            assert {name: getattr(row, name) for name in NEW} == DEFAULTS and len(_positive_columns()) == 33
+            # + 4.7b1 AN-9 announcement_emails_per_minute (33 -> 34)
+            assert {name: getattr(row, name) for name in NEW} == DEFAULTS and len(_positive_columns()) == 34
     finally:
         _migrate_to_latest()
