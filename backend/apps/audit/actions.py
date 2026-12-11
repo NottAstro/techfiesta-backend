@@ -84,6 +84,15 @@ class AuditAction(StrEnum):
     REGISTRATION_CREATED = "registration.created"
     REGISTRATION_ORDER_EXPIRED = "registration.order_expired"
     REGISTRATION_VOIDED = "registration.voided"
+    # Teams and invitations (FR-AUD-1 "Registration: invitation, acceptance, rejection, roster change"; 4.6c1
+    # TM-22). Refs and counts only: never a SAP ID, a Unique User ID, a name or the team's free-text name.
+    REGISTRATION_TEAM_CREATED = "registration.team_created"
+    REGISTRATION_TEAM_MEMBER_INVITED = "registration.team_member_invited"
+    REGISTRATION_INVITATION_BOUND = "registration.invitation_bound"
+    REGISTRATION_INVITATION_ACCEPTED = "registration.invitation_accepted"
+    REGISTRATION_INVITATION_DECLINED = "registration.invitation_declined"
+    REGISTRATION_TEAM_MEMBER_REMOVED = "registration.team_member_removed"
+    REGISTRATION_TEAM_ENDED = "registration.team_ended"
     # Accommodation (FR-AUD-1 "Accommodation"; 4.13a plan section 10). Metadata is refs and counts only:
     # never a
     # person's gender, identity, name, email, mobile, college or stay dates (SD-88, FR-ACM-9).

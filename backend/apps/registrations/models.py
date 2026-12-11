@@ -4,6 +4,8 @@
   (CK-5); only 4.6a1's `checkout.py` and `expiry.py` create or advance it.
 * `CapacityReservation`: one place of one event for one order, live while ACTIVE and unexpired (CK-7).
 * `Registration`: one participant in one event, created PENDING_PAYMENT (FR-REG-4).
+* `Team` and `TeamMembership` (4.6c1, ED-07): the team of a TEAM line and its slots; a member's own
+  `Registration` row is created at acceptance and shares the leader's order.
 * `OrderLineItem` and `OrderStateChange` (TB-28): append-only by privilege and trigger (SD-14).
 
 Every CHECK that needs more than a column comparison, the guard triggers and the composite foreign keys are
@@ -112,12 +114,27 @@ class Registration(models.Model):
     voided_at = models.DateTimeField(null=True)
     void_reason = models.CharField(max_length=16, null=True)  # noqa: DJ001  (NULL = not void, a CHECK)
     event_config_version = models.IntegerField()
+    # 4.6c1 (TM-3, TM-13): the team of a team registration (NULL for a solo one; immutable). A leader's row
+    # carries the reservation; a member's row, created at acceptance, carries none. `held_reason` says why a
+    # PENDING_TEAM_CONFIRMATION row waits (ED-C19 (c): a confirmed team that drops below its minimum returns
+    # to that state, so CONFIRMED -> PENDING_TEAM_CONFIRMATION is an allowed edge); NULL in every other state.
+    team = models.ForeignKey(
+        "registrations.Team", null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    held_reason = models.CharField(max_length=24, null=True)  # noqa: DJ001  (NULL = not held, a CHECK)
+    # ED-C20 (4.6d handover): when the row last entered, or changed, its held reason (CP-3 stamps it when it
+    # defers with LOCK_SET_STALE), so the owner's answer to ED-C20 is one branch. NULL while not held.
+    held_at = models.DateTimeField(null=True)
     created_at = models.DateTimeField(db_default=Now())
     updated_at = models.DateTimeField(db_default=Now())
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["ref"], name="registrations_registration_ref_key"),
+            # 4.6c1 (0004): the composite-FK target of a membership slot's row (immutable columns only).
+            models.UniqueConstraint(
+                fields=["id", "participant", "event", "order"], name="registrations_registration_member_key"
+            ),
             models.UniqueConstraint(
                 fields=["capacity_reservation"], name="registrations_registration_reservation_key"
             ),
@@ -140,8 +157,114 @@ class Registration(models.Model):
         return self.ref
 
 
+class Team(models.Model):  # noqa: DJ008
+    """A team of one TEAM line of one order (slice 4.6c1; ED-07, TM-3). Created inside the checkout
+    transaction, with its leader (the order's payer), the leader's registration and the LEADER slot. Every
+    column is immutable (a trigger); there is no state column: the team's state is its leader registration's
+    (`selectors.team_state`). 4.6d adds `locked_at`."""
+
+    ref = models.CharField(max_length=11)  # TM-XXXXXXXX
+    event = models.ForeignKey(RegisterableEvent, on_delete=models.PROTECT, related_name="+", db_index=False)
+    order = models.ForeignKey(RegistrationOrder, on_delete=models.PROTECT, related_name="+", db_index=False)
+    leader = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+", db_index=False)
+    name = models.CharField(max_length=60)
+    participant_type = models.CharField(max_length=8)  # NMIMS or EXTERNAL, from the leader (FR-TEAM-33)
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="registrations_team_ref_key"),
+            models.UniqueConstraint(fields=["order", "event"], name="registrations_team_order_event_key"),
+            models.UniqueConstraint(  # the composite-FK target (0005)
+                fields=["id", "event", "order"], name="registrations_team_owner_key"
+            ),
+        ]
+        indexes = [models.Index(fields=["event", "id"], name="registrations_team_event_idx")]
+
+    def __str__(self) -> str:
+        return self.ref
+
+
+class TeamMembership(models.Model):  # noqa: DJ008
+    """One slot of a team (SRS section 16.2 TeamMember / Invitation; ED-07): the LEADER, or an invitation
+    that is INVITED, ACCEPTED, DECLINED, REMOVED or EXPIRED. A slot with `account` NULL holds a SAP ID for a
+    person with no ACTIVE account yet (`held_sap_id`); the key is bound at activation and purged at every
+    terminal state (a CHECK). Written only by a holder of the team's order lock."""
+
+    ref = models.CharField(max_length=11)  # IV-XXXXXXXX
+    team = models.ForeignKey(Team, on_delete=models.PROTECT, related_name="+", db_index=False)
+    event = models.ForeignKey(RegisterableEvent, on_delete=models.PROTECT, related_name="+", db_index=False)
+    order = models.ForeignKey(RegistrationOrder, on_delete=models.PROTECT, related_name="+", db_index=False)
+    role = models.CharField(max_length=6)
+    state = models.CharField(max_length=8)
+    account = models.ForeignKey(
+        Account, null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    held_sap_id = models.CharField(max_length=12, null=True)  # noqa: DJ001  (NULL = no key held, a CHECK)
+    registration = models.ForeignKey(
+        Registration, null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    invited_by = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+", db_index=False)
+    invited_at = models.DateTimeField()
+    responded_at = models.DateTimeField(null=True)
+    bound_at = models.DateTimeField(null=True)
+    removed_by = models.ForeignKey(
+        Account, null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    removed_at = models.DateTimeField(null=True)
+    expired_at = models.DateTimeField(null=True)
+    expire_reason = models.CharField(max_length=16, null=True)  # noqa: DJ001  (NULL = not expired, a CHECK)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="registrations_membership_ref_key"),
+            # FR-DATA-3, MEMBER_ALREADY_ON_TEAM: a person is on at most one team of an event while ACCEPTED.
+            models.UniqueConstraint(
+                fields=["account", "event"],
+                condition=Q(state="ACCEPTED"),
+                name="registrations_membership_one_per_event",
+            ),
+            models.UniqueConstraint(
+                fields=["team", "account"],
+                condition=Q(state__in=["INVITED", "ACCEPTED"], account__isnull=False),
+                name="registrations_membership_once_per_team",
+            ),
+            models.UniqueConstraint(
+                fields=["team", "held_sap_id"],
+                condition=Q(held_sap_id__isnull=False),
+                name="registrations_membership_held_once",
+            ),
+            models.UniqueConstraint(
+                fields=["team"], condition=Q(role="LEADER"), name="registrations_membership_one_leader"
+            ),
+            # Partial: setting it at acceptance is a non-key update (the 4.4b M-1 lesson).
+            models.UniqueConstraint(
+                fields=["registration"],
+                condition=Q(registration__isnull=False),
+                name="registrations_membership_registration_key",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["account", "invited_at", "id"],
+                condition=Q(account__isnull=False),
+                name="registrations_member_acct_idx",
+            ),
+            models.Index(
+                fields=["held_sap_id"],
+                condition=Q(held_sap_id__isnull=False),
+                name="registrations_member_held_idx",
+            ),
+            models.Index(fields=["team", "id"], name="registrations_member_team_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return self.ref
+
+
 class OrderLineItem(models.Model):  # noqa: DJ008
-    """Append-only. `registration` is the payer's own (a solo line item; teams join with 4.6c)."""
+    """Append-only. `registration` is the payer's own (the leader's, for a TEAM line); `team` is set at
+    INSERT and never updated (4.6c1, FR-PAY-3d)."""
 
     order = models.ForeignKey(RegistrationOrder, on_delete=models.PROTECT, related_name="+", db_index=False)
     event = models.ForeignKey(RegisterableEvent, on_delete=models.PROTECT, related_name="+", db_index=False)
@@ -150,6 +273,7 @@ class OrderLineItem(models.Model):  # noqa: DJ008
     fee_amount = models.BigIntegerField()
     participation_mode = models.CharField(max_length=4)
     event_config_version = models.IntegerField()
+    team = models.ForeignKey(Team, null=True, on_delete=models.PROTECT, related_name="+", db_index=False)
     created_at = models.DateTimeField(db_default=Now())
 
     class Meta:

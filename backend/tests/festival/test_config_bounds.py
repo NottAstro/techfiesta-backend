@@ -67,6 +67,10 @@ def test_every_setting_has_a_bound_and_the_units_are_as_decided():
             assert bound == 1_440
         elif field == "accommodation_submissions_per_account":
             assert bound == 1_000  # Deliberate change (4.13a AC-16)
+        elif field == "team_lookups_per_account":
+            assert bound == 1_000  # Deliberate change (4.6c1 TM-9): the CHECK says 5 to 1,000
+        elif field == "team_lookup_window_minutes":
+            assert bound == 1_440  # Deliberate change (4.6c1 TM-9): one day at most; the floor is 1
         elif field.endswith("_minutes"):
             assert bound == 525_600
         elif field.endswith("_hours"):

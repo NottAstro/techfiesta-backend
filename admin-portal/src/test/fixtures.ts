@@ -58,6 +58,8 @@ export function fakeConfig(overrides: Record<string, number | string | null> = {
     redemption_limit_window_minutes: 10,
     accommodation_submissions_per_account: 10,
     accommodation_submission_window_minutes: 60,
+    team_lookups_per_account: 100,
+    team_lookup_window_minutes: 15,
     payment_pending_timeout_minutes: 30,
     registration_hold_minutes: 20,
     coin_expiry_at: null as string | null,

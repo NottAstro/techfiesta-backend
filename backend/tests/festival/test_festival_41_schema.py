@@ -43,8 +43,8 @@ def test_s_1_the_positive_check_covers_exactly_the_integer_settings():
     # Deliberate change (4.2a plan §12.1, CS-9): 19 + 3 public-read limits;
     # (4.4a plan §12.2, LG-13): + 1 = 23;
     # (4.12a plan §13.2, RD-15): + 4 redemption limits = 27; (4.5 plan section 12.2, PY-18): + 1 = 28;
-    # (4.6a1 plan §14.3, CK-13): + 1 = 29; (4.13a AC-16): + 2 = 31
-    assert len(SETTING_FIELDS) == 31
+    # (4.6a1 plan §14.3, CK-13): + 1 = 29; (4.13a AC-16): + 2 = 31; (4.6c1 TM-9): + 2 = 33
+    assert len(SETTING_FIELDS) == 33
     assert not re.search(r"festival_|provisional|social|contact", definition)
 
 

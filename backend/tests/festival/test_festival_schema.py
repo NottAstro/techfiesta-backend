@@ -65,6 +65,9 @@ TB54_CURRENT = {
     # Deliberate change (4.13a plan section 13.3, AC-16): festival.0008's column defaults.
     "accommodation_submissions_per_account": 10,
     "accommodation_submission_window_minutes": 60,
+    # Deliberate change (4.6c1 plan 13.4, TM-9): festival.0010's column defaults.
+    "team_lookups_per_account": 100,
+    "team_lookup_window_minutes": 15,
 }
 SEED_REASON = "Initial values (TB-54, approved 2026-12-06)"
 SEED_AUDIT_ID = uuid.uuid5(uuid.NAMESPACE_URL, "urn:techfiesta:migration:festival.0001:settings-seed:audit")

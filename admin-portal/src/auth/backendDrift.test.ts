@@ -68,7 +68,8 @@ describe('SETTING_KEYS drift (festival/models.py)', () => {
     // Slice 4.5: + payment_pending_timeout_minutes, 27 -> 28 (plan PY-18).
     // Slice 4.6a1: + registration_hold_minutes, 28 -> 29 (plan CK-13).
     // Slice 4.13a (plan AC-16): + accommodation_submissions_per_account, accommodation_submission_window_minutes, 29 -> 31.
-    expect(backend.length).toBe(31)
+    // Slice 4.6c1 (plan TM-9): + team_lookups_per_account, team_lookup_window_minutes, 31 -> 33.
+    expect(backend.length).toBe(33)
     expect([...SETTING_KEYS]).toEqual(backend)
   })
 

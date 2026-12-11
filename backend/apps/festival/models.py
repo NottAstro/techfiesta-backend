@@ -56,6 +56,9 @@ SETTING_FIELDS: tuple[str, ...] = (
     # 4.13a AC-16 (NFR-SEC-8, SD-40): the accommodation submission limit, per account; festival.0009.
     "accommodation_submissions_per_account",
     "accommodation_submission_window_minutes",
+    # 4.6c1 TM-9 (NFR-SEC-10, SD-40): the team-member lookup budget per account, one window; festival.0010.
+    "team_lookups_per_account",
+    "team_lookup_window_minutes",
     # 4.12a RD-15 (NFR-SEC-8, SD-40): the redemption rate limits, one shared window; festival.0006.
     "redemption_scans_per_participant",
     "redemption_starts_per_participant",
@@ -65,6 +68,10 @@ SETTING_FIELDS: tuple[str, ...] = (
     # festival.0007 (renumbered at integration after 4.12a's 0006).
     "payment_pending_timeout_minutes",
 )
+MIN_TEAM_LOOKUPS = 5  # 4.6c1 TM-9 (festival_ps_team_lookup_range)
+MAX_TEAM_LOOKUPS = 1000
+MIN_TEAM_LOOKUP_WINDOW = 1
+MAX_TEAM_LOOKUP_WINDOW = 1440  # one day
 MIN_REGISTRATION_HOLD_MINUTES = 5
 MAX_REGISTRATION_HOLD_MINUTES = 1440  # one day
 
@@ -162,6 +169,9 @@ class PlatformSettings(models.Model):
     # 4.13a AC-16: submissions per account over one window (10 per 60 minutes).
     accommodation_submissions_per_account = models.IntegerField(db_default=10)
     accommodation_submission_window_minutes = models.IntegerField(db_default=60)
+    # 4.6c1 TM-9: distinct team-member keys one participant may resolve per window (100 per 15 minutes).
+    team_lookups_per_account = models.IntegerField(db_default=100)
+    team_lookup_window_minutes = models.IntegerField(db_default=15)
     # 4.12a RD-15: scans and starts per participant, code misses per stall, over one window (10 minutes).
     redemption_scans_per_participant = models.IntegerField(db_default=60)
     redemption_starts_per_participant = models.IntegerField(db_default=20)
@@ -264,6 +274,15 @@ class PlatformSettings(models.Model):
                     manual_adjustment_approval_threshold__lte=MAX_ADJUSTMENT_THRESHOLD,
                 ),
                 name="festival_ps_adjust_threshold_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    team_lookups_per_account__gte=MIN_TEAM_LOOKUPS,
+                    team_lookups_per_account__lte=MAX_TEAM_LOOKUPS,
+                    team_lookup_window_minutes__gte=MIN_TEAM_LOOKUP_WINDOW,
+                    team_lookup_window_minutes__lte=MAX_TEAM_LOOKUP_WINDOW,
+                ),
+                name="festival_ps_team_lookup_range",
             ),
             models.CheckConstraint(
                 condition=Q(

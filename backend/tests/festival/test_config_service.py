@@ -79,6 +79,9 @@ TB54 = {  # the seeded version-1 values (festival.0001)
     # Deliberate change (4.13a plan section 13.3, AC-16): festival.0008's column defaults.
     "accommodation_submissions_per_account": 10,
     "accommodation_submission_window_minutes": 60,
+    # Deliberate change (4.6c1 plan 13.4, TM-9): festival.0010's column defaults.
+    "team_lookups_per_account": 100,
+    "team_lookup_window_minutes": 15,
 }
 # 4.1 S-2: the keys a snapshot gains beyond the 19 integers, at their defaults (nothing configured yet).
 DEFAULT_FESTIVAL_SNAPSHOT = {
@@ -148,7 +151,8 @@ def test_current_settings_returns_the_single_versioned_row_with_the_tb54_values(
     # Deliberate change (4.12a plan §13.2, RD-15): 23 -> 27, the four redemption limits join the integers.
     # Deliberate change (4.5 plan section 12.2, PY-18): + the payment pending timeout, 27 -> 28.
     # Deliberate change (4.6a1 CK-13 + 1; 4.13a AC-16 + 2): 28 -> 31.
-    assert len(SETTING_FIELDS) == 31
+    # Deliberate change (4.6c1 TM-9): + team_lookups_per_account, team_lookup_window_minutes = 33.
+    assert len(SETTING_FIELDS) == 33
 
 
 def test_current_settings_reads_the_database_every_time():
