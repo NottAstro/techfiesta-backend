@@ -1,0 +1,213 @@
+# Engineering decision register (delegated authority, from 11 December 2026)
+
+**Why this file exists.** On 11 December 2026 the owner delegated decision authority to the engineering team:
+- **Category A** (technical) and **Category B** (ambiguous requirement, conservative default) are decided by the team and implemented without waiting.
+- **Category C** (institutional, legal, financial or policy) stays with the owner. Even then the team recommends an option and builds whatever can be configured or isolated.
+
+**Status labels used here.**
+- **OWNER-APPROVED:** an existing owner decision (`SD-nn` in `docs/OPEN_DECISIONS.md`). Never relabelled.
+- **TEAM DECISION:** Category A, final.
+- **AI-RECOMMENDED — PENDING OWNER REVIEW:** Category B, implemented as the default and open to the owner's or Dean's change without blocking work.
+- **ESCALATED:** Category C, the owner's; only the affected function waits.
+
+**Process.** For every open item, two agents evaluated the alternatives independently: architecture and feasibility, and security and data integrity. The coordinator compared them and decided; no item was debated twice. Historical records in `docs/OPEN_DECISIONS.md` are preserved. This register adds `ED-nn` entries and points back to the original IDs.
+
+## Part 1. The blockers named in the takeover directive (audited against the repository, 11 December)
+
+| Decision | Current status | Blocked tasks | Resolution | Class | Implementation | Verification |
+|---|---|---|---|---|---|---|
+| **OD-33** permission revocation and open sessions | **Resolved** (OWNER-APPROVED, SD-101 (1), 9 Dec) | was Task 11 | Revoking a permission ends the holder's sessions; granting or expiry does not (NFR-SEC-2 over FR-RBAC-16; errata note OD-24) | B → owner-ratified | Completed (Task 11) | `tests/access/test_revocation_sessions.py` (AT-RBAC-10 probe; a refused revocation ends no session) |
+| **OD-34** permission catalogue (B-21) | **Resolved** (OWNER-APPROVED, SD-101 (2)) | was Task 11 | `PROCTOR`, `SIDEQUEST_MANAGE`, `SIDEQUEST_REVIEW` grantable; `EVENT_MANAGE` implicit; an Event Coordinator grants PROCTOR to Volunteers only; no self-grant | B → owner-ratified | Completed (Task 11) | `tests/access/test_access_schema.py::test_the_catalogue_has_four_permissions_and_three_are_grantable`; `tests/access/test_grants.py` |
+| **OD-35** temporary password over a pending setup link | **Resolved** (OWNER-APPROVED, SD-101 (3)) | was Task 10 | A temporary password supersedes a pending setup link (errata note vs FR-RBAC-14d) | B → owner-ratified | Completed | `tests/accounts/test_owner_rulings_cpz.py` |
+| **OD-36** reset OTP queued around a suspension | **Resolved** (committee C-10, accepted with CP-Z, SD-101) | was Task 10 | Fixed in code: the reset request re-checks eligibility under the account row lock before queueing | A | Completed | `tests/accounts/test_password_reset.py` (AT-ACC-31); `tests/accounts/test_staff_account_lifecycle.py::test_a_setup_link_reset_token_and_otp_issued_before_suspension_never_work_again` |
+| **OD-37** pending accounts' allowlist | **Open → decided here as ED-01** | Phase 2 polish (signed-in `PENDING_OTP` cannot verify or resend; signed-in `REJECTED` cannot reapply) | See Part 2 | B | See Part 2 | See Part 2 |
+| **OD-40** reapplication password guesses | **Resolved** (committee C-12, accepted with CP-Z) | was Task 8 follow-up | Reapplication password failures share the per-account login limit and are audited (C-12a: also for an ACTIVE account's taken email) | A | Completed | `tests/accounts/test_reapplication_limits.py`; `tests/accounts/test_limiter_reservation.py` |
+| **OD-41** activation and the account's other sessions | **Resolved** (TD-18) | — | Activation (NMIMS OTP verification, external approval) ends the account's other sessions | A | Completed | `tests/accounts/test_phase2_fix_batch.py` (OD-41 section) |
+| **OD-42** no notice to the old address on an email change | **Open → decided here as ED-02** | Phase 2 polish (security, medium) | See Part 2 | B | See Part 2 | See Part 2 |
+| **Tasks 12 and 13 CP-0** (OD-38 P-1..P-10, OD-39 P-1..P-8) | **Resolved** (committee C-13, C-14, C-16; owner SD-101 (4), (6), (7), (8)) | were Tasks 12 and 13 | As recorded in `docs/phase-2/TASK-12-IMPLEMENTATION-PLAN.md` and `TASK-13-IMPLEMENTATION-PLAN.md` | — | Completed (Phase 2 signed off at CP-Z, SD-101) | `tests/accounts/test_profile*.py`; `tests/audit/test_audit_read*.py`; `tests/accounts/test_owner_rulings_cpz.py` |
+| **SD-70 to SD-87** (Task 10 D-1..D-11; F1–F3; Milestone A SD-81..SD-87) | **Accepted** (owner, Task 10 CP-0 on 8 Dec; Milestone A and B accepted with the CP-Z sign-off, SD-101) | — | As recorded | — | Completed (Task 10, Phase 2) | Phase 2 close: main 1910, race 67, walk 34/34 (`docs/phase-2/PHASE-2-CLOSE-REPORT.md`, acceptance package §19); the suites have stayed green since (latest: main 4483, race 188, walk 107, 10 Dec) |
+
+## Part 2. Decisions made under delegated authority (11 December 2026)
+
+*Entries ED-01 and ED-02 and the later-slice items are being filled from the two independent evaluations. Each entry gives the question, the decision, the alternatives, the rationale, the security notes, what it unblocks, the implementation and the test evidence.*
+
+### ED-01 — Signed-in pending accounts may verify, resend or reapply (OD-37)
+- **Question.** The SD-26 allowlist for signed-in pending accounts omits `auth-otp-verify`, `auth-otp-resend` and `auth-signup-external`. A signed-in `PENDING_OTP` account therefore cannot verify or resend its own code, and a signed-in `REJECTED` applicant cannot reapply.
+- **Decision.** Per-state extras; the shared SD-26 set is unchanged:
+  - `PENDING_OTP` gains verify and resend.
+  - `REJECTED` gains external signup (reapplication).
+  - Each call is **bound to the session's own account email**. A mismatch gets the state's 403 before any limiter, service, audit or file write, and the answer does not depend on whether the other email exists.
+  - A successful signed-in signup verification **ends the calling session**, so the client signs in again (I-11).
+  - A signed-in, not-ACTIVE caller sending a profile-change purpose is refused before the code check, so the signup code is not burned (TD-07).
+  - `PENDING_APPROVAL` gains nothing; `auth-login` is on no list (FR-RBAC-14p).
+- **Alternatives considered.**
+  - (a) Status quo: no risk, but real friction; the fork already signs pending sessions out to work around it.
+  - (b) Add the routes to the shared set. This exposes them to `PENDING_APPROVAL` and `REJECTED` and enables the cross-purpose burn.
+  - (c) Per-state without email binding. A pending session could then act on another account's email, and the session survives activation.
+- **Rationale.** Both evaluations agreed on per-state with binding. The security review's conditions (rotate or end the session on verify) are met.
+- **Security.** No new reach for restricted security states, CSRF still required (I-3), reapplication still needs the password (C-12 counting kept), row-lock re-checks unchanged.
+- **Class A (security implementation)**, recorded for owner visibility because it amends SD-26's literal list. **AI-RECOMMENDED — PENDING OWNER REVIEW.**
+- **Unblocks:** Phase 2 polish; Team A's pending-account flows.
+- **Implementation:** branch `wip/phase2-security-polish`.
+- **Evidence:** recorded at integration.
+
+### ED-02 — A security notice to the old address when an email change is confirmed (OD-42)
+- **Question.** No notice reaches the old address when a participant's email change is confirmed. A hijacked session plus the password could move the email and then reset the password silently.
+- **Decision.** At confirmation, inside the transaction, queue one plain **security notice** (`email_changed`, kind SECURITY) to the old address. It contains:
+  - the time of the change;
+  - no new address and no part of it;
+  - no link, no code and no name;
+  - "contact the organisers immediately" if it was not you.
+
+  Nothing is sent on a refused, expired or superseded code, or on a SAP ID change. The notice is not a credential template, so later cancellations do not withdraw it.
+- **Alternatives considered.**
+  - (a) No notice. Takeovers stay silent.
+  - (b) A notice showing a masked new address. It leaks part of the attacker's or user's address, and the template rules refuse domains anyway.
+  - (c) An "undo" link. That is a second recovery credential and a phishing template.
+- **Rationale.** FR-TEAM-15h's purpose (tell the owner of a security-relevant change), applied to the analogous change. FR-CNT-13 is a minimum list.
+- **Security.** Closes the silent-takeover gap. Residual risk: no self-service way to restore the original email. An Admin can suspend the account (SD-80); restoring an address after identity checks is an institutional policy (Category C, below).
+- **Privacy.** The old address stays in `EmailLog` until the SD-91 purge (new retention, stated here).
+- **Class B: AI-RECOMMENDED — PENDING OWNER REVIEW.**
+- **Unblocks:** Phase 2 polish.
+- **Implementation:** branch `wip/phase2-security-polish`.
+- **Evidence:** recorded at integration.
+
+### ED-06 — Cap on waiting redemptions per participant (4.12 RD-16; 4.12a review M-6)
+- **Question.** How many PENDING (reserved, not yet collected) redemptions may one participant hold at once? FR-RDM-12 lists no such refusal.
+- **Decision:** at most **5**. A sixth start is refused with 409 `errors.item`. The cap is one named constant.
+- **Alternatives considered.**
+  - (b) No cap. One QR photo plus a large balance could then reserve a stall's whole stock for the 10-minute hold window, repeatedly.
+  - (c) A per-stall cap. More complex, and it does not bound cross-stall hoarding.
+- **Rationale.** It is the conservative default against stock hoarding. A real participant rarely has more than one or two collections waiting.
+- **Security.** It bounds abuse from a leaked or photographed stall QR (plan K-6) together with the scan and start rate limits.
+- **Class B: AI-RECOMMENDED — PENDING OWNER REVIEW.** The owner may change the number, or remove the cap.
+- **Unblocks** 4.12a.
+- **Implementation:** 4.12a.
+- **Evidence:** recorded in the 4.12a slice record.
+
+### ED-03 — Registration opening while a prerequisite event is unannounced (4.6a OQ-1; 4.2b K-3)
+- **Question.** May an event open registration while one of its prerequisite events is not yet announced (not live)?
+- **Decision: (a) no.** Opening is refused while any prerequisite is unannounced; the Admin announces the prerequisite first.
+- **Alternatives considered.**
+  - (b) Allow opening, so the prerequisite cannot be satisfied until announced. The unsatisfiable rule is then shown to participants.
+  - (c) Allow opening and drop the prerequisite silently. Rejected: it changes the configured rule.
+- **Rationale.** No participant can meet an invisible prerequisite, so (b) produces refusals that cannot be explained. (a) keeps FR-REG eligibility truthful at the moment registration opens.
+- **Security.** None beyond no information leak about hidden events: the refusal names the field, not the hidden event.
+- **Class B: AI-RECOMMENDED — PENDING OWNER REVIEW.**
+- **Unblocks** 4.6a1.
+- **Implementation:** 4.6a1 (`wip/4.6a1-checkout`).
+- **Evidence:** recorded at integration.
+
+### ED-04 — A prerequisite chosen in the same checkout (4.6a OQ-2)
+- **Question.** If a participant puts both the prerequisite event and the dependent event into one checkout, does the prerequisite count?
+- **Decision: (a) no.** A prerequisite counts only as a *confirmed* registration that existed before this checkout.
+- **Alternatives considered.** (b) Count it within the same order, which needs an all-or-nothing confirmation chain and complicates expiry and partial failure.
+- **Rationale.** FR-REG prerequisites mean "registered for", and 4.3 defined them as confirmed (SD-106 E-8). (a) also keeps checkout validation single-pass and the expiry logic simple.
+- **Class B: AI-RECOMMENDED — PENDING OWNER REVIEW.**
+- **Unblocks** 4.6a1.
+- **Implementation:** 4.6a1.
+- **Evidence:** recorded at integration.
+
+### ED-05 — Re-reserving the last place after an unpaid expiry (new 4.6a OQ-3, hoarding)
+- **Question.** One account could hold the last place indefinitely by resubmitting each time its unpaid order lapses; N accounts could hold N places. Should there be a cooldown?
+- **Decision: (a) no cooldown** (a cooldown would be a new business rule). Team controls instead:
+  - a per-account submission limit (AttemptLimiter, 429 with `Retry-After`, fails closed);
+  - a `registrations_verify` report counting repeated unpaid expiries per payer, so staff can act.
+- **Alternatives considered.** (b) A cooldown on re-reserving the same event after an unpaid expiry. That is a business rule, recorded for the owner if abuse appears.
+- **Rationale.** It is conservative: it changes no SRS behaviour, it bounds automation, and it makes abuse visible.
+- **Security.** Limits are fail-closed per SD-40.
+- **Class B: AI-RECOMMENDED — PENDING OWNER REVIEW.**
+- **Unblocks** 4.6a1.
+- **Implementation:** 4.6a1.
+- **Evidence:** recorded at integration.
+
+### ED-07 to ED-20 — Later-slice decisions (decided 11 December; implemented when each slice is built)
+
+Both evaluations agreed on direction for every row below. Where they differed, the stricter or more literal option was taken, and the "Rationale" cell says so. **Implementation for all rows: not started** (the slices have no adopted plan yet). Each slice's CP-0 plan cites the ED id. **Test evidence** is the "Must-have tests" each plan inherits from the security evaluation.
+
+| ED | Original | Decision | Alternatives considered | Rationale | Security / integrity | Unblocks | Class | Status |
+|---|---|---|---|---|---|---|---|---|
+| ED-07 | OD-13 team registration rows; slots held for keys with no account | **One row per member** (TB-43). The leader's row carries the line item and the reservation; member rows are created on acceptance, share the order, and each has its own QR and coin share. **Capacity counts teams** (leader rows) under the event lock. **A held slot** is an `Invitation(account NULL, held_sap_id)` (SAP ID only, since a Unique User ID exists only after activation) with a CHECK that exactly one of the two is set. It is bound inside the activation transaction and **never auto-accepted** (FR-TEAM-24). Held slots ≤ team maximum − members; held keys are purged at roster lock or VOID; the leader sees name and state only (FR-TEAM-25) | One row per team (no per-member QR or credits); members counted against capacity | FR-REG-16/17/24/26; §16.2 `qr_token`, `base_coins_awarded`; both evaluators agreed | Partial unique (event, account) over live registrations; acceptance re-checked under lock; lookup rate limits stop squatting with a victim's SAP ID | 4.6c → 4.6d → 4.6f → 4.14 | A (rows) / B (held slots) | AI-RECOMMENDED — PENDING OWNER REVIEW (departs from the §6.5 "Account found, ACTIVE" diagram; OD-24 errata) |
+| ED-08 | OD-27 Event Coordinator roster powers | **Read-only.** A scoped Coordinator reads rosters, invitation states and the FR-TEAM-45 at-risk report, with minimal fields (name, Unique User ID, state; no email or mobile, as TD-40). No roster writes | Roster edits | FR-TEAM-35/42; SD-103 O-2 precedent; both agreed | Prevents adding friends past capacity or voiding rival teams | 4.6c | B | AI-RECOMMENDED — PENDING OWNER REVIEW (narrows §2.2.4) |
+| ED-09 | O-6 roster intervention after lock | **Admin only, reason, audited, emailed.** May remove a non-leader member (refused below the minimum: cancel the team under FR-REG-35 instead); may transfer leadership to an accepted member (FR-TEAM-38); may cancel the whole team. **No additions after lock in v1.** Refused from RESULTS_PENDING on. A removed member's registration gets FR-REG-36 steps 1–6 (Base Coins reversed, shortfall recorded, QR invalidated, notified) | Full edits including additions (the security evaluation's variant allowed replacements with consent) | The narrower set is safer; additions bring consent and eligibility questions | Lock order event → registrations → ledger; capacity unchanged | 4.6d | B | AI-RECOMMENDED — PENDING OWNER REVIEW (narrows FR-TEAM-42) |
+| ED-10 | O-7 event cancellation | **Columns** `cancelled_at`/`cancelled_by`/`cancel_reason` (the 4.3 E-15 archive precedent; the 8 lifecycle states unchanged). Admin only, reason, typed confirmation, dry-run counts. Allowed from PUBLISHED up to LIVE. A **terminal marker** blocks reopening and new orders. Each active registration is cancelled under FR-REG-36 in **its own transaction** (resumable); open orders voided; open markets voided. **No refund path is built** (FR-REG-34; refunds are ED-C3) | A ninth lifecycle state | Both agreed on mechanics; columns keep the state machine intact | Reversal key per registration; resume after a crash with no double reversal; reopening refused | 4.6d | B (mechanics) / C (refunds) | AI-RECOMMENDED — PENDING OWNER REVIEW (FR-ANL-20 and AT-ANL-09 read as "SETTLED or cancelled": OD-24 errata) |
+| ED-11 | O-8 what moves an event to SETTLED | **An explicit Admin `settle`, with a reason** (SD-103 O-3, SD-106 (6)), in one transaction under the event lock. Refused while any of these remain: unresolved prediction markets (SD-120 C3); incomplete winner rewards; a CONFIRMED or CHECKED_IN registration lacking its Base Coin entry; active holds linked to the event; pending adjustment requests; open flags; an FR-CFG-17 item. After SETTLED, event-linked postings are refused unless an Admin reverts it with a reason | Automatic or timer-based | Already decided in substance (SD-103, SD-106, SD-120); only the blocker set is chosen here | No SETTLED with coins still moving | 4.6f | A | TEAM DECISION |
+| ED-12 | OD-08 the expiry sweep and held coins | The sweep expires **balance − active holds** only. Each later release, stake return or bonus from a hold placed before the sweep triggers a **linked EXPIRY** of min(amount, available), keyed `EXPIRY:after:<entry>`. Staff corrections are not re-expired (SD-114 (2)) | Expire the whole balance (breaks FR-LDG-10 under OD-05 (a)); never sweep afterwards (hold laundering) | Security's linked-expiry design is auditable and prevents parking coins in holds to escape expiry | Runs under the ledger lock; `ledger_verify` checks exactly one linked EXPIRY per such release; balance never negative | 4.11b | B | AI-RECOMMENDED — PENDING OWNER REVIEW |
+| ED-13 | OD-09 two forfeit cases that cannot occur as written | **(a) Add a withdraw transition:** a participant may withdraw from ACCEPTED, PAYMENT_PENDING or COMPLETION_PENDING to `REJECTED` (final, FR-CHL-17). The fee is kept and `rejected_after_accept` is set, under the assignment row lock, refused once completion is submitted. "Missed acceptance deadline" means ASSIGNED → EXPIRED, with tests asserting no fee entry and no refund | (b) No transition, and amend AT-CHL-08d (the security evaluation preferred this) | Keeps FR-CHL-10 and AT-CHL-08d word for word (A-68: forfeit on every failure path). The race the security evaluation raised is closed by the row lock and the state guard | No refund entry type exists anywhere | 4.9 | B | AI-RECOMMENDED — PENDING OWNER REVIEW (adds an edge to the §8.6 diagram: OD-24 errata) |
+| ED-14 | OD-10 challenge deadlines | **Offsets on the definition** (acceptance and completion, from assignment); **absolute deadlines and a terms snapshot on the assignment** (FR-CHL-11c, FR-CHL-13), computed with database time and clamped to the festival end. Below a minimum window (`challenge_min_window_minutes`, initial 60, Admin-editable as TB-54) nothing is assigned and the reward is still paid (FR-CHL-11e). Deadlines are immutable once assigned | Absolute fields on the definition | Settled in substance by FR-CHL-11c–e and the §4.5 offsets row (C-13) | Accept and complete check the deadline under the assignment lock | 4.9 | A | TEAM DECISION |
+| ED-15 | OD-16 human review of SideQuest attempts | **Every APPROVED attempt has a recorded reviewer action**; imports never yield APPROVED. A clean import waits as SUBMITTED; `REVIEW_REQUIRED` is UNDER_REVIEW with `review_reason` set to the failed check; hard failures go to REJECTED. **Exception, per the SRS:** Mystery `IN_SYSTEM` attempts auto-approve (FR-SQ-55b/c). Bulk approval only for clean rows, audited per attempt. CHECK: APPROVED implies a reviewer, except IN_SYSTEM | Clean imports auto-approve | FR-CHL-11a/b, A-72, AT-CHL-19; §7.8.1 defines SUBMITTED as awaiting review | A forged or imported file cannot mint rewards; key `QUEST_REWARD:attempt:<id>` | 4.8a–c, 4.9 | B | AI-RECOMMENDED — PENDING OWNER REVIEW (departs from §7.8.1's "validation passed → APPROVED" edge) |
+| ED-16 | OD-17 import identity | **Both identities must resolve to the same account**, and that account must be checked in for the session. A handle and session with no checked-in match → REJECTED (FR-SQ-31). A disagreement → UNDER_REVIEW `IDENTITY_MISMATCH`, never auto-approved or auto-rejected (FR-SQ-38). Handles are case-insensitively unique and set by staff; an unmatched handle uses the manual bind (FR-SQ-35d) | Handle wins; Unique User ID wins | FR-SQ-30, 31 and 35b together; both agreed | Unique handle index; duplicate-submission key | 4.8b | B | AI-RECOMMENDED — PENDING OWNER REVIEW |
+| ED-17 | OD-20 "first SideQuest" | **Either quest type counts**, Mystery included (FR-SQ-57). The first-completion reward goes to the first APPROVED attempt of either type (key `FIRST:<participant>`, once per festival). The daily challenge is triggered only by the first passing attempt of the day **approved by a human** (IN_SYSTEM auto-approvals never trigger it); key `<participant>:<festival day>` | Typing Quest only | FR-SQ-57; FR-CHL-11a literal | Unique keys make concurrent approvals pay once and assign once | 4.8c, 4.9 | B | AI-RECOMMENDED — PENDING OWNER REVIEW |
+| ED-18 | OD-26 Proctor powers | **A Proctor may set FLAGGED or UNDER_REVIEW with a reason** and may recommend disqualification (`recommended_outcome=DISQUALIFY`). Only a `SIDEQUEST_REVIEW` holder or an Admin sets DISQUALIFIED (FR-SQ-42). Disqualifying after REWARDED means a linked REVERSAL through the 4.4b approvals | The Proctor disqualifies directly | A Volunteer-level grant must not remove rewards (FR-SQ-43); both agreed | Proctor DISQUALIFIED → 403; a flagged attempt is never rewarded | 4.8c | B | AI-RECOMMENDED — PENDING OWNER REVIEW (narrows §2.3) |
+| ED-19 | OD-19 accommodation gaps (except the late capture, ED-C2) | (1) Setting `accommodation_review_required`, default **off** (PAID → CONFIRMED on the webhook, FR-ACM-15); an Admin may reject from PAID or CONFIRMED (FR-ACM-16). (2) A new terminal `EXPIRED` state for a lapsed provisional hold; the hold is released exactly once. (3) "Uploaded ID" = the external signup document, visible to Admin only; NMIMS applicants have none | Review on by default; using REJECTED for a lapse | Follows FR-ACM-15 literally; REJECTED would misstate an Admin decision | The gateway order expires before the hold; no refund path at all (FR-ACM-19a) | 4.13 | B | AI-RECOMMENDED — PENDING OWNER REVIEW (adds a state and a setting: OD-24 errata). Note: the SD-92 90-day deletion may remove the document before a late review |
+| ED-20 | 4.6a OQ-1 and OQ-2, extensions | ED-03 extended: while an event is REGISTRATION_OPEN or later, adding a non-public prerequisite is refused, and archiving or hiding an event that is a prerequisite of such an event is refused (G8 locks; a hidden title never appears in a response). ED-04 extended: the prerequisite's CONFIRMED registration is held FOR SHARE at submission; a later cancellation does not cascade automatically | — | Both evaluators; FR-CFG-9 "a confirmed registration" | Archive-versus-open and concurrent-cancel races closed | 4.6a1 (in progress) | B | AI-RECOMMENDED — PENDING OWNER REVIEW; sent to the 4.6a1 engineer |
+
+## Part 3. Category C: owner decisions (escalated; only the affected function waits)
+
+| ID | Decision needed | Recommendation | Consequence if left open | Configurable or isolated build |
+|---|---|---|---|---|
+| ED-C1 (O-9) | Backup expiry period; personal data inside append-only audit rows (SD-94 items) | Backup expiry = the provider's point-in-time-recovery window, documented. Keep `source_address` as security data, with no audit redaction path (TB-49 stays). `personal_data_retention_days` must be set before any purge. The pre-purge export goes to private storage and is deleted after 30 days | 4.15b cannot purge | The purge refuses while the retention setting is unset |
+| ED-C2 (OD-19 late capture) | A late accommodation capture: FR-ACM-18 forbids refunds "inside and outside the system", but SD-120 B3 sends late captures to refunds outside the system | Decide which rule wins for accommodation. Interim: listed for Admin follow-up, never auto-confirmed | Money taken with no place | Listed only |
+| ED-C3 (O-7 refunds) | Refunds when the organisers cancel an event (FR-REG-34 says no refunds) | A legal and consumer-protection call. Build no refund path until decided | Participants of a cancelled paid event | Cancellation mechanics (ED-10) built without refunds |
+| ED-C4 (after OD-42) | How an Admin restores an account's email after a takeover (identity checks) | Institutional identity-verification policy, then an Admin-only, audited restore route | Recovery after a takeover is manual and outside the system | Suspension already ends sessions and revokes credentials (SD-80) |
+| ED-C5 (OD-15) | Gender option values for accommodation | The hostel office's list | Accommodation cannot open | An Admin-maintained `GenderOption` list; opening refuses while it is empty |
+| ED-C6 (OD-06) | What a "campaign or coin group" is for scoped expiry | If it means a set of participants: Admin-only cohorts defined by stored attributes (participant type, campus), never named lists; reason and dry run required | AT-TOP-11f stays Partial | Global expiry policy only (no groups) until decided |
+| ED-C7 (OD-21) | The SideQuest typing platform | Choose before the festival and supply a real export for a dry run (§18.3) | The importer is tested only on synthetic files | A vendor-neutral importer around the FR-SQ-30 fields |
+| ED-C8 (OD-02, OD-03, OD-04, OD-22) | Production email provider, file storage, domain layout and hosting (procurement) | OD-02: a transactional provider with DKIM, SPF and DMARC; check outbound SMTP blocking. OD-03: an encrypted block volume. OD-04: one institution-owned domain, with a CORS allow-list and the CSRF cookie domain. OD-22: a Droplet with managed PostgreSQL 17, the TB-50 roles tested | Go-live (Phase 7) | All are environment settings |
+| ED-C9 (OD-24) | Issuing the SRS v1.5 errata | The owner issues it after Phase 4 closes. Candidates: OD-30, OD-33, OD-35, REDEMPTION_RETURN, 4.5 OQ-P3, AT-PRD-12, and the departures flagged above (ED-07, ED-08, ED-09, ED-10, ED-13, ED-15, ED-18, ED-19) | Documentation drift | — |
+
+### ED-21 to ED-26 — Readings adopted from the 4.6b1 and 4.11a1 plans (11 December)
+
+| ED | Original | Decision | Alternatives | Rationale | Class | Status |
+|---|---|---|---|---|---|---|
+| ED-21 | 4.6b B-1: a payer suspended between checkout and capture | The order becomes PAID; each registration stays PENDING_TEAM_CONFIRMATION with no coins and no QR until re-evaluated after reinstatement (the 4.6c sweep owns the exit) | Confirm anyway; refund | §6.1 "SUSPENDED: cannot register, earn or spend" (SRS L1385); §5.3; the reviewer found it sound and SRS-compatible | B | AI-RECOMMENDED — PENDING OWNER REVIEW |
+| ED-22 | 4.6b B-2: the payment timeout lapses before the reservation hold | The order becomes FAILED (cannot happen at the default settings) | Keep the order AWAITING under its FR-REG-13 hold | Both are SRS-compatible (§5.2a "gateway reported…"; FR-PAY-11 "remain unconfirmed"); (a) is the simpler terminal state. The rationale is reworded per the review | B | AI-RECOMMENDED — PENDING OWNER REVIEW |
+| ED-23 | 4.11a B-1: coins per rupee | A whole number of coins per ₹1 | Fractional rates with a rounding rule | Narrows the Admin's range rather than invent a rounding rule | B | AI-RECOMMENDED — PENDING OWNER REVIEW |
+| ED-24 | 4.11a B-2: top-up amounts | Whole rupees | Paise amounts | Simplest exact arithmetic | B | AI-RECOMMENDED — PENDING OWNER REVIEW |
+| ED-25 | 4.11a B-3: sales after the coin cut-off | No top-ups are sold once spending has closed | Sell unspendable coins | Refuses to sell coins that would be worthless | B | AI-RECOMMENDED — PENDING OWNER REVIEW |
+| ED-26 | 4.11a B-5: the disclosure wording | The four disclosure statements render the SRS text, versioned in code; the request echoes the terms version | Admin-editable wording | Renders the SRS's own text | A | TEAM DECISION |
+
+Dropped: 4.11a B-6 (at most 3 unpaid top-ups). It is an unlisted refusal, and the per-participant cap counted by state already bounds growth.
+
+| ID | Decision needed | Recommendation | Interim (built) |
+|---|---|---|---|
+| ED-C10 (4.11a B-4) | A top-up captured **in time** that cannot be credited because the coin cut-off was moved earlier (or applied after the cut-off): credit unspendable coins anyway (the FR-TOP-7 literal), or list the payment for a refund outside the system? Is the participant told (FR-TOP-12)? | List it for refund and email the participant that the coins could not be credited | Never credit; listed as SUCCESS_NOT_APPLIED; `expire_due` closes AWAITING top-ups at the cut-off so most such captures fall under SD-120 B3 |
+
+### ED-27 to ED-31 and ED-C11 to ED-C13 — The accommodation booking directive (11 December, 13:00)
+
+Full design: `docs/phase-4/4.13-ACCOMMODATION-PRODUCT-DESIGN.md`. SRS §12 governs. The directive's journey is built on top of it.
+
+| ED | Question | Decision | Alternatives | Rationale | Class | Status |
+|---|---|---|---|---|---|---|
+| ED-27 | Where the profile's "Do you require accommodation?" answer lives | One preference record per account in the accommodation app (`YES` / `NO` / absent). It never creates or changes an application; `NO` is refused while an application is active or confirmed | A column on Account; derive it from applications only | Keeps `accounts` untouched; the answer persists, as the directive asks | B | AI-RECOMMENDED — PENDING OWNER REVIEW |
+| ED-29 | Rooms, properties, categories, nightly rates (directive §2 step 4, §5) | Not built: the SRS settings (charge per person, covered nights, capacity) are the inventory | Build the directive's inventory model | FR-ACM-1 (the system must not assign rooms); FR-ACM-12 and 12a (a flat charge per person) | A (the SRS governs) | TEAM DECISION |
+| ED-30 | Receipt and download | A printable confirmation page built from stored records (browser print) | A generated PDF | No new dependency; the records are the source of truth | A | TEAM DECISION |
+| ED-31 | Payment gateway integration | A Razorpay adapter (OD-01, SD-120 B1) on 4.5's adapter interface: order creation, webhook HMAC-SHA256 over the raw body, payment fetch; standard-library HTTP; mocked-HTTP tests with test secrets. The test adapter is refused under production settings (a system-check error); with no real adapter, initiation fails closed | Cashfree; build the fake only | OD-01 is already decided; the directive says reuse a selected provider; no simulated success in production code | A | TEAM DECISION |
+
+| ID | Decision needed | Recommendation | Interim (built) |
+|---|---|---|---|
+| ED-C11 | Refunds for accommodation (the directive lists refund states) | Keep the SRS: no refunds (FR-ACM-18, 19, 19a). If refunds are wanted, change the SRS first | No refund path, state or wording anywhere |
+| ED-C12 | Extra booking fields: special requirements, emergency contact, room or occupancy preference (not in FR-ACM-13) | If wanted: one optional "notes for the warden" (300 characters), after updating the privacy notice | Not collected (data minimisation, NFR-PRIV) |
+| ED-C13 | A separate accommodation-management permission, so that not every Admin has it | If wanted: a grantable `ACCOMMODATION_MANAGE` held by named Admins (a change to the owner-ratified catalogue, SD-101 (2)) | Admin role, as SRS §2.4 states |
+
+### ED-32 — Gender declared for someone else (4.13a review H-1 and its owner question)
+
+- **Question.** When an applicant names another person, may that person's gender be saved on their profile without their consent? The plan's B-1 saved a "declared" gender permanently. A stranger could then poison it at no cost, and the victim could neither see nor fix it.
+- **Decision.**
+  - A gender declared for someone else is stored **only on that application's occupant row** (for the single-gender rule and the warden export). It is **never written to their profile**.
+  - **Only a person's own declaration is stored on their profile** (FR-ACM-8) and reused.
+  - The group rule (FR-ACM-7) uses each occupant's own profile gender where one exists, otherwise the declared value on that row.
+  - An Admin correction route (with a reason, audited) is core.
+- **Alternatives considered.**
+  - (a) The plan's permanent DECLARED value: unsafe.
+  - (b) The reviewer's fix: save it only once the application is paid, with SELF replacing DECLARED. Safer than (a), but it still records a third party's gender without consent.
+- **Rationale.**
+  - It is the most conservative reading. FR-ACM-8 means the participant whose gender was not captured, and that participant declares it themself.
+  - NFR-PRIV-2 consent covers only the person submitting the form.
+  - FR-ACM-9 restricts gender visibility.
+  - The ED records SRS A-50: one group gender field changes the form's shape.
+- **Security and privacy.** No third-party writes to a profile, and no gender inference beyond the existing `GENDER_MIX_NOT_ALLOWED` refusal (which never names the person).
+- **Class B: AI-RECOMMENDED — PENDING OWNER REVIEW.**
+- **Unblocks** 4.13a1.
+- **Implementation:** `wip/4.13-accommodation`.
+- **Evidence:** at integration.
