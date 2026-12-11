@@ -1,6 +1,6 @@
 # Small slices 4.6b2, 4.7b2, 4.11a2 and 4.12b2: CP-0 plans
 
-**Status (2026-12-11): DRAFT for the team's CP-0 review under SD-99 and the owner's delegation of 11 December. Not yet adopted.** Planning only: no code, no migration and no commit was made while writing it.
+**Status (2026-12-11): DRAFT for the team's CP-0 review under SD-99 and the owner's delegation of 11 December. Not yet adopted.** Planning only: no code, no migration and no commit was made while writing it. **Revised after the independent review: the closing section maps every finding to its fix.**
 
 **What this file is.** It turns four outlined slices into full CP-0 plans. Each one has its own section (§A to §D), with the same thirteen headings. Each section can be adopted, changed or rejected on its own.
 
@@ -268,7 +268,7 @@ Files are in `backend/tests/content/` unless stated.
 
 **Races** (added to `backend/tests_committed/test_announcement_races.py`):
 - **R8:** a registration is voided (4.6a1's expiry closer) between the batch and the send. Expected: `not-current`, nothing sent. Mutation (expected): the currency check without `is_confirmed` → one SENT, assertion fails.
-- **R9:** a confirmation commits while a batch is running for its event. Expected: the person is queued exactly once or not at all (never twice); the dashboard shows `for_my_events: true` either way. No mutation (the cursor and `notif_email_announcement_once` are 4.7b1's layers).
+- **R9:** a confirmation commits while a batch is running for its event. Expected: the person is queued exactly once or not at all (never twice); the dashboard shows `for_my_events: true` either way. **Mutation (expected), the layer it removes:** the cursor and the batch's skip of already-queued ids are removed, so the person's announcement row is inserted a second time: the database refuses it with **SQLSTATE 23505 on `notif_email_announcement_once`** (the unique index on `(correlation_id, account_id)` where the template is `announcement`, `notifications/migrations/0003_notification_preferences.py` on `int/final`), and the test asserts both the 23505 and that exactly one email row exists. So R9 proves email-once at the database layer, not only by the cursor.
 
 **Mutation-capable negatives (expected until run):**
 - **N-7:** the batch uses the platform-wide audience for an event-scoped dispatch → AT-CNT-02 fails.
@@ -295,7 +295,7 @@ After 4.6b1's confirmed-registration step:
 
 | ID | Class | Decision | Rationale |
 |---|---|---|---|
-| V-1 | **B** | `EVENT_EMAIL_STATES = {CONFIRMED}`, the literal reading. CHECKED_IN is **not** included. CHECKED_IN rows cannot exist before 4.6e, so nobody is affected today. 4.6e's CP-0 must decide whether a checked-in registration still receives event email (recommended there: yes, as a confirmed registration that also attended). PENDING_TEAM_CONFIRMATION is excluded | FR-CNT-9 names the state in code type; the narrower audience fails closed; a one-constant change later. Becomes an ED entry |
+| V-1 | **B** | `EVENT_EMAIL_STATES = {CONFIRMED}`, the literal reading. CHECKED_IN is **not** included. CHECKED_IN rows cannot exist before 4.6e, so nobody is affected today. **This is a recorded blocker for 4.6e's CP-0:** 4.6e's plan cannot be adopted until it decides whether a checked-in registration still receives event email (recommended: yes, as a confirmed registration that also attended) and, if yes, changes `EVENT_EMAIL_STATES` and negative N-8 in the same change. Until then a participant who checks in would silently stop receiving that event's announcements, including a same-day "event moved" notice. `4.6e-CHECKIN-CP0-PLAN.md` does not mention it today, so the item must be added to that plan (see the hand-over below). PENDING_TEAM_CONFIRMATION is excluded | FR-CNT-9 names the state in code type; the narrower audience fails closed; a one-constant change later. Becomes an ED entry |
 | V-2 | A | The audience is a registered provider in `content/audiences.py`; `registrations` registers it in `ready()`. `content` does not import `registrations` | 4.7b1 §21; ARCHITECTURE §4 direction; the `events.guards` pattern |
 | V-3 | A | With no provider registered, event email is refused at create and PATCH and skipped by the job. It never falls back to everyone | Fail closed; FR-CNT-9 can never be broken by a missing registration |
 | V-4 | A | Audience snapshot per batch, by account-id cursor (as 4.7b1's platform-wide audience); a later confirmation is not emailed | Exactly-once per recipient; bounded work |
@@ -330,6 +330,7 @@ After 4.6b1's confirmed-registration step:
 - **Can start:** the CP-0 review now. The build starts on the base holding `int/final` and 4.6b1. It can run beside 4.6b2: the only shared file is `registrations/apps.py`, append-only.
 - **Effort:** about **2 to 2.5 hours** of backend plus **0.5 hour** of portal, plus one full isolated run.
 - **Checkpoints:** CP-1 (0.5 h) the migration and schema tests; CP-2 (1.25 h) the provider, fan-out, currency, dashboard, AT-CNT-02, R8 and R9; CP-3 (0.5 h portal, in parallel); CP-Z (0.5 h).
+- **Recorded blocker for 4.6e's CP-0 (V-1, review):** the CHECKED_IN audience. 4.7b2 may be built and integrated first, because no `CHECKED_IN` row exists before 4.6e. But 4.6e's CP-0 may not be adopted until it records the decision and its consequence for `EVENT_EMAIL_STATES` (B.9, V-1). The coordinator adds the line to the 4.6e plan and the execution board.
 
 ---
 
@@ -380,7 +381,7 @@ ALTER TABLE ledger_reversalrequest
 
 - **No new capability.** §2.2.2 gives top-up exceptions to the Coin Manager, and `VIEW_COIN_LEDGER` is exactly {Admin, Coin Manager}. ED-C16 item 7 holds: the Coin Manager's own module only.
 - **No participant route** reaches any of this (FR-TOP-15; AT-TOP-08).
-- **List row:** `{"ref", "participant": {"full_name", "unique_user_id"}, "state", "close_reason", "amount_paise", "coins", "created_at", "resolved_at", "exceptions": ["SUCCESS_NOT_APPLIED", …], "reversal": {"ref", "state", "amount", "recovered", "shortfall"} | null}`. No email, mobile or SAP ID.
+- **List row:** `{"ref", "participant": {"unique_user_id"}, "state", "close_reason", "amount_paise", "coins", "created_at", "resolved_at", "exceptions": ["SUCCESS_NOT_APPLIED", …], "reversal": {"ref", "state", "amount", "recovered", "shortfall"} | null}`. **No name, email, mobile or SAP ID:** the Coin Manager identifies the participant by Unique User ID only (X-9).
 - **`exception` filter (one value):**
   - `SUCCESS_NOT_APPLIED`: a SUCCESS payment whose `applied_outcome` is NOT_APPLIED (ED-C10's interim; 4.11a TU-12);
   - `LATE_CAPTURE`, `DUPLICATE_CAPTURE`, `REFUNDED`, `DISPUTED`, `AMOUNT_MISMATCH`, `ORDER_MISMATCH`: a receipt with that outcome on one of the top-up's payments;
@@ -419,7 +420,7 @@ Files are in `backend/tests/topups/` unless stated.
 | **AT-TOP-09**, FR-TOP-16 | `test_at_top_09_shortfall.py`: credit 500 coins, spend 400 through a real redemption start and confirm (4.12a); the Admin reverses: 100 recovered, balance 0 (never negative), shortfall 400 on the entry; the list's `?exception=SHORTFALL` shows it with `recovered` and `shortfall`; held coins are untouched (a pending redemption hold survives) | C.4 step 2 |
 | FR-TOP-15 evidence | `test_topup_reversal_evidence.py`: missing `gateway_reason` or `evidence_payment` → 400; another top-up's payment, a FAILED payment or an unknown ref → 409 `errors.evidence_payment`; both fields on a non-top-up target → 400; the database CHECK and trigger refuse a planted row without them (owner role) | X-2, C.2 |
 | Approval | `test_topup_reversal_approval.py`: a Coin Manager request waits; the Coin Manager cannot approve their own (4.4b); the Admin approves → one `TOPUP_REVERSAL` linked to the credit; a second request for the same credit → 409 (AJ-11); a `TOPUP_REVERSAL` cannot itself be reversed through the workflow | X-1 |
-| Exceptions view | `test_admin_topups_view.py`: each `exception` value finds its planted top-up and only it; exact key sets; no email, mobile or SAP ID; paging; `participant` and `state` filters; NUL and unknown values give 400; a foreign or malformed `TU-` ref gives 404; Admin and Coin Manager 200, every other role 403 before any lookup | C.3 |
+| Exceptions view | `test_admin_topups_view.py`: each `exception` value finds its planted top-up and only it; exact key sets; no name, email, mobile or SAP ID (a planted `full_name` appears in no list or detail body); paging; `participant` and `state` filters; NUL and unknown values give 400; a foreign or malformed `TU-` ref gives 404; Admin and Coin Manager 200, every other role 403 before any lookup | C.3 |
 | Payments read functions | `tests/payments/test_api_reads.py` (extended): the two functions return counts and ids only, and write nothing | X-4 |
 | Verify | `test_topups_verify.py` (extended): check 9 finds a planted orphan reversal and a planted bad evidence ref | C.2 |
 | Schema, migration | `tests/ledger/test_topup_reversal_schema.py`: the CHECK with NULL variants; the trigger for both target kinds; immutability; the reverse guard | C.2 |
@@ -469,6 +470,7 @@ After 4.11a1's credit step:
 | X-6 | **B** | Evidence must be a SUCCESS payment of that top-up. A REFUNDED, DISPUTED or DUPLICATE_CAPTURE receipt is **not** required, because the gateway's notice may arrive outside the system (the fake adapter cannot produce all of them before OD-01's live adapter). The Admin approval is the control, and the view shows the receipt outcomes beside the request | FR-TOP-15 needs authorised approval, which exists; requiring a receipt would block real chargebacks reported by email. Becomes an ED entry |
 | X-7 | A | No participant notification of a reversal in this slice | The SRS names no such email (FR-CNT-13 has no row); the participant sees the entry in their history with the reason (SD-116) |
 | X-8 | A | A `TOPUP_REVERSAL` is not itself reversible through the workflow (`TOPUP_LATER` kept for it); a mistaken reversal is corrected by an Admin adjustment | Keeps the "one reversal per credit" chain simple; 4.4b's adjustment path exists |
+| X-9 | A | The Coin Manager's top-up views show the participant by **Unique User ID only**, never `full_name`, in the list row and the detail. The coin-history drill (`VIEW_COIN_LEDGER`, 4.4b) is the only place a staff member sees more, under its own audited access | ED-35, NFR-PRIV-1 (least exposure); the 4.14 holds report does the same (4.14 B-5). Review finding |
 
 ### C.10 Category C
 
@@ -532,7 +534,7 @@ After 4.11a1's credit step:
 | FR-RDM-5 | Record on every redemption the Vendor account and, where the operating staff member is separately signed in, their identity (L2562) | `confirmed_by` = the stall's Vendor account; `operator_account` = the signed-in account that confirmed (the stall's Vendor account holder, or an assigned Volunteer). Required for every new confirmation (a `NOT VALID` CHECK, D.2) | Partial → **Tested** |
 | FR-RDM-12d | The operating Volunteer should identify themselves at the start of a shift; else the Vendor account alone (L2617) | Identification **is** the individual sign-in. The fallback stays only for confirmations made before this slice (null `operator_account`, never backfilled) | Partial → **Tested** |
 | FR-RDM-12c, **AT-RDM-19** | Selection and code equivalent; both audited with the operating staff member's identity (L2615, L4229) | The audit actor is the individual; metadata `operator` is that account id; selection and code give identical rows | AT-RDM-19 Partial, held → **Pass** (−1 `HELD_PARTIAL_ATS`); FR-RDM-12c → **Tested** |
-| §2.2.6 "View redemptions made at that stall"; **AT-RDM-11** re-proved | The Vendor views its stall's redemptions | `GET /api/vendor/redemptions` (left to this slice by 4.12b1 §1); participant name and item only (FR-RDM-17) | AT-RDM-11 re-proved on the new route (stays Pass) |
+| §2.2.6 "View redemptions made at that stall"; **AT-RDM-11** re-proved | The Vendor views its stall's redemptions | `GET /api/vendor/redemptions` (left to this slice by 4.12b1 §1); participant name and item only (FR-RDM-17). **For an assigned Volunteer the route lists only that person's own confirmations under the current assignment (O-5a), never the stall's history** | AT-RDM-11 re-proved on the new route (stays Pass) |
 | §2.2.5 (Volunteer: "operate a Vendor stall account if assigned to one") | — | The operator assignment (O-2, O-3) | Cited as infrastructure (no FR id) |
 | NFR-PRIV-1 (held) | Least exposure of personal data | Re-proved on the new route; stays held for later slices | Held (unchanged) |
 
@@ -572,10 +574,10 @@ ALTER TABLE redemption_redemption ADD CONSTRAINT redemption_operator_required
 --   exists or any redemption has operator_account_id IS NOT NULL.
 ```
 - The table is not append-only: an assignment ends once, under its trigger (the 4.4b request pattern).
-- **Not proven by the database** (checked by `redemption_verify`, new checks 6 to 8, each with a planted-row test):
-  - an operator account has role VOLUNTEER;
-  - no live operator account is any stall's Vendor account;
-  - every `operator_account` on a confirmation made after the migration is either the stall's Vendor account or an operator whose assignment to that stall was live at `confirmed_at`.
+- **Not proven by the database** (checked by `redemption_verify`, new checks 6 to 8, each with a planted-row test; the role is judged **at assignment time** and a role change ends the live assignment, O-9):
+  - **check 6:** every **live** operator row's account has role VOLUNTEER. The role is judged at assignment time by the service (D.4, under a share lock), and a role change **ends** the live assignment in the same transaction (O-9; hook at `staff_accounts.py:268-269`), so a live row can never name a non-Volunteer. Ended rows are not judged by today's role, which may legitimately have changed since;
+  - **check 7:** no live operator account is any stall's Vendor account;
+  - **check 8:** every `operator_account` on a confirmation made after the migration is either the stall's Vendor account or an operator whose assignment to that stall was live at `confirmed_at`.
 
 ### D.3 Endpoints and capabilities (server side)
 
@@ -593,12 +595,13 @@ ALTER TABLE redemption_redemption ADD CONSTRAINT redemption_operator_required
 | `vendor-holds`, `vendor-redemption-lookup`, `vendor-redemption-confirm` | 200 | 200 | 403 | 403 |
 | `vendor-inventory` GET | 200 | 200 (read only) | 403 | 403 |
 | `vendor-settlement` (4.12b1) | 200 | **403** (O-5: FR-RDM-26 "a Vendor views its own settlement") | 403 | 403 |
-| **`vendor-redemptions`** (new) `GET /api/vendor/redemptions?state=&method=&page=` | 200 | 200 | 403 | 403 |
+| **`vendor-redemptions`** (new) `GET /api/vendor/redemptions?state=&method=&page=` | 200 (the stall's full list) | 200, **own confirmations only** under the current assignment (O-5a) | 403 | 403 |
 | **`admin-vendor-operators`** (new) `GET`, `POST /api/admin/vendors/<VN>/operators` | 403 | 403 | 403 | Admin only (`MANAGE_VENDORS`) |
 | **`admin-vendor-operator-end`** (new) `POST /api/admin/vendors/<VN>/operators/<SO>/end {reason}` | 403 | 403 | 403 | Admin only (`MANAGE_VENDORS`) |
 
 **Shapes:**
 - **`vendor-redemptions` row:** `{"redemption", "participant_name", "item": {"ref", "name", "category"}, "price_coins", "state", "created_at", "confirmed_at", "method", "operator": {"name"} | null}`. Participant name and item only (FR-RDM-17; AT-RDM-11). `operator.name` is the confirming staff member's full name, shown only to the same stall. Never a balance, email, mobile, SAP ID, Unique User ID or code. Paged 50, at most 200.
+- **Operator scope of `vendor-redemptions` [A] O-5a (review):** for an OPERATOR caller the route returns only rows with `state = CONFIRMED`, `operator_account_id` = the caller **and** `confirmed_at` at or after the live assignment's `assigned_at`. A re-assigned Volunteer never sees an earlier assignment's rows, and no row confirmed by the Vendor or by another operator, and no pending, cancelled or expired row, is ever returned. A `state` filter other than `CONFIRMED` gives 400 `NOT_ACCEPTED`. The `operator` object is omitted (it is the caller). The assigned Volunteer's other windows are the **open holds** (`vendor-holds`, pending redemptions) and the single-redemption lookup. The stall's full redemption history, with participant names, is a PRIMARY (Vendor) view only.
 - **Operator create body:** `{"account_id": <int>, "reason": "…"}`. The account must be a VOLUNTEER, in any state except deleted. It must not already have a live assignment (409 `errors.account_id`, also on 23505 `redemption_operator_one_live`). It must not be any stall's Vendor account (409; a VOLUNTEER never is, but checked). The stall must exist (404). **201:** `{"operator": {"ref", "account": {"id", "full_name", "state"}, "assigned_at", "ended_at": null}}`.
 - **Operator list:** live and ended rows for the stall, newest first.
 - **End:** sets `ended_*`. A replay of an ended row is 200 with `replayed: true`.
@@ -622,22 +625,27 @@ ALTER TABLE redemption_redemption ADD CONSTRAINT redemption_operator_required
 
 **Assign (Admin):**
 1. Parse and bound.
-2. Plain read of the target account: role VOLUNTEER, else 409 `errors.account_id`.
+2. Parse the target id. The role check is done **inside** the transaction below, as its first action, under a share lock (O-9).
 3. One transaction:
+   - the target account `FOR SHARE` (after the actor lock, AUD-30), re-read: role VOLUNTEER and not deleted, else 409 `errors.account_id`. A concurrent role change waits for this lock, so it cannot slip between the check and the insert;
    - the stall `FOR SHARE` (it must exist);
    - INSERT. `redemption_operator_one_live` turns a concurrent second assignment into 23505, then 409;
    - audit `redemption.operator_assigned`.
 
 **End (Admin):** the assignment `FOR NO KEY UPDATE`; set the end columns; audit `redemption.operator_ended` (reason required). In-flight confirmations by that Volunteer hold the row `FOR SHARE`, so the end waits for them (milliseconds), and every later confirmation sees it ended (race R1).
 
+**Role change (hook in `accounts`, O-9):** `staff_accounts.py:266-269` saves the new role, ends the sessions (`invalidate_account_sessions`) and, a few lines later, revokes ineligible grants. Nothing there ends a stall assignment, so as first drafted a Volunteer promoted or demoted elsewhere would have kept a live assignment. A small registered hook fixes it: after `revoke_ineligible_grants`, still inside the role-change transaction and under the target's row lock, `staff_accounts` calls the registered role-change releasers. `RedemptionConfig.ready()` registers `end_assignments_on_role_change`, which takes the account's live assignment `FOR NO KEY UPDATE`, ends it (`ended_by` = the acting Admin, `end_reason` = "Role changed") and audits `redemption.operator_ended` with `cause: role_change` under the same correlation id. `accounts` never imports `redemption`. A rollback of the role change rolls the end back with it.
+
 **Lock order:** G1 (participant `KEY SHARE`, caller `SHARE`) → G3 → **G11: assignment `SHARE` → stall → item → allocation** → G12 redemption → hold. The Admin paths take G11 rows only (assignment, or stall then INSERT), so no cycle. The assignment INSERT takes `KEY SHARE` on the stall row and the accounts (FK), which a confirmation's `FOR SHARE` does not block.
+
+**Lock order, Admin and role-change paths:** assign = actor, target account `SHARE`, stall `SHARE`, INSERT; role change = target account `UPDATE`, then the assignment `FOR NO KEY UPDATE`. A confirmation holds the caller `SHARE` first (G1), so a role change waits for an in-flight confirmation and every later confirmation sees the assignment ended (R16). No cycle: accounts always come before the assignment and the stall.
 
 ### D.5 Audit
 
 | Action | Actor | Target | Reason | Metadata (ids and enums only) |
 |---|---|---|---|---|
 | `redemption.operator_assigned` (new) | Admin | `("vendor", VN-)` | **Required** | `operator` (`SO-` ref), `account_id` |
-| `redemption.operator_ended` (new) | Admin | `("vendor", VN-)` | **Required** | `operator`, `account_id` |
+| `redemption.operator_ended` (new) | Admin | `("vendor", VN-)` | **Required** | `operator`, `account_id`, `cause` (`admin` or `role_change`) |
 | `redemption.confirmed` (4.12a; metadata changed) | The signed-in caller | `("redemption", RD-)` | — | Existing keys; `operator` = the caller's id (was null); `operator_role` |
 
 **Never recorded:** participant contact data, the redemption code, the QR token. A test plants each value, including the Volunteer's email, and searches every audit column and `caplog`.
@@ -650,12 +658,13 @@ Files are in `backend/tests/redemption/` unless stated. Builders are in `tests/r
 |---|---|---|
 | **AT-RDM-19**, FR-RDM-12c, FR-RDM-5 | `test_at_rdm_19_operator.py`: an assigned Volunteer confirms one redemption by selection and one by code. The entries, movements and state are identical in shape; `confirmed_by` is the stall's Vendor account; `operator_account` is the Volunteer; the audit actor is the Volunteer, with `operator_role: OPERATOR`. A confirmation by the stall's Vendor account has `operator_account` = that account and `operator_role: PRIMARY` | D.4 |
 | FR-RDM-12d | `test_operator_required.py`: a planted confirmation without `operator_account` (owner role, hook bypassing the service) gives 23514 `redemption_operator_required`; a row confirmed before the migration (planted with the constraint absent, then the migration re-applied) still exists and is unchanged | D.2 |
-| **AT-RDM-11** (re-proved) | `test_vendor_redemptions.py`: exact key sets for the PRIMARY and OPERATOR callers; seeded email, mobile, SAP ID, Unique User ID and balance appear in no body; another stall's redemptions never appear; `state` and `method` filters; NUL gives 400 | D.3 |
-| Least privilege (ED-C16 items 4, 6) | `test_operator_permissions.py`: every cell of the D.3 table, for every role, before any lookup. A Volunteer without a live assignment gets 403 on every vendor route; with one, 403 on QR and settlement; after the end, 403 at once; an assigned Volunteer gets 403 on every other stall's data (no stall id exists in any request) | O-3, O-5 |
+| **AT-RDM-11** (re-proved) | `test_vendor_redemptions.py`: exact key sets for the PRIMARY and OPERATOR callers; seeded email, mobile, SAP ID, Unique User ID and balance appear in no body; another stall's redemptions never appear; `state` and `method` filters; NUL gives 400. **For the OPERATOR caller:** only own confirmations since the current assignment's `assigned_at` are returned; the Vendor's confirmations, another operator's, an earlier assignment's, and every pending, cancelled or expired row are absent (their planted participant names appear in no body); `state=PENDING` gives 400 | D.3 |
+| Least privilege (ED-C16 items 4, 6) | `test_operator_permissions.py`: every cell of the D.3 table (including the OPERATOR's scoped `vendor-redemptions`), for every role, before any lookup. A Volunteer without a live assignment gets 403 on every vendor route; with one, 403 on QR and settlement; after the end, 403 at once; an assigned Volunteer gets 403 on every other stall's data (no stall id exists in any request) | O-3, O-5 |
 | Admin assignment | `test_operator_admin.py`: assign with a reason; a missing reason → 400; a non-VOLUNTEER account → 409; a second live assignment → 409; end with a reason; replay; re-assign creates a new row; Coin Manager and every other role 403 | O-2 |
 | Schema | `test_operator_schema.py`: every CHECK with NULL variants; the partial index predicate in `pg_index`; the trigger; the non-key UPDATE probe on ending (a `FOR KEY SHARE` holder does not block it); the reverse guard | D.2 |
 | Lock order | `test_redemption_lock_order.py` (extended): captured SQL for an OPERATOR confirmation shows the assignment `FOR SHARE` after G3 and before the stall | D.4 |
 | Verify | `test_redemption_verify.py` (extended): checks 6 to 8 find their planted rows | D.2 |
+| Role change | `test_operator_role_change.py`: a role change of a Volunteer with a live assignment ends it in the same transaction (`cause: role_change`, same correlation id, `ended_by` the Admin); the next confirmation is 403; a rollback of the role change leaves the assignment live; assigning a non-Volunteer, or one whose role changed first, is 409; check 6 finds a planted live row whose account is not a VOLUNTEER | O-9, D.2 check 6 |
 | Audit | `test_redemption_audit.py` (extended): the new actions' keys; planted values absent | D.5 |
 
 **Races** (added to `backend/tests_committed/test_redemption_races.py`):
@@ -666,21 +675,25 @@ Files are in `backend/tests/redemption/` unless stated. Builders are in `tests/r
 | R13 | Two Admins assign one Volunteer to two stalls at once | One 201, one 409 | Service pre-check removed: `redemption_operator_one_live` gives 23505, mapped to 409 (the database layer) |
 | R14 | Stall suspension against an operator's confirmation (4.12a R6 re-run with an OPERATOR caller) | As R6 | As R6 |
 | R15 | The Vendor account holder and an assigned Volunteer confirm the same redemption with different keys | One 200, one 409; one DEBIT, one DISPENSE | — (4.12a's layers) |
+| R16 | The Admin changes a Volunteer's role against that Volunteer's confirmation, both orders | Role change first: the assignment is ended and the confirmation is 403, nothing written. Confirm first: CONFIRMED with the operator, then the role change commits and ends the assignment | The role-change hook removed: check 6 flags the live row and the post-change confirmation succeeds (assertion fails) |
 
 **Mutation-capable negatives (expected until run):**
 - **N-1:** `operator_account` left null → `redemption_operator_required` refuses (500 where 200 is expected).
 - **N-2:** `stall_context` falls back to any stall for a Volunteer → the permission test fails.
 - **N-3:** the QR route accepts `OPERATE_ASSIGNED_STALL` → the permission test fails.
+- **N-4:** the OPERATOR's `vendor-redemptions` returns the stall's full list → the O-5a test fails.
+- **N-5:** `end_assignments_on_role_change` is not registered → the role-change test and R16 fail.
 
 ### D.7 Walk steps
 
 1. The Admin creates a Volunteer account (existing staff route), which completes its password setup.
 2. The Admin assigns it to the walk's stall, with a reason.
 3. The Volunteer signs in, reads `vendor-holds` and confirms the waiting redemption by selection.
-4. `vendor-redemptions` (as the Vendor) shows `operator.name` = the Volunteer and `method: SELECTION`.
+4. `vendor-redemptions` (as the Vendor) shows `operator.name` = the Volunteer and `method: SELECTION`. As the Volunteer, the same route lists only that Volunteer's own confirmation.
 5. The audit log shows `redemption.confirmed` with the Volunteer as actor.
 6. The Volunteer gets 403 on `vendor-stall-qr` and `vendor-settlement`.
 7. The Admin ends the assignment; the Volunteer's next `vendor-holds` is 403.
+8. The Admin changes the Volunteer's role through the existing staff-account route: the assignment is ended in the same transaction (the operators list shows it ended, cause `role_change`) and the Volunteer's sessions are gone.
 
 ### D.8 Portal screens
 
@@ -692,7 +705,7 @@ Files are in `backend/tests/redemption/` unless stated. Builders are in `tests/r
 - **Stall page:**
   - shown to a Volunteer with a live assignment (navigation by the new capability, and by a `GET /api/vendor/stall` 200);
   - the QR and "My figures" (settlement) parts are hidden for the OPERATOR role;
-  - a new **"Redemptions"** tab lists the stall's redemptions with the operator name.
+  - a new **"Redemptions"** tab lists the stall's redemptions with the operator name for the Vendor; for an assigned Volunteer it lists only that person's own confirmations under the current assignment (O-5a).
 - **Vitest:** the navigation per role (Volunteer with and without an assignment); the exact assign and end bodies; hidden QR and settlement for OPERATOR; the redemptions table's key set. Then `tsc -b`, the build, `check:bundle`, and a 360 px browser check for the stall page.
 
 ### D.9 Decisions (decided here)
@@ -703,13 +716,14 @@ Files are in `backend/tests/redemption/` unless stated. Builders are in `tests/r
 | O-2 | A | An Admin-made, stall-scoped `redemption_stalloperator` assignment, at most one live stall per Volunteer, ended with a reason, re-assigned as a new row. Admin only (`MANAGE_VENDORS`) | ED-C16 item 6 "explicitly assigned"; item 9 keeps account control with the Admin, and an assignment is not an account change |
 | O-3 | **B** | Operators are **VOLUNTEER-role** accounts, not extra VENDOR accounts. The Vendor account stays one per stall | SRS §2.2.5, FR-RDM-3, FR-RDM-5 and A-46 (per-person vendor accounts were the rejected alternative). Alternative: per-person VENDOR accounts sharing a stall, which breaks FR-RDM-3's 1:1. Becomes an ED entry |
 | O-4 | A | `stall_context` is the single resolver of "which stall may this caller act for". No request ever names a stall | ED-C16 item 4; 4.12a's "no vendor route accepts an identifier" kept |
-| O-5 | **B** | An assigned Volunteer gets holds, lookup, confirm, the inventory read and the redemptions list, **not** the QR display, the settlement figures or any stall change | §2.4 "Display stall QR: Vendor only"; FR-RDM-26 names the Vendor; least privilege (ED-C16). The owner may widen it with a one-line capability change. Becomes an ED entry |
+| O-5 | **B** | An assigned Volunteer gets the **open holds**, lookup, confirm, the inventory read (stock levels only) and a redemptions list limited to **their own confirmations under the current assignment** (O-5a). **Not** the stall's redemption history with participant names, the QR display, the settlement figures or any stall change | §2.4 "Display stall QR: Vendor only"; FR-RDM-26 names the Vendor; least privilege and least exposure of participant names (ED-C16, NFR-PRIV-1). The owner may widen it with a one-line change. Becomes an ED entry |
 | O-6 | A | `confirmed_by` = the stall's Vendor account; `operator_account` = the signed-in individual, for every new confirmation (`NOT VALID` CHECK). History is never backfilled | FR-RDM-5 asks for both; truthful history; FR-RDM-12d's fallback applies only to old rows |
 | O-7 | A | The capability `OPERATE_ASSIGNED_STALL {VOLUNTEER}` is new; `OPERATE_STALL {VENDOR}` is unchanged | Keeps the §2.4 pins exact; the Volunteer row cites §2.2.5 |
 | O-8 | A | No "on shift" time window in the assignment: the Admin ends it. A suspended Volunteer is stopped by the gate; an idle session times out at 30 minutes (NFR-SEC-3) | The smallest control that meets item 6; windows can be added later without changing the model's meaning |
+| O-9 | A | **Operator role is judged at assignment time and a role change ends the live assignment.** The service checks VOLUNTEER under a share lock at assign; `staff_accounts` calls a registered role-change releaser (D.4) that ends the live assignment in the same transaction. `redemption_verify` check 6 then holds for every live row | Review finding: `staff_accounts.py:268-269` ended sessions and grants but not assignments |
 
 **NEEDS INDEPENDENT REVIEW (security-auditor) at CP-0:** O-1 to O-5, with the checklist:
-- server-side scoping of every vendor route for a VOLUNTEER caller;
+- server-side scoping of every vendor route for a VOLUNTEER caller, including the OPERATOR's own-confirmations-only `vendor-redemptions` (O-5a);
 - the R12 ordering;
 - the absence of any stall id or account id in vendor requests;
 - the 403-before-lookup rule.
@@ -730,6 +744,7 @@ CADO-10 asked for this review. It reviews the redesign, not the withdrawn propos
 | `backend/apps/redemption/services/operators.py` (new: assign, end, `stall_context`); `redemption/operator_views.py`, `operator_serializers.py` (new); `redemption/migrations/0003_stall_operators.py` (new) | `redemption/services/flow.py` (`stall_context` in place of `stall_for`; the G11 assignment lock; the UPDATE and audit metadata); `redemption/locks.py` (`lock_operator`); `redemption/selectors.py` (the stall's redemptions); `redemption/views.py` (the context resolver; `vendor-redemptions`); `redemption/urls.py` (+3); `redemption/models.py`; `redemption/verify.py` (checks 6 to 8); `redemption/integrity.py` |
 | `backend/tests/redemption/test_{at_rdm_19_operator,operator_required,vendor_redemptions,operator_permissions,operator_admin,operator_schema}.py`; race additions | `access/capabilities.py` (+1); `audit/actions.py` (+2; `REASON_REQUIRED` +2) |
 | Portal: `admin-portal/src/pages/vendors/Operators*.tsx`; `pages/stall/Redemptions*.tsx` | Portal: `pages/stall/**` (role-aware parts), `api/redemption.ts`, `auth/capabilities.json`, `AppShell` (Stall entry for an assigned Volunteer) |
+| `backend/tests/redemption/test_operator_role_change.py`; race R16 | `accounts/services/staff_accounts.py`: one call to the registered role-change releasers after `revoke_ineligible_grants` (a comment citing this plan; the Phase 2 owner reviews); a small `accounts` releaser registry (new); `redemption/apps.py` registers the releaser |
 
 ### D.12 Registries touched
 
@@ -741,6 +756,7 @@ CADO-10 asked for this review. It reviews the redesign, not the withdrawn propos
 | Credential sweep `CLASSIFICATION` | `redemption.StallOperator` (ref FIXED; reasons FREE) |
 | `KNOWN_CREATION_CALLS` | `services/operators.py` |
 | `scripts/srs_trace.py`; `test_srs_trace_held.py`; `map.toml` | FR-RDM-5, 12c, 12d Tested; `HELD_PARTIAL_ATS` −1 (AT-RDM-19) |
+| Role-change releasers (`accounts`) | **New** registry with one entry (`redemption.end_assignments_on_role_change`); a test asserts `accounts` imports nothing from `redemption` |
 | Portal `shell.test.tsx` and `capabilities.test.ts` | The Volunteer navigation gains "Stall" (shown only with a live assignment) |
 | `docs/api/CONVENTIONS.md` | **§9q.1** (under 4.12b1's 9q): operators, `vendor-redemptions`, and the OPERATOR role's limits |
 
@@ -751,8 +767,8 @@ CADO-10 asked for this review. It reviews the redesign, not the withdrawn propos
   - **4.12b1** (`wip/4.12b1-settlement` @ `72132ba`, committed, **not integrated**): this slice edits the same `redemption/urls.py`, views and CONVENTIONS §9q, and puts `vendor-settlement` behind the PRIMARY role;
   - `wip/admin-access-policy` (integrated: Admin-only staff accounts, SD-122).
 - **Can start:** the CP-0 review and the security review of O-1 to O-5 now. The build starts after 4.12b1 is merged to the integration base. There is no dependency on 4.5, 4.6 or 4.11.
-- **Effort:** about **3 to 3.5 hours** of backend plus **1.5 hours** of portal, plus one full isolated run and the independent security review (about 45 minutes, read-only).
-- **Checkpoints:** CP-1 (0.5 h) the migration and schema tests; CP-2 (1.5 h) `stall_context`, assignment, the confirm changes, AT-RDM-19, the permissions matrix, R12 and R13; CP-3 (1 h) the redemptions list, verify, R14 and R15, the walk; CP-4 (portal, parallel); CP-Z (0.5 h).
+- **Effort:** about **3.5 to 4 hours** of backend plus **1.5 to 2 hours** of portal, **5 to 6 hours in all** (the first draft said 3 to 3.5 h and 1.5 h; the role-change hook, the operator-scoped list and their tests add the difference), plus one full isolated run and the independent security review (about 45 minutes, read-only).
+- **Checkpoints:** CP-1 (0.5 h) the migration and schema tests; CP-2 (1.75 h) `stall_context`, assignment, the role-change hook (O-9), the confirm changes, AT-RDM-19, the permissions matrix, R12, R13 and R16; CP-3 (1.25 h) the operator-scoped redemptions list (O-5a), verify, R14 and R15, the walk; CP-4 (portal, parallel); CP-Z (0.5 h).
 
 ---
 
@@ -761,11 +777,51 @@ CADO-10 asked for this review. It reviews the redesign, not the withdrawn propos
 | Slice | Hard dependencies | Integrated? | Start now? | Effort (backend + portal) |
 |---|---|---|---|---|
 | 4.6b2 | 4.6b1; 4.7b1 (`current` hook) | 4.6b1 **no** (`wip`, `4f01eb9`); 4.7b1 on `int/final` | CP-0 yes; build after 4.6b1 joins `int/final` | 2.5–3 h + 0 |
-| 4.7b2 | 4.7b1; 4.6b1 | As above | CP-0 yes; build on the same base as 4.6b2 (can run beside it) | 2–2.5 h + 0.5 h |
+| 4.7b2 | 4.7b1; 4.6b1 | As above | CP-0 yes; build on the same base as 4.6b2 (can run beside it); **4.6e's CP-0 must record the CHECKED_IN decision (V-1)** | 2–2.5 h + 0.5 h |
 | 4.11a2 | 4.11a1a; 4.4b; 4.12a (for AT-TOP-09) | 4.11a1a on `int/final`; the others yes | **Yes**, on `int/final` (portal sequenced with 4.11a1b) | 3–3.5 h + 1.5 h |
-| 4.12b2 | 4.12a; 4.12b1; the access policy | 4.12b1 **no** (`wip`, `72132ba`) | CP-0 and the security review yes; build after 4.12b1 is merged | 3–3.5 h + 1.5 h |
+| 4.12b2 | 4.12a; 4.12b1; the access policy | 4.12b1 **no** (`wip`, `72132ba`) | CP-0 and the security review yes; build after 4.12b1 is merged | **5–6 h** (3.5–4 h backend + 1.5–2 h portal) |
 
 **What adoption would record:**
-- Category A items become TD entries (G-1 to G-7, V-2 to V-7, X-1 to X-5, X-7, X-8, O-1, O-2, O-4, O-6 to O-8).
+- Category A items become TD entries (G-1 to G-7, V-2 to V-7, X-1 to X-5, X-7 to X-9, O-1, O-2, O-4, O-6 to O-9).
 - Category B items become ED entries pending owner review (V-1, X-6, O-3, O-5).
 - 4.12b2's C-1 and C-2 go to the owner's batch and block nothing.
+
+---
+
+## Review resolutions
+
+This section answers the independent review of the first draft. The cited code facts were re-read before each fix.
+
+### Code facts checked
+
+| Claim | Result |
+|---|---|
+| `staff_accounts.py:268`: "live assignments end on a role change" | **Not true of the code today; the fix is new.** Lines 266 to 269 save the role and call `invalidate_account_sessions`, and `revoke_ineligible_grants` (`access/services.py:404`) ends only permission grants. Nothing ends a stall assignment, so a live assignment would survive a role change and check 6 would then be false. The plan adds a registered role-change hook (O-9). The reviewer's sentence is applied as a design requirement, not as an existing fact |
+| `notif_email_announcement_once` backs R9 | **Confirmed** on `int/final` (`notifications/migrations/0003_notification_preferences.py`, `notifications/models.py`; tests at `tests/content/test_announcement_fanout.py:381` and `test_announcement_schema.py:416` already assert it) |
+| 4.6e's plan covers the CHECKED_IN audience | **Not covered.** `4.6e-CHECKIN-CP0-PLAN.md` has no mention of event email or `EVENT_EMAIL_STATES`. This file cannot edit it, so the blocker is recorded here and must be added there by the coordinator |
+| 4.11a2 list row shows `full_name` | **Confirmed** in the first draft's list row (C.3) |
+
+### Findings to fixes
+
+| Finding | Fix | Where |
+|---|---|---|
+| **4.12b2 O-5**: the operator must not see the stall's full redemption history with participant names | An assigned Volunteer gets the open holds and their OWN confirmations under the current assignment only (`confirmed_at` at or after the live `assigned_at`, `operator_account` = caller, `CONFIRMED` only); the full list is a Vendor view | D.3, O-5, O-5a, D.6 tests, D.8, N-4 |
+| **4.12b2 check 6**: the VOLUNTEER check is made at assignment time, and live assignments end on a role change | The role is judged under a share lock inside the assign transaction; a registered role-change hook ends the live assignment in the role-change transaction; check 6 now covers live rows only; test and race R16 | D.2, D.4, O-9, `test_operator_role_change.py`, R16, N-5 |
+| **4.7b2 R9**: prove email-once with a 23505 | R9 gets a mutation that removes the cursor's skip; the database refuses the second row with 23505 on `notif_email_announcement_once`, and the test asserts it | B.6 R9 |
+| **4.7b2**: the CHECKED_IN audience | Recorded as a blocker for 4.6e's CP-0 in V-1, B.13 and the scheduling table | B.9 V-1, B.13, §E |
+| **4.11a2**: show the Unique User ID, not `full_name`, to the Coin Manager | The list row and detail carry `unique_user_id` only; the test plants a name; new decision X-9 | C.3, C.6, C.9 (X-9) |
+| **4.12b2 estimate** | 5 to 6 h (3.5 to 4 h backend and 1.5 to 2 h portal); checkpoint times scaled | D.13, §E |
+
+### Not applied
+
+Nothing was declined. Two notes:
+- The inventory read stays available to an assigned Volunteer. It shows stock levels only and no participant value, so it is not part of the "history with names" the review objects to.
+- The CHECKED_IN blocker is recorded here, but the 4.6e plan itself was not touched (this task edits only the three plans).
+
+### New owner questions
+
+None. O-5 stays a Category B reading (an ED entry, pending owner review) with the tighter scope; O-9 and X-9 are Category A.
+
+## Coordinator decision, 11 December 23:15 (resolves V-1)
+
+4.6e (CI-11) adds the registration edge CONFIRMED to CHECKED_IN, and its CI-16 counts "confirmed" as CONFIRMED plus CHECKED_IN. The 4.7b2 audience is therefore **CONFIRMED and CHECKED_IN** (Category B reading): an attendee who has already checked in still receives announcements for the event they attend. The literal `{CONFIRMED}` in V-1 is replaced accordingly, and the audience query and its tests must include both states.
