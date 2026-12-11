@@ -1115,7 +1115,7 @@ def main() -> int:
         {"bytes": len(content), "headers": headers},
         "200 xlsx",
     )
-    since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=30)).isoformat()
+    since = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
     status, content, headers = admin.call_bytes("POST", export, {"scope": "DELTA", "since": since, "reason": "Runtime walk: delta"})
     check("Admin DELTA export: 200 with a Removed since sheet", status == 200 and b"PK" == content[:2], status, {"bytes": len(content)}, "200 xlsx")
     status, audit_page = admin.call("GET", "/admin/audit?action=accommodation.warden_exported&page=1&page_size=10")
