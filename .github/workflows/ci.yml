@@ -138,3 +138,24 @@ jobs:
       - run: npx --no-install vite build
       - run: npm run check:bundle
       - run: npm audit --omit=dev --audit-level=high
+
+  public-site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4 # TODO: pin to commit SHA (supply-chain)
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4 # TODO: pin to commit SHA (supply-chain)
+        with:
+          node-version: 22.x
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci --ignore-scripts
+      - run: npx --no-install vite build
+      - run: VITE_API=1 npx --no-install vite build
