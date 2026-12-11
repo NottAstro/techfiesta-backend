@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.festival",
     "apps.ledger",
+    "apps.accommodation",
     "apps.events",
     "apps.content",
     "apps.access",
@@ -211,6 +212,7 @@ CELERY_BEAT_SCHEDULE = {
     "retention-pending-changes": {"task": "accounts.delete_due_pending_changes", "schedule": 3600.0},
     "retention-id-documents": {"task": "accounts.delete_due_id_documents", "schedule": 3600.0},
     # 4.4a LG-18 (FR-LDG-19): release the redemption holds whose expiry has passed; never waits (SKIP LOCKED)
+    "accommodation-expire-holds": {"task": "accommodation.expire_holds", "schedule": 60.0},  # 4.13a
     "release-expired-holds": {"task": "ledger.release_expired_holds", "schedule": 60.0},
 }
 

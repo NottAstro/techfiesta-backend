@@ -75,6 +75,22 @@ class AuditAction(StrEnum):
     COINS_REVERSAL_REJECTED = "coins.reversal_rejected"
     COINS_REVERSAL_CANCELLED = "coins.reversal_cancelled"
 
+    # Accommodation (FR-AUD-1 "Accommodation"; 4.13a plan section 10). Metadata is refs and counts only: never a
+    # person's gender, identity, name, email, mobile, college or stay dates (SD-88, FR-ACM-9).
+    ACCOMMODATION_SUBMITTED = "accommodation.submitted"
+    ACCOMMODATION_SUBMISSION_REFUSED = "accommodation.submission_refused"
+    ACCOMMODATION_GENDER_RECORDED = "accommodation.gender_recorded"
+    ACCOMMODATION_GENDER_CORRECTED = "accommodation.gender_corrected"
+    ACCOMMODATION_PAYMENT_STARTED = "accommodation.payment_started"
+    ACCOMMODATION_PAYMENT_RETURNED = "accommodation.payment_returned"
+    ACCOMMODATION_PAID = "accommodation.paid"
+    ACCOMMODATION_CONFIRMED = "accommodation.confirmed"
+    ACCOMMODATION_REJECTED = "accommodation.rejected"
+    ACCOMMODATION_EXPIRED = "accommodation.expired"
+    ACCOMMODATION_SETTINGS_CHANGED = "accommodation.settings_changed"
+    ACCOMMODATION_GENDER_OPTION_CREATED = "accommodation.gender_option_created"
+    ACCOMMODATION_GENDER_OPTION_CHANGED = "accommodation.gender_option_changed"
+
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
     CORRECTION = "audit.correction"
@@ -93,6 +109,10 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.EVENT_STATE_CHANGED,  # 4.3, SD-106 (6): every lifecycle transition needs a reason
         AuditAction.EMAIL_TEMPLATE_CHANGED,  # 4.7a, ET-12: every template edit or reset needs a reason
         AuditAction.CORRECTION,
+        # 4.13a: a settings change, a rejection and an Admin's gender correction each state a reason.
+        AuditAction.ACCOMMODATION_SETTINGS_CHANGED,
+        AuditAction.ACCOMMODATION_REJECTED,
+        AuditAction.ACCOMMODATION_GENDER_CORRECTED,
         # 4.4b (AJ-17): the requester's reason, and the reason of a rejection or a cancellation. An approval
         # note is optional.
         AuditAction.COINS_ADJUSTMENT_REQUESTED,

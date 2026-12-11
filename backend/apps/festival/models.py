@@ -50,6 +50,9 @@ SETTING_FIELDS: tuple[str, ...] = (
     # 4.4a LG-13 (plan section 3.3): how long a redemption hold lasts before the expiry job releases it
     # (FR-LDG-19, FR-TOP-20); festival.0004.
     "redemption_hold_expiry_minutes",
+    # 4.13a AC-16 (NFR-SEC-8, SD-40): the accommodation submission limit, per account; festival.0006.
+    "accommodation_submissions_per_account",
+    "accommodation_submission_window_minutes",
 )
 
 # 4.4a LG-13: the coin settings that are not positive integers. `coin_expiry_at` is nullable (null means no
@@ -138,6 +141,9 @@ class PlatformSettings(models.Model):
     public_read_window_minutes = models.IntegerField(db_default=1)
     # 4.4a LG-13: the default of 10 minutes follows the TB-54 precedent (FR-LDG-19 leaves it Admin-defined).
     redemption_hold_expiry_minutes = models.IntegerField(db_default=10)
+    # 4.13a AC-16: submissions per account over one window (10 per 60 minutes).
+    accommodation_submissions_per_account = models.IntegerField(db_default=10)
+    accommodation_submission_window_minutes = models.IntegerField(db_default=60)
     # 4.4a LG-13 (FR-TOP-17, 19b, 20): the instant after which participant coin spending closes; null = none.
     coin_expiry_at = models.DateTimeField(null=True, blank=True)
     # 4.4b AJ-15 (SD-114 (3), FR-CFG-12): a Coin Manager adjustment of more than this many coins (strictly,

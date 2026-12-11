@@ -85,6 +85,11 @@ PASSWORD_CHANGE_FAILURES_PER_ACCOUNT = Scope(
 PUBLIC_JSON_READS = Scope("public-json", "public_reads_per_ip", "public_read_window_minutes")
 PUBLIC_IMAGE_READS = Scope("public-image", "public_image_reads_per_ip", "public_read_window_minutes")
 
+# 4.13a (AC-16, NFR-SEC-8, SD-40): accommodation submissions per account; Admin-editable, fail-closed.
+ACCOMMODATION_SUBMISSIONS = Scope(
+    "accommodation-submit", "accommodation_submissions_per_account", "accommodation_submission_window_minutes"
+)
+
 
 class RateLimitStoreUnavailable(ApiError):
     """The rate-limit store cannot be used; the request is refused, never allowed (SD-40)."""

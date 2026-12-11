@@ -45,6 +45,10 @@ class Capability(StrEnum):
     VIEW_COIN_LEDGER = "VIEW_COIN_LEDGER"  # "View any participant's coin history"
     ADJUST_COINS = "ADJUST_COINS"  # "Manual credit", "Manual debit", and the request half of the two `A` rows
     APPROVE_COIN_ADJUSTMENTS = "APPROVE_COIN_ADJUSTMENTS"  # the approval half of the two `A` rows
+    # Slice 4.13a (plan section 9): SRS section 12. §2.4 has no accommodation row; §2.2 lets a participant
+    # apply, and every staff action of §12 names Admin (ED-C13: no separate permission).
+    APPLY_ACCOMMODATION = "APPLY_ACCOMMODATION"
+    MANAGE_ACCOMMODATION = "MANAGE_ACCOMMODATION"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -70,6 +74,8 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.VIEW_COIN_LEDGER: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.ADJUST_COINS: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.APPROVE_COIN_ADJUSTMENTS: _ADMIN,
+    Capability.APPLY_ACCOMMODATION: frozenset({Role.PARTICIPANT}),
+    Capability.MANAGE_ACCOMMODATION: _ADMIN,
 }
 
 
