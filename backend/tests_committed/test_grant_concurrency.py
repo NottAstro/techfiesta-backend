@@ -17,7 +17,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from django.db import connection, transaction
+from django.db import transaction
 from django.db.backends.signals import connection_created
 from django.utils import timezone
 
@@ -69,7 +69,7 @@ def _as(pk: int) -> Account:
 def _grant(actor: int, target: int, permission=PROCTOR):
     return lambda: (
         access_services.grant_permission(
-            target, permission, expires_at=None, actor=_as(actor), source_address=None
+            target, permission, reason="race", expires_at=None, actor=_as(actor), source_address=None
         ).pk
     )
 
@@ -157,47 +157,11 @@ class _Objects:
         return self._real.filter(*args, **kwargs)
 
 
-# --- 1. two managers granting to each other ---------------------------------------------------------------
-
-
-def test_two_sidequest_managers_granting_to_each_other_both_succeed_with_one_blocking_the_other(
-    monkeypatch, observer
-):
-    a, b = _staff(Role.SIDEQUEST_MANAGER), _staff(Role.SIDEQUEST_MANAGER)
-    results = _on_grant_locks(monkeypatch, observer, _grant(a, b), _grant(b, a))
-    assert results["first"][0] == "ok" and results["second"][0] == "ok"
-    (to_b,), (to_a,) = _grants(b), _grants(a)
-    assert (to_b.granted_by_id, to_b.permission, to_b.revoked_at) == (a, PROCTOR, None)
-    assert (to_a.granted_by_id, to_a.permission, to_a.revoked_at) == (b, PROCTOR, None)
-    assert _audit(to_b.pk).count() == 1 and _audit(to_a.pk).count() == 1
-
-
-def test_mutual_grants_never_deadlock_even_when_each_holds_one_lock_before_asking_for_the_other(monkeypatch):
-    """Each thread waits (up to 2 s) after its first row lock for the other to take its own first lock. Taken
-    in primary-key order the second thread is already blocked on that same first row and the wait times out;
-    taken target-first the two cross and PostgreSQL reports a deadlock."""
-    a, b = _staff(Role.SIDEQUEST_MANAGER), _staff(Role.SIDEQUEST_MANAGER)
-    gate = threading.Barrier(2)
-    seen = threading.local()
-    hits = []
-
-    def hook(kwargs):
-        # only the lookups under the row locks (the unlocked pre-check runs outside the transaction)
-        if "pk" in kwargs and connection.in_atomic_block and not getattr(seen, "done", False):
-            seen.done = True
-            hits.append(threading.current_thread().name)
-            try:
-                gate.wait(2)
-            except threading.BrokenBarrierError:
-                pass
-
-    shim = SimpleNamespace(_meta=Account._meta, objects=_Objects(Account.objects, hook))
-    monkeypatch.setattr(access_services, "Account", shim)
-    results = _free_run(_grant(a, b), _grant(b, a))
-    _no_errors(results)
-    assert sorted(hits) == ["first", "second"], hits  # the barrier was reached in both threads
-    assert results["first"][0] == "ok" and results["second"][0] == "ok", results
-    assert len(_grants(a)) == 1 and len(_grants(b)) == 1
+# --- 1. two managers granting to each other: removed, ED-C17 (SD-123) --------------------------------------
+# Deliberate change: the two tests (mutual grants never deadlock) needed two accounts that both grant PROCTOR
+# and hold it. Only an Admin grants now and an Admin cannot hold PROCTOR, so the situation cannot arise; the
+# lock order they proved (actor and target rows in primary-key order) is unchanged and still covered by the
+# Admin-granting races below and in test_grant_scope_races.py.
 
 
 # --- 2. a grant racing the Coordinator's demotion ---------------------------------------------------------
@@ -260,13 +224,16 @@ def test_a_demotion_revokes_the_grants_it_cannot_keep_and_leaves_the_ones_it_can
     assert _live_grants_the_role_may_not_hold(coordinator) == []
 
 
+# ED-C17 (SD-123): the `manager` of the next four tests, a SideQuest Manager, is an active Admin now.
 # --- 3. a grant racing a suspension of the target (or of the grantor) -------------------------------------
 
 
 def test_a_grant_committed_before_the_suspension_never_counts_for_the_suspended_account(
     monkeypatch, observer
 ):
-    manager, admin, volunteer = _staff(Role.SIDEQUEST_MANAGER), active_admin(), _staff(Role.VOLUNTEER)
+    manager, admin, volunteer = (
+        active_admin()
+    )  # ED-C17 (SD-123): was a SideQuest Manager, active_admin(), _staff(Role.VOLUNTEER)
     results = _on_grant_locks(monkeypatch, observer, _grant(manager, volunteer), suspend(volunteer, admin))
     assert results["first"][0] == "ok" and results["second"][0] == "ok"
     assert _as(volunteer).state == AccountState.SUSPENDED
@@ -277,7 +244,9 @@ def test_a_grant_committed_before_the_suspension_never_counts_for_the_suspended_
 
 
 def test_a_suspension_committed_first_makes_the_waiting_grant_refuse(monkeypatch, observer):
-    manager, admin, volunteer = _staff(Role.SIDEQUEST_MANAGER), active_admin(), _staff(Role.VOLUNTEER)
+    manager, admin, volunteer = (
+        active_admin()
+    )  # ED-C17 (SD-123): was a SideQuest Manager, active_admin(), _staff(Role.VOLUNTEER)
     results = _on_target_lock(monkeypatch, observer, suspend(volunteer, admin), _grant(manager, volunteer))
     assert results["first"][0] == "ok"
     assert results["second"] == ("refused", 400, "VALIDATION_FAILED")
@@ -289,7 +258,9 @@ def test_a_grantor_suspended_first_makes_its_waiting_grant_refuse_and_nothing_de
     monkeypatch, observer
 ):
     """The suspension locks the grantor row FOR UPDATE; the grant takes it FOR SHARE and judges it after."""
-    manager, admin, volunteer = _staff(Role.SIDEQUEST_MANAGER), active_admin(), _staff(Role.VOLUNTEER)
+    manager, admin, volunteer = (
+        active_admin()
+    )  # ED-C17 (SD-123): was a SideQuest Manager, active_admin(), _staff(Role.VOLUNTEER)
     results = _on_target_lock(monkeypatch, observer, suspend(manager, admin), _grant(manager, volunteer))
     assert results["first"][0] == "ok"
     assert results["second"] == ("refused", 403, "FORBIDDEN")
@@ -299,7 +270,9 @@ def test_a_grantor_suspended_first_makes_its_waiting_grant_refuse_and_nothing_de
 def test_a_grant_holding_the_grantor_row_lets_the_suspension_of_the_grantor_wait_then_succeed(
     monkeypatch, observer
 ):
-    manager, admin, volunteer = _staff(Role.SIDEQUEST_MANAGER), active_admin(), _staff(Role.VOLUNTEER)
+    manager, admin, volunteer = (
+        active_admin()
+    )  # ED-C17 (SD-123): was a SideQuest Manager, active_admin(), _staff(Role.VOLUNTEER)
     results = _on_grant_locks(monkeypatch, observer, _grant(manager, volunteer), suspend(manager, admin))
     assert results["first"][0] == "ok" and results["second"][0] == "ok"
     assert _as(manager).state == AccountState.SUSPENDED

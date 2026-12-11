@@ -71,7 +71,7 @@ CanIssueCredentials = requires(Capability.ISSUE_CREDENTIALS, _ADMIN_ONLY)  # ED-
 CanGrantProctor = requires(Capability.GRANT_PROCTOR, "You may not grant this permission.")
 CanLookUpStaff = requires(
     Capability.GRANT_PROCTOR,
-    "Only Admins, SideQuest Managers and Event Coordinators can look up staff accounts.",
+    "Only an Admin can look up staff accounts.",  # ED-C17 (SD-123)
 )
 
 logger = logging.getLogger(__name__)

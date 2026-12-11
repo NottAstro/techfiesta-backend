@@ -51,12 +51,9 @@ GRANT_KEYS = {
 def expected(grantor: str, permission: str, target_role: str, *, scoped: bool = True) -> int:
     """The Task 11 plan §2, written out independently of the code under test. `scoped`: whether the request
     names an event (plan 4.3 section 12.1, SD-106 (5): an Event Coordinator's grant needs one)."""
-    # Who may grant / revoke what.
-    may_grant = {
-        Role.ADMIN: set(PERMISSIONS),
-        Role.SIDEQUEST_MANAGER: {"PROCTOR"},
-        Role.EVENT_COORDINATOR: {"PROCTOR"},
-    }.get(grantor, set())
+    # Who may grant / revoke what. Deliberate change, ED-C17 (SD-123): the SideQuest Manager and the Event
+    # Coordinator lose the PROCTOR delegation (FR-RBAC-8); only an Admin grants or revokes.
+    may_grant = {Role.ADMIN: set(PERMISSIONS)}.get(grantor, set())
     if permission not in may_grant:
         return 403
     # Authority over the target.
@@ -102,22 +99,6 @@ def test_the_grantor_by_permission_by_target_role_matrix(grantor):
                 assert response.json()["code"] == "VALIDATION_FAILED"
             elif grantor in (Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR):
                 assert response.json()["code"] == "FORBIDDEN"
-
-
-@pytest.mark.srs("FR-RBAC-3c", scope="infrastructure")
-def test_the_matrix_without_a_scope_differs_only_for_an_event_coordinators_proctor_grant():
-    """Plan 4.3 section 12.1 (SD-106 (5)). Mutation caught: let a Coordinator grant Proctor unscoped."""
-    person = staff(Role.EVENT_COORDINATOR)
-    api = signed_in(person)
-    for permission in PERMISSIONS:
-        for target_role in TARGET_ROLES:
-            target = staff(target_role)
-            response = do_grant(api, target, permission)
-            want = expected(Role.EVENT_COORDINATOR, permission, target_role, scoped=False)
-            assert response.status_code == want, (permission, target_role, response.content)
-            assert PermissionGrant.objects.filter(account=target).exists() is False
-            if want == 400 and permission == "PROCTOR" and target_role == Role.VOLUNTEER:
-                assert list(response.json()["errors"]) == ["scope"]
 
 
 def test_the_grant_object_has_exactly_the_documented_fields_and_iso_offsets():
@@ -219,16 +200,23 @@ def test_roles_outside_the_grant_capability_are_refused_and_anonymous_is_401(rol
     refused(Api().get(f"/api/admin/accounts/{holder.pk}/grants"), 401, "AUTHENTICATION_REQUIRED")
 
 
-def test_event_coordinator_grants_proctor_to_volunteers_only():
+def test_event_coordinator_can_no_longer_grant_proctor():
+    # Deliberate change, ED-C17 (SD-123): was "grants Proctor to Volunteers only" (scoped to an
+    # assigned event).
     coordinator = staff(Role.EVENT_COORDINATOR)
     api = signed_in(coordinator)
     scope = {"type": "EVENT", "event_id": assigned_sidequest_event(coordinator).pk}
-    # Plan 4.3 section 12.1 (SD-106 (5)): the 201 needs a scope on an assigned SideQuest event; the four 403
-    # cases are unchanged.
-    assert do_grant(api, staff(Role.VOLUNTEER), scope=scope).status_code == 201
-    for other in (Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.COIN_MANAGER, Role.ADMIN):
+    for other in (
+        Role.VOLUNTEER,
+        Role.SIDEQUEST_MANAGER,
+        Role.EVENT_COORDINATOR,
+        Role.COIN_MANAGER,
+        Role.ADMIN,
+    ):
         refused(do_grant(api, staff(other), scope=scope), 403, "FORBIDDEN")
     refused(do_grant(api, staff(Role.VOLUNTEER), "SIDEQUEST_MANAGE", scope=scope), 403, "FORBIDDEN")
+    assert not PermissionGrant.objects.exists()
+    assert not AuditLog.objects.filter(action=AuditAction.PERMISSION_GRANTED).exists()
 
 
 @pytest.mark.parametrize(
@@ -276,7 +264,9 @@ def test_a_second_live_grant_is_refused_but_a_lapsed_or_revoked_one_does_not_blo
 def test_unknown_accounts_and_grants_are_404():
     api = signed_in(staff(Role.ADMIN))
     refused(
-        api.post("/api/admin/permissions/grant", {"account_id": 99999999, "permission": "PROCTOR"}),
+        api.post(
+            "/api/admin/permissions/grant", {"account_id": 99999999, "permission": "PROCTOR", "reason": "x"}
+        ),
         404,
         "NOT_FOUND",
     )
@@ -305,28 +295,25 @@ def test_revoking_a_grant_marks_it_and_a_non_live_grant_cannot_be_revoked_again(
 
 
 @pytest.mark.srs("FR-RBAC-8", scope="infrastructure")
-def test_a_sidequest_manager_revokes_any_proctor_grant_within_authority_but_no_other():
+@pytest.mark.parametrize("role", [Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR])
+def test_a_sidequest_manager_or_coordinator_can_no_longer_revoke_any_grant(role):
+    # Deliberate change, ED-C17 (SD-123): were "a SideQuest Manager revokes any Proctor grant
+    # within authority"
+    # and "an Event Coordinator revokes Volunteer Proctor grants"; nothing is written or audited now.
     admin = staff(Role.ADMIN)
-    api = signed_in(staff(Role.SIDEQUEST_MANAGER))
-    proctor = make_grant(staff(Role.EVENT_COORDINATOR), admin)  # made by the Admin, not by this manager
-    assert do_revoke(api, proctor.pk).status_code == 200
-    review = make_grant(staff(Role.EVENT_COORDINATOR), admin, "SIDEQUEST_REVIEW")
-    refused(do_revoke(api, review.pk), 403, "FORBIDDEN")
-    assert PermissionGrant.objects.get(pk=review.pk).revoked_at is None
-
-
-def test_an_event_coordinator_revokes_volunteer_proctor_grants_only():
-    admin = staff(Role.ADMIN)
-    coordinator = staff(Role.EVENT_COORDINATOR)
-    api = signed_in(coordinator)
-    # Plan 4.3 section 12.1 (H H-1 with SD-106 (5)): an Admin-made UNSCOPED grant is now 403 for a
-    # Coordinator; a grant scoped to their own event is 200.
-    refused(do_revoke(api, make_grant(staff(Role.VOLUNTEER), admin).pk), 403, "FORBIDDEN")
-    own = make_grant(staff(Role.VOLUNTEER), admin, scope_event=assigned_sidequest_event(coordinator))
-    assert do_revoke(api, own.pk).status_code == 200
-    outside = make_grant(staff(Role.SIDEQUEST_MANAGER), admin)
-    refused(do_revoke(api, outside.pk), 403, "FORBIDDEN")
-    assert PermissionGrant.objects.get(pk=outside.pk).revoked_at is None
+    caller = staff(role)
+    api = signed_in(caller)
+    grants = [
+        make_grant(staff(Role.VOLUNTEER), admin),
+        make_grant(staff(Role.EVENT_COORDINATOR), admin),
+        make_grant(
+            staff(Role.VOLUNTEER), admin, scope_event=assigned_sidequest_event(staff(Role.EVENT_COORDINATOR))
+        ),
+    ]
+    for grant in grants:
+        refused(do_revoke(api, grant.pk), 403, "FORBIDDEN")
+        assert PermissionGrant.objects.get(pk=grant.pk).revoked_at is None
+    assert not AuditLog.objects.filter(action=AuditAction.PERMISSION_REVOKED).exists()
 
 
 def test_a_revocation_is_allowed_for_a_suspended_holder():
@@ -355,6 +342,7 @@ def test_grant_and_revoke_are_audited_with_participant_metadata_and_reason():
         "permission": "SIDEQUEST_REVIEW",
         "expires_at": expiry.isoformat(),
     }
+    assert (entry.reason, entry.created_at is not None) == ("Needed for the event", True)  # ED-C17 (SD-123)
     do_revoke(api, grant_id, reason="Not needed")
     revoked = grant_audits(grant_id, AuditAction.PERMISSION_REVOKED).get()
     assert (revoked.reason, revoked.participant_id, revoked.actor_id) == ("Not needed", None, admin.pk)  # N-9
@@ -442,26 +430,17 @@ def test_the_grants_view_is_paginated():
 
 
 @pytest.mark.srs("FR-RBAC-3d", "AT-RBAC-20")
-def test_non_admins_see_only_proctor_grants_on_targets_within_their_authority():
+def test_non_admins_see_no_grants_at_all():
+    # Deliberate change, ED-C17 (SD-123): was "non-admins see only Proctor grants on targets within
+    # authority".
     admin = staff(Role.ADMIN)
-    coordinator_target = staff(Role.EVENT_COORDINATOR)
-    proctor = make_grant(coordinator_target, admin, "PROCTOR")
-    make_grant(coordinator_target, admin, "SIDEQUEST_MANAGE")
-    make_grant(coordinator_target, admin, "SIDEQUEST_REVIEW")
-    sqm = signed_in(staff(Role.SIDEQUEST_MANAGER))
-    results = sqm.get(f"/api/admin/accounts/{coordinator_target.pk}/grants").json()["results"]
-    assert [r["id"] for r in results] == [proctor.pk]  # the SideQuest grants are not shown to a manager
-    volunteer = staff(Role.VOLUNTEER)
-    volunteer_grant = make_grant(volunteer, admin)
-    ec = signed_in(staff(Role.EVENT_COORDINATOR))
-    assert [r["id"] for r in ec.get(f"/api/admin/accounts/{volunteer.pk}/grants").json()["results"]] == [
-        volunteer_grant.pk
-    ]
-    # Outside authority: an Event Coordinator sees no one but Volunteers; nobody below Admin sees Admins.
-    refused(ec.get(f"/api/admin/accounts/{coordinator_target.pk}/grants"), 403, "FORBIDDEN")
-    for api in (ec, sqm):
-        refused(api.get(f"/api/admin/accounts/{admin.pk}/grants"), 403, "FORBIDDEN")
-        refused(api.get(f"/api/admin/accounts/{staff(Role.COIN_MANAGER).pk}/grants"), 403, "FORBIDDEN")
+    holder = staff(Role.EVENT_COORDINATOR)
+    make_grant(holder, admin, "PROCTOR")
+    volunteer = make_grant(staff(Role.VOLUNTEER), admin)
+    for role in (Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR):
+        api = signed_in(staff(role))
+        for target in (holder.pk, volunteer.account_id, admin.pk):
+            refused(api.get(f"/api/admin/accounts/{target}/grants"), 403, "FORBIDDEN")
 
 
 def test_every_grant_route_is_refused_to_an_account_that_must_change_its_password():
@@ -526,7 +505,7 @@ def test_an_actor_whose_stored_security_state_is_restricted_is_refused_by_the_se
     holder = staff(Role.VOLUNTEER)
     with pytest.raises(ApiError) as grant_refused:
         services.grant_permission(
-            holder.pk, "PROCTOR", expires_at=None, actor=restricted, source_address=None
+            holder.pk, "PROCTOR", reason="x", expires_at=None, actor=restricted, source_address=None
         )
     assert (grant_refused.value.status, str(grant_refused.value.code)) == (403, "FORBIDDEN")
     existing = make_grant(holder, staff(Role.ADMIN))
@@ -550,7 +529,9 @@ def test_an_actor_restricted_after_the_request_began_is_refused_under_the_locks(
 
     monkeypatch.setattr(services, "_lock_actor_and_target", restricted_first)
     with pytest.raises(ApiError) as refused_:
-        services.grant_permission(holder.pk, "PROCTOR", expires_at=None, actor=admin, source_address=None)
+        services.grant_permission(
+            holder.pk, "PROCTOR", reason="x", expires_at=None, actor=admin, source_address=None
+        )
     assert refused_.value.status == 403
     assert not PermissionGrant.objects.exists()
 
@@ -580,7 +561,7 @@ def test_a_request_the_actors_role_can_never_make_is_refused_before_any_row_lock
     for actor, target_id, permission in cases:
         with pytest.raises(ApiError) as grant_refused:
             services.grant_permission(
-                target_id, permission, expires_at=None, actor=actor, source_address=None
+                target_id, permission, reason="x", expires_at=None, actor=actor, source_address=None
             )
         assert (grant_refused.value.status, str(grant_refused.value.code)) == (403, "FORBIDDEN"), (
             actor.role,
@@ -610,3 +591,67 @@ def test_a_grant_that_changed_between_the_read_and_the_lock_is_refused_not_revok
     assert "grant_id" in refused_.value.errors
     assert PermissionGrant.objects.get(pk=grant.pk).revoked_at is None
     assert not grant_audits(grant.pk).exists()
+
+
+# --- ED-C17 (SD-123): Admin only, with a reason on both ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "role",
+    [
+        Role.SIDEQUEST_MANAGER,
+        Role.EVENT_COORDINATOR,
+        *[r for r in (Role.COIN_MANAGER, Role.VOLUNTEER, Role.VENDOR, Role.PARTICIPANT)],
+    ],
+)
+def test_every_non_admin_role_is_refused_on_grant_and_revoke_of_proctor_and_nothing_is_written(role):
+    admin = staff(Role.ADMIN)
+    holder = staff(Role.VOLUNTEER)
+    existing = make_grant(holder, admin)
+    api = signed_in(staff(role))
+    refused(do_grant(api, staff(Role.VOLUNTEER)), 403, "FORBIDDEN")
+    refused(do_revoke(api, existing.pk), 403, "FORBIDDEN")
+    assert PermissionGrant.objects.count() == 1 and PermissionGrant.objects.get().revoked_at is None
+    assert not AuditLog.objects.filter(
+        action__in=[AuditAction.PERMISSION_GRANTED, AuditAction.PERMISSION_REVOKED]
+    ).exists()
+
+
+@pytest.mark.srs("FR-AUD-1", scope="infrastructure")
+def test_an_admin_grant_and_revoke_succeed_and_the_audit_rows_carry_actor_target_time_and_reason():
+    admin = staff(Role.ADMIN)
+    api = signed_in(admin)
+    holder = staff(Role.VOLUNTEER)
+    grant_id = do_grant(api, holder, reason="Covers the registration desk").json()["grant"]["id"]
+    granted = grant_audits(grant_id, AuditAction.PERMISSION_GRANTED).get()
+    assert granted.actor_id == admin.pk and granted.actor_role == "ADMIN"
+    assert granted.metadata["holder_account_id"] == holder.pk  # the affected user
+    assert granted.reason == "Covers the registration desk" and granted.created_at is not None
+    assert do_revoke(api, grant_id, reason="Desk closed").status_code == 200
+    revoked = grant_audits(grant_id, AuditAction.PERMISSION_REVOKED).get()
+    assert revoked.actor_id == admin.pk and revoked.metadata["holder_account_id"] == holder.pk
+    assert revoked.reason == "Desk closed" and revoked.created_at is not None
+
+
+@pytest.mark.parametrize("reason", [None, "", "   "])
+def test_a_grant_and_a_revoke_need_a_reason_and_nothing_is_written_without_one(reason):
+    admin = staff(Role.ADMIN)
+    api = signed_in(admin)
+    holder = staff(Role.VOLUNTEER)
+    body = {"account_id": holder.pk, "permission": "PROCTOR"}
+    revoke_body = {"grant_id": make_grant(staff(Role.VOLUNTEER), admin).pk}
+    if reason is not None:
+        body["reason"], revoke_body["reason"] = reason, reason
+    assert (
+        "reason"
+        in refused(api.post("/api/admin/permissions/grant", body), 400, "VALIDATION_FAILED")["errors"]
+    )
+    assert (
+        "reason"
+        in refused(api.post("/api/admin/permissions/revoke", revoke_body), 400, "VALIDATION_FAILED")["errors"]
+    )
+    assert not PermissionGrant.objects.filter(account=holder).exists()
+    assert PermissionGrant.objects.get(pk=revoke_body["grant_id"]).revoked_at is None
+    assert not AuditLog.objects.filter(
+        action__in=[AuditAction.PERMISSION_GRANTED, AuditAction.PERMISSION_REVOKED]
+    ).exists()

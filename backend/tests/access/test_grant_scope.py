@@ -22,10 +22,9 @@ from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
 from apps.core.errors import ApiError
 from apps.events import scope as event_scope
-from apps.events.models import EventStaffAssignment, RegisterableEvent
+from apps.events.models import RegisterableEvent
 from tests.access.helpers import (
     archive_event,
-    assign_coordinator,
     assigned_sidequest_event,
     do_grant,
     do_revoke,
@@ -163,196 +162,89 @@ def test_a_lab_session_or_malformed_scope_is_refused_and_nothing_is_written():
     assert not PermissionGrant.objects.exists()
 
 
-def test_a_sidequest_manager_grants_unscoped_proctor_only():
-    """TD-39 (4.3 security review L-4): plan 3.9 keeps the SideQuest Manager's Phase 2 rule unchanged, and it
-    has no scope. Mutation caught: let a SideQuest Manager scope (it would read events it cannot view)."""
-    manager, admin = staff(Role.SIDEQUEST_MANAGER), staff(Role.ADMIN)
-    api = signed_in(manager)
-    event = sidequest_event(admin)
-    target = staff(Role.VOLUNTEER)
-    body = refused(do_grant(api, target, scope=on(event)), 400, "VALIDATION_FAILED")
-    assert body["errors"] == {"scope": services.SCOPE_NOT_FOR_ROLE}
-    assert event.title not in str(body) and event.ref not in str(body)  # nothing about the event
-    assert not PermissionGrant.objects.filter(account=target).exists()
-    assert do_grant(api, target).status_code == 201
+# Deliberate change, ED-C17 (SD-123, 2026-12-11): only an Admin grants or revokes PROCTOR. The tests of the
+# SideQuest Manager's unscoped grant (TD-39) and of the Event Coordinator's scope rules (SD-106
+# (5), H H-1: own
+# events only, byte-identical 403s, assignment re-checked under the locks) proved delegations that no longer
+# exist; they are replaced by refusal tests. The Coordinator branches in `services.py` stay as unreachable
+# defence in depth (`_require_actor` refuses the role first).
 
 
-# --- An Event Coordinator (SD-106 (5), H H-1) ---------------------------------------------------------------
-
-
-@pytest.mark.srs("FR-RBAC-3c", scope="infrastructure")
-def test_a_coordinator_grants_proctor_scoped_to_their_own_event_only():
-    """Mutation caught: allow an unscoped Coordinator grant (SD-106 (5)), or one outside their events."""
-    coordinator, api, event = setup_coordinator()
-    volunteer = staff(Role.VOLUNTEER)
-    assert do_grant(api, volunteer, scope=on(event)).status_code == 201
-    other = staff(Role.VOLUNTEER)
-    for missing in ({}, {"scope": None}):
-        body = refused(do_grant(api, other, **missing), 400, "VALIDATION_FAILED")
-        assert body["errors"] == {"scope": NEEDS_SCOPE}
-    assert PermissionGrant.objects.filter(account=other).count() == 0
+def _event_for(caller, admin):
+    """A SideQuest event the caller is assigned to when a Coordinator, else one made by the Admin."""
+    if caller.role == Role.EVENT_COORDINATOR:
+        return assigned_sidequest_event(caller)
+    return sidequest_event(admin)
 
 
 @pytest.mark.srs("FR-RBAC-3c", scope="infrastructure")
-def test_every_event_the_coordinator_is_not_assigned_to_gets_one_byte_identical_403():
-    """H H-1. Mutation caught: read the event (and so say 'archived' or 'no such event') before the
-    assignment check, or put the title or reference in the refusal."""
-    admin = staff(Role.ADMIN)
-    coordinator, api, own = setup_coordinator()
+@pytest.mark.parametrize("role", [Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR])
+def test_a_sidequest_manager_or_coordinator_is_refused_a_grant_scoped_or_not(role):
+    """ED-C17: 403 from the route permission, before the body is read; nothing is written or audited."""
+    caller = staff(role)
+    api = signed_in(caller)
+    event = _event_for(caller, staff(Role.ADMIN))
     volunteer = staff(Role.VOLUNTEER)
-    foreign_live = sidequest_event(admin, title="Hidden Foreign Title")
-    foreign_archived = sidequest_event(admin, title="Hidden Archived Title")
-    archive_event(foreign_archived, admin=admin)
-    foreign_plain = sidequest_event(admin, requires_sidequest_linkage=False, title="Hidden Plain Title")
-    ids = [foreign_live.pk, foreign_archived.pk, foreign_plain.pk, 99999999]
-    responses = [do_grant(api, volunteer, scope={"type": "EVENT", "event_id": i}) for i in ids]
-    for response in responses:
-        assert refused(response, 403, "FORBIDDEN")["message"] == OWN_GRANT
-    assert len({r.content for r in responses}) == 1  # byte-identical
-    for event in (foreign_live, foreign_archived, foreign_plain):
-        assert event.title.encode() not in responses[0].content
-        assert event.ref.encode() not in responses[0].content
+    for extra in ({}, {"scope": on(event)}):
+        refused(do_grant(api, volunteer, **extra), 403, "FORBIDDEN")
+    assert not PermissionGrant.objects.filter(account=volunteer).exists()
+    assert AuditLog.objects.filter(action=AuditAction.PERMISSION_GRANTED).count() == 0
+
+
+@pytest.mark.srs("FR-RBAC-3c", scope="infrastructure")
+@pytest.mark.parametrize("role", [Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR])
+def test_a_sidequest_manager_or_coordinator_is_refused_a_revoke_and_the_grant_stays_live(role):
+    admin, caller = staff(Role.ADMIN), staff(role)
+    api = signed_in(caller)
+    event = _event_for(caller, admin)
+    holder = staff(Role.VOLUNTEER)
+    grant = make_grant(holder, admin, scope_event=event)
+    refused(do_revoke(api, grant.pk), 403, "FORBIDDEN")
+    grant.refresh_from_db()
+    assert grant.revoked_at is None
+    assert not AuditLog.objects.filter(action=AuditAction.PERMISSION_REVOKED).exists()
+
+
+@pytest.mark.srs("FR-RBAC-3c", scope="infrastructure")
+def test_the_service_refuses_a_non_admin_grant_that_bypasses_the_view():
+    """ED-C17: the service decides too, before any lock or write (the actor's role can never grant)."""
+    coordinator, _, event = setup_coordinator()
+    volunteer = staff(Role.VOLUNTEER)
+    for scope_event_id in (None, event.pk):
+        with pytest.raises(ApiError) as refusal:
+            services.grant_permission(
+                volunteer.pk,
+                "PROCTOR",
+                reason="Needed",
+                expires_at=None,
+                scope_event_id=scope_event_id,
+                actor=coordinator,
+                source_address=None,
+            )
+        assert (refusal.value.status, str(refusal.value.code)) == (403, "FORBIDDEN")
     assert not PermissionGrant.objects.exists()
-    assert not AuditLog.objects.filter(action=AuditAction.PERMISSION_GRANTED).exists()
-    # The same Coordinator still grants on their own event.
-    assert do_grant(api, volunteer, scope=on(own)).status_code == 201
-
-
-def test_a_coordinator_on_their_own_archived_or_non_sidequest_event_gets_a_400_naming_the_field():
-    """Once the assignment is proved the event's state may be named (it reveals nothing new)."""
-    admin = staff(Role.ADMIN)
-    coordinator = staff(Role.EVENT_COORDINATOR)
-    api = signed_in(coordinator)
-    archived = sidequest_event(admin)
-    assign_coordinator(archived, coordinator, by=admin)
-    archive_event(archived, admin=admin)  # the assignment row stays live
-    plain = sidequest_event(admin, requires_sidequest_linkage=False)
-    assign_coordinator(plain, coordinator, by=admin)
-    volunteer = staff(Role.VOLUNTEER)
-    for event in (archived, plain):
-        body = refused(do_grant(api, volunteer, scope=on(event)), 400, "VALIDATION_FAILED")
-        assert list(body["errors"]) == ["scope.event_id"]
-
-
-def test_a_removed_assignment_or_a_demoted_coordinator_no_longer_scopes_a_grant():
-    """E-10: the assignment must be effective now. Mutation caught: judge a live-looking assignment only."""
-    admin = staff(Role.ADMIN)
-    coordinator, api, event = setup_coordinator()
-    volunteer = staff(Role.VOLUNTEER)
-    EventStaffAssignment.objects.filter(account=coordinator).update(
-        removed_at=timezone.now(), removed_by=admin
-    )
-    assert refused(do_grant(api, volunteer, scope=on(event)), 403, "FORBIDDEN")["message"] == OWN_GRANT
-
-
-def test_the_assignment_is_checked_again_under_the_locks(monkeypatch):
-    """The unlocked pre-check passes, then the assignment ends before the locks are taken (H H-1, G9).
-    Mutation caught: trust the pre-check."""
-    admin = staff(Role.ADMIN)
-    coordinator, api, event = setup_coordinator()
-    volunteer = staff(Role.VOLUNTEER)
-    monkeypatch.setattr(
-        services,
-        "after_locks",
-        lambda: EventStaffAssignment.objects.filter(account=coordinator).update(
-            removed_at=timezone.now(), removed_by=admin
-        ),
-    )
-    assert refused(do_grant(api, volunteer, scope=on(event)), 403, "FORBIDDEN")["message"] == OWN_GRANT
-    assert not PermissionGrant.objects.exists()
-
-
-def test_a_coordinator_demoted_after_the_precheck_is_refused_under_the_locks(monkeypatch):
-    """The actor is judged as stored once the locks are held (AUD-30). Mutation caught: use the request-start
-    instance."""
-    coordinator, api, event = setup_coordinator()
-    volunteer = staff(Role.VOLUNTEER)
-    original = services._lock_actor_and_target
-
-    def demoted_first(actor_id, target_id):
-        type(coordinator).objects.filter(pk=coordinator.pk).update(role=Role.VOLUNTEER)
-        return original(actor_id, target_id)
-
-    monkeypatch.setattr(services, "_lock_actor_and_target", demoted_first)
-    refused(do_grant(api, volunteer, scope=on(event)), 403, "FORBIDDEN")
-    assert not PermissionGrant.objects.exists()
-
-
-# --- Revoking (H H-1) ---------------------------------------------------------------------------------------
-
-
-@pytest.mark.srs("FR-RBAC-3c", scope="infrastructure")
-def test_a_coordinator_revokes_a_grant_scoped_to_their_own_event():
-    """H H-1. Mutation caught: let a Coordinator revoke a grant scoped elsewhere, or an unscoped one."""
-    admin = staff(Role.ADMIN)
-    coordinator, api, own = setup_coordinator()
-    mine = make_grant(staff(Role.VOLUNTEER), admin, scope_event=own)
-    assert do_revoke(api, mine.pk, reason="Shift over").status_code == 200
-    revoked = grant_audits(mine.pk, AuditAction.PERMISSION_REVOKED).get()
-    assert (revoked.event_ref, revoked.metadata["scope"]["event_id"]) == (own.ref, own.pk)
-    assert PermissionGrant.objects.get(pk=mine.pk).revoked_at is not None
-
-
-@pytest.mark.srs("FR-RBAC-3c", scope="infrastructure")
-def test_a_coordinator_refused_a_revoke_gets_one_byte_identical_403_that_names_no_event():
-    """H H-1. Mutation caught: a different message for an archived event, or the title or reference in it."""
-    admin = staff(Role.ADMIN)
-    coordinator, api, own = setup_coordinator()
-    live = sidequest_event(admin, title="Hidden Live Title")
-    archived = sidequest_event(admin, title="Hidden Archived Title")
-    foreign = [
-        make_grant(staff(Role.VOLUNTEER), admin, scope_event=live),
-        make_grant(staff(Role.VOLUNTEER), admin, scope_event=archived),
-    ]
-    archive_event(archived, admin=admin)
-    unscoped = make_grant(staff(Role.VOLUNTEER), admin)
-    responses = [do_revoke(api, grant.pk) for grant in (*foreign, unscoped)]
-    for response in responses:
-        assert refused(response, 403, "FORBIDDEN")["message"] == OWN_REVOKE
-    assert len({r.content for r in responses}) == 1
-    for event in (live, archived):
-        assert event.title.encode() not in responses[0].content
-        assert event.ref.encode() not in responses[0].content
-    assert not PermissionGrant.objects.filter(revoked_at__isnull=False).exists()
-    refused(do_revoke(api, 99999999), 404, "NOT_FOUND")  # an unknown grant stays 404, as in Phase 2
-    # An Admin and a SideQuest Manager still revoke every one of them.
-    assert do_revoke(signed_in(admin), unscoped.pk).status_code == 200
-    assert do_revoke(signed_in(staff(Role.SIDEQUEST_MANAGER)), foreign[0].pk).status_code == 200
-
-
-def test_the_revoke_assignment_check_is_repeated_under_the_locks(monkeypatch):
-    """Mutation caught: trust the unlocked pre-check when revoking."""
-    admin = staff(Role.ADMIN)
-    coordinator, api, own = setup_coordinator()
-    grant = make_grant(staff(Role.VOLUNTEER), admin, scope_event=own)
-    monkeypatch.setattr(
-        services,
-        "after_locks",
-        lambda: EventStaffAssignment.objects.filter(account=coordinator).update(
-            removed_at=timezone.now(), removed_by=admin
-        ),
-    )
-    assert refused(do_revoke(api, grant.pk), 403, "FORBIDDEN")["message"] == OWN_REVOKE
-    assert PermissionGrant.objects.get(pk=grant.pk).revoked_at is None
 
 
 # --- Listing: /me and the grants view -----------------------------------------------------------------------
 
 
 @pytest.mark.srs("FR-RBAC-3d", "FR-RBAC-3c", scope="infrastructure")
-def test_a_coordinator_viewer_sees_unscoped_grants_and_grants_on_their_own_events_only():
-    """C-6, plan 3.9. Mutation caught: skip the viewer filter (a foreign event's title would leak)."""
+def test_only_an_admin_sees_the_grants_view_and_it_shows_every_grant():
+    """ED-C17 (SD-123), deliberate change: was "a Coordinator viewer sees unscoped grants and
+    grants on their own
+    events only" (C-6). The view is Admin only now, so the filtered viewer no longer exists."""
     admin = staff(Role.ADMIN)
-    coordinator, api, own = setup_coordinator()
+    own = sidequest_event(admin)
     foreign = sidequest_event(admin, title="Hidden Foreign Title")
     holder = staff(Role.VOLUNTEER)
     unscoped = make_grant(holder, admin)
     mine = make_grant(holder, admin, scope_event=own)
     theirs = make_grant(holder, admin, scope_event=foreign)
-    body = api.get(f"/api/admin/accounts/{holder.pk}/grants").json()
-    assert {r["id"] for r in body["results"]} == {unscoped.pk, mine.pk}
-    assert b"Hidden Foreign Title" not in api.get(f"/api/admin/accounts/{holder.pk}/grants").content
-    by_id = {r["id"]: r for r in body["results"]}
+    for role in (Role.EVENT_COORDINATOR, Role.SIDEQUEST_MANAGER):
+        refused(signed_in(staff(role)).get(f"/api/admin/accounts/{holder.pk}/grants"), 403, "FORBIDDEN")
+    everything = signed_in(admin).get(f"/api/admin/accounts/{holder.pk}/grants").json()["results"]
+    assert {r["id"] for r in everything} == {unscoped.pk, mine.pk, theirs.pk}
+    by_id = {r["id"]: r for r in everything}
     assert by_id[unscoped.pk]["scope"] is None
     assert by_id[mine.pk]["scope"] == {
         "type": "EVENT",
@@ -360,10 +252,6 @@ def test_a_coordinator_viewer_sees_unscoped_grants_and_grants_on_their_own_event
         "event_ref": own.ref,
         "title": own.title,
     }
-    everything = signed_in(admin).get(f"/api/admin/accounts/{holder.pk}/grants").json()["results"]
-    assert {r["id"] for r in everything} == {unscoped.pk, mine.pk, theirs.pk}  # an Admin sees all
-    manager = signed_in(staff(Role.SIDEQUEST_MANAGER))
-    assert len(manager.get(f"/api/admin/accounts/{holder.pk}/grants").json()["results"]) == 3
 
 
 def test_a_grant_on_an_archived_event_is_listed_with_its_status_but_does_not_count_or_show_in_me():
@@ -533,19 +421,3 @@ def test_apps_access_never_imports_apps_events_at_module_level():
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in tree.body:  # module level only: function-level imports are the lazy ones
             assert not any(n.startswith("apps.events") for n in _imported(node)), (path.name, node.lineno)
-
-
-def test_the_scope_checks_refuse_a_service_call_that_bypasses_the_view():
-    """The service enforces SD-106 (5) itself, not only the serializer."""
-    coordinator, _, event = setup_coordinator()
-    volunteer = staff(Role.VOLUNTEER)
-    with pytest.raises(ApiError) as missing:
-        services.grant_permission(
-            volunteer.pk,
-            "PROCTOR",
-            expires_at=None,
-            scope_event_id=None,
-            actor=coordinator,
-            source_address=None,
-        )
-    assert (missing.value.status, list(missing.value.errors)) == (400, ["scope"])

@@ -329,7 +329,7 @@ def permission_revocation(sent) -> Scenario:
     target, apis = _target()
     admin = _admin()
     granted = admin[1].post(
-        "/api/admin/permissions/grant", {"account_id": target.pk, "permission": "PROCTOR"}
+        "/api/admin/permissions/grant", {"account_id": target.pk, "permission": "PROCTOR", "reason": "Shift"}
     )
     assert granted.status_code == 201, granted.content
     grant_id = granted.json()["grant"]["id"]

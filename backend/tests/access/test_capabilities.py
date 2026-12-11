@@ -27,7 +27,9 @@ SRS_2_4 = {
         ADMIN
     },  # "Add / remove Volunteers"; deliberate change, ED-C16 (SD-122): was {ADMIN, EC}
     Capability.APPROVE_EXTERNAL: {ADMIN},  # "Approve external participants"
-    Capability.GRANT_PROCTOR: {ADMIN, SQM, EC},  # "Grant / revoke Proctor permission"
+    Capability.GRANT_PROCTOR: {
+        ADMIN
+    },  # "Grant / revoke Proctor permission"; deliberate change, ED-C17 (SD-123): was {ADMIN, SQM, EC}
     Capability.GRANT_ANY: {ADMIN},  # §15.4a: every grantable permission
     Capability.ISSUE_CREDENTIALS: {ADMIN},  # SD-79; deliberate change, ED-C16 (SD-122): the EC reissue ended
     Capability.CONFIGURE_PLATFORM: {ADMIN},  # "Configure festival calendar" and the other Admin-only rows

@@ -67,12 +67,14 @@ def people():
     }
 
 
-@pytest.mark.parametrize("role", [ADMIN, SQM, EC])
-def test_grantor_roles_are_admitted(role):
-    assert search(signed_in(account(role=role)), "zz").status_code == 200
+def test_the_admin_is_admitted():
+    assert search(signed_in(account(role=ADMIN)), "zz").status_code == 200
 
 
-@pytest.mark.parametrize("role", [VOL, COIN, VENDOR, PART])
+# Deliberate change, ED-C17 (SD-123): the SideQuest Manager and the Event Coordinator were admitted
+# (they could
+# grant PROCTOR); the lookup serves Admin-only grants now.
+@pytest.mark.parametrize("role", [SQM, EC, VOL, COIN, VENDOR, PART])
 def test_other_roles_are_forbidden(role):
     response = search(signed_in(account(role=role)), "zz")
     assert (response.status_code, response.json()["code"]) == (403, "FORBIDDEN")
@@ -103,17 +105,12 @@ def test_admin_sees_every_proctor_eligible_account_and_no_admin(people):
     assert ADMIN not in roles  # no Admin, the caller or another, can hold PROCTOR
 
 
-def test_sidequest_manager_sees_eligible_holders_but_not_self(people):
-    api = signed_in(people["sqm"])
-    assert set(ids(search(api, "zed"))) == {people[k].pk for k in ("ec", "ec_two", "vol")}
+# ED-C17 (SD-123): the two tests of the SideQuest Manager's and the Event Coordinator's own result
+# sets are gone
+# with their access; the refusals are in test_other_roles_are_forbidden above.
 
 
-def test_event_coordinator_sees_approved_volunteers_only_never_another_coordinator(people):
-    api = signed_in(people["ec"])
-    assert ids(search(api, "zed")) == [people["vol"].pk]
-
-
-@pytest.mark.parametrize("caller", ["admin", "sqm", "ec"])
+@pytest.mark.parametrize("caller", ["admin"])
 def test_suspended_accounts_never_appear(people, caller):
     found = set(ids(search(signed_in(people[caller]), "zed")))
     hidden = {people[k].pk for k in ("ec_suspended", "sqm_suspended", "vol_suspended", "vol_setup")}
@@ -130,7 +127,7 @@ def test_percent_and_underscore_match_literally():
     assert ids(literal(caller, "a_b")) == [under.pk]
 
 
-@pytest.mark.parametrize("grantor", ["admin", "sqm", "ec"])
+@pytest.mark.parametrize("grantor", ["admin"])  # ED-C17 (SD-123): was admin, sqm, ec
 def test_lookup_agrees_with_the_grant_endpoint(people, grantor):
     """Everything the lookup returns can be granted PROCTOR; accounts it omits are refused by the grant."""
     api = signed_in(people[grantor])
@@ -155,7 +152,7 @@ def test_lookup_agrees_with_the_grant_endpoint(people, grantor):
 def test_refusal_message_for_other_roles_names_the_lookup():
     response = search(signed_in(account(role=VOL)), "zz")
     assert response.json()["message"] == (
-        "Only Admins, SideQuest Managers and Event Coordinators can look up staff accounts."
+        "Only an Admin can look up staff accounts."  # ED-C17 (SD-123)
     )
 
 

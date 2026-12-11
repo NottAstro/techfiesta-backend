@@ -159,6 +159,7 @@ def grant(actor: int, holder: int, event: int | None):
         access_services.grant_permission(
             holder,
             "PROCTOR",
+            reason="race",
             expires_at=None,
             scope_event_id=event,
             actor=_actor(actor),

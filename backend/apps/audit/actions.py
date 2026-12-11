@@ -133,6 +133,8 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.ACCOUNT_SUSPENDED,
         AuditAction.ACCOUNT_REINSTATED,  # OD-29
         AuditAction.ROLE_ASSIGNED,
+        AuditAction.PERMISSION_GRANTED,  # ED-C17 (SD-123): both carry a reason
+        AuditAction.PERMISSION_REVOKED,
         AuditAction.CONFIG_CHANGED,
         AuditAction.EVENT_STATE_CHANGED,  # 4.3, SD-106 (6): every lifecycle transition needs a reason
         AuditAction.EMAIL_TEMPLATE_CHANGED,  # 4.7a, ET-12: every template edit or reset needs a reason
