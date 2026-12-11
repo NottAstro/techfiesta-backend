@@ -127,8 +127,8 @@ def test_r1_two_applicants_two_places_left_exactly_one_is_accepted(monkeypatch, 
 @pytest.mark.srs("AT-ACM-05", "FR-DATA-14")
 def test_r3_one_person_named_by_two_concurrent_applications_is_accepted_once(monkeypatch, observer):
     """R3 (AT-ACM-05). Two applicants name the same person together. One 201, one generic 409 on `others[0]`
-    (ED-35; the audit holds `ALREADY_ACCOMMODATED`), never a 500. Mutation, expected: the pre-check removed, so
-    the partial unique index refuses the loser, still mapped to the same 409 (the index layer)."""
+    (ED-35; the audit holds `ALREADY_ACCOMMODATED`), never a 500. Mutation, expected: the pre-check removed,
+    so the partial unique index refuses the loser, still mapped to the same 409 (the index layer)."""
     a, b, shared = make_people(3)
     open_with_capacity_for(6)
     results = pause_race(
