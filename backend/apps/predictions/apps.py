@@ -8,7 +8,7 @@ class PredictionsConfig(AppConfig):
     label = "predictions"
 
     def ready(self) -> None:
-        from apps.events import blockers, transition_hooks
+        from apps.events import blockers, cancellation, transition_hooks
         from apps.ledger import sources
 
         from . import hooks
@@ -19,3 +19,7 @@ class PredictionsConfig(AppConfig):
         blockers.register("SETTLED", hooks.unresolved_markets_blocker)
         # ... and every OPEN market is closed inside the move to RESULTS_PENDING (FR-PRD-5).
         transition_hooks.register("RESULTS_PENDING", hooks.close_open_markets)
+        # 4.6d1 (ED-10, RL-3; FR-PRD-7): an event's cancellation voids its open and closed markets in the
+        # marker's own transaction, and the dry run counts them.
+        cancellation.register_in_transaction(hooks.void_for_cancelled_event)
+        cancellation.register_counter(hooks.cancellation_counts)

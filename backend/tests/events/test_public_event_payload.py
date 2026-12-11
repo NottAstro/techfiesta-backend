@@ -48,6 +48,7 @@ EVENT_KEYS = [
     "slots",
     "eligibility",
     "registration_state",
+    "cancelled",  # Deliberate change (4.6d1 plan RL-20, ED-10): additive; the reason is never public
     "registration_open",
     "registration_opens_at",
     "registration_closes_at",

@@ -167,6 +167,8 @@ def _first_problem(
     confirmed: Collection[int],
     live: int,
 ) -> Blocking | None:
+    if event.cancelled_at is not None:  # 4.6d1 RL-22: judged under the G8 lock of a submit
+        return _blocked(item, ErrorCode.REGISTRATION_CLOSED, lifecycle.CANCELLED_MESSAGE)
     if event.state != EventState.REGISTRATION_OPEN or not lifecycle.registration_window_open(event, instant):
         return _blocked(item, ErrorCode.REGISTRATION_CLOSED, f"Registration for {event.title} is not open.")
     if has_active_registration(payer.pk, event.pk):

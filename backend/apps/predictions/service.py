@@ -232,6 +232,8 @@ def create_market(*, actor_id: int, data: object, correlation_id: uuid.UUID) -> 
                 raise v.invalid({"event_id": "There is no such event."})
             if event.archived_at is not None:
                 raise v.invalid({"event_id": "The event is archived."})
+            if event.cancelled_at is not None:  # 4.6d1 RL-22: no market is created for a cancelled event
+                raise v.conflict("event", "This event has been cancelled.")
             market = _insert_market(new, admin)
             audit.record(
                 AuditAction.PREDICTIONS_MARKET_CREATED,
@@ -449,6 +451,10 @@ def open_market(*, actor_id: int, ref: str, revision: object, correlation_id: uu
             if market.state != MarketState.DRAFT.value:
                 raise v.conflict("state", f"The market is {market.state}, not DRAFT.")
             archived = RegisterableEvent.objects.filter(pk=pre.event_id, archived_at__isnull=False).exists()
+            if RegisterableEvent.objects.filter(pk=pre.event_id, cancelled_at__isnull=False).exists():
+                # 4.6d1 RL-22: the cancelling Admin holds the gate `FOR NO KEY UPDATE`, so this read (after
+                # our `FOR SHARE` on it) sees the marker; no market opens on a cancelled event.
+                raise v.conflict("event", "This event has been cancelled.")
             if state not in OPENABLE_EVENT_STATES or archived:
                 raise v.conflict("event", "The event is not in a state a market can open for.")
             now = timezone.now()
@@ -544,50 +550,76 @@ def declare(
                 winner = Outcome.objects.filter(market_id=market.pk, position=position).first()
                 if winner is None:
                     raise v.invalid({"winning_outcome": "There is no such outcome."})
-            now = timezone.now()
-            market.resolution = Resolution.VOID.value if void else Resolution.OUTCOME.value
-            market.winning_outcome_id = None if winner is None else winner.pk
-            market.resolution_reason = text
-            market.resolved_by = admin
-            market.resolved_at = now
-            market.resolution_correlation_id = correlation_id
-            market.revision += 1
-            stakes = Stake.objects.filter(market_id=market.pk, state=StakeState.ACTIVE.value).count()
-            if stakes == 0:  # nothing to apply: the market completes in this transaction
-                settlement.complete(market, now=now, correlation_id=correlation_id)
-            else:
-                market.save(
-                    update_fields=[
-                        "resolution",
-                        "winning_outcome_id",
-                        "resolution_reason",
-                        "resolved_by",
-                        "resolved_at",
-                        "resolution_correlation_id",
-                        "revision",
-                    ]
-                )
-            audit.record(
-                AuditAction.PREDICTIONS_MARKET_VOIDED if void else AuditAction.PREDICTIONS_MARKET_SETTLED,
-                actor=admin,
-                correlation_id=correlation_id,
-                target=("prediction_market", market.ref),
+            return declare_locked(
+                market,
+                admin=admin,
                 event_ref=event.ref if event is not None else "",
-                reason=text,
-                previous_status=MarketState.CLOSED.value,
-                new_status=market.state,
-                metadata={
-                    "market": market.ref,
-                    "winning_outcome": position if not void else None,
-                    "stakes": stakes,
-                    "basis_version": market.basis_version,
-                },
+                void=void,
+                winner=winner,
+                position=position,
+                text=text,
+                correlation_id=correlation_id,
             )
-            if stakes:
-                transaction.on_commit(settlement.enqueue)
-            return Done(market, 202 if stakes else 200)
 
     return engine.run(run)
+
+
+def declare_locked(
+    market: Market,
+    *,
+    admin: Account,
+    event_ref: str,
+    void: bool,
+    winner: Outcome | None,
+    position: int | None,
+    text: str,
+    correlation_id: uuid.UUID,
+) -> Done:
+    """Record the resolution of a CLOSED market the caller holds `FOR NO KEY UPDATE` inside its own
+    transaction (G12). `declare` calls it after its checks; the event cancellation's void (4.6d1 RL-3,
+    `hooks.void_for_cancelled_event`) calls it for every market, so a declaration has one body."""
+    now = timezone.now()
+    market.resolution = Resolution.VOID.value if void else Resolution.OUTCOME.value
+    market.winning_outcome_id = None if winner is None else winner.pk
+    market.resolution_reason = text
+    market.resolved_by = admin
+    market.resolved_at = now
+    market.resolution_correlation_id = correlation_id
+    market.revision += 1
+    stakes = Stake.objects.filter(market_id=market.pk, state=StakeState.ACTIVE.value).count()
+    if stakes == 0:  # nothing to apply: the market completes in this transaction
+        settlement.complete(market, now=now, correlation_id=correlation_id)
+    else:
+        market.save(
+            update_fields=[
+                "resolution",
+                "winning_outcome_id",
+                "resolution_reason",
+                "resolved_by",
+                "resolved_at",
+                "resolution_correlation_id",
+                "revision",
+            ]
+        )
+    audit.record(
+        AuditAction.PREDICTIONS_MARKET_VOIDED if void else AuditAction.PREDICTIONS_MARKET_SETTLED,
+        actor=admin,
+        correlation_id=correlation_id,
+        target=("prediction_market", market.ref),
+        event_ref=event_ref,
+        reason=text,
+        previous_status=MarketState.CLOSED.value,
+        new_status=market.state,
+        metadata={
+            "market": market.ref,
+            "winning_outcome": position if not void else None,
+            "stakes": stakes,
+            "basis_version": market.basis_version,
+        },
+    )
+    if stakes:
+        transaction.on_commit(settlement.enqueue)
+    return Done(market, 202 if stakes else 200)
 
 
 def _replayed(market: Market, *, void: bool, position: int | None) -> Done:

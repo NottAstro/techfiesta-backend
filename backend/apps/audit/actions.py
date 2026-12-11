@@ -53,6 +53,8 @@ class AuditAction(StrEnum):
     EXHIBIT_CHANGED = "config.exhibit_changed"  # 4.3 (E-20)
     EVENT_CHANGED = "config.event_changed"
     EVENT_STATE_CHANGED = "config.event_state_changed"
+    # 4.6d1 (ED-10, RL-17): an Admin cancels an event (the terminal marker; metadata is refs and counts only).
+    EVENT_CANCELLED = "config.event_cancelled"
     EMAIL_TEMPLATE_CHANGED = "config.email_template_changed"  # 4.7a (ET-12): an Admin edit or reset
 
     # Content (FR-AUD-1 "Content": sponsor change, speaker change, FAQ change); 4.2a CS-20. None needs a
@@ -184,6 +186,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.PERMISSION_REVOKED,
         AuditAction.CONFIG_CHANGED,
         AuditAction.EVENT_STATE_CHANGED,  # 4.3, SD-106 (6): every lifecycle transition needs a reason
+        AuditAction.EVENT_CANCELLED,  # 4.6d1, ED-10: the marker states why the event was cancelled
         AuditAction.EMAIL_TEMPLATE_CHANGED,  # 4.7a, ET-12: every template edit or reset needs a reason
         AuditAction.CORRECTION,
         AuditAction.REGISTRATION_ORDER_EXPIRED,  # 4.6a1 CK-21: "The unpaid registration hold lapsed."
