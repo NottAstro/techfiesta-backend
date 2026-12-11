@@ -52,7 +52,7 @@ from apps.notifications.models import EmailLog, EmailState
 from apps.notifications.service import cancel_pending_credential_emails, queue_email
 from apps.notifications.templates import Template
 
-from .. import credentials, throttles
+from .. import credentials, hooks, throttles
 from ..credentials import PROFILE_FIELD_OF_PURPOSE, CredentialError
 from ..integrity import violated_fields
 from ..models import (
@@ -396,6 +396,9 @@ def confirm_change(account: Account, purpose: str, code: str, *, source_address:
                 metadata={"fields": [name], **details},  # P-7: the field name only, no value
                 **common,
             )
+            if field == ProfileField.SAP:
+                # 4.6c1 TM-17, B-4 (ED-07): a team slot holding the new SAP ID is bound in this transaction.
+                hooks.run_sap_acquired(account=locked, correlation_id=correlation_id, cause=hooks.SAP_CHANGE)
     if taken_fields:
         raise taken_error(taken_fields)
     return locked

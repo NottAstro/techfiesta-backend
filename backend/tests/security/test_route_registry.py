@@ -110,6 +110,16 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "registration": frozenset({"GET"}),
     "orders": frozenset({"GET"}),
     "order": frozenset({"GET"}),
+    # Deliberate change (4.6c1 plan 13.4, §8): +7 participant routes (the lookup, the team, its roster,
+    # and the
+    # invitations), all non-public.
+    "teams-lookup": frozenset({"GET"}),
+    "team": frozenset({"GET"}),
+    "team-members": frozenset({"POST"}),
+    "team-member": frozenset({"DELETE"}),
+    "invitations": frozenset({"GET"}),
+    "invitation-accept": frozenset({"POST"}),
+    "invitation-decline": frozenset({"POST"}),
     # Deliberate change (4.12a plan section 13.2, 8.1): +18 routes (participant, stall and staff), all
     # non-public. 88 -> 106 entries.
     "redemptions-scan": frozenset({"POST"}),

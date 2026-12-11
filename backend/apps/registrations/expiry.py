@@ -34,10 +34,11 @@ from apps.audit.service import SYSTEM
 from apps.payments import api
 from apps.payments.payables import PaymentBusy, PaymentView, Purpose, TargetType, target_locked
 
-from . import clock, locks
+from . import clock, locks, team_end
 from .models import CapacityReservation, OrderStateChange, Registration, RegistrationOrder
 from .types import (
     ActorType,
+    ExpireReason,
     HistoryCause,
     OrderState,
     RegistrationState,
@@ -58,11 +59,14 @@ def _blocks_expiry(payment: PaymentView | None) -> bool:
     return payment is not None and payment.applied_outcome != NOT_APPLIED
 
 
-def acquire(order_id: int, *, skip_locked: bool, payer_held: bool = False) -> RegistrationOrder | None:
+def acquire(
+    order_id: int, *, skip_locked: bool, payer_held: bool = False, held_accounts: set[int] | None = None
+) -> RegistrationOrder | None:
     """The CLOSE lock of one order (S-3), or None when it is absent or busy. `payer_held` is the checkout's
-    inline expiry (CK-15), which already holds G1."""
+    inline expiry (CK-15), which already holds G1 (`held_accounts`: the accounts that pass locked; an order
+    with an accepted member outside it is left for the job, 4.6c1 review M-2)."""
     if payer_held:
-        return locks.lock_order_only(order_id, skip_locked=skip_locked)
+        return locks.lock_order_only(order_id, skip_locked=skip_locked, held_accounts=held_accounts)
     return locks.acquire_target(order_id, actor_id=None, skip_locked=skip_locked)
 
 
@@ -71,14 +75,20 @@ def expire_order(*, order_id: int, correlation_id: uuid.UUID) -> bool:
     return _close_and_expire(order_id, correlation_id, payer_held=False)
 
 
-def expire_inline(*, order_id: int, correlation_id: uuid.UUID) -> bool:
+def expire_inline(*, order_id: int, correlation_id: uuid.UUID, held_accounts: set[int] | None = None) -> bool:
     """CK-15: the checkout's own lapsed order, payer already held; the order and its payment `SKIP LOCKED`."""
-    return _close_and_expire(order_id, correlation_id, payer_held=True)
+    return _close_and_expire(order_id, correlation_id, payer_held=True, held_accounts=held_accounts)
 
 
-def _close_and_expire(order_id: int, correlation_id: uuid.UUID, *, payer_held: bool) -> bool:
+def _close_and_expire(
+    order_id: int,
+    correlation_id: uuid.UUID,
+    *,
+    payer_held: bool,
+    held_accounts: set[int] | None = None,
+) -> bool:
     with transaction.atomic():
-        order = acquire(order_id, skip_locked=True, payer_held=payer_held)
+        order = acquire(order_id, skip_locked=True, payer_held=payer_held, held_accounts=held_accounts)
         if order is None:
             return False
         if order.state != OrderState.AWAITING_PAYMENT.value or clock.checkout_instant() < (
@@ -139,7 +149,7 @@ def expire_locked(
         return False
     registrations = list(
         Registration.objects.filter(order_id=order.pk, state=RegistrationState.PENDING_PAYMENT.value)
-        .select_related("event")
+        .select_related("event", "participant")
         .order_by("id")
     )
     released = list(
@@ -161,6 +171,15 @@ def expire_locked(
     order.state = OrderState.EXPIRED.value
     order.expired_at = instant
     order.save(update_fields=["state", "expired_at"])
+    # 4.6c1 TM-19 (ED-07 "purged at VOID"): the order's teams end with it, under the order lock held here; the
+    # children above are already VOID. Every account referenced was locked at G1 (review M-2).
+    team_end.end_for_order(
+        order=order,
+        reason=ExpireReason.ORDER_EXPIRED,
+        instant=instant,
+        correlation_id=correlation_id,
+        leader=_payer_of(order),
+    )
     OrderStateChange.objects.create(
         order_id=order.pk,
         from_state=OrderState.AWAITING_PAYMENT.value,
@@ -174,10 +193,14 @@ def expire_locked(
     return True
 
 
-def _record(order, registrations, released, closed: int, *, correlation_id: uuid.UUID) -> None:
+def _payer_of(order):
     from apps.accounts.models import Account
 
-    payer = Account.objects.get(pk=order.payer_id)
+    return Account.objects.get(pk=order.payer_id)
+
+
+def _record(order, registrations, released, closed: int, *, correlation_id: uuid.UUID) -> None:
+    payer = _payer_of(order)
     audit.record(
         AuditAction.REGISTRATION_ORDER_EXPIRED,
         actor=SYSTEM,
@@ -194,11 +217,13 @@ def _record(order, registrations, released, closed: int, *, correlation_id: uuid
         },
     )
     for registration in registrations:
+        # Review M-2: a member's registration names the member (locked at G1 with the payer), not the payer.
+        participant = payer if registration.participant_id == payer.pk else registration.participant
         audit.record(
             AuditAction.REGISTRATION_VOIDED,
             actor=SYSTEM,
             correlation_id=correlation_id,
-            participant=payer,
+            participant=participant,
             target=("registration", registration.ref),
             event_ref=registration.event.ref,
             reason=REASON,

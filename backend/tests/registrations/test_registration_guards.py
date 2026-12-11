@@ -55,7 +55,8 @@ def test_only_checkout_and_expiry_create_or_advance_the_registration_models():
                         )
                     ):
                         creators.add(path.name)
-    assert creators == {"checkout.py", "expiry.py"}
+    # Deliberate change (4.6c1 plan 13.4): the acceptance creates a member's registration (a removal advances it); `checkout.py` and `expiry.py` stay the only writers of orders, reservations and history.
+    assert creators == {"checkout.py", "expiry.py", "invitations.py"}
 
 
 def test_the_views_never_unpack_into_a_service():

@@ -26,6 +26,9 @@ _SAMPLES = {
     # 4.6a1 (plan §9): the order and registration reference converters admit only a well-formed reference.
     "orref": "OR-00000000",
     "rgref": "RG-00000000",
+    # 4.6c1 (plan §8): the team and invitation reference converters.
+    "tmref": "TM-00000000",
+    "ivref": "IV-00000000",
 }
 
 

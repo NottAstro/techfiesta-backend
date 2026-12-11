@@ -17,7 +17,7 @@ from apps.core.db.snapshot import read_snapshot
 from apps.core.errors import ApiError, ErrorCode
 from apps.core.pagination import EnvelopePageNumberPagination
 
-from . import checkout, selectors, serializers
+from . import checkout, invitations, lookup, roster, selectors, serializers
 from . import selection as payload
 
 CanRegister = requires(Capability.REGISTER_FOR_EVENTS, "Only a participant may register for events.")
@@ -117,3 +117,173 @@ class OrderView(APIView):
             items = selectors.line_items_of([order.pk])[order.pk]
             body = serializers.order_json(order, items, history=selectors.history_of(order.pk))
         return Response({"ok": True, "order": body})
+
+
+# --- Teams and invitations (slice 4.6c1; plan section 8) ---------------------------------------------------
+
+INVITATION_STATES = ("INVITED", "ACCEPTED", "DECLINED", "REMOVED", "EXPIRED")
+
+
+def _no_store(response: Response) -> Response:
+    """The roster and the lookup carry other people's names: never cached (review L-4)."""
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+def _only(body, allowed: frozenset[str]) -> None:
+    if not isinstance(body, dict):
+        raise payload.invalid({"": "Send a JSON object."}, "Send a JSON object.")
+    extra = {key: payload.NOT_ACCEPTED for key in sorted(set(body) - allowed)}
+    if extra:
+        raise payload.invalid(extra)
+
+
+def _team_body(team, viewer_id: int) -> dict:
+    from . import clock
+
+    team = selectors.team_for_viewer(viewer_id, team.ref) or team
+    return serializers.team_json(team, viewer_id, now=clock.checkout_instant())
+
+
+class TeamLookupView(APIView):
+    """`GET /api/teams/lookup?key=`: name and account state, nothing else (FR-API-22, review H-2). No other
+    query parameter is accepted: the lookup never takes an event or a team context."""
+
+    permission_classes = [IsAuthenticated, CanRegister]
+
+    def get(self, request):
+        extra = {name: payload.NOT_ACCEPTED for name in sorted(set(request.query_params) - {"key"})}
+        if extra:
+            raise payload.invalid(extra)
+        found = lookup.lookup(account_id=request.user.pk, raw_key=request.query_params.get("key"))
+        return _no_store(Response({"ok": True, "lookup": found.as_json()}))
+
+
+class TeamView(APIView):
+    """`GET /api/teams/<TM-ref>`: a team the caller leads, belongs to or is invited to; else 404."""
+
+    permission_classes = [IsAuthenticated, CanViewOwn]
+
+    def get(self, request, ref: str):
+        with read_snapshot():
+            team = selectors.team_for_viewer(request.user.pk, ref)
+            if team is None:
+                raise _not_found()
+            body = _team_body(team, request.user.pk)
+        return _no_store(Response({"ok": True, "team": body}))
+
+
+class TeamMembersView(APIView):
+    """`POST /api/teams/<TM-ref>/members` `{"key": ...}`: invite a member (201; 200 when the key is already
+    live on the team)."""
+
+    permission_classes = [IsAuthenticated, CanRegister]
+
+    def post(self, request, ref: str):
+        _only(request.data, frozenset({"key"}))
+        outcome = roster.invite(
+            leader_id=request.user.pk,
+            team_ref=ref,
+            raw_key=request.data.get("key"),
+            correlation_id=audit.new_correlation_id(),
+            source_address=audit.client_address(request),
+        )
+        with read_snapshot():
+            body = {
+                "ok": True,
+                "replayed": outcome.replayed,
+                "member": serializers.invite_json(outcome),
+                "team": _team_body(outcome.team, request.user.pk),
+            }
+        return _no_store(Response(body, status=200 if outcome.replayed else 201))
+
+
+class TeamMemberView(APIView):
+    """`DELETE /api/teams/<TM-ref>/members/<IV-ref>`: remove a slot (leader only, never the leader's own)."""
+
+    permission_classes = [IsAuthenticated, CanRegister]
+
+    def delete(self, request, ref: str, member: str):
+        outcome = roster.remove(
+            leader_id=request.user.pk,
+            team_ref=ref,
+            member_ref=member,
+            correlation_id=audit.new_correlation_id(),
+            source_address=audit.client_address(request),
+        )
+        with read_snapshot():
+            body = {
+                "ok": True,
+                "replayed": outcome.replayed,
+                "member": serializers.member_json(selectors.slots_of_one(outcome.slot.pk)),
+                "team": _team_body(outcome.team, request.user.pk),
+            }
+        return _no_store(Response(body))
+
+
+class InvitationsView(APIView):
+    """`GET /api/invitations?state=&page=&page_size=`: the caller's own invitations, every state."""
+
+    permission_classes = [IsAuthenticated, CanViewOwn]
+
+    def get(self, request):
+        from . import clock, evaluate
+
+        state = request.query_params.get("state")
+        if state is not None and state not in INVITATION_STATES:
+            raise payload.invalid({"state": "Must be one of " + ", ".join(INVITATION_STATES) + "."})
+        paginator = EnvelopePageNumberPagination()
+        with read_snapshot():
+            page = list(
+                paginator.paginate_queryset(
+                    selectors.invitations_of(request.user.pk, state), request, view=self
+                )
+            )
+            now = clock.checkout_instant()
+            rows = [
+                serializers.invitation_json(
+                    slot,
+                    now=now,
+                    committed=slot.state == "INVITED"
+                    and evaluate.has_active_registration(request.user.pk, slot.event_id),
+                )
+                for slot in page
+            ]
+        return _no_store(paginator.get_paginated_response(rows))
+
+
+class _RespondView(APIView):
+    permission_classes = [IsAuthenticated, CanRegister]
+    service = None
+
+    def post(self, request, ref: str):
+        outcome = self.service(
+            account_id=request.user.pk,
+            ref=ref,
+            correlation_id=audit.new_correlation_id(),
+            source_address=audit.client_address(request),
+        )
+        from . import clock, evaluate
+
+        with read_snapshot():
+            slot = selectors.slot_for_invitation(outcome.slot.pk)
+            body = {
+                "ok": True,
+                "replayed": outcome.replayed,
+                "invitation": serializers.invitation_json(
+                    slot, now=clock.checkout_instant(), committed=False
+                ),
+            }
+            if outcome.registration is not None:
+                row = selectors.registration_of(request.user.pk, outcome.registration.ref)
+                body["registration"] = serializers.registration_json(row)
+            del evaluate
+        return _no_store(Response(body))
+
+
+class InvitationAcceptView(_RespondView):
+    service = staticmethod(invitations.accept)
+
+
+class InvitationDeclineView(_RespondView):
+    service = staticmethod(invitations.decline)

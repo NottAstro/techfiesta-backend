@@ -11,7 +11,7 @@ class RegistrationsConfig(AppConfig):
         from apps.core.db.privileges import register_append_only
         from apps.events import guards
 
-        from . import payable, selectors
+        from . import binding, payable, selectors
 
         # SD-14 (plan section 4): line items, the order history and the payment links are append-only by
         # privilege removal. The migrations revoke them in their own transactions; reconciliation
@@ -27,3 +27,7 @@ class RegistrationsConfig(AppConfig):
         eligibility.register_checker(selectors.participant_is_registered)
         # S-1: the `REGISTRATION_ORDER` payable (the payments core never imports this app).
         payable.register()
+        # 4.6c1 TM-17 (ED-07): held team slots are bound inside the activation transaction (a fail-closed
+        # hook;
+        # `accounts` never imports this app).
+        binding.register()

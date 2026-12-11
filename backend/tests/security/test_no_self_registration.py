@@ -709,6 +709,11 @@ KNOWN_CREATION_CALLS = {
         "Registration.objects.create",
         "RegistrationOrder.objects.create",
     },
+    # Deliberate change (4.6c1 plan 13.4, TD-38 pattern): `teams.py` writes the team and its slots (for the
+    # checkout and the roster operations); an acceptance creates the member's registration. No Account
+    # is made.
+    "registrations/teams.py": {"Team.objects.create", "TeamMembership.objects.create"},
+    "registrations/invitations.py": {"Registration.objects.create"},
     "registrations/expiry.py": {"OrderStateChange.objects.create"},
     "registrations/payable.py": {"OrderPayment.objects.create"},  # S-5: the one link row of an initiation
     # Slice 4.4a (deliberate addition, plan §12.2, TD-38 pattern): the ledger engine is the only writer of

@@ -34,7 +34,7 @@ from __future__ import annotations
 import logging
 import math
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -125,6 +125,10 @@ PAYMENT_ORDERS_PER_ACCOUNT = Scope(
 ACCOMMODATION_SUBMISSIONS = Scope(
     "accommodation-submit", "accommodation_submissions_per_account", "accommodation_submission_window_minutes"
 )
+
+# 4.6c1 TM-9 (NFR-SEC-10, SD-40; review M-1): the team-member key lookups of one account. Charged once per
+# DISTINCT key per window (`DistinctKeyLimiter`), Admin-editable, fail-closed.
+TEAM_LOOKUPS_PER_ACCOUNT = Scope("team-lookup", "team_lookups_per_account", "team_lookup_window_minutes")
 
 
 class RateLimitStoreUnavailable(ApiError):
@@ -344,6 +348,61 @@ class AttemptLimiter:
 
     def _increment(self, key: str, *, timeout: int) -> int:
         return _increment_counter(self.cache, key, timeout=timeout)
+
+
+class DistinctKeyLimiter:
+    """A per-identifier budget that counts DISTINCT subjects per window (4.6c1 review M-1; NFR-SEC-10).
+
+    Enumeration resistance is about how many different keys one account can try, so a key already charged to
+    this identifier in the current window is free: a leader of a large team who validates, then submits, pays
+    once per member. Each charged subject leaves a marker (`cache.add`, the atomic "first time" test) next to
+    the window's counter; both keys carry only keyed hashes (SD-41). A charge that would pass the limit
+    undoes its own markers and counts, then refuses with 429; a store fault is a 503 (SD-40). Nothing else is
+    ever refunded."""
+
+    def __init__(self, scope: Scope, *, cache=None, clock: Callable[[], float] | None = None) -> None:
+        self.limiter = AttemptLimiter(scope, cache=cache, clock=clock)
+
+    def charge(self, identifier: object, subjects: Iterable[object]) -> int:
+        """Charge the subjects not yet charged this window; returns how many were new."""
+        limiter = self.limiter
+        key, limit, _, retry_after = limiter._window(identifier)
+        timeout = retry_after + 60
+        fresh: list[str] = []
+        for subject in sorted({normalise(item) for item in subjects}):
+            marker = f"{key}:k:{hashed(limiter.scope.name + '-key', subject)}"
+            if _store(limiter.cache.add, marker, 1, timeout=timeout):
+                fresh.append(marker)
+        counted = 0
+        exceeded = False
+        try:
+            for _ in fresh:
+                value = _increment_counter(limiter.cache, key, timeout=timeout)
+                counted += 1
+                if value > limit:
+                    exceeded = True
+                    break
+        except BaseException:
+            self._undo(key, fresh, counted)
+            raise
+        if exceeded:
+            self._undo(key, fresh, counted)
+            raise Throttled(wait=retry_after, detail=RATE_LIMITED_MESSAGE)
+        return len(fresh)
+
+    def _undo(self, key: str, markers: list[str], counted: int) -> None:
+        cache = self.limiter.cache
+        for marker in markers:
+            try:
+                _store(cache.delete, marker)
+            except RateLimitStoreUnavailable:
+                logger.warning("Team lookup marker undo skipped: store unavailable")
+        for _ in range(counted):
+            try:
+                _decrement_counter(cache, key)
+            except RateLimitStoreUnavailable:
+                logger.warning("Team lookup refund skipped: store unavailable")
+                break
 
 
 class OtpLockout:

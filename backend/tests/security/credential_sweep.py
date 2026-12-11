@@ -232,7 +232,20 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "request_hash": FIXED,
     },
     "registrations.CapacityReservation": {"state": FIXED, "release_reason": FIXED},
-    "registrations.Registration": {"ref": FIXED, "state": FIXED, "void_reason": FIXED},
+    # Deliberate change (4.6c1 plan 13.4): `held_reason` is a CHECK-bound code; `Team.name` is the
+    # leader's free
+    # text; a slot's `held_sap_id` is a personal key (digits only, purged at every terminal state) and
+    # is swept
+    # as free text so a planted value found anywhere else is caught.
+    "registrations.Registration": {"ref": FIXED, "state": FIXED, "void_reason": FIXED, "held_reason": FIXED},
+    "registrations.Team": {"ref": FIXED, "name": FREE, "participant_type": FIXED},
+    "registrations.TeamMembership": {
+        "ref": FIXED,
+        "role": FIXED,
+        "state": FIXED,
+        "held_sap_id": FREE,
+        "expire_reason": FIXED,
+    },
     "registrations.OrderLineItem": {"participation_mode": FIXED},
     "registrations.OrderPayment": {"target_type": FIXED},  # the order-payment link (a CHECK fixes it)
     "registrations.OrderStateChange": {

@@ -22,7 +22,19 @@ class RegistrationRefConverter(OrderRefConverter):
 
 
 register_converter(OrderRefConverter, "orref")
+
+
+class TeamRefConverter(OrderRefConverter):
+    regex = r"TM-[0-9A-HJKMNP-TV-Z]{8}"
+
+
+class MembershipRefConverter(OrderRefConverter):
+    regex = r"IV-[0-9A-HJKMNP-TV-Z]{8}"
+
+
 register_converter(RegistrationRefConverter, "rgref")
+register_converter(TeamRefConverter, "tmref")
+register_converter(MembershipRefConverter, "ivref")
 
 urlpatterns = [
     path("registrations/validate", views.ValidateView.as_view(), name="registrations-validate"),
@@ -30,4 +42,12 @@ urlpatterns = [
     path("registrations/<rgref:ref>", views.RegistrationView.as_view(), name="registration"),
     path("orders", views.OrdersView.as_view(), name="orders"),
     path("orders/<orref:ref>", views.OrderView.as_view(), name="order"),
+    # 4.6c1 (plan section 8): teams, the member lookup and invitations.
+    path("teams/lookup", views.TeamLookupView.as_view(), name="teams-lookup"),
+    path("teams/<tmref:ref>", views.TeamView.as_view(), name="team"),
+    path("teams/<tmref:ref>/members", views.TeamMembersView.as_view(), name="team-members"),
+    path("teams/<tmref:ref>/members/<ivref:member>", views.TeamMemberView.as_view(), name="team-member"),
+    path("invitations", views.InvitationsView.as_view(), name="invitations"),
+    path("invitations/<ivref:ref>/accept", views.InvitationAcceptView.as_view(), name="invitation-accept"),
+    path("invitations/<ivref:ref>/decline", views.InvitationDeclineView.as_view(), name="invitation-decline"),
 ]

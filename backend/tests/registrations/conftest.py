@@ -24,3 +24,11 @@ def settled():
 
 # The payments fixtures the payable contract suite needs: a clean fake gateway and a movable payments clock.
 from tests.payments.conftest import _fake_gateway, advance  # noqa: E402, F401
+
+
+@pytest.fixture
+def team_on(monkeypatch):
+    """4.6c1 review M-3: the TEAM line of the checkout is off in code until 4.6d; these tests switch it on."""
+    from apps.registrations import features
+
+    monkeypatch.setattr(features, "TEAM_CHECKOUT_ENABLED", True)

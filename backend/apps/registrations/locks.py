@@ -7,6 +7,12 @@
     G12 business rows: the prerequisite registrations `FOR SHARE` (ED-04), a lapsed own order, the new order
         and its children, history, audit
 
+4.6c1 (teams, plan section 6; reviews M-2, L-5): G1 is one ascending pass over every account the transaction
+will reference (`lock_accounts`): the payer, the bound invitees of a team checkout, the accepted members of an
+order a closing transaction voids. The roster operations take the event `FOR SHARE` (R-h) and the order
+`FOR NO KEY UPDATE`; team and slot rows are written only by a holder of the order lock, so they need no lock
+of their own. R-f: an order-lock holder never waits on an account it did not lock at G1.
+
 The expiry job and the recount pass never wait: every lock they take is `SKIP LOCKED`, and the job never locks
 an event row (CK-14). Each function requires an open transaction.
 """
@@ -21,7 +27,8 @@ from apps.accounts.models import Account
 from apps.events.locks import SHARE, lock_rows
 from apps.events.models import RegisterableEvent
 
-from .models import Registration, RegistrationOrder
+from .models import Registration, RegistrationOrder, TeamMembership
+from .types import SlotState
 
 KEY_SHARE = "FOR KEY SHARE"
 SHARE_MODE = "FOR SHARE"
@@ -67,17 +74,64 @@ def lock_payer(payer_id: int, *, skip_locked: bool = False) -> bool:
     return found
 
 
+class StaleLockSet(Exception):  # noqa: N818  (a control-flow signal, not an error of its own)
+    """R-g: the set of accounts or key resolutions read before the locks changed under them. The owned
+    transaction that raises it is run again from its plain reads (at most three times)."""
+
+
+def lock_accounts(account_ids: Iterable[int], *, skip_locked: bool = False) -> set[int] | None:
+    """G1: every account `FOR KEY SHARE`, ascending id, one statement each (conflicts only with a key
+    update or
+    delete, so two roster operations never queue on a shared leader). Returns the ids locked, or None when
+    `skip_locked` and one is busy."""
+    locked: set[int] = set()
+    for pk in sorted(set(account_ids)):
+        if not _lock_one(Account._meta.db_table, pk, KEY_SHARE, skip_locked=skip_locked):
+            if skip_locked:
+                return None
+            continue  # an absent account: nothing to lock (the caller judges the row it re-reads)
+        locked.add(pk)
+    if locked:
+        after_payer_locked()
+    return locked
+
+
+def lock_event_share(event_id: int, *, skip_locked: bool = False) -> bool:
+    """G8 for a roster operation (R-h): the event `FOR SHARE`. It changes no counter, lets operations on
+    different teams of one event run together, and waits for (and blocks) an Admin PATCH and a checkout of
+    the event for the length of the transaction."""
+    found = _lock_one(RegisterableEvent._meta.db_table, event_id, SHARE_MODE, skip_locked=skip_locked)
+    if found:
+        after_events_locked()
+    return found
+
+
+def accepted_member_ids(order_id: int) -> set[int]:
+    """The accounts of the order's ACCEPTED slots (a plain read; the leader's own slot included)."""
+    return set(
+        TeamMembership.objects.filter(
+            order_id=order_id, state=SlotState.ACCEPTED.value, account_id__isnull=False
+        ).values_list("account_id", flat=True)
+    )
+
+
 def lock_order(order_id: int, *, skip_locked: bool = False) -> bool:
     """G12: the order `FOR NO KEY UPDATE` (never `FOR UPDATE`: no order column that a foreign key names ever
     changes)."""
     return _lock_one(RegistrationOrder._meta.db_table, order_id, NO_KEY_UPDATE, skip_locked=skip_locked)
 
 
-def lock_order_only(order_id: int, *, skip_locked: bool) -> RegistrationOrder | None:
-    """G12 for a caller that already holds G1 (the checkout's inline expiry, CK-15)."""
+def lock_order_only(
+    order_id: int, *, skip_locked: bool, held_accounts: set[int] | None = None
+) -> RegistrationOrder | None:
+    """G12 for a caller that already holds G1 (the checkout's inline expiry, CK-15). `held_accounts` is that
+    G1 set: an order with an accepted member outside it is left alone (None), because voiding the member's
+    registration would audit an account this transaction did not lock (R-f, review M-2)."""
     if not lock_order(order_id, skip_locked=skip_locked):
         return None
     after_order_locked()
+    if held_accounts is not None and accepted_member_ids(order_id) - held_accounts:
+        return None
     return RegistrationOrder.objects.get(pk=order_id)
 
 
@@ -91,6 +145,12 @@ def acquire_target(order_id: int, *, actor_id: int | None, skip_locked: bool) ->
     if payer_id is None:
         return None
     modes = {payer_id: KEY_SHARE}
+    # 4.6c1 review M-2: the accepted members of the order's teams join the same ascending G1 pass, so a
+    # closing
+    # transaction that audits a member's registration never waits on an account it did not lock (R-f).
+    members = accepted_member_ids(order_id)
+    for pk in members:
+        modes.setdefault(pk, KEY_SHARE)
     if actor_id is not None:
         modes[actor_id] = SHARE_MODE
     for pk in sorted(modes):
@@ -100,6 +160,16 @@ def acquire_target(order_id: int, *, actor_id: int | None, skip_locked: bool) ->
     if not lock_order(order_id, skip_locked=skip_locked):
         return None
     after_order_locked()
+    late = accepted_member_ids(order_id) - members  # R-g: a member accepted between the read and the lock
+    if late:
+        if skip_locked:
+            return None  # the job tries again on its next run
+        # A caller that waits may not skip. The late member is locked now, out of ascending order: the only
+        # holder that could wait for this order while holding that account is a binding or a profile change
+        # (both account `FOR UPDATE`), and PostgreSQL ends such a cycle with 40P01, which an owned
+        # transaction retries. Documented residual (4.6c1 slice record).
+        for pk in sorted(late):
+            _lock_one(Account._meta.db_table, pk, KEY_SHARE, skip_locked=False)
     return RegistrationOrder.objects.get(pk=order_id)
 
 

@@ -24,7 +24,7 @@ from apps.core.errors import ApiError, ErrorCode
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 
-from .. import credentials, throttles
+from .. import credentials, hooks, throttles
 from ..identifiers import issue_unique_user_id
 from ..integrity import violated_fields
 from ..models import Account, AccountState, EmailOtp, OtpPurpose, ParticipantType, Role
@@ -147,6 +147,9 @@ def verify_signup_otp(email: str, code: str, *, source_address: str | None) -> A
             source_address=source_address,
             metadata={"purpose": str(SIGNUP)},
         )
+        if new_state == AccountState.ACTIVE:
+            # 4.6c1 TM-17 (ED-07): a team slot holding this SAP ID is bound in this transaction.
+            hooks.run_sap_acquired(account=locked, correlation_id=correlation_id, cause=hooks.ACTIVATION)
         if new_state == AccountState.PENDING_APPROVAL:
             audit.record(
                 AuditAction.APPROVAL_REQUESTED,
