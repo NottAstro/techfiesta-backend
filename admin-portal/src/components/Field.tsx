@@ -17,10 +17,11 @@ interface FieldProps {
   disabled?: boolean
   /** Rows of a multiline field (default 3). */
   rows?: number
+  maxLength?: number
 }
 
 /** A labelled input. An error sets aria-invalid and aria-describedby, as plan section 6 requires. */
-export function Field({ id, label, value, onChange, error, type = 'text', autoComplete, inputRef, hint, readOnly, multiline, inputMode, disabled, rows = 3 }: FieldProps) {
+export function Field({ id, label, value, onChange, error, type = 'text', autoComplete, inputRef, hint, readOnly, multiline, inputMode, disabled, rows = 3, maxLength }: FieldProps) {
   const errorId = `${id}-error`
   const hintId = `${id}-hint`
   const described = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(' ')
@@ -29,6 +30,7 @@ export function Field({ id, label, value, onChange, error, type = 'text', autoCo
     name: id,
     value,
     readOnly,
+    maxLength,
     'aria-invalid': error ? (true as const) : undefined,
     'aria-describedby': described || undefined,
   }

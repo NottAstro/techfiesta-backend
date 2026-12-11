@@ -148,7 +148,7 @@ describe('gender correction on the application detail', () => {
 
 describe('list filters and settings readiness', () => {
   it('offers the stored application states only, and the INITIATED payment state', async () => {
-    await open('/accommodation/applications', { [PAGE1]: list([fakeRow('AC-AAAAAAAA', { payment_state: 'SUCCESS', gender: { code: 'TEST_G1', label: 'Test one' } })], { capacity: CAPACITY }) }, 'Booking applications')
+    await open('/accommodation/applications', { [PAGE1]: list([fakeRow('AC-AAAAAAAA', { payment_state: 'SUCCESS' })], { capacity: CAPACITY }) }, 'Booking applications')
     const state = await screen.findByLabelText('Application state')
     const labels = within(state).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)
     expect(labels).toEqual(['', 'SUBMITTED', 'PAID', 'CONFIRMED', 'REJECTED', 'EXPIRED', 'COMPLETED'])
@@ -165,5 +165,45 @@ describe('list filters and settings readiness', () => {
     const section = await screen.findByRole('region', { name: 'Launch readiness for hostel requests' })
     const items = within(section).getAllByRole('listitem').map((li) => li.textContent)
     expect(items).toEqual(['Not ready: Record the institution’s privacy approval reference.', 'Ready: The welfare retention period is set.'])
+  })
+})
+
+describe('welfare notes: 120 characters, a counter and a hint', () => {
+  const HINT = /Do not enter health details in this note\./
+  const REF = 'AC-ABCDEFGH'
+
+  async function checkNote(note: HTMLElement, user: { type: (el: HTMLElement, text: string) => Promise<void> }, counterId: string) {
+    expect(note).toHaveAttribute('maxlength', '120')
+    expect(note).toHaveAccessibleDescription(HINT)
+    await user.type(note, 'x'.repeat(5))
+    expect(document.getElementById(counterId)).toHaveTextContent('5 of 120 characters')
+  }
+
+  it('the application welfare read', async () => {
+    const { user } = await open(`/accommodation/applications/${REF}`, { [`GET /api/admin/accommodation/applications/${REF}`]: { json: { ok: true, application: fakeDetail(REF) } } }, `Application ${REF}`)
+    await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+    await checkNote(screen.getByLabelText('Note (optional)'), user, 'acm-welfare-note-count')
+  })
+
+  it('the emergency lookup and the disclosure record, and shared-with stays at 200', async () => {
+    const { user } = await open('/accommodation/welfare', {}, 'Emergency lookup')
+    await checkNote(screen.getByLabelText('Note (optional)', { selector: '#acm-lookup-note' }), user, 'acm-lookup-note-count')
+    await checkNote(screen.getByLabelText('Note (optional)', { selector: '#acm-disclosure-note' }), user, 'acm-disclosure-note-count')
+    expect(screen.getByLabelText('Shared with')).toHaveAttribute('maxlength', '200')
+  })
+
+  it('a server error on the note shows inline', async () => {
+    const { user } = await open(
+      `/accommodation/applications/${REF}`,
+      {
+        [`GET /api/admin/accommodation/applications/${REF}`]: { json: { ok: true, application: fakeDetail(REF) } },
+        [`POST /api/admin/accommodation/applications/${REF}/welfare`]: { status: 400, json: envelope('VALIDATION_FAILED', 'Invalid.', { note: 'Use at most 120 characters.' }) },
+      },
+      `Application ${REF}`,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Show welfare information' }))
+    await user.selectOptions(screen.getByLabelText('Purpose'), 'EMERGENCY')
+    await user.click(screen.getByRole('button', { name: 'Show' }))
+    await waitFor(() => expect(screen.getByLabelText('Note (optional)')).toHaveAccessibleDescription(/Use at most 120 characters\./))
   })
 })

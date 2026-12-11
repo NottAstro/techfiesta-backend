@@ -9,7 +9,7 @@ import { RetryAfter } from '../../components/RetryAfter'
 import { Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
-import { WelfareAccessForm } from './WelfareAccessForm'
+import { NoteField, WelfareAccessForm } from './WelfareAccessForm'
 import { AccommodationShell, errorMessage, stateLabel, useDelayedToast } from './shared'
 
 // ED-33: an emergency lookup of ONE person's welfare information (no list, no export), and a record that
@@ -146,8 +146,8 @@ function DisclosureSection() {
       <form ref={form.formRef} onSubmit={onSubmit} noValidate>
         <Field id="acm-disclosure-subject" label="Unique User ID of the person" value={subject} onChange={setSubject} error={errorOf('subject_uid')} autoComplete="off" />
         <SelectField id="acm-disclosure-purpose" label="Purpose" value={purpose} onChange={(v) => setPurpose(v as WelfarePurpose | '')} error={errorOf('purpose')} options={[{ value: '', label: 'Choose a purpose' }, ...WELFARE_PURPOSES]} />
-        <Field id="acm-disclosure-to" label="Shared with" value={to} onChange={setTo} error={errorOf('disclosed_to')} autoComplete="off" hint="For example the role and name of the Hostel Warden. 1 to 200 characters." />
-        <Field id="acm-disclosure-note" label="Note (optional)" multiline rows={2} value={note} onChange={setNote} error={errorOf('note')} hint="Never copy health details into it." />
+        <Field id="acm-disclosure-to" label="Shared with" maxLength={200} value={to} onChange={setTo} error={errorOf('disclosed_to')} autoComplete="off" hint="For example the role and name of the Hostel Warden. 1 to 200 characters." />
+        <NoteField id="acm-disclosure-note" value={note} onChange={setNote} error={errorOf('note')} />
         <FormError message={form.formError} />
         <RetryAfter message={form.retry.message} wait={form.retry.wait} />
         <p>

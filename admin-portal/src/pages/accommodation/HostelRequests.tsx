@@ -29,7 +29,7 @@ import { WelfareAccessForm } from './WelfareAccessForm'
 // Hostel accommodation requests from the public site. Admin only (MANAGE_ACCOMMODATION).
 
 const PAGE_SIZE = 25
-const BLANK: StayFilters = { status: '', gender: '', room_type: '', q: '' }
+const BLANK: StayFilters = { status: '', room_type: '', q: '' }
 
 type State =
   | { kind: 'loading' }
@@ -101,7 +101,7 @@ function HostelRequestsPage() {
           <div><dt>Waiting for review</dt><dd>{summary.by_status.PENDING}</dd></div>
           <div><dt>Approved</dt><dd>{summary.by_status.APPROVED}</dd></div>
           <div><dt>Waitlisted</dt><dd>{summary.by_status.WAITLISTED}</dd></div>
-          {summary.by_gender && <div><dt>Male · Female</dt><dd>{summary.by_gender.MALE} · {summary.by_gender.FEMALE}</dd></div>}
+          <div><dt>Male · Female</dt><dd>{summary.by_gender.MALE} · {summary.by_gender.FEMALE}</dd></div>
           <div><dt>AC · Non-AC</dt><dd>{summary.by_room_type.AC} · {summary.by_room_type.NON_AC}</dd></div>
         </dl>
       )}
@@ -111,13 +111,6 @@ function HostelRequestsPage() {
         value={filters.status}
         onChange={(v) => setFilter('status', v)}
         options={[{ value: '', label: 'Any status' }, ...(Object.keys(STATUS_LABEL) as StayStatus[]).map((s) => ({ value: s, label: STATUS_LABEL[s] }))]}
-      />
-      <SelectField
-        id="stay-filter-gender"
-        label="Hostel"
-        value={filters.gender}
-        onChange={(v) => setFilter('gender', v)}
-        options={[{ value: '', label: 'Both' }, { value: 'MALE', label: 'Male' }, { value: 'FEMALE', label: 'Female' }]}
       />
       <SelectField
         id="stay-filter-room"
