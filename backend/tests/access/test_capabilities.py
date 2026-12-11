@@ -73,6 +73,9 @@ SRS_2_4 = {
     # participant stakes and reads their own (FR-PRD-8, 21). No named permission confers either (FR-RBAC-3a).
     Capability.MANAGE_PREDICTIONS: {ADMIN},
     Capability.PLACE_PREDICTIONS: {PART},
+    # Deliberate change (4.11b plan section 4; FR-TOP-20, FR-TOP-20a; ED-C6, ED-C1, ED-35): coin expiry
+    # cohorts, their dry run, apply and the run list are Admin only; a Coin Manager must not apply an expiry.
+    Capability.MANAGE_COIN_EXPIRY: {ADMIN},
 }
 
 

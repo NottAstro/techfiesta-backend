@@ -19,6 +19,8 @@ to check is the cache and the holds against the entries:
   every MANUAL_CREDIT, MANUAL_DEBIT, ADJUSTMENT and REVERSAL entry is the applied entry of exactly one
   APPLIED request, so a correction posted by any path that skips the approval workflow is found (FR-RBAC-5,
   FR-LDG-17).
+* 4.11b (ED-12): each release, stock return or bonus from a hold that a sweep marked has exactly one linked
+  EXPIRY of the right size; each linked EXPIRY follows such an entry.
 * 4.10 (PR-14, review M-4): each PREDICTION_BONUS links a PREDICTION_HOLD entry of the same participant whose
   hold is RELEASED, and at most one bonus links a hold entry. That a bonus belongs to a market that has a
   winning stake is `predictions_verify`'s converse check; the ledger knows no business module.
@@ -81,6 +83,7 @@ def problems(
             found.extend(_holds(cursor, batch))
             found.extend(_reversals(cursor, batch))
             found.extend(_bonuses(cursor, batch))
+            found.extend(_linked_expiries(cursor, batch))
             found.extend(_adjustment_requests(cursor, batch))
             found.extend(_reversal_requests(cursor, batch))
             if strict_corrections:
@@ -250,6 +253,70 @@ def _bonuses(cursor, ids: list[int]) -> list[str]:
             out.append(f"{where}: a prediction bonus whose hold is {hold_state}, not RELEASED")
         if bonuses != 1:
             out.append(f"{where}: {bonuses} prediction bonuses link its hold entry, not 1")
+    return out
+
+
+def _linked_expiries(cursor, ids: list[int]) -> list[str]:
+    """4.11b (ED-12): a release, stock return or bonus from a hold that was ACTIVE at a sweep (it has a
+    `ledger_holdexpirymark`) is followed by exactly one linked EXPIRY of min(its amount, the coins available
+    right after it), or by none when that is 0; and every linked EXPIRY follows such an entry of the same
+    participant. Staff corrections are never re-expired, so they are not looked at."""
+    due_types = [
+        EntryType.PREDICTION_RETURN.value,
+        EntryType.REDEMPTION_RETURN.value,
+        EntryType.PREDICTION_BONUS.value,
+    ]
+    cursor.execute(
+        """
+        SELECT r.id, r.participant_id, r.amount, r.balance_after - r.held_after,
+               (SELECT count(*) FROM ledger_ledgerentry x
+                 WHERE x.linked_entry_id = r.id AND x.type = 'EXPIRY'),
+               (SELECT max(x.amount) FROM ledger_ledgerentry x WHERE x.linked_entry_id = r.id
+                   AND x.type = 'EXPIRY')
+          FROM ledger_ledgerentry r
+          JOIN ledger_hold h ON h.hold_entry_id = r.linked_entry_id
+         WHERE r.participant_id = ANY(%s) AND r.type = ANY(%s)
+           AND EXISTS (SELECT 1 FROM ledger_holdexpirymark m WHERE m.hold_id = h.id)
+        """,
+        [ids, due_types],
+    )
+    out: list[str] = []
+    for entry_id, pid, amount, available, expiries, expired in cursor.fetchall():
+        where = f"entry {entry_id} (participant {pid})"
+        expected = min(amount, max(available, 0))
+        wanted = 1 if expected > 0 else 0
+        if expiries != wanted:
+            out.append(f"{where}: {expiries} linked expiries after a release from a swept hold, not {wanted}")
+        elif wanted and expired != expected:
+            out.append(f"{where}: its linked expiry is {expired} coins, not {expected}")
+    cursor.execute(
+        """
+        SELECT x.id, x.participant_id, x.source_type, x.source_id, r.id, r.participant_id, r.type,
+               EXISTS (SELECT 1 FROM ledger_hold h JOIN ledger_holdexpirymark m ON m.hold_id = h.id
+                        WHERE h.hold_entry_id = r.linked_entry_id)
+          FROM ledger_ledgerentry x
+          LEFT JOIN ledger_ledgerentry r ON r.id = x.linked_entry_id
+         WHERE x.participant_id = ANY(%s) AND x.type = 'EXPIRY' AND x.linked_entry_id IS NOT NULL
+        """,
+        [ids],
+    )
+    for (
+        entry_id,
+        pid,
+        source_type,
+        source_id,
+        linked_id,
+        linked_owner,
+        linked_type,
+        marked,
+    ) in cursor.fetchall():
+        where = f"entry {entry_id} (participant {pid})"
+        if source_type != "after" or source_id != str(linked_id):
+            out.append(f"{where}: a linked expiry whose source is not the entry it follows")
+        if linked_owner != pid:
+            out.append(f"{where}: a linked expiry of another participant's entry")
+        if linked_type not in due_types or not marked:
+            out.append(f"{where}: a linked expiry that follows an entry of a hold no sweep marked")
     return out
 
 

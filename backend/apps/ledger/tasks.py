@@ -8,7 +8,7 @@ import uuid
 from celery import shared_task
 from django.db.models.functions import Now
 
-from . import engine, releasers
+from . import engine, expiry, releasers
 from .models import Hold
 from .types import HoldKind, HoldState
 
@@ -51,3 +51,11 @@ def release_expired_holds(limit: int = BATCH) -> int:
         except Exception:
             logger.exception("Releasing the expired hold %s failed; it stays ACTIVE for the next run.", ref)
     return released
+
+
+@shared_task(name="ledger.run_coin_expiry")
+def run_coin_expiry(limit: int = expiry.BATCH) -> int:
+    """The coin expiry beat job (4.11b; FR-TOP-18): the scheduled sweep once `coin_expiry_at` is
+    reached, and the
+    batches of every RUNNING run (an applied cohort expiry too). Returns the EXPIRY entries written."""
+    return expiry.run_due(limit=limit)

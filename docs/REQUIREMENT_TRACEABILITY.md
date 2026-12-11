@@ -29,7 +29,6 @@
 | **Held at Partial: FR-CNT-2** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: the boundary is proven for the content built so far (festival information, sponsors, speakers, FAQ, the event feed and the schedule); only announcements (slice 4.7b) must still be added to the same boundary test. |
 | **Held at Partial: FR-API-10** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the schedule included, is cacheable with strong ETags and 304s; announcements (slice 4.7b) must join it, and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6). |
 | **Held at Partial: FR-LDG-8** | 4.4a LG-23 (TD-24): the engine proves its own postings are atomic with their audit row (AT-PAY-09 at the engine); 4.12a re-proves 'one transaction' for redemption (hold, reserve, settle and expiry); the other consumer slices (4.6b, 4.9 to 4.11) must each re-prove it, so the requirement is not yet fully evidenced. |
-| **Held at Partial: FR-TOP-17** | 4.4a LG-23 (TD-24): the coin expiry setting and the spending cut-off are proven; the sweep that expires unspent coins at the same timestamp is slice 4.11b (FR-TOP-18, FR-TOP-20c) and must use the same instant. |
 | **Held at Partial: FR-TOP-19b** | 4.4a review M-7: unset means spendable and the configuration shows null (proven at the API), but the 'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read. |
 | **Held at Partial: FR-LDG-18** | 4.4b plan section 1 (TD-24): the shortfall of a clamped reversal is recorded on the entry and shown to staff; 'surfaced in reconciliation (section 14.5)' is FR-ANL-19, slice 4.14. |
 | **Held at Partial: FR-RBAC-4** | 4.4b plan section 1 (TD-24): every 4.4b Coin Manager action is audited with the five facts; 4.12a audits every stock adjustment with its actor, reason, counters and time; the pool (4.9) and top-up exception (4.11a) actions are still to come and must each re-prove it. |
@@ -39,7 +38,6 @@
 | **Held at Partial: FR-LDG-17** | 4.4b review M-3: a Coin Manager's reversal is held for an Admin and a direct reversal is refused (AT-PAY-16), proven for the 4.4b paths; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that must each re-prove it. |
 | **Held at Partial: FR-REG-4** | 4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per event), but the per-record team association, the Base Coin award and the QR come with 4.6b and 4.6c. |
 | **Held at Partial: FR-LDG-9** | 4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route. |
-| **Held at Partial: FR-TOP-19** | 4.12a plan section 1 (TD-24): AT-TOP-11 passes for the redemption start (SD-114 (2)); slice 4.11b's expiry sweep must not use the end date either, and re-proves it. |
 | **Held at Partial: NFR-PRIV-1** | 4.12a plan section 1 (TD-24): AT-RBAC-13 is its only acceptance test and passes for the redemption routes; every later slice that returns personal data must re-prove it. |
 | **Held at Partial: FR-PRD-1** | 4.10 plan section 1 (TD-24): the Event Coin and Gamification SRS v1.1 was never supplied, so 'carried forward unchanged in substance' cannot be checked. |
 | **Held at Partial: FR-PRD-2** | 4.10 review M-7: the market fields are built, but 'eligibility rules' is the FR-PRD-14 restriction only, and its registration checker is slices 4.6a and 4.6b's. |
@@ -63,7 +61,7 @@
 | **Held at Partial (acceptance test): AT-ACM-06** | 4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the participant website's screen (Team A). |
 | **Held at Partial (acceptance test): AT-ACM-08** | 4.13a plan section 1: the payment is its own flow with its own records; the per-flow reconciliation report the AT also expects is slice 4.14b's. |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 207 `Tested`; 123 `Partial`; 322 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 213 `Tested`; 120 `Partial`; 319 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -569,22 +567,22 @@
 | FR-TOP-14 | 10.3 (L2484) | A participant must not be able to convert coins back into money, in whole or in part, whether the coins were purchased or earned. | A-42 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-07 | Pending |
 | FR-TOP-15 | 10.3 (L2486) | `TOPUP_REVERSAL` must exist only for gateway-side exceptions handled by Coin Manager or Admin — a duplicate charge, a gateway-initiated chargeback, or a payment the… | A-70 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-08 | Pending |
 | FR-TOP-16 | 10.3 (L2488) | A `TOPUP_REVERSAL` must not drive the balance negative (FR-LDG-10). | — | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-09 | Partial |
-| FR-TOP-17 | 10.4 (L2492) | Coin expiry must be governed solely by an Admin-configured expiry timestamp. | A-43; A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | No SRS AT | Partial |
-| FR-TOP-18 | 10.4 (L2494) | Expiry must be applied by a scheduled job writing `EXPIRY` ledger entries at that timestamp. | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-10 | Pending |
-| FR-TOP-19 | 10.4 (L2496) | Coins must not expire merely because the festival's end date has passed. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11 | Partial |
+| FR-TOP-17 | 10.4 (L2492) | Coin expiry must be governed solely by an Admin-configured expiry timestamp. | A-43; A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | No SRS AT | Tested |
+| FR-TOP-18 | 10.4 (L2494) | Expiry must be applied by a scheduled job writing `EXPIRY` ledger entries at that timestamp. | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-10 | Tested |
+| FR-TOP-19 | 10.4 (L2496) | Coins must not expire merely because the festival's end date has passed. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11 | Tested |
 | FR-TOP-19a | 10.4 (L2498) | Where Admin wants coins to stop being spendable at the close of the festival, Admin must achieve that by setting the expiry timestamp to that moment. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | No SRS AT | Tested |
 | FR-TOP-19b | 10.4 (L2500) | Where no expiry timestamp is configured, coins must remain spendable indefinitely. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11b | Partial |
 | FR-TOP-19c | 10.4 (L2502) | Once the configured expiry has passed, the system must refuse all redemptions, all prediction stakes and all other coin spending, with `COIN_SPENDING_CLOSED`. | A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | All coin-spending endpoints (COIN_SPENDING_CLOSED) | System | AT-TOP-11a | Partial |
-| FR-TOP-20 | 10.4 (L2506) | Only Admin must be able to set, change, extend or apply an expiry. | A-43; A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-RBAC-05, AT-TOP-11c, AT-TOP-11f | Partial |
+| FR-TOP-20 | 10.4 (L2506) | Only Admin must be able to set, change, extend or apply an expiry. | A-43; A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-RBAC-05, AT-TOP-11c, AT-TOP-11f | Tested |
 | FR-TOP-20a | 10.4 (L2515) | Coin Manager must not be able to set, change or extend any expiry (§2.2.2). | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11e | Tested |
 | FR-TOP-20b | 10.4 (L2517) | Every expiry configuration change must be audited with before and after values, the acting Admin and a mandatory reason, because it changes the value of coins… | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11c | Tested |
-| FR-TOP-20c | 10.4 (L2519) | An extension must be applied before the expiry job has run. | B-39 (unconfirmed) | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11d | Pending |
+| FR-TOP-20c | 10.4 (L2519) | An extension must be applied before the expiry job has run. | B-39 (unconfirmed) | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11d | Tested |
 | FR-TOP-21 | 10.4 (L2521) | A participant must be able to see their balance and, where an expiry timestamp is configured, when it applies. | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | GET /api/coins/balance | Participant (own) | No SRS AT | Tested |
 | FR-TOP-22 | 10.4.1 (L2525) | The top-up screen and the top-up confirmation email must both state, in plain language, that: | A-44 | Top-ups | PROPOSED: TopUp terms acknowledgement (TB-14) | POST /api/topups/initiate | Participant | AT-TOP-12, AT-TOP-18 | Pending |
 | FR-TOP-23 | 10.4.1 (L2532) | The participant must acknowledge these terms before the payment is initiated. | A-44 | Top-ups | PROPOSED: TopUp terms acknowledgement (TB-14) | POST /api/topups/initiate | Participant | AT-TOP-13 | Pending |
 | FR-TOP-24 | 10.5 (L2538) | The ledger must distinguish coins credited by purchase (`TOPUP_CREDIT`) from coins credited by earning (all reward types), through the transaction type already recorded… | — | Top-ups | LedgerEntry (transaction type) | GET /api/admin/reports/* | Admin | No SRS AT | Pending |
 | FR-TOP-25 | 10.5 (L2540) | Reconciliation must report purchased and earned coins separately (§14.4), because purchased coins correspond to real money received and earned coins do not. | — | Top-ups | LedgerEntry (transaction type) | GET /api/admin/reports/* | Admin | No SRS AT | Pending |
-| FR-TOP-26 | 10.5 (L2542) | Spending must not distinguish between purchased and earned coins. | — | Top-ups | LedgerEntry (transaction type) | All coin-spending endpoints | System | No SRS AT | Pending |
+| FR-TOP-26 | 10.5 (L2542) | Spending must not distinguish between purchased and earned coins. | — | Top-ups | LedgerEntry (transaction type) | All coin-spending endpoints | System | No SRS AT | Tested |
 
 ### §11 Redemption and Vendor Portal
 
@@ -1112,14 +1110,14 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-TOP-07 | L4091 | Coins offered for conversion back to money | FR-TOP-14 | Pending |
 | AT-TOP-08 | L4092 | `TOPUP_REVERSAL` attempted by a participant | FR-TOP-15 | Pending |
 | AT-TOP-09 | L4093 | `TOPUP_REVERSAL` where coins were already spent | FR-TOP-16 | Pending |
-| AT-TOP-10 | L4094 | Expiry sweep runs | FR-TOP-18 | Pending |
-| AT-TOP-11 | L4095 | Redemption attempted after the festival end date, with no expiry timestamp reached | FR-TOP-19 | Partial |
+| AT-TOP-10 | L4094 | Expiry sweep runs | FR-TOP-18 | Tested |
+| AT-TOP-11 | L4095 | Redemption attempted after the festival end date, with no expiry timestamp reached | FR-TOP-19 | Tested |
 | AT-TOP-11a | L4096 | Redemption or stake attempted after the configured expiry timestamp | FR-TOP-19c | Partial |
 | AT-TOP-11b | L4097 | No expiry timestamp configured | FR-TOP-19b | Partial |
 | AT-TOP-11c | L4098 | Admin extends the expiry before the job runs | FR-TOP-20, FR-TOP-20b | Tested |
-| AT-TOP-11d | L4099 | Admin extends the expiry after coins were already expired by a run | FR-TOP-20c | Pending |
+| AT-TOP-11d | L4099 | Admin extends the expiry after coins were already expired by a run | FR-TOP-20c | Tested |
 | AT-TOP-11e | L4100 | Coin Manager attempts to set or extend an expiry | FR-TOP-20a | Tested |
-| AT-TOP-11f | L4101 | Expiry applied to one campaign or coin group | FR-TOP-20 | Pending |
+| AT-TOP-11f | L4101 | Expiry applied to one campaign or coin group | FR-TOP-20 | Tested |
 | AT-TOP-12 | L4102 | Top-up screen and confirmation email inspected | FR-TOP-22 | Pending |
 | AT-TOP-13 | L4103 | Top-up initiated without acknowledging the terms | FR-TOP-23 | Pending |
 | AT-TOP-14 | L4104 | Top-up above the configured per-participant maximum | FR-TOP-6 | Pending |

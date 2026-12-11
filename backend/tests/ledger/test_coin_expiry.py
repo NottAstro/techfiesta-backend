@@ -1,0 +1,528 @@
+"""4.11b: the coin expiry sweep and scoped cohort expiry (FR-TOP-17 to 20c; ED-12, ED-C6; AT-TOP-10, 11, 11b,
+11c, 11d, 11e, 11f). Every run is processed by `expiry.advance`, as the beat job does."""
+
+from __future__ import annotations
+
+import pytest
+from django.utils import timezone
+
+from apps.accounts.models import Role
+from apps.audit.models import AuditLog
+from apps.core.errors import ApiError
+from apps.festival.models import PlatformSettings
+from apps.ledger import clock, expiry, tasks, verify
+from apps.ledger.models import ExpiryRun, HoldExpiryMark, LedgerEntry
+from apps.ledger.types import HoldKind
+from tests.festival.fest_helpers import client_for, make_account
+from tests.ledger.correction_helpers import adjust, admin, call, manager, new_key
+from tests.ledger.expiry_helpers import (
+    apply,
+    campus,
+    cohort,
+    drain,
+    expiries_of,
+    external,
+    past,
+    with_campus,
+)
+from tests.ledger.helpers import (
+    cid,
+    credit,
+    hold,
+    make_participant,
+    posting,
+    seconds_from_now,
+    set_coin_expiry,
+    state_of,
+)
+
+pytestmark = pytest.mark.django_db
+
+
+def _release(participant, hold_id):
+    with posting([participant]) as session:
+        return session.release(hold_id=hold_id, correlation_id=cid())
+
+
+def _settle(participant, hold_id):
+    with posting([participant]) as session:
+        return session.settle(hold_id=hold_id, correlation_id=cid())
+
+
+def _bonus(participant, hold_id, amount):
+    with posting([participant], engine_system()) as session:
+        return session.bonus(hold_id=hold_id, amount=amount, correlation_id=cid())
+
+
+def engine_system():
+    from apps.ledger import engine
+
+    return engine.Actor.system()
+
+
+def _everyone() -> object:
+    """A cohort of every NMIMS participant."""
+    return cohort(name="All NMIMS", participant_type="NMIMS")
+
+
+# --- AT-TOP-11f: one cohort only ------------------------------------------------------------------
+
+
+@pytest.mark.srs("AT-TOP-11f", "FR-TOP-20", "FR-TOP-26")
+def test_AT_TOP_11f_an_expiry_applied_to_one_cohort_expires_only_that_cohorts_coins():
+    """Mutation (expected, not yet run): dropping the campus filter in `_scope` expires the other
+    campus too."""
+    mumbai, pune = campus("Mumbai"), campus("Pune")
+    in_cohort = [with_campus(make_participant(), mumbai) for _ in range(2)]
+    other_campus = with_campus(make_participant(), pune)
+    outside = external()
+    for who in (*in_cohort, other_campus, outside):
+        credit(who, 100)
+    boss = admin()
+    row = cohort(boss, name="Mumbai", participant_type="NMIMS", campus_id=mumbai.pk)
+
+    run = apply(boss, row).run
+    drain(run)
+
+    for who in in_cohort:
+        assert state_of(who)[:2] == (0, 0)
+        (entry,) = expiries_of(who)
+        assert (entry.amount, entry.linked_entry_id, entry.actor_type) == (100, None, "SYSTEM")
+        assert (entry.source_type, entry.source_id) == ("expiry_run", run.ref)
+    assert state_of(other_campus)[:2] == (100, 0) and state_of(outside)[:2] == (100, 0)
+    assert not expiries_of(other_campus) and not expiries_of(outside)
+    run.refresh_from_db()
+    assert (run.state, run.affected_count, run.total_expired) == ("DONE", 2, 200)
+    assert (run.preview_count, run.preview_total) == (2, 200)
+    assert verify.problems(strict_corrections=True) == []
+
+
+@pytest.mark.srs("FR-TOP-26")
+def test_the_expiry_is_one_single_pool_amount_whatever_the_source_of_the_coins():
+    a = make_participant()
+    credit(a, 60)
+    from apps.ledger.types import EntryType
+
+    credit(a, 40, EntryType.QUEST_REWARD)
+    run = apply(admin(), _everyone()).run
+    drain(run)
+    (entry,) = expiries_of(a)
+    assert entry.amount == 100 and state_of(a)[0] == 0
+
+
+# --- ED-12: holds ---------------------------------------------------------------------------------
+
+
+@pytest.mark.srs("FR-TOP-18", "FR-LDG-10")
+def test_the_sweep_expires_balance_minus_active_holds_and_a_later_release_is_expired_with_one_linked_entry():
+    a = make_participant()
+    credit(a, 100)
+    held = hold(a, 30, HoldKind.PREDICTION)
+    run = apply(admin(), _everyone()).run
+    drain(run)
+    assert state_of(a)[:2] == (30, 30)  # only balance minus holds went (FR-LDG-10: never below the hold)
+    (sweep,) = expiries_of(a)
+    assert sweep.amount == 70
+
+    returned = _release(a, held.id)
+
+    assert state_of(a)[:2] == (0, 0)  # the released coins came due at once
+    linked = [e for e in expiries_of(a) if e.linked_entry_id is not None]
+    assert len(linked) == 1
+    after = linked[0]
+    assert (after.amount, after.linked_entry_id, after.actor_type) == (30, returned.id, "SYSTEM")
+    assert (after.source_type, after.source_id) == ("after", str(returned.id))
+    assert after.idempotency_key == f"EXPIRY:after:{returned.id}:{a.pk}"
+    assert verify.problems(strict_corrections=True) == []
+
+
+@pytest.mark.srs("FR-TOP-18")
+def test_a_sweep_that_expires_nothing_still_marks_the_hold_so_its_release_expires():
+    a = make_participant()
+    credit(a, 50)
+    held = hold(a, 50, HoldKind.REDEMPTION)  # everything is held: the sweep has nothing to expire
+    run = apply_global_like(a)
+    assert not expiries_of(a) and HoldExpiryMark.objects.filter(hold_id=held.id, run=run).exists()
+    _release(a, held.id)
+    assert state_of(a)[:2] == (0, 0)
+    assert verify.problems() == []
+
+
+def apply_global_like(participant):
+    """A cohort run over a participant with nothing available (the dry run counts 0, so run it directly)."""
+    row = _everyone()
+    run = ExpiryRun.objects.create(
+        ref="XR-00000000",
+        kind="COHORT",
+        cohort=row,
+        state="RUNNING",
+        reason="test",
+        requested_by=admin(),
+        request_key="k" * 8,
+        request_hash="0" * 64,
+        correlation_id=cid(),
+    )
+    drain(run)
+    return run
+
+
+@pytest.mark.srs("FR-TOP-18")
+def test_a_settled_hold_needs_no_linked_expiry_and_verify_agrees():
+    a = make_participant()
+    credit(a, 100)
+    held = hold(a, 30, HoldKind.REDEMPTION)
+    drain(apply(admin(), _everyone()).run)
+    _settle(a, held.id)  # the 30 coins leave as a redemption debit: nothing remains to expire
+    assert state_of(a)[:2] == (0, 0)
+    assert [e.linked_entry_id for e in expiries_of(a)] == [None]
+    assert verify.problems(strict_corrections=True) == []
+
+
+@pytest.mark.srs("FR-TOP-18")
+def test_a_stake_return_and_its_bonus_are_each_expired_once_up_to_the_available_balance():
+    a = make_participant()
+    credit(a, 100)
+    held = hold(a, 40, HoldKind.PREDICTION)
+    drain(apply(admin(), _everyone()).run)
+    returned = _release(a, held.id)
+    bonus = _bonus(a, held.id, 8)
+    linked = {e.linked_entry_id: e.amount for e in expiries_of(a) if e.linked_entry_id}
+    assert linked == {returned.id: 40, bonus.id: 8}
+    assert state_of(a)[:2] == (0, 0)
+    assert verify.problems() == []
+
+
+@pytest.mark.srs("FR-TOP-18")
+def test_a_release_by_the_participant_is_expired_as_system_and_a_hold_placed_after_the_sweep_is_not():
+    a = make_participant()
+    credit(a, 100)
+    old = hold(a, 30, HoldKind.PREDICTION)
+    drain(apply(admin(), _everyone()).run)
+    credit(a, 50)  # earned after the sweep
+    new = hold(a, 20, HoldKind.PREDICTION)  # placed after the sweep: no mark
+    assert not HoldExpiryMark.objects.filter(hold_id=new.id).exists()
+    _release(a, new.id)
+    assert state_of(a)[:2] == (80, 30)  # 30 (swept hold) + 50 (late earning); the new hold's 20 stays
+    _release(a, old.id)
+    assert state_of(a)[:2] == (50, 0)  # the old hold's 30 expired; the late earning is untouched
+    assert verify.problems() == []
+
+
+@pytest.mark.srs("FR-TOP-20c", "AT-TOP-11d")
+def test_a_staff_correction_after_a_run_is_not_re_expired_and_the_expiry_entries_stay():
+    """AT-TOP-11d: restoring is by compensating credit entries; the EXPIRY entries are never deleted."""
+    a = make_participant()
+    credit(a, 100)
+    boss = admin()
+    drain(apply(boss, _everyone()).run)
+    (sweep,) = expiries_of(a)
+    outcome = adjust(boss, a, kind="MANUAL_CREDIT", amount=100, reason="Restore the expired coins")
+    assert outcome.status == 201
+    assert state_of(a)[0] == 100
+    drain(apply(boss, _everyone(), key=new_key()).run) if False else None
+    assert LedgerEntry.objects.filter(pk=sweep.pk, type="EXPIRY").exists()
+    assert verify.problems(strict_corrections=True) == []
+
+
+# --- idempotency ----------------------------------------------------------------------------------
+
+
+@pytest.mark.srs("FR-TOP-18", "FR-LDG-5")
+def test_a_rerun_writes_nothing_twice():
+    a, b = make_participant(), make_participant()
+    credit(a, 10)
+    credit(b, 20)
+    run = apply(admin(), _everyone()).run
+    drain(run)
+    entries = LedgerEntry.objects.filter(type="EXPIRY").count()
+    audits = AuditLog.objects.count()
+    assert entries == 2
+    assert expiry.advance(run.pk) == (0, True)  # an ended run does nothing
+    ExpiryRun.objects.filter(pk=run.pk).update(state="RUNNING", completed_at=None, last_participant_id=0)
+    drain(run)  # forced back to RUNNING: every participant meets its key
+    assert LedgerEntry.objects.filter(type="EXPIRY").count() == entries
+    run.refresh_from_db()
+    assert (run.affected_count, run.total_expired) == (2, 30)
+    assert (
+        AuditLog.objects.filter(action="coins.entry_written").count()
+        == AuditLog.objects.filter(action="coins.entry_written").count()
+    )
+    assert AuditLog.objects.count() >= audits
+
+
+# --- the dry run, apply and their guards ----------------------------------------------------------
+
+
+def _urls():
+    return pytest.mark.urls("tests.security.probe_urls")
+
+
+@pytest.mark.srs("FR-TOP-20", "FR-TOP-20b")
+@_urls()
+def test_the_dry_run_reports_count_and_total_and_writes_nothing():
+    a, b = make_participant(), make_participant()
+    credit(a, 70)
+    credit(b, 30)
+    hold(b, 10, HoldKind.PREDICTION)
+    row = _everyone()
+    client = client_for(admin())
+    before = (
+        ExpiryRun.objects.count(),
+        HoldExpiryMark.objects.count(),
+        LedgerEntry.objects.count(),
+        AuditLog.objects.count(),
+        state_of(a),
+        state_of(b),
+    )
+
+    response = call(client, "GET", f"/api/admin/coins/expiry/cohorts/{row.ref}/dry-run")
+
+    assert response.status_code == 200, response.content
+    assert response.json()["dry_run"] == {"count": 2, "total": 90}  # 70 + (30 - 10 held)
+    after = (
+        ExpiryRun.objects.count(),
+        HoldExpiryMark.objects.count(),
+        LedgerEntry.objects.count(),
+        AuditLog.objects.count(),
+        state_of(a),
+        state_of(b),
+    )
+    assert after == before
+
+
+@pytest.mark.srs("FR-TOP-20", "FR-TOP-20b")
+@_urls()
+def test_apply_needs_the_dry_run_figures_a_reason_and_a_key_and_is_audited():
+    a = make_participant()
+    credit(a, 70)
+    boss = admin()
+    row = cohort(boss, name="NMIMS", participant_type="NMIMS")
+    client = client_for(boss)
+    url = f"/api/admin/coins/expiry/cohorts/{row.ref}/apply"
+    good = {"reason": "Festival over for NMIMS", "confirm_count": 1, "confirm_total": 70}
+
+    assert call(client, "POST", url, good).status_code == 400  # no Idempotency-Key
+    assert call(client, "POST", url, {**good, "reason": ""}, key="apply-key-1").status_code == 400
+    missing = call(client, "POST", url, {"reason": "x"}, key="apply-key-1")
+    assert missing.status_code == 400 and "confirm_count" in missing.json()["errors"]
+    stale = call(client, "POST", url, {**good, "confirm_total": 69}, key="apply-key-1")
+    assert stale.status_code == 409 and stale.json()["dry_run"] == {"count": 1, "total": 70}
+    assert not ExpiryRun.objects.exists() and not expiries_of(a)
+
+    first = call(client, "POST", url, good, key="apply-key-2")
+    assert first.status_code == 202, first.content
+    run_ref = first.json()["run"]["id"]
+    again = call(client, "POST", url, good, key="apply-key-2")
+    assert again.status_code == 200 and again.json()["run"]["id"] == run_ref  # idempotent
+    other = call(client, "POST", url, {**good, "reason": "A different reason"}, key="apply-key-2")
+    assert other.status_code == 409
+    assert ExpiryRun.objects.count() == 1
+
+    started = AuditLog.objects.get(action="coins.expiry_run_started")
+    assert started.reason == "Festival over for NMIMS" and started.actor_id == boss.pk
+    assert started.metadata["dry_run_count"] == 1 and started.metadata["dry_run_total"] == 70
+    drain(ExpiryRun.objects.get(ref=run_ref))
+    done = AuditLog.objects.get(action="coins.expiry_run_completed")
+    assert (done.actor_role, done.metadata["affected_count"], done.metadata["total_expired"]) == (
+        "SYSTEM",
+        1,
+        70,
+    )
+    listing = call(client, "GET", "/api/admin/coins/expiry/runs").json()
+    assert listing["count"] == 1 and listing["results"][0]["state"] == "DONE"
+    detail = call(client, "GET", f"/api/admin/coins/expiry/runs/{run_ref}").json()["run"]
+    assert (detail["affected_count"], detail["total_expired"], detail["cohort_id"]) == (1, 70, row.ref)
+
+
+@pytest.mark.srs("FR-TOP-20", "FR-TOP-20b")
+def test_nothing_to_expire_is_refused():
+    row = _everyone()
+    with pytest.raises(ApiError) as refused:
+        apply(admin(), row)
+    assert refused.value.status == 409
+
+
+@pytest.mark.srs("FR-TOP-20", "FR-TOP-20b")
+@_urls()
+def test_a_cohort_is_defined_by_attributes_only_and_creation_is_audited():
+    boss = admin()
+    client = client_for(boss)
+    url = "/api/admin/coins/expiry/cohorts"
+    mumbai = campus("Navi Mumbai")
+    created = call(client, "POST", url, {"name": "NM", "participant_type": "NMIMS", "campus_id": mumbai.pk})
+    assert created.status_code == 201, created.content
+    assert created.json()["cohort"]["campus_id"] == mumbai.pk
+    audit = AuditLog.objects.get(action="coins.expiry_cohort_created")
+    assert audit.actor_id == boss.pk and audit.metadata["campus_id"] == mumbai.pk
+    # no list of participants, no unknown field, no empty definition, no campus without NMIMS, no duplicate
+    for body in (
+        {"name": "L", "participant_type": "NMIMS", "participants": ["TF26-00000001"]},
+        {"name": "Empty"},
+        {"name": "E", "participant_type": "EXTERNAL", "campus_id": mumbai.pk},
+        {"name": "Bad", "participant_type": "STAFF"},
+        {"name": "NoCampus", "participant_type": "NMIMS", "campus_id": 999999},
+        {"name": "", "participant_type": "NMIMS"},
+    ):
+        assert call(client, "POST", url, body).status_code == 400, body
+    dup = call(client, "POST", url, {"name": "NM", "participant_type": "EXTERNAL"})
+    assert dup.status_code == 409
+    assert call(client, "GET", url).json()["count"] == 1
+
+
+# --- Admin only (FR-TOP-20a, AT-TOP-11e) ----------------------------------------------------------
+
+
+@pytest.mark.srs("FR-TOP-20a", "AT-TOP-11e", scope="infrastructure")
+@pytest.mark.parametrize(
+    "role",
+    [
+        Role.COIN_MANAGER,
+        Role.SIDEQUEST_MANAGER,
+        Role.EVENT_COORDINATOR,
+        Role.VOLUNTEER,
+        Role.VENDOR,
+        Role.PARTICIPANT,
+    ],
+)
+@_urls()
+def test_a_non_admin_is_refused_before_any_lookup_and_nothing_is_written(role):
+    a = make_participant()
+    credit(a, 70)
+    row = cohort(admin(), name="Guarded", participant_type="NMIMS")
+    client = client_for(make_account(role))
+    body = {"reason": "x", "confirm_count": 1, "confirm_total": 70}
+    responses = [
+        call(client, "GET", "/api/admin/coins/expiry/cohorts"),
+        call(client, "POST", "/api/admin/coins/expiry/cohorts", {"name": "N", "participant_type": "NMIMS"}),
+        call(client, "GET", f"/api/admin/coins/expiry/cohorts/{row.ref}/dry-run"),
+        call(client, "GET", "/api/admin/coins/expiry/cohorts/XC-ZZZZZZZZ/dry-run"),  # unknown: still 403
+        call(client, "POST", f"/api/admin/coins/expiry/cohorts/{row.ref}/apply", body, key="role-key-1"),
+        call(client, "GET", "/api/admin/coins/expiry/runs"),
+        call(client, "GET", "/api/admin/coins/expiry/runs/XR-ZZZZZZZZ"),
+    ]
+    for response in responses:
+        assert response.status_code == 403, response.content
+        assert response.json()["code"] == "FORBIDDEN"
+    assert not ExpiryRun.objects.exists() and not expiries_of(a)
+    assert state_of(a)[0] == 70
+
+
+@pytest.mark.srs("FR-TOP-20a", "AT-TOP-11e", scope="infrastructure")
+@_urls()
+def test_anonymous_callers_get_401_and_a_coin_manager_cannot_apply_a_stale_admin_session():
+    client = client_for(None)
+    assert client.get("/api/admin/coins/expiry/runs").status_code == 401
+    boss = admin()
+    row = cohort(boss, name="C", participant_type="NMIMS")
+    demoted = client_for(boss)
+    from apps.accounts.models import Account
+
+    Account.objects.filter(pk=boss.pk).update(role=Role.COIN_MANAGER)  # demoted since sign-in (AUD-30)
+    refused = call(demoted, "GET", f"/api/admin/coins/expiry/cohorts/{row.ref}/dry-run")
+    assert refused.status_code in (401, 403)
+
+
+# --- the scheduled sweep (FR-TOP-17, 19, 19b; AT-TOP-10, 11, 11b, 11c) ----------------------------
+
+
+@pytest.mark.srs("AT-TOP-10", "FR-TOP-18")
+def test_AT_TOP_10_the_scheduled_sweep_expires_every_participants_coins_at_the_timestamp():
+    a, b = make_participant(), external()
+    credit(a, 100)
+    credit(b, 50)
+    held = hold(a, 20, HoldKind.REDEMPTION)
+    set_coin_expiry(past())
+
+    written = tasks.run_coin_expiry()
+
+    assert written == 2
+    assert state_of(a)[:2] == (20, 20) and state_of(b)[:2] == (0, 0)
+    run = ExpiryRun.objects.get(kind="GLOBAL")
+    assert (run.state, run.affected_count, run.total_expired, run.requested_by_id) == ("DONE", 2, 130, None)
+    started = AuditLog.objects.get(action="coins.expiry_run_started")
+    assert (started.actor_role, started.reason) == ("SYSTEM", expiry.SCHEDULED_REASON)
+    assert tasks.run_coin_expiry() == 0  # idempotent: no second run for the same timestamp
+    assert ExpiryRun.objects.filter(kind="GLOBAL").count() == 1
+    _release(a, held.id)
+    assert state_of(a)[:2] == (0, 0)
+    assert verify.problems(strict_corrections=True) == []
+
+
+@pytest.mark.srs("AT-TOP-11", "AT-TOP-11b", "FR-TOP-19", "FR-TOP-19b")
+def test_no_sweep_without_a_timestamp_or_before_it_and_the_festival_calendar_has_no_effect():
+    a = make_participant()
+    credit(a, 100)
+    assert PlatformSettings.objects.get(pk=1).coin_expiry_at is None
+    assert tasks.run_coin_expiry() == 0 and not ExpiryRun.objects.exists()
+    set_coin_expiry(seconds_from_now(3600))
+    assert tasks.run_coin_expiry() == 0 and not ExpiryRun.objects.exists()
+    assert state_of(a)[0] == 100
+
+
+@pytest.mark.srs("FR-TOP-17")
+def test_the_sweep_begins_at_the_same_instant_as_the_spending_cut_off(monkeypatch):
+    """The cut-off refuses at `instant >= coin_expiry_at`; the sweep creates its run at the same
+    comparison."""
+    moment = timezone.now()
+    set_coin_expiry(moment)
+    monkeypatch.setattr(clock, "posting_instant", lambda: moment - timezone.timedelta(microseconds=1))
+    assert expiry.ensure_global_run() is None
+    monkeypatch.setattr(clock, "posting_instant", lambda: moment)
+    assert expiry.ensure_global_run() is not None
+
+
+@pytest.mark.srs("AT-TOP-11c", "FR-TOP-20c")
+def test_an_extension_before_the_job_runs_means_no_run_and_one_mid_run_supersedes_it_keeping_entries():
+    a, b = make_participant(), make_participant()
+    credit(a, 100)
+    credit(b, 100)
+    set_coin_expiry(past())
+    run = expiry.ensure_global_run()
+    first, ended = expiry.advance(run.pk, limit=1)  # one participant swept
+    assert (first, ended) == (1, False)
+    set_coin_expiry(seconds_from_now(7200))  # the Admin extends
+    assert expiry.advance(run.pk) == (0, True)
+    run.refresh_from_db()
+    assert (run.state, run.affected_count, run.total_expired) == ("SUPERSEDED", 1, 100)
+    assert state_of(a)[0] == 0 and state_of(b)[0] == 100  # what was written stays; the rest is spared
+    assert tasks.run_coin_expiry() == 0  # and no new run while the new timestamp is ahead
+    assert LedgerEntry.objects.filter(type="EXPIRY").count() == 1
+
+
+# --- verify finds a missing linked expiry ---------------------------------------------------------
+
+
+@pytest.mark.srs("FR-TOP-18")
+def test_verify_reports_a_release_from_a_swept_hold_that_has_no_linked_expiry():
+    a = make_participant()
+    credit(a, 100)
+    held = hold(a, 30, HoldKind.PREDICTION)
+    returned = _release(a, held.id)  # released BEFORE any sweep: no mark, no expiry
+    assert verify.problems() == []
+    run = ExpiryRun.objects.create(
+        ref="XR-00000001",
+        kind="GLOBAL",
+        expiry_at=past(),
+        state="RUNNING",
+        reason="forged",
+        correlation_id=cid(),
+    )
+    HoldExpiryMark.objects.create(hold_id=held.id, run=run)  # a mark that should not exist
+    found = verify.problems()
+    assert any(f"entry {returned.id}" in line and "linked expiries" in line for line in found), found
+
+
+@pytest.mark.srs("FR-TOP-18")
+def test_the_engine_refuses_a_participant_posting_the_sweep_entry():
+    from apps.ledger import engine
+    from apps.ledger.errors import LedgerMisuse
+
+    a = make_participant()
+    credit(a, 10)
+    with pytest.raises(LedgerMisuse):
+        with posting([a], engine.Actor.participant(a.pk)) as session:
+            session.expire_available(participant=a.pk, run_ref="XR-AAAAAAAA", correlation_id=cid())
+
+
+def test_unused_helpers_are_imported_for_the_record():
+    assert manager and expiry

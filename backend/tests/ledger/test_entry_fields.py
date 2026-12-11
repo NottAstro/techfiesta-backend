@@ -113,7 +113,11 @@ def test_the_deployed_checks_equal_the_generated_text_and_name_exactly_the_types
     # text is the generated one. Both are checked: 0001 stays what it was, 0005 equals the generator.
     bonus_migration = importlib.import_module("apps.ledger.migrations.0005_prediction_bonus_link")
     assert deployed["ledger_entry_linked_shape"] == bonus_migration.OLD_CHECK
-    assert bonus_migration.NEW_CHECK == types.linked_shape_check_sql()
+    # Deliberate change (4.11b, ED-12): `ledger.0006` replaces the 0005 text so that an EXPIRY may link the
+    # release or bonus it follows (source type `after`); 0005 stays what it was, 0006 equals the generator.
+    expiry_migration = importlib.import_module("apps.ledger.migrations.0006_coin_expiry")
+    assert expiry_migration.OLD_CHECK == bonus_migration.NEW_CHECK
+    assert expiry_migration.NEW_CHECK == types.linked_shape_check_sql()
     assert deployed["ledger_entry_reason_shape"] == types.reason_shape_check_sql()
     assert keys.KEY_FORMAT_SQL == deployed["ledger_entry_key_format"]
     with connection.cursor() as cursor:

@@ -68,6 +68,10 @@ class Capability(StrEnum):
     # own. A Coin Manager has neither (AT-PRD-13).
     MANAGE_PREDICTIONS = "MANAGE_PREDICTIONS"
     PLACE_PREDICTIONS = "PLACE_PREDICTIONS"
+    # Slice 4.11b (FR-TOP-20, FR-TOP-20a; ED-C6, ED-C1, ED-35): coin expiry cohorts, their dry run and
+    # apply, and
+    # the run list. Admin only, server-side; a Coin Manager must not set, change, extend or apply an expiry.
+    MANAGE_COIN_EXPIRY = "MANAGE_COIN_EXPIRY"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -107,6 +111,7 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     # Slice 4.10 (PR-18). No named permission confers either (FR-RBAC-3a).
     Capability.MANAGE_PREDICTIONS: _ADMIN,
     Capability.PLACE_PREDICTIONS: frozenset({Role.PARTICIPANT}),
+    Capability.MANAGE_COIN_EXPIRY: _ADMIN,  # 4.11b: FR-TOP-20, FR-TOP-20a
 }
 
 
