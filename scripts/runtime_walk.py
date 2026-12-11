@@ -829,6 +829,7 @@ def main() -> int:
             admin.call("POST", f"/admin/events/{paid.get('id')}/transition", {"to": target, "expected_state": expected_state, "reason": "Runtime walk"}),
             200,
         )
+    expect("the participant signs in for the checkout: 200", coin_user.call("POST", "/auth/login", {"id": email, "password": walk_password}), 200)
     selection = {"events": [{"event": paid_slug}], "expected_total_amount": 25000}
     status, dry = coin_user.call("POST", "/registrations/validate", {"events": [{"event": paid_slug}]})
     check("participant validates the selection: 200, allowed, total 25000, 5 places", status == 200 and dry.get("checkout_allowed") is True and dry.get("total_amount") == 25000 and dry["line_items"][0].get("places_remaining") == 5, status, dry, "200 allowed 25000")
