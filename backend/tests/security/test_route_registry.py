@@ -153,6 +153,12 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "audit-mine": frozenset({"GET"}),
     "admin-audit": frozenset({"GET"}),
     "admin-audit-export": frozenset({"GET"}),
+    # Deliberate change (hostel accommodation): the participant's own request and the Admin review. All
+    # non-public.
+    "accommodation-request": frozenset({"GET", "PUT", "DELETE"}),
+    "accommodation-requests": frozenset({"GET"}),
+    "accommodation-summary": frozenset({"GET"}),
+    "accommodation-decision": frozenset({"PATCH"}),
     CATCH_ALL: frozenset({"ANY"}),
 }
 

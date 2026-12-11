@@ -1,26 +1,33 @@
-/* The TechFiesta'27 palette, shared with the public website (techfiesta-ui `src/styles/base.css`): a near-black
-   navy base, lilac for links and focus, and sun yellow for actions. Every text pairing is checked for WCAG 2.2 AA
-   contrast in `contrast.test.ts`; keep colours as 6-digit hex so that test can read them. */
+/* Paradox palette, shared with the festival website: 60% navy ink, 30% blue-violet surfaces, 10% sun yellow.
+   Every text pair passes WCAG AA (styles/contrast.test.ts). */
 :root {
-  color-scheme: dark;
-  --color-bg: #090b1a; /* ink: the page */
-  --color-surface: #121536; /* ink-2: header, navigation, cards */
-  --color-surface-2: #1b1f4b; /* ink-3: hover and selected rows */
-  --color-input-bg: #0d1026; /* form fields */
-  --color-text: #eceefb; /* paper */
-  --color-muted: #b3b8da;
-  --color-border: #7c83b8;
-  --color-accent: #a8b2ff; /* lilac: links, secondary buttons, focus ring */
+  --color-bg: #090b1a;
+  --color-surface: #121536;
+  --color-surface-2: #1b1f4b;
+  --color-text: #eceefb;
+  --color-muted: #aab1dc;
+  --color-border: #6c74b8;
+  --color-line: #262b5e;
+  --color-accent: #a8b2ff;
   --color-accent-text: #090b1a;
-  --color-action: #ffc93c; /* sun: primary buttons and the current page */
-  --color-action-text: #090b1a;
-  --color-brand: #5b4bdb; /* royal: decorative bands only, never text */
-  --color-danger: #ff9aa9;
+  --color-royal: #5b4bdb;
+  --color-sun: #ffc93c;
+  --color-sun-text: #1a1500;
+  --color-danger: #ff8a7a;
+  --color-ok: #5ee0b4;
+  /* Integration of the 0035daf theme with the Paradox redesign (11 December): the earlier theme's names, kept as
+     aliases with the Paradox values (hex, for contrast.test.ts), so the screens that use them stay on one palette. */
+  --color-action: #ffc93c; /* = --color-sun */
+  --color-action-text: #1a1500; /* = --color-sun-text */
+  --color-brand: #5b4bdb; /* = --color-royal, decorative only */
+  --color-input-bg: #0d1026; /* form fields */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 1rem;
   --space-4: 1.5rem;
-  --radius: 0.5rem;
+  --space-5: 2.5rem;
+  --radius: 0.625rem;
+  --radius-lg: 1rem;
   --tap-min: 2.75rem; /* 44px touch target */
   --font-body: 'Manrope', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-display: 'Syne', 'Manrope', system-ui, sans-serif;

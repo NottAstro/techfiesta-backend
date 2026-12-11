@@ -51,6 +51,9 @@ SRS_2_4 = {
     Capability.OPERATE_STALL: {VENDOR},  # "Display stall QR"; "Manage inventory: S" (its own stall)
     Capability.MANAGE_INVENTORY: {ADMIN, COIN},  # FR-RDM-22 to 24
     Capability.MANAGE_VENDORS: {ADMIN},  # FR-RDM-4, 6, 10, 23, 24
+    # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
+    Capability.REQUEST_ACCOMMODATION: {PART},
+    Capability.MANAGE_ACCOMMODATION: {ADMIN},
 }
 
 

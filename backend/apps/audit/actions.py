@@ -92,6 +92,11 @@ class AuditAction(StrEnum):
     REDEMPTION_ITEM_CHANGED = "redemption.item_changed"
     REDEMPTION_ITEM_VENDORS_CHANGED = "redemption.item_vendors_changed"
     REDEMPTION_STOCK_ADJUSTED = "redemption.stock_adjusted"
+    # Hostel accommodation requests
+    ACCOMMODATION_REQUESTED = "accommodation.requested"
+    ACCOMMODATION_UPDATED = "accommodation.updated"
+    ACCOMMODATION_WITHDRAWN = "accommodation.withdrawn"
+    ACCOMMODATION_DECIDED = "accommodation.decided"
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"

@@ -51,6 +51,9 @@ class Capability(StrEnum):
     OPERATE_STALL = "OPERATE_STALL"  # "Display stall QR", "Manage inventory: S" (Vendor, its own stall)
     MANAGE_INVENTORY = "MANAGE_INVENTORY"  # items, stock adjustments and the stock view (Coin Manager, Admin)
     MANAGE_VENDORS = "MANAGE_VENDORS"  # stalls, scope, threshold and assignments (Admin)
+    # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
+    REQUEST_ACCOMMODATION = "REQUEST_ACCOMMODATION"
+    MANAGE_ACCOMMODATION = "MANAGE_ACCOMMODATION"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -80,6 +83,8 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.OPERATE_STALL: frozenset({Role.VENDOR}),
     Capability.MANAGE_INVENTORY: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.MANAGE_VENDORS: _ADMIN,
+    Capability.REQUEST_ACCOMMODATION: frozenset({Role.PARTICIPANT}),
+    Capability.MANAGE_ACCOMMODATION: _ADMIN,
 }
 
 

@@ -12,14 +12,30 @@ import {
 } from '../../api/dashboard'
 import { STATE_LABELS } from '../events/eventShared'
 import styles from './Dashboard.module.css'
+import { NavIcon } from '../../components/navIcons'
 import { useCard } from './useCard'
 import type { CardState } from './useCard'
 
 
+const ICONS: Record<string, string> = {
+  'dash-festival': '/settings',
+  'dash-events': '/events',
+  'dash-content': '/content',
+  'dash-people': '/accounts',
+  'dash-coins': '/coins',
+  'dash-activity': '/my-activity',
+  'dash-modules': '/permissions',
+}
+
 function Card({ id, title, wide, links, children }: { id: string; title: string; wide?: boolean; links?: ReactNode; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className={`${styles.card} ${wide ? styles.wide : ''}`}>
-      <h2 id={id}>{title}</h2>
+      <h2 id={id}>
+        <span className={styles.icon} aria-hidden="true">
+          <NavIcon to={ICONS[id] ?? '/'} />
+        </span>
+        {title}
+      </h2>
       {children}
       {links !== undefined && <div className={styles.links}>{links}</div>}
     </section>
