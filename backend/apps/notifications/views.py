@@ -20,8 +20,9 @@ from apps.audit import service as audit
 from apps.core.errors import ApiError, ErrorCode
 from apps.core.pagination import EnvelopePageNumberPagination
 from apps.core.responses import ok
+from apps.events import validation
 
-from . import email_log, serializers, template_versions
+from . import email_log, preferences, serializers, template_versions
 from .models import EmailTemplateVersion
 from .templates import REGISTRY
 
@@ -163,3 +164,52 @@ class EmailLogView(APIView):
         paginator = EnvelopePageNumberPagination()
         page = paginator.paginate_queryset(rows, request, view=self)
         return paginator.get_paginated_response([serializers.email_log_row(row) for row in page])
+
+
+# --- the participant's own preferences (4.7b1 AN-15) ----------------------------------------------------
+
+ManageOwnNotifications = requires(
+    Capability.MANAGE_OWN_NOTIFICATIONS, "Only a participant has email preferences."
+)
+
+
+def _preferences_body(value: bool, **extra) -> dict:
+    return {
+        "preferences": {"announcement_email": value},
+        "always_sent": preferences.ALWAYS_SENT,
+        **extra,
+    }
+
+
+class PreferencesView(APIView):
+    """`GET` and `PUT /api/notifications/preferences`: the signed-in participant's own preferences. Turning
+    announcement email off never affects account, sign-in code, registration or payment email."""
+
+    permission_classes = [IsAuthenticated, ManageOwnNotifications]
+
+    def get(self, request):
+        response = ok(_preferences_body(preferences.announcement_email_for(request.user.pk)))
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    def put(self, request):
+        data = request.data
+        if not isinstance(data, dict):
+            raise validation.invalid({"body": "Send a JSON object."})
+        validation.reject_unknown(data, {"announcement_email"})
+        if "announcement_email" not in data:
+            raise validation.field_error("announcement_email", "This field is required.")
+        if not isinstance(data["announcement_email"], bool):
+            raise validation.field_error("announcement_email", "Must be true or false.")
+        value = data["announcement_email"]
+        result = preferences.set_announcement_email(
+            actor_id=request.user.pk,
+            value=value,
+            correlation_id=audit.new_correlation_id(),
+            source_address=audit.client_address(request),
+        )
+        response = ok(
+            _preferences_body(result.announcement_email, cancelled_pending=result.cancelled_pending)
+        )
+        response["Cache-Control"] = "private, no-store"
+        return response

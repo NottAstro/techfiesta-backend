@@ -60,6 +60,8 @@ STALE = {
     "external_rejected": lambda target: queue(target, Template.EXTERNAL_REJECTED),
     "password_changed": None,
     "email_changed": None,  # OD-42: never stale (not a credential or decision template)
+    # 4.7b1 AN-14: stale once the recipient is no longer ACTIVE (also: unpublished, expired, opted out).
+    "announcement": lambda target: Account.objects.filter(pk=target.pk).update(state=AccountState.SUSPENDED),
 }
 
 

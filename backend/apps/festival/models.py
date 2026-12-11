@@ -58,6 +58,9 @@ SETTING_FIELDS: tuple[str, ...] = (
     # 4.5 PY-18 (FR-PAY-11, FR-CFG-12): how long a started payment may stay unconfirmed; 5 to 1,440;
     # festival.0007 (renumbered at integration after 4.12a's 0006).
     "payment_pending_timeout_minutes",
+    # 4.7b1 AN-9 (FR-CNT-11): announcement emails queued per minute, 1 to 100 (the sweep sends at most 100 per
+    # minute); festival.0008 (renumbered at integration).
+    "announcement_emails_per_minute",
 )
 
 # 4.4a LG-13: the coin settings that are not positive integers. `coin_expiry_at` is nullable (null means no
@@ -96,6 +99,8 @@ INFO_TEXT_FIELDS: tuple[str, ...] = (
 )
 MIN_PAYMENT_TIMEOUT = 5  # 4.5 PY-18: minutes; also the CHECK `festival_ps_payment_timeout_range`
 MAX_PAYMENT_TIMEOUT = 1440
+MIN_ANNOUNCEMENT_RATE = 1  # 4.7b1 AN-9: also the CHECK `festival_ps_announcement_rate_range`
+MAX_ANNOUNCEMENT_RATE = 100
 MAX_FESTIVAL_DAYS = 31  # DP-4: a technical guard (TD-14 precedent), also the CHECK `festival_ps_span_cap`
 
 
@@ -157,6 +162,11 @@ class PlatformSettings(models.Model):
     # PENDING before the expiry job moves it to EXPIRED. The default of 30 follows the TB-54 precedent; the
     # range 5 to 1,440 is the CHECK `festival_ps_payment_timeout_range`.
     payment_pending_timeout_minutes = models.IntegerField(db_default=30)
+    # 4.7b1 AN-9 (FR-CNT-11 "rate-controlled"): announcement emails queued per minute. 100 is the ceiling
+    # because
+    # the retry sweep sends at most 100 due rows per run; 60 leaves room for transactional retries. Technical,
+    # not institutional. The range 1 to 100 is the CHECK `festival_ps_announcement_rate_range`.
+    announcement_emails_per_minute = models.IntegerField(db_default=60)
     # 4.4a LG-13 (FR-TOP-17, 19b, 20): the instant after which participant coin spending closes; null = none.
     coin_expiry_at = models.DateTimeField(null=True, blank=True)
     # 4.4b AJ-15 (SD-114 (3), FR-CFG-12): a Coin Manager adjustment of more than this many coins (strictly,
@@ -250,6 +260,13 @@ class PlatformSettings(models.Model):
                     payment_pending_timeout_minutes__lte=MAX_PAYMENT_TIMEOUT,
                 ),
                 name="festival_ps_payment_timeout_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    announcement_emails_per_minute__gte=MIN_ANNOUNCEMENT_RATE,
+                    announcement_emails_per_minute__lte=MAX_ANNOUNCEMENT_RATE,
+                ),
+                name="festival_ps_announcement_rate_range",
             ),
             models.CheckConstraint(
                 condition=Q(

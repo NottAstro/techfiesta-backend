@@ -22,6 +22,9 @@ BUILT_IN_4_7A = {
     "Staff initial credentials",
     "External account approval or rejection",
 }
+# Deliberate change (4.7b1 plan 13.4, ET-19): "Announcements marked for email" maps to `announcement`, which
+# the `content` app registers.
+BUILT_IN_4_7B1 = {"Announcements marked for email"}
 
 
 def _srs_trigger_rows() -> list[str]:
@@ -44,7 +47,7 @@ def test_the_mapping_has_one_entry_per_srs_trigger_row_in_order():
 @pytest.mark.srs("FR-CNT-13", scope="infrastructure")
 def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_the_five_of_4_7a():
     built = {trigger for trigger, names in FR_CNT_13_TRIGGERS if names}
-    assert built == BUILT_IN_4_7A
+    assert built == BUILT_IN_4_7A | BUILT_IN_4_7B1
     for trigger, names in FR_CNT_13_TRIGGERS:
         for name in names:
             assert name in REGISTRY, (trigger, name)
@@ -52,4 +55,6 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_the
     # FR-TEAM-50 (profile_otp) and OD-42 / ED-02 (email_changed, the notice to the old address) are not
     # FR-CNT-13 rows; deliberate change for ED-02.
     assert set(REGISTRY) - named == {"profile_otp", "email_changed"}
-    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 13  # arrive with their slices
+    assert (
+        len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 12
+    )  # arrive with their slices (13 -> 12)

@@ -46,11 +46,14 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         # 4.7a (deliberate addition, plan ET-19): five of FR-CNT-13's 18 trigger rows have templates; the rest
         # arrive with their slices (`FR_CNT_13_TRIGGERS`).
         "FR-CNT-13",
+        # 4.7b1 (deliberate addition, plan section 1): FR-CNT-8 is Partial until 4.7b2 builds event-scoped
+        # email (FR-CNT-9); the server refuses it until then.
+        "FR-CNT-8",
         # 4.2a (deliberate addition, plan §1, CS-22), reworded by 4.2b (EF-16): the sponsors, speakers, FAQ,
         # festival information, event feed and schedule are served, but announcements (4.7b) are not yet;
         # FR-API-10 needs announcements and load evidence (AT-SYS-04, Phase 6).
-        "FR-CNT-1",
-        "FR-CNT-2",
+        # 4.7b1 (deliberate change, plan section 1): FR-CNT-1 and FR-CNT-2 are released (announcements joined
+        # the boundary and caching tests); FR-API-10 stays for the load evidence (AT-SYS-04, Phase 6).
         "FR-API-10",
         # 4.4a (deliberate addition, plan §12.2, LG-23 and review M-7): FR-LDG-8 and FR-TOP-17 (each consumer
         # slice must re-prove "one transaction" and the sweep's timestamp), and FR-TOP-19b (its portal clause

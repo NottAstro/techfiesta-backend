@@ -74,6 +74,7 @@ TB54 = {  # the seeded version-1 values (festival.0001)
     # Deliberate change (4.5 plan section 12.2, PY-18): festival.0007 gives the existing row the default of
     # 30.
     "payment_pending_timeout_minutes": 30,
+    "announcement_emails_per_minute": 60,  # 4.7b1 AN-9 (deliberate change: 28 -> 29 settings)
 }
 # 4.1 S-2: the keys a snapshot gains beyond the 19 integers, at their defaults (nothing configured yet).
 DEFAULT_FESTIVAL_SNAPSHOT = {
@@ -142,7 +143,7 @@ def test_current_settings_returns_the_single_versioned_row_with_the_tb54_values(
     # Deliberate change (4.4a plan §12.2, LG-13): 22 -> 23, the redemption hold expiry joins the integers.
     # Deliberate change (4.12a plan §13.2, RD-15): 23 -> 27, the four redemption limits join the integers.
     # Deliberate change (4.5 plan section 12.2, PY-18): + the payment pending timeout, 27 -> 28.
-    assert len(SETTING_FIELDS) == 28
+    assert len(SETTING_FIELDS) == 29  # 4.7b1 AN-9: + announcement_emails_per_minute (28 -> 29)
 
 
 def test_current_settings_reads_the_database_every_time():

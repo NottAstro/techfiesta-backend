@@ -15,10 +15,11 @@ No unique rule uses `unique=True` (C 4.3-7). The keyword CHECK of `FaqEntry` is 
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.db import models
 from django.db.models import Func, Q, Value
 from django.db.models.functions import Length, Lower, Now, Trim
-from django.db.models.lookups import Exact, LessThanOrEqual
+from django.db.models.lookups import Exact, GreaterThanOrEqual, LessThanOrEqual
 
 MAX_DISPLAY_ORDER = 100_000
 MAX_IMAGE_BYTES = 1_048_576  # CS-3: 1 MiB
@@ -212,3 +213,189 @@ class ContentImage(models.Model):
 
     def __str__(self) -> str:
         return self.name
+
+
+# --- Announcements (slice 4.7b1; plan docs/phase-4/4.7b1-ANNOUNCEMENTS-CP0-PLAN.md AN-1 to AN-19) -----------
+
+ANNOUNCEMENT_REF_PREFIX = "AN-"
+ANNOUNCEMENT_REF_PATTERN = r"^AN-[0-9A-HJKMNP-TV-Z]{8}$"
+MAX_ANNOUNCEMENT_TITLE = 150
+MAX_ANNOUNCEMENT_BODY = 5000
+MAX_PUBLISH_AHEAD_DAYS = 90  # AN-19
+MAX_EXPIRY_DAYS = 180  # AN-19: after the publication time
+MAX_OPEN_ANNOUNCEMENTS = 200  # AN-19: non-terminal announcements
+MAX_PINNED_ANNOUNCEMENTS = 10  # AN-19
+
+
+class AnnouncementSeverity(models.TextChoices):
+    INFO = "INFO"
+    IMPORTANT = "IMPORTANT"
+    URGENT = "URGENT"
+
+
+class DispatchState(models.TextChoices):
+    FANNING_OUT = "FANNING_OUT"
+    QUEUED = "QUEUED"
+    CANCELLED = "CANCELLED"
+
+
+class DispatchAudience(models.TextChoices):
+    ALL_PARTICIPANTS = "ALL_PARTICIPANTS"  # 4.7b2 adds EVENT_CONFIRMED
+
+
+class Announcement(models.Model):
+    """One announcement (FR-CNT-7; SRS 16.2). The state is derived, never stored (AN-3): DRAFT (no
+    `published_at`), SCHEDULED (in the future), LIVE, EXPIRED (`expires_at` passed) or UNPUBLISHED (terminal).
+    There is no DELETE: the audit trail and the dispatch need the row. Triggers (migration 0002) make
+    `ref`, `created_by` and `created_at` immutable, freeze an unpublished row, keep `email_dispatch` and
+    `event` fixed once a dispatch exists, and require each update to raise `version` by one."""
+
+    ref = models.CharField(max_length=11)
+    title = models.CharField(max_length=MAX_ANNOUNCEMENT_TITLE)
+    body = models.TextField()  # Markdown source (AN-6; SD-112 (1))
+    severity = models.CharField(max_length=9, choices=AnnouncementSeverity.choices)
+    event = models.ForeignKey(
+        "events.RegisterableEvent",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+    )
+    published_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    is_pinned = models.BooleanField()
+    email_dispatch = models.BooleanField()
+    email_acknowledged_at = models.DateTimeField(null=True, blank=True)  # AN-7
+    unpublished_at = models.DateTimeField(null=True, blank=True)
+    unpublished_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+    )
+    unpublish_reason = models.TextField(null=True, blank=True)  # noqa: DJ001  (NULL = never unpublished)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    created_at = models.DateTimeField(db_default=Now())
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    updated_at = models.DateTimeField(db_default=Now())
+    version = models.IntegerField()
+
+    class Meta:
+        indexes = [
+            models.Index(
+                models.F("is_pinned").desc(),
+                models.F("published_at").desc(),
+                models.F("id").desc(),
+                name="content_ann_active_idx",
+                condition=Q(unpublished_at__isnull=True, published_at__isnull=False),
+            ),
+            models.Index(
+                fields=["published_at", "id"],
+                name="content_ann_due_email_idx",
+                condition=Q(email_dispatch=True, unpublished_at__isnull=True),
+            ),
+            models.Index(fields=["event"], name="content_ann_event_idx", condition=Q(event__isnull=False)),
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="content_ann_ref_key"),
+            models.CheckConstraint(
+                condition=Q(ref__regex=ANNOUNCEMENT_REF_PATTERN), name="content_ann_ref_format"
+            ),
+            models.CheckConstraint(
+                condition=Q(GreaterThanOrEqual(Length(Trim("title")), 2))
+                & Q(LessThanOrEqual(Length("title"), MAX_ANNOUNCEMENT_TITLE))
+                & ~Q(title__contains="=?")
+                & Q(GreaterThanOrEqual(Length("body"), 1))
+                & Q(LessThanOrEqual(Length("body"), MAX_ANNOUNCEMENT_BODY)),
+                name="content_ann_text",
+            ),
+            models.CheckConstraint(
+                condition=Q(severity__in=AnnouncementSeverity.values), name="content_ann_severity"
+            ),
+            # A draft may carry an expiry (the service bounds it); a published row's expiry follows its start.
+            models.CheckConstraint(
+                condition=Q(expires_at__isnull=True)
+                | (Q(published_at__isnull=False) & Q(expires_at__gt=models.F("published_at")))
+                | Q(published_at__isnull=True),
+                name="content_ann_window",
+            ),
+            models.CheckConstraint(
+                condition=Q(email_dispatch=False) | Q(email_acknowledged_at__isnull=False),
+                name="content_ann_email_ack",
+            ),
+            # Dropped by slice 4.7b2 (FR-CNT-9, event-scoped email): until then email is platform-wide only.
+            models.CheckConstraint(
+                condition=Q(email_dispatch=False) | Q(event__isnull=True),
+                name="content_ann_email_scope_4_7b1",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(unpublished_at__isnull=True, unpublished_by__isnull=True, unpublish_reason__isnull=True)
+                    | (
+                        Q(
+                            unpublished_at__isnull=False,
+                            unpublished_by__isnull=False,
+                            unpublish_reason__isnull=False,
+                            published_at__isnull=False,
+                        )
+                        & ~Q(Exact(Trim("unpublish_reason"), ""))
+                    )
+                ),
+                name="content_ann_unpublish_shape",
+            ),
+            models.CheckConstraint(condition=Q(version__gte=1), name="content_ann_version_positive"),
+        ]
+
+    def __str__(self) -> str:
+        return self.ref
+
+
+class AnnouncementDispatch(models.Model):
+    """The one email dispatch of an announcement (AN-8, AN-9, AN-13). The snapshot (`title`, `body`,
+    `severity`), the audience, the rate and the correlation id are fixed when it starts; every recipient
+    gets this text, whatever is edited later. Triggers allow only the forward state edges FANNING_OUT to
+    QUEUED or CANCELLED and QUEUED to CANCELLED, counters that never decrease, and no DELETE."""
+
+    announcement = models.ForeignKey(Announcement, on_delete=models.PROTECT, related_name="+", db_index=False)
+    correlation_id = models.UUIDField()
+    title = models.CharField(max_length=MAX_ANNOUNCEMENT_TITLE)
+    body = models.TextField()
+    severity = models.CharField(max_length=9)
+    audience = models.CharField(max_length=20, choices=DispatchAudience.choices)
+    rate_per_minute = models.IntegerField()
+    state = models.CharField(max_length=12, choices=DispatchState.choices)
+    cursor_account_id = models.BigIntegerField(null=True, blank=True)
+    queued_count = models.IntegerField()
+    suppressed_count = models.IntegerField()
+    started_at = models.DateTimeField()
+    fanned_out_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["announcement"], name="content_dispatch_announcement_key"),
+            models.UniqueConstraint(fields=["correlation_id"], name="content_dispatch_correlation_key"),
+            models.CheckConstraint(
+                condition=Q(audience__in=DispatchAudience.values)
+                & Q(rate_per_minute__gte=1, rate_per_minute__lte=100)
+                & Q(queued_count__gte=0, suppressed_count__gte=0)
+                & Q(severity__in=AnnouncementSeverity.values)
+                & Q(state__in=DispatchState.values)
+                & (~Q(state=DispatchState.QUEUED) | Q(fanned_out_at__isnull=False))
+                & (
+                    Q(state=DispatchState.CANCELLED, cancelled_at__isnull=False)
+                    | (~Q(state=DispatchState.CANCELLED) & Q(cancelled_at__isnull=True))
+                ),
+                name="content_dispatch_shape",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"dispatch of announcement {self.announcement_id}"

@@ -225,6 +225,9 @@ CELERY_BEAT_SCHEDULE = {
     # settlement or void. Neither touches a hold except through a declared resolution (AT-PRD-16).
     "close-due-markets": {"task": "predictions.close_due_markets", "schedule": 60.0},
     "apply-prediction-resolutions": {"task": "predictions.apply_resolutions", "schedule": 60.0},
+    # 4.7b1 AN-8, AN-9 (FR-CNT-8, FR-CNT-11): start the email dispatch of each live, email-marked announcement
+    # and queue its recipients in batches; never waits (SKIP LOCKED)
+    "announcements-fan-out": {"task": "content.announcements_fan_out", "schedule": 60.0},
 }
 
 # --- Payments (4.5; FR-PAY-4 to FR-PAY-6; OD-01: the fake gateway only, no live key anywhere) ---------------

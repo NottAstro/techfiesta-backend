@@ -65,7 +65,11 @@ def test_only_name_may_appear_in_a_subject_and_a_credential_is_never_allowed_the
     for spec in REGISTRY.values():
         # OD-42 (ED-02) deliberate change: `email_changed` has no `name` placeholder at all (an attacker who
         # holds the account can set the name), so its subject takes no placeholder.
-        assert spec.subject_names == (() if spec.key == "email_changed" else ("name",)), spec.key
+        # 4.7b1 AN-11 (ET-8 amended for ONE template): the announcement subject has the severity and title.
+        expected = {"email_changed": (), "announcement": ("name", "title", "severity_label")}.get(
+            spec.key, ("name",)
+        )
+        assert spec.subject_names == expected, spec.key
         assert not set(spec.credential_names) & set(spec.subject_names)
 
 

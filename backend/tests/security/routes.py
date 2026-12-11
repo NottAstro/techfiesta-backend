@@ -23,6 +23,9 @@ _SAMPLES = {
     # 4.2a (plan §12.1, review M-1): the image route's converter admits only a generated name, so without a
     # matching sample the walks would reach the catch-all instead of the route.
     "imgname": "0" * 32 + ".png",
+    # 4.7b1 (plan 8): the announcement reference converter admits only `AN-` and 8 Crockford characters, so
+    # the walks need a matching sample to reach the route instead of the catch-all (well formed, absent).
+    "anref": "AN-ZZZZZZZZ",
 }
 
 
