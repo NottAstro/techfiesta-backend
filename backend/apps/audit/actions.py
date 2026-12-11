@@ -121,6 +121,8 @@ class AuditAction(StrEnum):
     REDEMPTION_ITEM_CHANGED = "redemption.item_changed"
     REDEMPTION_ITEM_VENDORS_CHANGED = "redemption.item_vendors_changed"
     REDEMPTION_STOCK_ADJUSTED = "redemption.stock_adjusted"
+    REDEMPTION_SETTLEMENT_EXPORTED = "redemption.settlement_exported"  # 4.12b1 (FR-RDM-28, FR-ANL-22)
+    REDEMPTION_INVENTORY_EXPORTED = "redemption.inventory_exported"
     # Hostel accommodation requests
     ACCOMMODATION_REQUESTED = "accommodation.requested"
     ACCOMMODATION_UPDATED = "accommodation.updated"
