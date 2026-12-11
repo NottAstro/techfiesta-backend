@@ -87,6 +87,11 @@ BOUNDS: dict[str, int] = {
     "public_read_window_minutes": MAX_PUBLIC_WINDOW_MINUTES,
     # 4.4a LG-13 (TD-14): one year at most, like the other minute settings.
     "redemption_hold_expiry_minutes": MAX_MINUTES,
+    # 4.12a RD-15 (TD-14): the redemption limits and their window.
+    "redemption_scans_per_participant": MAX_COUNT,
+    "redemption_starts_per_participant": MAX_COUNT,
+    "redemption_code_misses_per_stall": MAX_COUNT,
+    "redemption_limit_window_minutes": MAX_MINUTES,
 }
 # Every setting is classified: test_config_bounds.py asserts set(BOUNDS) == set(SETTING_FIELDS).
 STAFF_TIMEOUT = "session_inactivity_staff_minutes"

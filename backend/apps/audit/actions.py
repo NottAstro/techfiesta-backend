@@ -75,6 +75,24 @@ class AuditAction(StrEnum):
     COINS_REVERSAL_REJECTED = "coins.reversal_rejected"
     COINS_REVERSAL_CANCELLED = "coins.reversal_cancelled"
 
+    # Redemption, inventory and vendors (FR-AUD-1 "Redemption"; 4.12a RD-19). Metadata holds references only,
+    # never the QR token, the redemption code, or a personal value (SD-88).
+    REDEMPTION_QR_SCANNED = "redemption.qr_scanned"
+    REDEMPTION_STARTED = "redemption.started"
+    REDEMPTION_START_REFUSED = "redemption.start_refused"
+    REDEMPTION_CONFIRMED = "redemption.confirmed"
+    REDEMPTION_CANCELLED = "redemption.cancelled"
+    REDEMPTION_EXPIRED = "redemption.expired"
+    REDEMPTION_VENDOR_CREATED = "redemption.vendor_created"
+    REDEMPTION_VENDOR_CHANGED = "redemption.vendor_changed"
+    REDEMPTION_VENDOR_SUSPENDED = "redemption.vendor_suspended"
+    REDEMPTION_VENDOR_REINSTATED = "redemption.vendor_reinstated"
+    REDEMPTION_QR_ROTATED = "redemption.qr_rotated"
+    REDEMPTION_ITEM_CREATED = "redemption.item_created"
+    REDEMPTION_ITEM_CHANGED = "redemption.item_changed"
+    REDEMPTION_ITEM_VENDORS_CHANGED = "redemption.item_vendors_changed"
+    REDEMPTION_STOCK_ADJUSTED = "redemption.stock_adjusted"
+
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
     CORRECTION = "audit.correction"
@@ -101,5 +119,10 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.COINS_REVERSAL_REQUESTED,
         AuditAction.COINS_REVERSAL_REJECTED,
         AuditAction.COINS_REVERSAL_CANCELLED,
+        # 4.12a (RD-19): a stall's suspension, reinstatement and QR rotation, and every stock adjustment.
+        AuditAction.REDEMPTION_VENDOR_SUSPENDED,
+        AuditAction.REDEMPTION_VENDOR_REINSTATED,
+        AuditAction.REDEMPTION_QR_ROTATED,
+        AuditAction.REDEMPTION_STOCK_ADJUSTED,
     }
 )

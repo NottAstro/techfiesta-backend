@@ -74,6 +74,10 @@ def test_no_other_model_carries_a_coin_balance_column():
         "events.RegisterableEvent.base_coin_reward",
         "events.RegisterableEvent.winner_coin_reward",
         "festival.PlatformSettings.coin_expiry_at",
+        # Deliberate change (4.12a adoption M-3): an item's configured price, and the price snapshotted on a
+        # redemption (the hold amount, RD-8); neither is a participant's holdings.
+        "redemption.InventoryItem.price_coins",
+        "redemption.Redemption.price_coins",
     }
     found = []
     for model in apps.get_models():

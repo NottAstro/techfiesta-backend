@@ -84,6 +84,16 @@ PASSWORD_CHANGE_FAILURES_PER_ACCOUNT = Scope(
 # /64). Their limits are Admin-editable like every other (TB-54); the window setting is shared.
 PUBLIC_JSON_READS = Scope("public-json", "public_reads_per_ip", "public_read_window_minutes")
 PUBLIC_IMAGE_READS = Scope("public-image", "public_image_reads_per_ip", "public_read_window_minutes")
+# 4.12a (RD-15, NFR-SEC-8, SD-40): the redemption scopes, Admin-editable and fail-closed like the others.
+# Scans
+# and starts are counted per participant, code misses per stall; one window setting is shared.
+REDEMPTION_SCANS = Scope("redeem-scan", "redemption_scans_per_participant", "redemption_limit_window_minutes")
+REDEMPTION_STARTS = Scope(
+    "redeem-start", "redemption_starts_per_participant", "redemption_limit_window_minutes"
+)
+REDEMPTION_CODE_MISSES = Scope(
+    "redeem-code-miss", "redemption_code_misses_per_stall", "redemption_limit_window_minutes"
+)
 
 
 class RateLimitStoreUnavailable(ApiError):

@@ -1,0 +1,38 @@
+"""Redemption routes (4.12a plan section 8.1): the participant's, the stall's and the staff's."""
+
+from django.urls import path
+
+from . import admin_views, views
+
+urlpatterns = [
+    path("redemptions/scan", views.ScanView.as_view(), name="redemptions-scan"),
+    path("redemptions", views.RedemptionsView.as_view(), name="redemptions"),
+    path("redemptions/<str:ref>", views.RedemptionDetailView.as_view(), name="redemption-detail"),
+    path("vendor/stall", views.StallView.as_view(), name="vendor-stall"),
+    path("vendor/stall/qr.svg", views.StallQrView.as_view(), name="vendor-stall-qr"),
+    path("vendor/holds", views.HoldsView.as_view(), name="vendor-holds"),
+    path("vendor/redemptions/lookup", views.LookupView.as_view(), name="vendor-redemption-lookup"),
+    path("vendor/redemptions/confirm", views.ConfirmView.as_view(), name="vendor-redemption-confirm"),
+    path("vendor/inventory", views.InventoryView.as_view(), name="vendor-inventory"),
+    path("admin/vendors", admin_views.VendorsView.as_view(), name="admin-vendors"),
+    path("admin/vendors/<str:ref>", admin_views.VendorView.as_view(), name="admin-vendor"),
+    path("admin/vendors/<str:ref>/state", admin_views.VendorStateView.as_view(), name="admin-vendor-state"),
+    path(
+        "admin/vendors/<str:ref>/qr/rotate",
+        admin_views.VendorQrRotateView.as_view(),
+        name="admin-vendor-qr-rotate",
+    ),
+    path("admin/inventory/items", admin_views.ItemsView.as_view(), name="admin-inventory-items"),
+    path("admin/inventory/items/<str:ref>", admin_views.ItemView.as_view(), name="admin-inventory-item"),
+    path(
+        "admin/inventory/items/<str:ref>/vendors",
+        admin_views.ItemVendorsView.as_view(),
+        name="admin-inventory-item-vendors",
+    ),
+    path(
+        "admin/inventory/items/<str:ref>/adjustments",
+        admin_views.ItemAdjustmentsView.as_view(),
+        name="admin-inventory-item-adjustments",
+    ),
+    path("admin/inventory/stock", admin_views.StockView.as_view(), name="admin-inventory-stock"),
+]

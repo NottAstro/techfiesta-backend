@@ -172,7 +172,8 @@ def call(client: Client, method: str, url: str, body=None, *, key: str | None = 
 
 
 def restore_leaf(executor) -> None:
-    """Bring the `ledger` app back to its leaf migration after a test unapplied some (the leaf comes from the
-    loader, so a later migration needs no edit here)."""
+    """Bring the schema back to its leaf migrations after a test unapplied some (the leaves come from the
+    loader, so a later migration needs no edit here). Deliberate change (4.12a plan section 13.2): every app,
+    not only `ledger`, because `redemption` depends on `ledger`."""
     executor.loader.build_graph()
-    executor.migrate(executor.loader.graph.leaf_nodes("ledger"))
+    executor.migrate(executor.loader.graph.leaf_nodes())

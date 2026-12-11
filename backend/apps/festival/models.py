@@ -50,6 +50,11 @@ SETTING_FIELDS: tuple[str, ...] = (
     # 4.4a LG-13 (plan section 3.3): how long a redemption hold lasts before the expiry job releases it
     # (FR-LDG-19, FR-TOP-20); festival.0004.
     "redemption_hold_expiry_minutes",
+    # 4.12a RD-15 (NFR-SEC-8, SD-40): the redemption rate limits, one shared window; festival.0006.
+    "redemption_scans_per_participant",
+    "redemption_starts_per_participant",
+    "redemption_code_misses_per_stall",
+    "redemption_limit_window_minutes",
 )
 
 # 4.4a LG-13: the coin settings that are not positive integers. `coin_expiry_at` is nullable (null means no
@@ -138,6 +143,11 @@ class PlatformSettings(models.Model):
     public_read_window_minutes = models.IntegerField(db_default=1)
     # 4.4a LG-13: the default of 10 minutes follows the TB-54 precedent (FR-LDG-19 leaves it Admin-defined).
     redemption_hold_expiry_minutes = models.IntegerField(db_default=10)
+    # 4.12a RD-15: scans and starts per participant, code misses per stall, over one window (10 minutes).
+    redemption_scans_per_participant = models.IntegerField(db_default=60)
+    redemption_starts_per_participant = models.IntegerField(db_default=20)
+    redemption_code_misses_per_stall = models.IntegerField(db_default=30)
+    redemption_limit_window_minutes = models.IntegerField(db_default=10)
     # 4.4a LG-13 (FR-TOP-17, 19b, 20): the instant after which participant coin spending closes; null = none.
     coin_expiry_at = models.DateTimeField(null=True, blank=True)
     # 4.4b AJ-15 (SD-114 (3), FR-CFG-12): a Coin Manager adjustment of more than this many coins (strictly,

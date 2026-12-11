@@ -1,7 +1,7 @@
 """The FR-CFG-17 blocker registry (plan §5.5; E-18, E-31).
 
 Later slices register read-only providers per target state (4.6c `teams.pending_confirmation`, 4.8c
-`sidequest.unresolved_flags`, 4.10 `predictions.active_holds`, 4.12 `redemption.active_holds`; all for
+`sidequest.unresolved_flags`, 4.10 `predictions.active_holds`; all for
 ADMIN_FINALIZED). Providers are evaluated inside the transition, under the event row lock and the event's gate
 row, and fail closed.
 

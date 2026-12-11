@@ -62,9 +62,9 @@ A **committee decision** (C-n) was made by the engineering committee under the o
 | 400 | Invalid input and refused credentials (`VALIDATION_FAILED`, `OTP_*`, `*_TOKEN_*`, `PASSWORD_MISMATCH`) |
 | 401 | Not signed in (`AUTHENTICATION_REQUIRED`, header `WWW-Authenticate: Session`); and the sign-in-time refusals `INVALID_CREDENTIALS`, `PASSWORD_SETUP_PENDING`, `TEMPORARY_PASSWORD_EXPIRED`. **A 401 does not always mean "session expired"** — read `code` |
 | 403 | Signed in but refused (`FORBIDDEN`, `ACCOUNT_NOT_ACTIVE`, `APPROVAL_PENDING`, `APPROVAL_REJECTED`, `PASSWORD_CHANGE_REQUIRED`) and CSRF failure (`FORBIDDEN`) |
-| 404 | `NOT_FOUND` |
+| 404 | `NOT_FOUND`, including an unknown or rotated stall QR (`errors.token`), an item not offered at the stall (`errors.item`) and an unknown redemption code at this stall (`errors.code`) |
 | 405 | `METHOD_NOT_ALLOWED` |
-| 409 | Conflict, always carried by `VALIDATION_FAILED` (the catalogue has no conflict code; IMP-01): stale config `version`, or "would leave no active Admin" (`errors.account`). From the first coin-spending route (slice 4.6b onward): `INSUFFICIENT_COINS` (`errors.amount`) and `COIN_SPENDING_CLOSED` |
+| 409 | Conflict, always carried by `VALIDATION_FAILED` (the catalogue has no conflict code; IMP-01): stale config `version`, or "would leave no active Admin" (`errors.account`). From the first coin-spending route (slice 4.6b onward): `INSUFFICIENT_COINS` (`errors.amount`) and `COIN_SPENDING_CLOSED`. Redemption (slice 4.12a, 9g): `OUT_OF_STOCK` and `INSUFFICIENT_COINS` on `errors.item` (a start has no amount), `VENDOR_SUSPENDED`, `COIN_SPENDING_CLOSED` |
 | 415 | Unsupported content type, `VALIDATION_FAILED` |
 | 429 | `RATE_LIMITED`, with a `Retry-After` header (seconds left in the current window or lock) |
 | 500 | `SERVER_ERROR` (unexpected fault; includes any unmapped database integrity error) |
@@ -494,6 +494,35 @@ Staff only: anonymous 401; a role without the route's capability 403 `FORBIDDEN`
 - **Errors.** 400 `VALIDATION_FAILED` (a field missing or malformed; `errors` per field). 404 `NOT_FOUND` (unknown participant, entry or request). **409** with `errors.state` when the request is no longer PENDING_APPROVAL (refetch the list); with `errors.transaction_id` when the entry cannot be reversed (a reversal, a top-up or expiry entry, an entry that moved no coins, already reversed, or a reversal already waiting); with `errors.linked_transaction_id` when the linked entry belongs to someone else or moved no coins; and `INSUFFICIENT_COINS` (`errors.amount`) for a debit larger than the available balance. 503 with `Retry-After` on a database timeout.
 - **Reasons.** The request's `reason` is the text the participant sees on the entry in their coin history (SD-116); show staff "The participant sees this reason" beside the field. Rejection and cancellation reasons and approval notes are staff-only.
 
+## 9g. Redemption: participant routes (slice 4.12a) — LIVE-PENDING (TD-55; SD-114, SD-120)
+Participants only (`REDEEM_COINS`): anonymous 401, other roles 403. The QR a participant's device scans is a signed payload (`<26 characters>:<signature>`); post it unchanged as `token` and never rebuild or cache it. A rotated, tampered or unknown payload is 404 `NOT_FOUND` with `errors.token`.
+
+| Route | Body | Success |
+|---|---|---|
+| `POST /api/redemptions/scan` | `token` | 200 `{stall {ref, stall_name, location, operating_hours}, items [{ref, name, description, category, price_coins, in_stock}]}`. `in_stock` only, never counts. A suspended stall is 409 `VENDOR_SUSPENDED` |
+| `POST /api/redemptions` | `token`, `item` (an `IT-` reference). **`Idempotency-Key` required** (8 to 64 letters, digits, `-`, `_`); reuse it to retry the same body | 201 `{redemption, replayed}`. 409 `OUT_OF_STOCK`, `INSUFFICIENT_COINS` (both `errors.item`), `COIN_SPENDING_CLOSED`, `VENDOR_SUSPENDED`; 409 `errors.item` when 5 redemptions already wait; 403 `ACCOUNT_NOT_ACTIVE`; another body under the same key is 409 `errors.idempotency_key` |
+| `GET /api/redemptions`, `GET /api/redemptions/:ref` | — | Own redemptions, newest first (paged); the detail is `{redemption, replayed: false}` |
+| `DELETE /api/redemptions/:ref` | — | 200 `{redemption (CANCELLED), replayed}`; a second cancel replays; a confirmed or expired redemption is 409 `errors.state`; another participant's ref is 404 |
+
+`redemption` is `{ref, state (PENDING, CONFIRMED, CANCELLED, EXPIRED), code, stall, item, price_coins, created_at, expires_at, confirmed_at, cancelled_at, expired_at, transaction_id}`. Show `code` and a countdown to `expires_at` only while `code` is not null (PENDING and unexpired), then poll the detail for `CONFIRMED`. The coins are held, not spent, until the stall confirms (OD-05 (a)); a hold that is not confirmed in time returns on its own. Never retry offline (A-66). Limits per participant (scans, starts) answer 429 `RATE_LIMITED` with `Retry-After`; an unavailable limit store is 503.
+
+## 9h. Stalls and inventory (slice 4.12a) — LIVE-PENDING (TD-55; SD-120)
+Stall routes (`OPERATE_STALL`, a Vendor account with a stall) and staff routes (`MANAGE_INVENTORY`: Coin Manager and Admin; `MANAGE_VENDORS`: Admin). A stall sees a participant's name and the item only. Every success has `ok: true`; lists are `{ok, count, next, previous, results}` except the stall's own two, which are `{ok, results}`.
+
+| Route | Capability | Notes |
+|---|---|---|
+| `GET /api/vendor/stall`, `GET /api/vendor/stall/qr.svg` | `OPERATE_STALL` | The SVG is `image/svg+xml`, `no-store`, `nosniff`, and works as a plain `<img src>` with the session cookie. The token never appears in JSON |
+| `GET /api/vendor/holds` | `OPERATE_STALL` | Waiting redemptions `{redemption, participant_name, item {ref, name, category}, price_coins, created_at, expires_at}`; never the code |
+| `POST /api/vendor/redemptions/lookup` `{code}` | `OPERATE_STALL` | Flat `{redemption, participant_name, item, price_coins, created_at, expires_at}`; writes nothing. A code not at this stall is 404 `errors.code`; used, cancelled or expired is 409 `errors.code` |
+| `POST /api/vendor/redemptions/confirm` `{redemption, code?}` | `OPERATE_STALL` | `Idempotency-Key` required. 200 `{redemption {ref, state, confirmed_at, method}, replayed}`. A wrong typed code, or a code that is used or expired, is 409 `errors.code`. A client time is refused (400) |
+| `GET /api/vendor/inventory` | `OPERATE_STALL` | `{item, scope, stock_remaining, reserved, low_stock, out_of_stock}` per item |
+| `GET`, `POST /api/admin/vendors`; `GET`, `PATCH /api/admin/vendors/:ref` (with `version`); `POST …/state` `{state, reason}`; `POST …/qr/rotate` `{reason}` | `MANAGE_INVENTORY` reads, `MANAGE_VENDORS` writes | `{vendor {ref, stall_name, location, operating_hours, state, account {id, full_name, state}, item_count, qr_rotated_at, version}}`. Create takes the `account_id` of a Vendor account with no stall (409 `errors.account_id`); `page_size` up to 200 |
+| `GET`, `POST /api/admin/inventory/items`; `GET`, `PATCH …/items/:ref` (with `version`; `archived` with a `reason`); `PUT …/items/:ref/vendors` `{vendors [VN-…], reason?}` | `MANAGE_INVENTORY`; scope, threshold and assignments need `MANAGE_VENDORS` | `{item {ref, name, description, category, price_coins, stock_scope, low_stock_threshold, stock_total, stock_remaining, reserved, dispensed, vendors, archived, version}}`. A Coin Manager sending `stock_scope` or `low_stock_threshold` is 403 (`errors.<field>`); a scope change after the first stock movement is 409 `errors.stock_scope`; unassigning a stall that holds stock is 409 `errors.vendors` |
+| `GET`, `POST …/items/:ref/adjustments` `{kind (RESTOCK, WRITE_OFF, CORRECTION), quantity, direction? (UP, DOWN; CORRECTION only), vendor? (per-stall items), reason}` | `MANAGE_INVENTORY` | `Idempotency-Key` required; 201 `{movement, item, replayed: false}`, a replay 200. More than the free units is 409 `errors.quantity`; a reason is required |
+| `GET /api/admin/inventory/stock?low=&out=&archived=&vendor=&category=&page=` | `MANAGE_INVENTORY` | One row per pool `{item, scope, vendor, stock_remaining, reserved, low_stock_threshold, low_stock, out_of_stock}` plus `summary {low_stock, out_of_stock}`; a bad filter is 400 `errors.<name>` |
+
+Stock is `stock_remaining` (free), `reserved` (under a waiting redemption) and `dispensed`. Settlement, reconciliation and exports are planned for slice 4.12b (section 13).
+
 ## 10. Emails — what users experience
 - **Only the latest** setup link or code works (SD-81, LIVE-PENDING). Requesting a new signup code, reset code or setup link, setting a password, changing security state, or suspending the account makes any earlier, still-unsent or already-sent credential for that purpose stop working. Clients should tell users to use the **newest** email and not to request repeatedly.
 - Codes and links are minted when the email is sent, not when requested, so an email may arrive a moment after the `200`. Two credential emails in quick succession may be delayed by up to one sweep interval (SD-86, operational).
@@ -503,6 +532,7 @@ Staff only: anonymous 401; a role without the route's capability 403 `FORBIDDEN`
 
 ## 11. Rate limits and availability — LIVE
 - Limits are Admin-configurable (7) and fixed-window; `Retry-After` is the seconds left. Scopes: login failures (per address and per account), signups (per address), signup/reset code requests (per account), reset requests (per address and per account), failed code/token checks (per address), wrong current password (per account; also on a profile email/SAP change, 6.7), profile code requests (per account, their own allowance), and a cooling-off lock after repeated wrong codes (per account and purpose; an unknown identifier is locked the same way, so a lock never reveals whether an account exists).
+- Redemption (slice 4.12a, 9g) adds three scopes, all Admin-configurable and failing closed: scans per participant, starts per participant and wrong redemption codes per stall, over one shared window.
 - If the limit store is unavailable the endpoint answers **503 `SERVER_ERROR`**; it never silently allows the request. Retry later.
 - **Public content (9d, and the event feed of 9b.1) is the one exception (SD-112 (3)).** Its reads are limited per address in two scopes, JSON reads and images (Admin-configurable; IPv6 counted per /64). If the limit store is unavailable, public reads are **served without counting** rather than refused; every other scope stays as above.
 - **"Per address"** means the caller's network address as seen by the platform's own trusted proxies (`TF_TRUSTED_PROXY_COUNT`, AUD-02); an `X-Forwarded-For` value sent by the client is never trusted. If your site relays API calls through its own server, every user shares that server's address and its per-address allowance (OD-04 note). Until OD-04 is decided, the API assumes browsers call it directly; a server-side relay needs an owner decision (OD-04).

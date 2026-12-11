@@ -45,6 +45,12 @@ class Capability(StrEnum):
     VIEW_COIN_LEDGER = "VIEW_COIN_LEDGER"  # "View any participant's coin history"
     ADJUST_COINS = "ADJUST_COINS"  # "Manual credit", "Manual debit", and the request half of the two `A` rows
     APPROVE_COIN_ADJUSTMENTS = "APPROVE_COIN_ADJUSTMENTS"  # the approval half of the two `A` rows
+    # Slice 4.12a (plan section 9; FR-RDM-4, 6, 10, 23, 24): the §2.4 Redemption rows. No named permission
+    # confers any of them.
+    REDEEM_COINS = "REDEEM_COINS"  # "Scan to redeem" (Participant)
+    OPERATE_STALL = "OPERATE_STALL"  # "Display stall QR", "Manage inventory: S" (Vendor, its own stall)
+    MANAGE_INVENTORY = "MANAGE_INVENTORY"  # items, stock adjustments and the stock view (Coin Manager, Admin)
+    MANAGE_VENDORS = "MANAGE_VENDORS"  # stalls, scope, threshold and assignments (Admin)
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -70,6 +76,10 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.VIEW_COIN_LEDGER: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.ADJUST_COINS: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.APPROVE_COIN_ADJUSTMENTS: _ADMIN,
+    Capability.REDEEM_COINS: frozenset({Role.PARTICIPANT}),
+    Capability.OPERATE_STALL: frozenset({Role.VENDOR}),
+    Capability.MANAGE_INVENTORY: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
+    Capability.MANAGE_VENDORS: _ADMIN,
 }
 
 

@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.festival",
     "apps.ledger",
+    "apps.redemption",
     "apps.events",
     "apps.content",
     "apps.access",

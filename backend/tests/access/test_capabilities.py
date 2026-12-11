@@ -46,6 +46,11 @@ SRS_2_4 = {
     Capability.VIEW_COIN_LEDGER: {ADMIN, COIN},  # "View any participant's coin history"
     Capability.ADJUST_COINS: {ADMIN, COIN},  # "Manual credit", "Manual debit", the request half of `A`
     Capability.APPROVE_COIN_ADJUSTMENTS: {ADMIN},  # the approval half of the two `A` rows
+    # Deliberate change (4.12a plan section 13.2, 9): the §2.4 Redemption rows; 18 -> 22 capabilities.
+    Capability.REDEEM_COINS: {PART},  # "Scan to redeem"
+    Capability.OPERATE_STALL: {VENDOR},  # "Display stall QR"; "Manage inventory: S" (its own stall)
+    Capability.MANAGE_INVENTORY: {ADMIN, COIN},  # FR-RDM-22 to 24
+    Capability.MANAGE_VENDORS: {ADMIN},  # FR-RDM-4, 6, 10, 23, 24
 }
 
 

@@ -247,6 +247,44 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "reason": FREE,
         "decision_reason": FREE,
     },
+    # 4.12a (deliberate addition, plan section 13.2): the redemption tables. References, states, kinds, the
+    # redemption code, the QR token, keys and hashes are fixed-vocabulary or format-checked values (CHECK
+    # constraints); names, places, hours, descriptions and staff reasons are free text.
+    "redemption.Vendor": {
+        "ref": FIXED,
+        "stall_name": FREE,
+        "location": FREE,
+        "operating_hours": FREE,
+        "state": FIXED,
+        "qr_token": FIXED,
+    },
+    "redemption.InventoryItem": {
+        "ref": FIXED,
+        "name": FREE,
+        "description": FREE,
+        "category": FIXED,
+        "stock_scope": FIXED,
+    },
+    "redemption.Allocation": {"item_scope": FIXED},
+    "redemption.Redemption": {
+        "ref": FIXED,
+        "code": FIXED,
+        "state": FIXED,
+        "confirm_method": FIXED,
+        "start_key": FIXED,
+        "start_hash": FIXED,
+        "confirm_key": FIXED,
+    },
+    "redemption.StockMovement": {
+        "ref": FIXED,
+        "item_scope": FIXED,
+        "kind": FIXED,
+        "direction": FIXED,
+        "reason": FREE,
+        "actor_type": FIXED,
+        "request_key": FIXED,
+        "request_hash": FIXED,
+    },
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".
 # 4.4a (plan §12.2): so does "ledger".
@@ -260,6 +298,7 @@ PROJECT_APP_LABELS = (
     "access",
     "notifications",
     "ledger",
+    "redemption",  # 4.12a (plan section 13.2)
 )
 LABEL_COLUMN = {"audit.AuditLog": "action", "notifications.EmailLog": "template"}  # row label in a report
 
