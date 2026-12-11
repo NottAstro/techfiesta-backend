@@ -72,7 +72,9 @@ describe('focus management and skip link', () => {
     const user = userEvent.setup()
     renderApp('/')
     expect(await screen.findByRole('link', { name: 'Skip to main content' })).toHaveAttribute('href', '#main')
-    expect(screen.getByRole('heading', { name: 'Home' })).toHaveFocus()
+    // The heading takes focus in an effect after the first render: wait for it, as for the route change below
+    // (an immediate check raced the effect on a loaded CI runner, PR #3 run 48732559761).
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Home' })).toHaveFocus())
     await user.click(screen.getByRole('link', { name: 'Settings' }))
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Settings' })).toHaveFocus())
   })

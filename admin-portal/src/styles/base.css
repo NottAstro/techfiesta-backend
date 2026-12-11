@@ -224,3 +224,274 @@ fieldset {
   min-width: 0;
   max-width: 100%;
 }
+
+/* ─── Paradox theme (layered on the rules above; the accessibility rules stay as they are) ─── */
+html { background: var(--color-bg); color-scheme: dark; }
+body {
+  background:
+    radial-gradient(60rem 40rem at 85% -10%, rgba(91, 75, 219, 0.18), transparent 60%),
+    radial-gradient(40rem 30rem at -10% 110%, rgba(168, 178, 255, 0.08), transparent 60%),
+    var(--color-bg);
+  background-attachment: fixed;
+  font-size: 0.9375rem;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; line-height: 1.15; }
+h1 { font-size: clamp(1.75rem, 3vw, 2.25rem); font-weight: 700; margin: 0 0 var(--space-3); }
+h2 { font-size: 1.25rem; font-weight: 700; }
+h3 { font-size: 1.05rem; font-weight: 700; }
+p { margin: 0 0 var(--space-3); }
+label { font-weight: 600; font-size: 0.875rem; color: var(--color-text); }
+input,
+textarea,
+select {
+  background: var(--color-bg);
+  color: var(--color-text);
+  border-color: var(--color-border);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+input:hover, textarea:hover, select:hover { border-color: var(--color-accent); }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; border-color: var(--color-accent); box-shadow: 0 0 0 3px rgba(168, 178, 255, 0.35); }
+input::placeholder, textarea::placeholder { color: #8189c0; }
+button {
+  background: var(--color-sun);
+  border-color: var(--color-sun);
+  color: var(--color-sun-text);
+  font-weight: 700;
+  transition: transform 0.12s, background-color 0.15s, border-color 0.15s;
+}
+button:hover:not(:disabled) { background: #ffd666; border-color: #ffd666; }
+button:active:not(:disabled) { transform: translateY(1px); }
+.button-secondary {
+  background: transparent;
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+.button-secondary:hover:not(:disabled) { background: var(--color-surface-2); border-color: var(--color-accent); color: var(--color-text); }
+a { color: var(--color-accent); text-underline-offset: 3px; }
+a:hover { color: var(--color-text); }
+dialog {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+}
+dialog::backdrop { background: rgba(5, 6, 16, 0.7); }
+fieldset { border: 1px solid var(--color-line); border-radius: var(--radius); padding: var(--space-3); margin: 0 0 var(--space-3); }
+legend { padding: 0 var(--space-2); font-weight: 700; color: var(--color-muted); }
+form { display: block; }
+.secret { background: var(--color-surface-2); border-radius: var(--radius); }
+.badge { background: var(--color-surface-2); border-color: var(--color-line); color: var(--color-text); border-radius: 999px; padding: 0.1rem 0.6rem; font-weight: 600; font-size: 0.8125rem; }
+.badge-warn { border-color: var(--color-danger); color: var(--color-danger); background: rgba(255, 138, 122, 0.1); }
+.stepper li { border-color: var(--color-line); border-radius: 999px; padding: var(--space-1) var(--space-3); background: var(--color-surface); color: var(--color-muted); }
+.stepper li[aria-current='step'] { border-color: var(--color-sun); color: var(--color-text); background: rgba(255, 201, 60, 0.12); }
+.inline-list { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-3); }
+.inline-item { margin: 0; }
+.inline-item a { padding: 0 var(--space-3); border-radius: 999px; text-decoration: none; color: var(--color-muted); border: 1px solid var(--color-line); }
+.inline-item a:hover { color: var(--color-text); border-color: var(--color-border); }
+.inline-item a[aria-current='page'] { background: var(--color-royal); border-color: var(--color-royal); color: #fff; }
+details { border: 1px solid var(--color-line); border-radius: var(--radius); padding: 0 var(--space-3); margin: 0 0 var(--space-3); background: var(--color-surface); }
+summary { font-weight: 600; }
+pre { background: var(--color-surface-2); border-radius: var(--radius); padding: var(--space-3); }
+.hint { font-size: 0.875rem; }
+.field-error, .form-error { font-weight: 600; }
+.form-error { padding: var(--space-2) var(--space-3); border: 1px solid var(--color-danger); border-radius: var(--radius); background: rgba(255, 138, 122, 0.08); }
+[role='status'] { color: var(--color-ok); }
+.inactive-row { color: var(--color-muted); }
+hr { border: 0; border-top: 1px solid var(--color-line); margin: var(--space-4) 0; }
+::selection { background: rgba(168, 178, 255, 0.35); }
+/* the sign-in and public pages (no shell): a centred card */
+body > #root > main,
+#root > main {
+  max-width: 26rem;
+  margin: 8vh auto;
+  padding: var(--space-5) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+}
+#root > main button[type='submit'] { width: 100%; }
+/* list pages: the search box sits beside its button, and the filter selects line up in a row */
+form[role='search'] { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+form[role='search'] > .field { flex: 1 1 16rem; margin-bottom: 0; }
+.field:has(select):not(form *) { display: inline-block; vertical-align: top; width: min(100%, 14rem); margin-right: var(--space-3); }
+caption { text-align: left; font-family: var(--font-display); font-weight: 700; padding: 0 0 var(--space-2); }
+
+/* ─── Layout v2: pages inside the portal shell ─── */
+#main h1 { font-size: clamp(1.875rem, 3.2vw, 2.5rem); margin: 0 0 var(--space-2); outline: none; }
+#main h1 + p,
+#main h1 + div > p:first-child { color: var(--color-muted); max-width: 62ch; }
+#main h2 { margin: var(--space-4) 0 var(--space-3); }
+#main > div > h2:first-child { margin-top: 0; }
+
+/* section tabs under a page title: an underlined tab bar instead of loose links */
+#main .inline-list {
+  gap: 0 var(--space-1);
+  margin: var(--space-3) 0 var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+#main .inline-item a {
+  padding: 0 var(--space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  margin-bottom: -1px;
+  color: var(--color-muted);
+  font-weight: 600;
+}
+#main .inline-item a:hover { color: var(--color-text); background: rgba(168, 178, 255, 0.06); }
+#main .inline-item a[aria-current='page'] { background: transparent; color: var(--color-text); border-bottom-color: var(--color-sun); }
+
+/* form sections become cards, with the legend as the card title and the fields two-up on wide screens */
+#main fieldset {
+  padding: var(--space-4);
+  margin: 0 0 var(--space-4);
+  background: rgba(18, 21, 54, 0.85);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+#main fieldset fieldset { padding: var(--space-3); background: rgba(9, 11, 26, 0.45); border-radius: var(--radius); margin-bottom: var(--space-3); }
+#main legend {
+  float: left;
+  width: 100%;
+  padding: 0 0 var(--space-3);
+  margin: 0 0 var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  color: var(--color-text);
+}
+#main legend + * { clear: both; }
+#main fieldset:disabled { opacity: 0.75; }
+@media (min-width: 900px) {
+  #main fieldset:has(> .field + .field) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
+    align-items: start;
+  }
+  #main fieldset:has(> .field + .field) > :not(.field),
+  #main fieldset:has(> .field + .field) > .field:has(textarea),
+  #main fieldset:has(> .field + .field) > .field:last-child:nth-child(even) { grid-column: 1 / -1; }
+}
+#main .field { margin-bottom: var(--space-3); }
+#main .field label { margin-bottom: 0.375rem; }
+#main textarea { min-height: 7rem; resize: vertical; }
+#main input, #main select, #main textarea { background: rgba(9, 11, 26, 0.75); }
+
+/* the action buttons at the end of a form sit in a row */
+#main form > button,
+#main form > div:last-child > button { margin: 0 var(--space-2) var(--space-2) 0; }
+
+/* "New sponsor", "New speaker", "New FAQ entry": actions, so they look like buttons */
+#main a.tap-link[href$='/new'] {
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-sun);
+  color: var(--color-sun-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+#main a.tap-link[href$='/new']:hover { background: #ffd666; }
+
+/* landing pages that list their sections (Content) */
+.link-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-4) 0;
+}
+.link-cards li {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  transition: border-color 0.15s, transform 0.15s;
+}
+.link-cards li:hover { border-color: var(--color-accent); transform: translateY(-2px); }
+.link-cards a { font-family: var(--font-display); font-size: 1.125rem; font-weight: 700; color: var(--color-text); text-decoration: none; min-height: 0; }
+.link-cards a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.link-cards span { color: var(--color-muted); font-size: 0.875rem; }
+
+/* tables and long lists breathe a little more */
+#main table { margin: var(--space-2) 0 var(--space-4); }
+.loading { color: var(--color-muted); }
+.loading::before {
+  content: '';
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: var(--space-2);
+  border: 2px solid var(--color-line);
+  border-top-color: var(--color-accent);
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .loading::before { animation: none; }
+  .link-cards li:hover { transform: none; }
+}
+
+/* the save row of a long form stays in reach at the bottom of the screen */
+#main form:has(> fieldset + fieldset) > p:last-child:has(> button[type='submit']),
+#main form:has(> fieldset + fieldset) > div:last-child:has(> button[type='submit']) {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) calc(-1 * var(--space-3)) 0;
+  padding: var(--space-3);
+  background: rgba(9, 11, 26, 0.92);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid var(--color-line);
+}
+#main form:has(> fieldset + fieldset) > p:last-child > button,
+#main form:has(> fieldset + fieldset) > div:last-child > button { margin: 0; }
+/* checkbox lists inside a card read as a tidy two-column list */
+@media (min-width: 900px) {
+  #main fieldset:has(> label > input[type='checkbox'] ~ *):not(:has(> .field)) { column-count: 2; column-gap: var(--space-4); }
+}
+button:disabled { background: var(--color-surface-2); border-color: var(--color-line); color: var(--color-muted); opacity: 1; }
+
+/* forms made of loose fields (filters, lookups, short editors): one card, fields side by side */
+#main form:not([role='search']):has(> .field + .field) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  column-gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-4);
+  margin: 0 0 var(--space-4);
+  background: rgba(18, 21, 54, 0.85);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+#main form:not([role='search']):has(> .field + .field) > :not(.field),
+#main form:not([role='search']):has(> .field + .field) > .field:has(textarea) { grid-column: 1 / -1; }
+#main form:not([role='search']):has(> .field + .field) > button { justify-self: start; }
+#main form:has(> .field + .field) .field { margin-bottom: var(--space-3); }
+/* editors (a form with a text area) read top to bottom in one column; a field standing on its own takes the full width */
+#main form:not([role='search']):has(> .field + .field):has(textarea) { grid-template-columns: minmax(0, 1fr); max-width: 56rem; }
+#main form:has(> .field + .field) > .field:not(.field + .field):not(:has(+ .field)) { grid-column: 1 / -1; }
+#main form:has(> .field + .field) > .field:not(.field + .field):not(:has(+ .field)) input:not([type='checkbox']):not([type='radio']) { max-width: 40rem; }
+
+/* tables: compact action buttons and labels that never break mid-word */
+#main table { font-size: 0.875rem; }
+#main td button { padding: 0 0.75rem; font-size: 0.8125rem; white-space: nowrap; }
+#main td summary,
+#main td .badge { white-space: nowrap; }
+#main td details { border: 0; padding: 0; background: transparent; margin: 0; }
+.login-brand { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); font-family: var(--font-display); font-weight: 700; color: var(--color-muted); }
+#root > main h1 { font-size: 2rem; }
+#root > main h1 + p { color: var(--color-muted); }
