@@ -32,7 +32,7 @@ from apps.core.db.retry import retry_on_conflict
 
 from . import locks
 from .errors import conflict, invalid_many, not_found
-from .models import Application, Occupant, OccupantWelfare, Settings
+from .models import Application, Occupant, OccupantWelfare, Settings, WelfareAccessNote
 from .texts import WELFARE_NOTICE_VERSION
 
 PHONE = re.compile(r"^[6-9][0-9]{9}\Z")
@@ -174,6 +174,12 @@ def _view(row: OccupantWelfare) -> dict[str, Any]:
     }
 
 
+def keep_note(entry, note: str) -> None:
+    """Store the free-text note beside, not in, the append-only audit row (security review M-4)."""
+    if note:
+        WelfareAccessNote.objects.create(audit_id=entry.audit_id, note=note)
+
+
 def read_for_admin(
     *, actor: Account, ref: str, purpose: str, note: str, correlation_id: uuid.UUID
 ) -> list[dict[str, Any]]:
@@ -188,17 +194,14 @@ def read_for_admin(
             .select_related("occupant")
             .order_by("occupant__position")
         )
-        audit.record(
+        entry = audit.record(
             AuditAction.ACCOMMODATION_WELFARE_VIEWED,
             actor=actor,
             correlation_id=correlation_id,
             target=("accommodation_application", ref),
-            metadata={
-                "accounts": [row.occupant.account_id for row in rows],
-                "purpose": purpose,
-                "note": note,
-            },
+            metadata={"accounts": [row.occupant.account_id for row in rows], "purpose": purpose},
         )
+        keep_note(entry, note)
         return [{"account_id": row.occupant.account_id, **_view(row)} for row in rows]
 
 
@@ -220,14 +223,15 @@ def lookup_one_person(
             .select_related("occupant", "occupant__application")
             .order_by("-occupant__application__created_at")
         )
-        audit.record(
+        entry = audit.record(
             AuditAction.ACCOMMODATION_WELFARE_VIEWED,
             actor=actor,
             correlation_id=correlation_id,
             participant=subject,
             target=("accommodation_welfare_lookup", str(subject.pk)),
-            metadata={"accounts": [subject.pk], "purpose": purpose, "note": note, "lookup": True},
+            metadata={"accounts": [subject.pk], "purpose": purpose, "lookup": True},
         )
+        keep_note(entry, note)
         return [
             {
                 "application_ref": row.occupant.application.ref,
@@ -248,14 +252,15 @@ def record_disclosure(
         subject = Account.objects.filter(unique_user_id=uid, role="PARTICIPANT").first()
         if subject is None:
             raise not_found("There is no such participant.")
-        audit.record(
+        entry = audit.record(
             AuditAction.ACCOMMODATION_WELFARE_DISCLOSED,
             actor=actor,
             correlation_id=correlation_id,
             participant=subject,
             target=("accommodation_welfare_disclosure", str(subject.pk)),
-            metadata={"purpose": purpose, "disclosed_to": disclosed_to, "note": note},
+            metadata={"purpose": purpose, "disclosed_to": disclosed_to},
         )
+        keep_note(entry, note)
 
 
 def own_declaration(*, account: Account, ref: str) -> dict[str, Any] | None:
@@ -339,7 +344,14 @@ def purge_due(*, today: date | None = None, limit: int = 200) -> int:
                     metadata={"rows": count, "retention_days": row.welfare_retention_days},
                 )
                 total += count
+    purge_access_notes(retention_days=row.welfare_retention_days)
     return total + purge_hostel_requests(today=today, limit=limit, retention_days=row.welfare_retention_days)
+
+
+def purge_access_notes(*, retention_days: int) -> int:
+    """Delete the free-text access notes older than the welfare retention period (security review M-4)."""
+    cutoff = timezone.now() - timedelta(days=retention_days)
+    return WelfareAccessNote.objects.filter(created_at__lt=cutoff).delete()[0]
 
 
 def purge_hostel_requests(*, today: date | None, limit: int, retention_days: int) -> int:
@@ -349,8 +361,8 @@ def purge_hostel_requests(*, today: date | None, limit: int, retention_days: int
     from .models import HostelRequest
 
     cutoff = (today or timezone.localdate()) - timedelta(days=retention_days)
-    # Security review M-3 (ED-36): the request's gender is blanked with the rest. `decision_note` is kept: it is
-    # the staff reason the participant was shown, not welfare data.
+    # Security review M-3 (ED-36): the request's gender is blanked with the rest. `decision_note` is kept:
+    # it is the staff reason the participant was shown, not welfare data.
     fields = ("gender", "medical", "accessibility", "emergency_name", "emergency_relation", "emergency_phone")
     holding = ~(
         Q(gender="")

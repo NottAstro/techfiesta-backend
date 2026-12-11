@@ -9,7 +9,13 @@ import json
 import pytest
 from django.core import mail
 
-from apps.accommodation.models import Application, Occupant, OccupantWelfare, ParticipantGender
+from apps.accommodation.models import (
+    Application,
+    Occupant,
+    OccupantWelfare,
+    ParticipantGender,
+    WelfareAccessNote,
+)
 from apps.audit.models import AuditLog
 from apps.notifications.models import EmailLog
 from tests.access.helpers import signed_in
@@ -237,11 +243,12 @@ def test_the_welfare_endpoint_is_the_only_reader_it_is_audited_and_never_cached(
     assert people[1]["medical"] == {"status": "DECLARED", "description": "Peanut allergy"}
     assert people[1]["emergency_contact"]["phone"] == "9988776655"
     record = AuditLog.objects.get(action="accommodation.welfare_viewed")
+    # review M-4: the audit row keeps ids and the purpose only; the note is stored apart, keyed by audit id
     assert record.target_id == row.ref and record.metadata == {
         "accounts": [applicant.pk, friend.pk],
         "purpose": "ACCOMMODATION_OPERATIONS",
-        "note": "Arrival check",
     }
+    assert WelfareAccessNote.objects.get(audit_id=record.audit_id).note == "Arrival check"
     assert "Peanut" not in json.dumps(record.metadata) and record.actor_id
     post(admin, f"{BASE}/{row.ref}/welfare", purpose)
     assert AuditLog.objects.filter(action="accommodation.welfare_viewed").count() == 2  # every read
@@ -296,7 +303,7 @@ def test_every_welfare_read_is_a_post_that_states_its_purpose_and_keeps_the_reas
         for bad in ({}, {"purpose": "CURIOSITY"}, {"purpose": ""}, {"purpose": None}):
             response = post(admin, url, {**base, **bad})
             assert response.status_code == 400 and "purpose" in response.json()["errors"], (url, bad)
-        assert "note" in post(admin, url, {**base, **PURPOSE, "note": "x" * 301}).json()["errors"]
+        assert "note" in post(admin, url, {**base, **PURPOSE, "note": "x" * 121}).json()["errors"]
         assert post(admin, url, {**base, **PURPOSE, "note": "a\x00b"}).status_code == 400
         assert post(admin, url, {**base, **PURPOSE, "extra": 1}).status_code == 400
     assert not AuditLog.objects.filter(
@@ -320,7 +327,8 @@ def test_the_emergency_lookup_returns_one_persons_current_declaration_and_audits
     assert friend.unique_user_id not in response.content.decode()
     record = AuditLog.objects.get(action="accommodation.welfare_viewed")
     assert record.participant_id == person.pk and record.metadata["purpose"] == "EMERGENCY"
-    assert record.metadata["note"] == "Fire drill" and "Epilepsy" not in json.dumps(record.metadata)
+    assert "note" not in record.metadata and "Epilepsy" not in json.dumps(record.metadata)
+    assert WelfareAccessNote.objects.get(audit_id=record.audit_id).note == "Fire drill"
     move(row, "EXPIRED")  # released: no longer a current declaration
     assert post(admin, LOOKUP, {"uid": person.unique_user_id, **PURPOSE}).json()["welfare"] == []
     assert post(admin, LOOKUP, {"uid": "TF26-ZZZZZZZZ", **PURPOSE}).status_code == 404
@@ -365,11 +373,11 @@ def test_a_disclosure_is_an_audit_only_note_with_no_sensitive_values():
     assert created.status_code == 201 and created["Cache-Control"] == "no-store"
     record = AuditLog.objects.get(action="accommodation.welfare_disclosed")
     assert record.participant_id == person.pk and record.actor_id
-    assert record.metadata == {
-        "purpose": "EMERGENCY",
-        "disclosed_to": "Hostel Warden, Block B",
-        "note": "Phoned the warden about a medical emergency",
-    }
+    assert record.metadata == {"purpose": "EMERGENCY", "disclosed_to": "Hostel Warden, Block B"}
+    assert (
+        WelfareAccessNote.objects.get(audit_id=record.audit_id).note
+        == "Phoned the warden about a medical emergency"
+    )
     for bad, field in (
         ({**body, "purpose": "FUN"}, "purpose"),
         ({**body, "disclosed_to": ""}, "disclosed_to"),

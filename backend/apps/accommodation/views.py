@@ -312,7 +312,7 @@ class StaffWelfareView(APIView):
     permission_classes = [IsAuthenticated, CanManage]
 
     def post(self, request, pk: int):
-        from . import validation
+        from . import validation, welfare
         from .limits import LookupLimiter
 
         data = validation.body_of(request, frozenset({"purpose", "note"}))
@@ -325,15 +325,16 @@ class StaffWelfareView(APIView):
             row = HostelRequest.objects.select_related("account").filter(pk=pk).first()
             if row is None:
                 raise ApiError(ErrorCode.NOT_FOUND, "That hostel request no longer exists.", status=404)
-            audit.record(
+            entry = audit.record(
                 AuditAction.ACCOMMODATION_WELFARE_VIEWED,
                 actor=request.user,
                 participant=row.account,
                 target=("hostel_request", str(row.pk)),
                 correlation_id=audit.new_correlation_id(),
                 source_address=audit.client_address(request),
-                metadata={"accounts": [row.account_id], "purpose": purpose, "note": note},
+                metadata={"accounts": [row.account_id], "purpose": purpose},  # the note is kept apart (M-4)
             )
+            welfare.keep_note(entry, note)
             response = ok({"request": {"id": row.pk, **sensitive_payload(row)}})
         response["Cache-Control"] = "no-store"
         return response

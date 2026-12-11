@@ -94,7 +94,7 @@ def reason_text(raw: Any, *, required: bool = True) -> str:
 
 
 PURPOSES = ("EMERGENCY", "ACCOMMODATION_OPERATIONS")
-MAX_NOTE = 300
+MAX_NOTE = 120  # review M-4: a short reason, never a place for health details
 
 
 def purpose(raw: object) -> str:

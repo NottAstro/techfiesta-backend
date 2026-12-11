@@ -293,6 +293,24 @@ class ApplicationPayment(models.Model):
         return f"Payment link {self.pk}"
 
 
+class WelfareAccessNote(models.Model):
+    """The free-text note an Admin typed with a welfare read, lookup or disclosure (security review M-4).
+
+    A note can carry health details, and the audit log is append-only, so the note is NOT copied into audit
+    metadata: it lives here, keyed by the audit row's `audit_id`, and is purged with the welfare retention.
+    The audit row itself keeps ids and the purpose only."""
+
+    audit_id = models.UUIDField(unique=True)
+    note = models.CharField(max_length=120)
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        db_table = "accommodation_welfareaccessnote"
+
+    def __str__(self) -> str:
+        return f"Access note {self.audit_id}"
+
+
 class OccupantWelfare(models.Model):
     """One occupant's welfare declaration (ED-33, owner ACC-2): medical information, accessibility
     requirements and an emergency contact. All four parts are required.

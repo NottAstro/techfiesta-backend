@@ -11,7 +11,7 @@ from datetime import date
 import pytest
 
 from apps.accommodation import welfare
-from apps.accommodation.models import HostelRequest
+from apps.accommodation.models import HostelRequest, WelfareAccessNote
 from apps.audit.models import AuditLog
 from tests.access.helpers import signed_in
 from tests.accommodation.test_requests import ADMIN_LIST, body, patch, put
@@ -59,7 +59,7 @@ def test_the_per_record_read_needs_a_purpose_is_audited_with_ids_and_is_never_ca
     for bad in (
         {},
         {"purpose": "CURIOSITY"},
-        {"purpose": "EMERGENCY", "note": "x" * 301},
+        {"purpose": "EMERGENCY", "note": "x" * 121},
         {"purpose": "EMERGENCY", "x": 1},
     ):
         refused = post(admin, url, bad)
@@ -71,11 +71,8 @@ def test_the_per_record_read_needs_a_purpose_is_audited_with_ids_and_is_never_ca
     assert shown["medical"] == "Asthma" and shown["accessibility"] == "Step-free" and shown["emergency_name"]
     record = AuditLog.objects.get(action="accommodation.welfare_viewed")
     assert record.target_type == "hostel_request" and record.participant_id == row.account_id
-    assert record.metadata == {
-        "accounts": [row.account_id],
-        "purpose": "ACCOMMODATION_OPERATIONS",
-        "note": "Room planning",
-    }
+    assert record.metadata == {"accounts": [row.account_id], "purpose": "ACCOMMODATION_OPERATIONS"}
+    assert WelfareAccessNote.objects.get(audit_id=record.audit_id).note == "Room planning"
     assert "Asthma" not in json.dumps(record.metadata)
     assert post(admin, f"{ADMIN_LIST}/999999/welfare", {"purpose": "EMERGENCY"}).status_code == 404
 
