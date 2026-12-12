@@ -151,3 +151,56 @@ def test_two_workers_on_one_run_write_one_entry(monkeypatch, observer):
     assert committed(lambda: verify.problems([pk])) == []
     del hold_id
     _close(observer, run_id)
+
+
+def test_l4_two_applies_with_the_same_key_give_one_run_and_a_replay(monkeypatch, observer):
+    """L-4: the loser of the unique `ledger_exprun_request_key` answers as a replay, not a 500."""
+    pk, _, run_id = _world(HoldKind.PREDICTION)
+    _close(observer, run_id)
+    admin_pk = active_admin()
+    name = "apply-" + uuid.uuid4().hex[:10]
+    cohort_pk = committed(
+        lambda: (
+            ExpiryCohort.objects.create(
+                ref=keys.new_ref("XC-"), name=name, participant_type="NMIMS", created_by_id=admin_pk
+            ).pk
+        )
+    )
+    ref = committed(lambda: ExpiryCohort.objects.get(pk=cohort_pk).ref)
+    found = committed(lambda: expiry.preview(ExpiryCohort.objects.get(pk=cohort_pk)))
+    key = "same-" + uuid.uuid4().hex[:12]
+
+    def call():
+        return expiry.apply_cohort(
+            actor_id=admin_pk,
+            cohort_ref=ref,
+            reason="race",
+            confirm_count=found.count,
+            confirm_total=found.total,
+            request_key=key,
+            correlation_id=cid(),
+        )
+
+    results = pause_race(
+        monkeypatch,
+        observer,
+        lambda: call().replayed,
+        lambda: call().replayed,
+        owner=expiry,
+        name="preview",
+        second_blocks=False,
+    )
+    assert sorted([results["first"][1], results["second"][1]]) == [False, True]
+    assert _scalar(observer, "SELECT count(*) FROM ledger_expiryrun WHERE request_key = %s", [key]) == 1
+    observer.execute(
+        "UPDATE ledger_expiryrun SET state = 'DONE', completed_at = now() WHERE request_key = %s", [key]
+    )
+    assert pk
+
+
+def test_l3_a_second_copy_of_the_sweep_job_skips_while_the_first_runs(observer):
+    observer.execute("SELECT pg_advisory_lock(%s)", [expiry.RUN_LOCK_KEY])
+    try:
+        assert committed(lambda: expiry.run_due()) == 0
+    finally:
+        observer.execute("SELECT pg_advisory_unlock(%s)", [expiry.RUN_LOCK_KEY])

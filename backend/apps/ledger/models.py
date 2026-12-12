@@ -322,8 +322,11 @@ class ExpiryRun(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["ref"], name="ledger_exprun_ref_key"),
+            # M-2: a SUPERSEDED run no longer holds its timestamp, so a reverted timestamp can run again.
             models.UniqueConstraint(
-                fields=["expiry_at"], condition=Q(kind="GLOBAL"), name="ledger_exprun_global_key"
+                fields=["expiry_at"],
+                condition=Q(kind="GLOBAL") & ~Q(state="SUPERSEDED"),
+                name="ledger_exprun_global_key",
             ),
             models.UniqueConstraint(
                 fields=["requested_by", "request_key"],

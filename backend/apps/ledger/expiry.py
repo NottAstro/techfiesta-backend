@@ -23,7 +23,7 @@ import logging
 import uuid
 from dataclasses import dataclass
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, F, Sum
 from django.db.models.functions import Greatest
 
@@ -51,6 +51,9 @@ COHORT_PREFIX, RUN_PREFIX = "XC-", "XR-"
 SCHEDULED_REASON = "The configured coin expiry timestamp passed."
 COHORT_TYPES = (ParticipantType.NMIMS.value, ParticipantType.EXTERNAL.value)
 MAX_NAME = 100
+RUN_LOCK_KEY = int.from_bytes(
+    hashlib.sha256(b"techfiesta.ledger.coin_expiry_job").digest()[:8], "big", signed=True
+)
 
 
 @dataclass(frozen=True)
@@ -261,19 +264,31 @@ def _apply(
                 "The dry run no longer matches; repeat it and confirm the new figures.",
                 extra={"dry_run": {"count": current.count, "total": current.total}},
             )
-        run = ExpiryRun.objects.create(
-            ref=_new_ref(ExpiryRun, RUN_PREFIX),
-            kind=COHORT,
-            cohort=cohort,
-            state=RUNNING,
-            reason=reason,
-            requested_by=actor,
-            request_key=request_key,
-            request_hash=digest,
-            preview_count=current.count,
-            preview_total=current.total,
-            correlation_id=correlation_id,
-        )
+        try:
+            with transaction.atomic():
+                run = ExpiryRun.objects.create(
+                    ref=_new_ref(ExpiryRun, RUN_PREFIX),
+                    kind=COHORT,
+                    cohort=cohort,
+                    state=RUNNING,
+                    reason=reason,
+                    requested_by=actor,
+                    request_key=request_key,
+                    request_hash=digest,
+                    preview_count=current.count,
+                    preview_total=current.total,
+                    correlation_id=correlation_id,
+                )
+        except IntegrityError as exc:
+            if engine.constraint_of(exc) != "ledger_exprun_request_key":
+                raise
+            # L-4: the same key arrived on two connections at once; the loser answers as a replay.
+            winner = ExpiryRun.objects.get(requested_by=actor, request_key=request_key)
+            if winner.request_hash != digest:
+                raise _conflict(
+                    "idempotency_key", "That Idempotency-Key was used with a different request."
+                ) from exc
+            return Applied(winner, replayed=True)
         audit.record(
             AuditAction.COINS_EXPIRY_RUN_STARTED,
             actor=actor,
@@ -313,7 +328,8 @@ def ensure_global_run() -> ExpiryRun | None:
     expiry_at = PlatformSettings.objects.values_list("coin_expiry_at", flat=True).get(pk=1)
     if expiry_at is None or clock.posting_instant() < expiry_at:
         return None
-    existing = ExpiryRun.objects.filter(kind=GLOBAL, expiry_at=expiry_at).first()
+    # M-2: a SUPERSEDED run no longer holds its timestamp: reverting to it runs again (keys are per run).
+    existing = ExpiryRun.objects.filter(kind=GLOBAL, expiry_at=expiry_at).exclude(state=SUPERSEDED).first()
     if existing is not None:
         return existing
     correlation_id = audit.new_correlation_id()
@@ -339,7 +355,7 @@ def ensure_global_run() -> ExpiryRun | None:
     except IntegrityError as exc:
         if engine.constraint_of(exc) != "ledger_exprun_global_key":
             raise
-        return ExpiryRun.objects.filter(kind=GLOBAL, expiry_at=expiry_at).first()
+        return ExpiryRun.objects.filter(kind=GLOBAL, expiry_at=expiry_at).exclude(state=SUPERSEDED).first()
 
 
 def _expire_one(run_id: int, participant_id: int) -> bool:
@@ -350,12 +366,23 @@ def _expire_one(run_id: int, participant_id: int) -> bool:
         run = ExpiryRun.objects.select_related("cohort").get(pk=run_id)
         if not _in_scope(run.cohort, session.accounts[participant_id]):
             return False
+        if run.kind == GLOBAL:
+            # M-1: judged again under the lock. An extension after the batch began, or a posting
+            # instant before
+            # the run's timestamp, spares the participant. The settings row is not locked, so a change landing
+            # between this read and the write remains possible and is accepted (ED-C24 note).
+            current = engine._read_settings().coin_expiry_at
+            if current != run.expiry_at or session.instant < run.expiry_at:
+                return False
         entry = session.expire_available(
             participant=participant_id, run_ref=run.ref, correlation_id=run.correlation_id
         )
         held = Hold.objects.filter(participant_id=participant_id, state=HoldState.ACTIVE.value)
         HoldExpiryMark.objects.bulk_create(
-            [HoldExpiryMark(hold_id=hold_id, run_id=run.pk) for hold_id in held.values_list("id", flat=True)],
+            [
+                HoldExpiryMark(hold_id=hold_id, run_id=run.pk, created_at=session.instant)
+                for hold_id in held.values_list("id", flat=True)
+            ],
             ignore_conflicts=True,
         )
         return entry is not None and not entry.replayed
@@ -436,6 +463,19 @@ def _finish(run_id: int, state: str) -> None:
 def run_due(*, limit: int = BATCH) -> int:
     """The beat job's body: create the GLOBAL run when due, then advance every RUNNING run (up to
     `MAX_BATCHES_PER_TICK` batches each). Returns the number of EXPIRY entries written."""
+    # L-3: a singleton job (RELIABILITY_AND_LOCKING 2.2a): a second copy skips instead of racing the first.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_lock(%s)", [RUN_LOCK_KEY])
+        if not cursor.fetchone()[0]:
+            return 0
+    try:
+        return _run_due(limit)
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(%s)", [RUN_LOCK_KEY])
+
+
+def _run_due(limit: int) -> int:
     ensure_global_run()
     written = 0
     for run_id in list(ExpiryRun.objects.filter(state=RUNNING).order_by("id").values_list("id", flat=True)):

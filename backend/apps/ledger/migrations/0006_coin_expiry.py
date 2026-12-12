@@ -55,7 +55,39 @@ TABLE_CHECKS = [
     "AND (kind = 'GLOBAL' OR requested_by_id IS NOT NULL) "
     "AND (state = 'RUNNING') = (completed_at IS NULL))",
 ]
+CREATE_RUN_GUARD = """
+CREATE FUNCTION ledger_exprun_guard() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    -- L-2: a run moves forward only: a rising cursor, and one RUNNING -> DONE or SUPERSEDED step that sets
+    -- the totals and the completion time. Nothing else about it ever changes.
+    IF OLD.state <> 'RUNNING' THEN
+        IF to_jsonb(NEW) IS DISTINCT FROM to_jsonb(OLD) THEN
+            RAISE EXCEPTION 'a finished expiry run never changes' USING ERRCODE = 'restrict_violation';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF NEW.last_participant_id < OLD.last_participant_id
+       OR NEW.state NOT IN ('RUNNING', 'DONE', 'SUPERSEDED')
+       OR (to_jsonb(NEW) - '{state,last_participant_id,affected_count,total_expired,completed_at}'::text[])
+          IS DISTINCT FROM
+          (to_jsonb(OLD) - '{state,last_participant_id,affected_count,total_expired,completed_at}'::text[])
+       OR (NEW.state = 'RUNNING' AND (NEW.affected_count IS DISTINCT FROM OLD.affected_count
+            OR NEW.total_expired IS DISTINCT FROM OLD.total_expired
+            OR NEW.completed_at IS DISTINCT FROM OLD.completed_at))
+    THEN
+        RAISE EXCEPTION 'an expiry run only moves its cursor forward and ends once'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    RETURN NEW;
+END;
+$$
+"""
+
 GUARDS = [
+    CREATE_RUN_GUARD,
+    "CREATE TRIGGER ledger_exprun_guard BEFORE UPDATE ON ledger_expiryrun "
+    "FOR EACH ROW EXECUTE FUNCTION ledger_exprun_guard()",
     "CREATE TRIGGER ledger_expcohort_append_only BEFORE UPDATE OR DELETE ON ledger_expirycohort "
     "FOR EACH ROW EXECUTE FUNCTION ledger_refuse_change()",
     "CREATE TRIGGER ledger_expcohort_no_truncate BEFORE TRUNCATE ON ledger_expirycohort "
@@ -70,6 +102,8 @@ GUARDS = [
     "FOR EACH STATEMENT EXECUTE FUNCTION ledger_refuse_change()",
 ]
 DROP_GUARDS = [
+    "DROP TRIGGER ledger_exprun_guard ON ledger_expiryrun",
+    "DROP FUNCTION ledger_exprun_guard()",
     "DROP TRIGGER ledger_exprun_no_truncate ON ledger_expiryrun",
     "DROP TRIGGER ledger_exprun_no_delete ON ledger_expiryrun",
     "DROP TRIGGER ledger_holdmark_no_truncate ON ledger_holdexpirymark",
@@ -191,7 +225,7 @@ class Migration(migrations.Migration):
                 "indexes": [models.Index(condition=models.Q(("state", "RUNNING")), fields=["id"], name="ledger_exprun_running_idx")],
                 "constraints": [
                     models.UniqueConstraint(fields=("ref",), name="ledger_exprun_ref_key"),
-                    models.UniqueConstraint(condition=models.Q(("kind", "GLOBAL")), fields=("expiry_at",), name="ledger_exprun_global_key"),
+                    models.UniqueConstraint(condition=models.Q(("kind", "GLOBAL"), models.Q(("state", "SUPERSEDED"), _negated=True)), fields=("expiry_at",), name="ledger_exprun_global_key"),
                     models.UniqueConstraint(condition=models.Q(("request_key__isnull", False)), fields=("requested_by", "request_key"), name="ledger_exprun_request_key"),
                     models.CheckConstraint(
                         condition=models.Q(

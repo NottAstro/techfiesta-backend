@@ -238,16 +238,12 @@ def test_a_rerun_writes_nothing_twice():
     audits = AuditLog.objects.count()
     assert entries == 2
     assert expiry.advance(run.pk) == (0, True)  # an ended run does nothing
-    ExpiryRun.objects.filter(pk=run.pk).update(state="RUNNING", completed_at=None, last_participant_id=0)
-    drain(run)  # forced back to RUNNING: every participant meets its key
+    # a finished run cannot be reopened (L-2); a second pass over a participant meets its key
+    assert expiry._expire_one(run.pk, a.pk) is False and expiry._expire_one(run.pk, b.pk) is False
     assert LedgerEntry.objects.filter(type="EXPIRY").count() == entries
     run.refresh_from_db()
     assert (run.affected_count, run.total_expired) == (2, 30)
-    assert (
-        AuditLog.objects.filter(action="coins.entry_written").count()
-        == AuditLog.objects.filter(action="coins.entry_written").count()
-    )
-    assert AuditLog.objects.count() >= audits
+    assert AuditLog.objects.count() == audits
 
 
 # --- the dry run, apply and their guards ----------------------------------------------------------
@@ -507,9 +503,10 @@ def test_verify_reports_a_release_from_a_swept_hold_that_has_no_linked_expiry():
         reason="forged",
         correlation_id=cid(),
     )
-    HoldExpiryMark.objects.create(hold_id=held.id, run=run)  # a mark that should not exist
+    HoldExpiryMark.objects.create(hold_id=held.id, run=run)  # a mark written after the hold ended (L-1)
     found = verify.problems()
-    assert any(f"entry {returned.id}" in line and "linked expiries" in line for line in found), found
+    assert any("written outside its hold's life" in line for line in found), found
+    assert not any(f"entry {returned.id}" in line and "linked expiries" in line for line in found), found
 
 
 @pytest.mark.srs("FR-TOP-18")
@@ -526,3 +523,178 @@ def test_the_engine_refuses_a_participant_posting_the_sweep_entry():
 
 def test_unused_helpers_are_imported_for_the_record():
     assert manager and expiry
+
+
+# --- review round: H-1, M-1, M-2, L-1, L-2, L-4, L-6 ----------------------------------------------------
+
+
+def _swept_stake(amount_held=30):
+    """A participant with 100 coins and a prediction stake placed before a scheduled sweep that has run."""
+    a = make_participant()
+    credit(a, 100)
+    stake = hold(a, amount_held, HoldKind.PREDICTION)
+    set_coin_expiry(past())
+    assert tasks.run_coin_expiry() == 1
+    assert state_of(a)[:2] == (amount_held, amount_held)
+    return a, stake
+
+
+@pytest.mark.srs("FR-TOP-20c", "AT-TOP-11c")
+def test_H1_a_stake_returned_after_the_admin_extends_is_not_expired():
+    """ED-C24: marks of a run whose timestamp was extended past no longer expire coins (DONE run, then an
+    extension; nobody is debited after an extension)."""
+    a, stake = _swept_stake()
+    assert ExpiryRun.objects.get(kind="GLOBAL").state == "DONE"
+    set_coin_expiry(seconds_from_now(3 * 86400))  # extended past the run's instant
+    _release(a, stake.id)  # returned "days later"
+    assert state_of(a)[:2] == (30, 0)
+    assert not [e for e in expiries_of(a) if e.linked_entry_id]
+    assert verify.problems() == []
+
+
+@pytest.mark.srs("FR-TOP-20c")
+def test_H1_a_cleared_timestamp_also_spares_a_returned_stake_and_a_cohort_mark_still_counts():
+    a, stake = _swept_stake()
+    set_coin_expiry(None)
+    _release(a, stake.id)
+    assert state_of(a)[:2] == (30, 0)
+    b = make_participant()
+    credit(b, 100)
+    held = hold(b, 30, HoldKind.PREDICTION)
+    drain(apply(admin(), _everyone()).run)  # a cohort run: its marks do not depend on the global timestamp
+    _release(b, held.id)
+    assert state_of(b)[:2] == (0, 0)
+
+
+@pytest.mark.srs("FR-TOP-20c")
+def test_H1_marks_of_a_superseded_run_do_not_expire_a_return():
+    a = make_participant()
+    credit(a, 100)
+    stake = hold(a, 30, HoldKind.PREDICTION)
+    set_coin_expiry(past())
+    run = expiry.ensure_global_run()
+    assert expiry.advance(run.pk, limit=1) == (1, False)
+    set_coin_expiry(seconds_from_now(7200))
+    assert expiry.advance(run.pk) == (0, True)
+    assert ExpiryRun.objects.get(pk=run.pk).state == "SUPERSEDED"
+    set_coin_expiry(past())  # even with the old timestamp back in force, a superseded run's mark is void
+    _release(a, stake.id)
+    assert state_of(a)[:2] == (30, 0)
+    assert verify.problems() == []
+
+
+@pytest.mark.srs("FR-TOP-20c")
+def test_M1_an_extension_between_the_batch_and_the_lock_spares_the_participant():
+    a = make_participant()
+    credit(a, 100)
+    set_coin_expiry(past())
+    run = expiry.ensure_global_run()
+    set_coin_expiry(seconds_from_now(7200))  # the extension lands before the participant's own transaction
+    assert expiry._expire_one(run.pk, a.pk) is False
+    assert state_of(a)[0] == 100 and not expiries_of(a)
+
+
+@pytest.mark.srs("FR-TOP-18", "FR-TOP-20c")
+def test_M2_reverting_to_a_superseded_timestamp_runs_again():
+    a = make_participant()
+    credit(a, 100)
+    instant = past()
+    set_coin_expiry(instant)
+    first = expiry.ensure_global_run()
+    set_coin_expiry(seconds_from_now(7200))
+    assert expiry.advance(first.pk) == (0, True)
+    set_coin_expiry(instant)  # set T again
+    assert tasks.run_coin_expiry() == 1
+    runs = list(ExpiryRun.objects.filter(kind="GLOBAL").order_by("id"))
+    assert [r.state for r in runs] == ["SUPERSEDED", "DONE"] and state_of(a)[0] == 0
+
+
+@pytest.mark.srs("FR-TOP-18")
+def test_L1_verify_finds_a_sweep_entry_without_its_hold_marks_and_one_outside_its_cohort():
+    from apps.ledger import engine
+
+    mumbai = campus("Mumbai")
+    a = with_campus(make_participant(), mumbai)
+    outsider = make_participant()
+    credit(a, 100)
+    credit(outsider, 100)
+    hold(a, 30, HoldKind.PREDICTION)
+    boss = admin()
+    row = cohort(boss, name="Mumbai only", participant_type="NMIMS", campus_id=mumbai.pk)
+    run = ExpiryRun.objects.create(
+        ref="XR-00000002",
+        kind="COHORT",
+        cohort=row,
+        state="RUNNING",
+        reason="forged",
+        requested_by=boss,
+        request_key="forged-key",
+        request_hash="0" * 64,
+        correlation_id=cid(),
+    )
+    for who in (a, outsider):
+        with posting([who]) as session:
+            session.expire_available(participant=who.pk, run_ref=run.ref, correlation_id=cid())
+    found = verify.problems()
+    assert any("was active at this expiry but has no mark" in line for line in found), found
+    assert any("outside its run's cohort" in line for line in found), found
+    assert engine  # imported for the record
+
+
+@pytest.mark.srs("FR-TOP-18")
+def test_L2_a_run_only_moves_its_cursor_forward_and_ends_once():
+    from tests.ledger.helpers import sqlstate
+
+    a = make_participant()
+    credit(a, 10)
+    run = apply(admin(), _everyone()).run
+    expiry.advance(run.pk, limit=1)
+    run.refresh_from_db()
+    assert run.last_participant_id >= a.pk
+    restrict = "23001"
+    assert sqlstate("UPDATE ledger_expiryrun SET last_participant_id = 0 WHERE id = %s", [run.pk]) == restrict
+    assert sqlstate("UPDATE ledger_expiryrun SET reason = 'x' WHERE id = %s", [run.pk]) == restrict
+    assert sqlstate("UPDATE ledger_expiryrun SET state = 'RUNNING' WHERE id = %s", [run.pk]) is None
+    drain(run)
+    assert sqlstate("UPDATE ledger_expiryrun SET state = 'RUNNING' WHERE id = %s", [run.pk]) == restrict
+    assert sqlstate("UPDATE ledger_expiryrun SET affected_count = 99 WHERE id = %s", [run.pk]) == restrict
+
+
+@pytest.mark.srs("FR-TOP-18")
+def test_L6_a_bonus_is_expired_when_any_hold_of_its_resolution_was_marked():
+    """Rule: marked anywhere among the holds released under the bonus's correlation id means the whole bonus
+    is
+    expired (min with the available coins); none marked means no expiry, whichever hold anchors the bonus."""
+    results = {}
+    for name, anchor_marked in (("anchor_unmarked", False), ("anchor_marked", True)):
+        a = make_participant()
+        credit(a, 200)
+        old = hold(a, 20, HoldKind.PREDICTION)
+        row = cohort(name=f"bonus-{name}", participant_type="NMIMS")
+        drain(apply(admin(), row).run)  # a cohort run marks `old`; spending stays open
+        credit(a, 100)  # earned after the sweep
+        new = hold(a, 20, HoldKind.PREDICTION)  # placed after the sweep: unmarked
+        shared = cid()
+        with posting([a]) as session:
+            session.release(hold_id=old.id, correlation_id=shared)
+        with posting([a]) as session:
+            session.release(hold_id=new.id, correlation_id=shared)
+        before = state_of(a)[0]
+        anchor = old if anchor_marked else new
+        with posting([a], engine_system()) as session:
+            session.bonus(hold_id=anchor.id, amount=7, correlation_id=shared)
+        results[name] = state_of(a)[0] - before
+    # the old stake was marked in both worlds, so the bonus is expired whichever hold anchors it
+    assert results == {"anchor_unmarked": 0, "anchor_marked": 0}
+    assert verify.problems() == []
+
+
+@pytest.mark.srs("FR-TOP-18")
+def test_L6_a_bonus_with_no_marked_hold_is_kept():
+    a = make_participant()
+    credit(a, 100)
+    held = hold(a, 20, HoldKind.PREDICTION)
+    _release(a, held.id)
+    before = state_of(a)[0]
+    _bonus(a, held.id, 9)
+    assert state_of(a)[0] == before + 9 and not expiries_of(a)
