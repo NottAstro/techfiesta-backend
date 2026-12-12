@@ -137,9 +137,15 @@ def predecessor_problem(body: str) -> str | None:
     if EDGE_CLAUSE_START not in body or "    RETURN NEW;" not in body:
         return "its edge clause or its end was not found"
     start, end = _edge_clause_bounds(body)
-    for old, news in parse_edges(body[start:end]).items():
+    clause = body[start:end]
+    parsed = parse_edges(clause)
+    for old, news in parsed.items():
         if old not in KNOWN_PREDECESSOR_EDGES or not set(news) <= KNOWN_PREDECESSOR_EDGES[old]:
             return f"it allows an edge from {old} this migration does not know"
+    # The edit re-renders the clause from the edges it parsed: refuse unless that loses nothing, so a condition
+    # the parser does not understand (a conditional edge) is never silently loosened (review F5).
+    if " ".join(render_edges(parsed).split()) != " ".join(clause.split()):
+        return "its edge clause has a form this migration cannot reproduce exactly"
     columns = parse_identity(body)
     if not columns or not set(columns) <= KNOWN_IDENTITY:
         return "its frozen identity row names a column this migration does not know"
@@ -360,6 +366,9 @@ def refuse_unless_successor(apps, schema_editor):
                 "Refusing to unapply registrations.0009: the guard function was changed after it; "
                 "re-base before reversing."
             )
+        problem = predecessor_problem(stored["predecessor"])  # the text about to be restored must be sound
+        if problem is not None:
+            raise RuntimeError(f"Refusing to unapply registrations.0009: the stored predecessor is bad ({problem}).")
 
 
 def restore_guard(apps, schema_editor):

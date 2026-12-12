@@ -166,12 +166,16 @@ def void_held_at_end(event: RegisterableEvent) -> None:
             continue
         if row.base_coins_awarded:  # re-checked under the locks: never void a row without its reversal
             raise RuntimeError("A held registration carries an unreversed reward; cancel it first.")
-        Registration.objects.filter(pk=row.pk).update(
+        changed = Registration.objects.filter(
+            pk=row.pk, state=RegistrationState.PENDING_TEAM_CONFIRMATION.value
+        ).update(
             state=RegistrationState.VOID.value,
             voided_at=instant,
             void_reason=VoidReason.EVENT_ENDED.value,
             updated_at=instant,
         )
+        if changed != 1:
+            raise RuntimeError(f"registration {row.ref} changed under its order lock")
         returned = (
             row.capacity_reservation_id is not None
             and CapacityReservation.objects.filter(

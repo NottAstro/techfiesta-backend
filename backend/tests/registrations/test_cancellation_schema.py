@@ -172,11 +172,15 @@ def test_every_edge_of_4_6e_and_4_6c1_survives_the_edit():
         ),
         (BODY_4_6E.replace("RETURN NEW;", "RETURN NEW; -- cancelled_at"), "cancellation"),
         (
+            BODY_4_6E.replace("NEW.state = 'CHECKED_IN')", "NEW.state = 'CHECKED_IN' AND NEW.is_paid)"),
+            "cannot reproduce",
+        ),
+        (
             BODY_4_6E.replace("IF NEW.state IS DISTINCT FROM OLD.state AND NOT (", "IF 1 = 1 AND NOT ("),
             "not found",
         ),
     ],
-    ids=["unknown-edge", "unknown-identity-column", "already-edited", "no-edge-clause"],
+    ids=["unknown-edge", "unknown-identity-column", "already-edited", "conditional-edge", "no-edge-clause"],
 )
 def test_a_guard_the_migration_does_not_know_is_refused_not_overwritten(body, fragment):
     problem = _migration().predecessor_problem(body)
@@ -375,3 +379,31 @@ def test_the_indexes_exist_with_their_predicates():
         and "CANCELLED" in found["registrations_reg_cancel_idx"]
     )
     assert "(event_id, order_id)" in found["registrations_lineitem_ev_idx"]
+
+
+def test_the_reverse_refuses_when_the_stored_predecessor_is_not_a_sound_text():
+    """Review F6a: before restoring, the stored predecessor is checked like any predecessor."""
+    import json
+
+    from django.db import connection as conn
+
+    module = _migration()
+
+    class Editor:
+        connection = conn
+
+    with conn.cursor() as cursor:
+        cursor.execute(
+            "SELECT obj_description(oid, 'pg_proc') FROM pg_proc WHERE proname = %s", [module.FUNCTION]
+        )
+        stored = json.loads(cursor.fetchone()[0])
+    module.refuse_unless_successor(None, Editor)  # the sound state: allowed
+    stored["predecessor"] = stored["predecessor"].replace("'CONFIRMED', 'VOID'", "'CONFIRMED', 'VOID', 'ODD'")
+    with conn.cursor() as cursor:
+        cursor.execute(
+            f"COMMENT ON FUNCTION {module.FUNCTION}() IS %s" % "'"
+            + json.dumps(stored).replace("'", "''")
+            + "'"
+        )
+    with pytest.raises(RuntimeError, match="stored predecessor is bad"):
+        module.refuse_unless_successor(None, Editor)

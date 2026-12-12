@@ -62,6 +62,30 @@ def test_the_hook_voids_every_held_row_event_ended_as_system_and_returns_each_pl
     assert verify.problems() == [] and ledger_verify.problems(strict_corrections=True) == []
 
 
+def test_a_row_that_left_the_held_state_under_the_locks_stops_the_hook(monkeypatch):
+    """Review F4: the VOID update filters on the state and must change exactly one row."""
+    event = _event()
+    row = held(event)
+    real = Registration.objects.filter
+
+    class Racy:
+        def __init__(self, qs):
+            self.qs = qs
+
+        def update(self, **kwargs):
+            return 0 if kwargs.get("void_reason") == "EVENT_ENDED" else self.qs.update(**kwargs)
+
+    def spy(*args, **kwargs):
+        qs = real(*args, **kwargs)
+        return Racy(qs) if kwargs.get("state") == "PENDING_TEAM_CONFIRMATION" and "pk" in kwargs else qs
+
+    monkeypatch.setattr(Registration.objects, "filter", spy)
+    with pytest.raises(RuntimeError, match="changed under its order lock"), transaction.atomic():
+        hooks.void_held_at_end(event)
+    monkeypatch.undo()
+    assert Registration.objects.get(pk=row.pk).state == "PENDING_TEAM_CONFIRMATION"
+
+
 def test_a_second_run_changes_nothing():
     event = _event()
     held(event)

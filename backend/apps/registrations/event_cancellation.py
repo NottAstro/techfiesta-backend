@@ -32,11 +32,11 @@ cancellation: nothing guesses.
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from typing import Any
 
 from django.db import connection, transaction
-from django.utils import timezone
 
 from apps.accounts.models import Account, AccountState, Role, SecurityState
 from apps.audit import service as audit
@@ -67,6 +67,24 @@ BLOCK_MESSAGES = {
 }
 LIVE = cancellation.CANCELLABLE
 TARGET = TargetType.REGISTRATION_ORDER.value
+
+
+# A unit that fails (a 409 from the reversal, a settled event, a missing reward entry) fails again on every
+# run:
+# it is not retried for FAIL_BACKOFF_S seconds (per worker process), so it cannot spend the budget of the rows
+# behind it every minute (review F3). The failure is logged by reference each time it is tried.
+FAIL_BACKOFF_S = 600.0
+_FAILED: dict[int, float] = {}
+
+
+def _recently_failed(row_id: int) -> bool:
+    failed_at = _FAILED.get(row_id)
+    if failed_at is None:
+        return False
+    if time.monotonic() - failed_at < FAIL_BACKOFF_S:
+        return True
+    del _FAILED[row_id]
+    return False
 
 
 def after_unit() -> None:
@@ -248,7 +266,6 @@ def _cancel_row(row_id: int, correlation_id: uuid.UUID) -> tuple[str, str]:
                 session=session,
                 admin=admin,
                 reason=fresh.cancel_reason or "The event was cancelled.",
-                instant=timezone.now(),  # after the locks: later than any scan that finished first
                 correlation_id=correlation_id,
                 cause=cancellation.CAUSE_EVENT,
                 release_place=True,
@@ -371,6 +388,9 @@ def run(limit: int = LIMIT) -> dict[str, int]:
             if cancellation.pending_reversal_ref(row) is not None:
                 tally["blocked"] += 1  # judged without a lock and without spending a unit
                 continue
+            if _recently_failed(row.pk):
+                tally["errors"] += 1  # failed on a recent run: counted, not retried yet, no unit spent
+                continue
             if budget <= 0:
                 return tally
             budget -= 1
@@ -380,6 +400,7 @@ def run(limit: int = LIMIT) -> dict[str, int]:
                 logger.exception(
                     "Cancelling registration %s of cancelled event %s failed.", row.ref, event_id
                 )
+                _FAILED[row.pk] = time.monotonic()
                 tally["errors"] += 1
                 continue
             tally["cancelled" if outcome == "cancelled" else outcome] += 1

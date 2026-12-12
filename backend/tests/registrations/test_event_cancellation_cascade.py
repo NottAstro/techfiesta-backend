@@ -239,6 +239,7 @@ def test_a_crash_after_the_reversal_rolls_the_unit_back_and_the_rerun_reverses_e
     first = event_cancellation.run()
     assert first["errors"] == 1 and first["cancelled"] == 0
     assert Registration.objects.get(pk=row.pk).state == "CONFIRMED" and not ReversalRequest.objects.exists()
+    event_cancellation._FAILED.clear()  # the backoff after a failure (F3) would hold the row for a while
     second = event_cancellation.run()
     assert second["cancelled"] == 1 and second["completed"] == 1
     assert ReversalRequest.objects.count() == 1 and LedgerEntry.objects.filter(type="REVERSAL").count() == 1
@@ -358,6 +359,29 @@ def test_the_direct_cancel_refuses_a_team_events_row():
         )
     assert refused.value.status == 409 and "roster tools" in refused.value.errors["registration"]
     assert Registration.objects.get(pk=row.pk).state == "CONFIRMED"
+
+
+def test_a_row_that_fails_every_run_does_not_spend_the_budget_of_the_rows_behind_it(monkeypatch):
+    """Review F3: a unit that fails is not retried for a while, so it cannot starve the rows behind it."""
+    event = _event()
+    bad, good = paid(event), paid(event)
+    cancel_event(event)
+    real = cancellation.cancel_locked
+
+    def flaky(*, row, **kwargs):
+        if row.pk == bad.pk:
+            raise RuntimeError("this row always fails")
+        return real(row=row, **kwargs)
+
+    monkeypatch.setattr(cancellation, "cancel_locked", flaky)
+    event_cancellation._FAILED.clear()
+    first = event_cancellation.run(limit=1)  # the bad row takes the one unit and fails
+    assert first["errors"] == 1 and first["cancelled"] == 0
+    second = event_cancellation.run(limit=1)  # it is skipped without a unit: the good row gets it
+    assert second["cancelled"] == 1 and second["errors"] == 1
+    assert Registration.objects.get(pk=good.pk).state == "CANCELLED"
+    assert Registration.objects.get(pk=bad.pk).state == "CONFIRMED"
+    event_cancellation._FAILED.clear()
 
 
 def test_a_participant_with_no_balance_row_is_cancelled_not_skipped_forever():

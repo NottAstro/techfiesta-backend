@@ -73,6 +73,10 @@ CASCADE_MESSAGE = "This event is being cancelled: its registrations are cancelle
 TEAM_MESSAGE = "Team cancellation arrives with the roster tools."
 
 
+def after_row_read() -> None:
+    """After `cancel_locked` locked and read the row. A no-op; the race test pauses a holder here."""
+
+
 class RewardEntryMissing(RuntimeError):
     """A row says it was rewarded but its ledger entry cannot be found: corrupt, never guessed over."""
 
@@ -209,7 +213,6 @@ def cancel_locked(
     session: engine.Session,
     admin: Account,
     reason: str,
-    instant: datetime,
     correlation_id: uuid.UUID,
     cause: str,
     release_place: bool,
@@ -218,7 +221,13 @@ def cancel_locked(
     """FR-REG-36 for one registration. The caller holds G1/G3 (`session`, the Admin as its staff actor), G8
     the event when `release_place`, and G12 the order. Raises `NotCancellable`, `ReversalBlocked` or
     `RewardEntryMissing`; each leaves nothing written when the caller lets it leave the transaction."""
+    # The row lock first (a scan or a confirmation holds it while it judges the row), then the read, then the
+    # instant: so the state judged, the audit's `previous_state` and `cancelled_at` are all the row's own,
+    # and no attendance record can be dated after the cancellation (review F2).
+    event_locks.lock_rows(Registration, [row.pk], event_locks.NO_KEY_UPDATE)
     row = Registration.objects.select_related("event").get(pk=row.pk)  # as stored now, after the locks
+    after_row_read()
+    instant = timezone.now()
     if row.state not in CANCELLABLE:
         raise NotCancellable(ENDED_MESSAGE)
     participant = session.accounts[row.participant_id]
@@ -238,7 +247,7 @@ def cancel_locked(
             )
         except corrections.ReversalPending as pending:
             raise ReversalBlocked(pending.request_ref) from pending
-    Registration.objects.filter(pk=row.pk).update(
+    changed = Registration.objects.filter(pk=row.pk, state=row.state).update(
         state=RegistrationState.CANCELLED.value,
         cancelled_at=instant,
         cancelled_by_id=admin.pk,
@@ -246,6 +255,8 @@ def cancel_locked(
         qr_invalidated_at=instant if row.qr_token else None,
         updated_at=instant,
     )
+    if changed != 1:
+        raise RuntimeError(f"registration {row.ref} changed under its row lock")
     place_returned = False
     if release_place and (
         row.capacity_reservation_id is not None
@@ -462,7 +473,6 @@ def _cancel_once(
                 session=session,
                 admin=admin,
                 reason=reason,
-                instant=timezone.now(),  # after the locks: later than any scan that finished first
                 correlation_id=correlation_id,
                 cause=CAUSE_DIRECT,
                 release_place=True,

@@ -341,3 +341,38 @@ def test_race_R6_a_scan_against_an_admin_cancellation_of_the_same_registration(
         [registration_pk, registration_pk],
     ).fetchone()
     assert recorded <= cancelled_at
+
+
+def test_race_R6b_a_cancellation_holding_the_row_makes_the_scan_wait_and_the_scan_is_then_refused(
+    monkeypatch, observer, _no_kick
+):
+    """Review F2: `cancel_locked` takes the registration row lock BEFORE it reads the row, so a scan cannot slip in
+    between the read and the UPDATE. The scan waits, then finds the row CANCELLED and is refused; no record exists,
+    and the audit's `previous_state` is the state the cancellation really judged."""
+    from apps.accounts.models import Account
+    from apps.registrations import cancellation as registration_cancellation
+
+    w = world()
+    admin = _admin()
+    registration_pk, ref, _ = w["registrations"][0]
+
+    def cancel():
+        registration_cancellation.cancel_registration(
+            ref, {"reason": "Disqualified."}, actor=Account.objects.get(pk=admin), correlation_id=uuid.uuid4()
+        )
+        return "cancelled"
+
+    results = pause_race(
+        monkeypatch, observer, cancel, scan(w), owner=registration_cancellation, name="after_row_read"
+    )
+    assert results["first"][1] == "cancelled"
+    assert results["second"][1]["outcome"] == "REFUSED" and results["second"][1]["reason"] == "CANCELLED"
+    assert records(observer, registration_pk) == 0
+    assert (
+        scalar(
+            observer,
+            "SELECT metadata->>'previous_state' FROM audit_auditlog WHERE action = 'registration.cancelled' AND target_id = %s",
+            [ref],
+        )
+        == "CONFIRMED"
+    )

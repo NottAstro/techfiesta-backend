@@ -441,6 +441,7 @@ def test_r5_a_crash_after_the_reversal_rolls_the_unit_back_and_the_rerun_reverse
         )
         == 0
     )
+    event_cancellation._FAILED.clear()  # the failure backoff (review F3) would hold the row for ten minutes
     second = committed(event_cancellation.run)
     assert second["cancelled"] == 1 and second["completed"] == 1
     assert (
