@@ -83,6 +83,9 @@ def test_no_other_model_carries_a_coin_balance_column():
         "festival.PlatformSettings.topup_coins_per_rupee",
         "topups.TopUp.coins",
         "topups.TopUp.rate_coins_per_rupee",  # the rate in force at initiation (FR-TOP-4), a quote too
+        # Deliberate change (4.8a plan A.2): a tier's configured reward (FR-SQ-25), set by an Admin; the reward
+        # itself is a ledger entry written by 4.8c, never a participant's holdings.
+        "sidequest.DifficultyTier.reward_coins",
     }
     found = []
     for model in apps.get_models():
