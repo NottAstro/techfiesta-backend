@@ -15,11 +15,16 @@ def pytest_collection_modifyitems(items):
             item.add_marker(pytest.mark.urls("tests.security.probe_urls"))
 
 
-@pytest.fixture(autouse=True)
-def _no_planted_cancellations():
-    cancellation.planted_cancellations.clear()
-    yield
-    cancellation.planted_cancellations.clear()
+@pytest.fixture
+def plant_cancelled(monkeypatch):
+    """Test-only: treat the given event ids as cancelled (the column is slice 4.6d1's, not on this branch)."""
+    planted: set[int] = set()
+    real_exclude = cancellation.exclude_cancelled
+    monkeypatch.setattr(cancellation, "is_cancelled", lambda event: event.pk in planted)
+    monkeypatch.setattr(
+        cancellation, "exclude_cancelled", lambda events: real_exclude(events).exclude(pk__in=planted)
+    )
+    return planted.add
 
 
 @pytest.fixture

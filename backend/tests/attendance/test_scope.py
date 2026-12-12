@@ -125,3 +125,32 @@ def test_a_coordinator_reads_attendance_of_their_own_event_only():
     assert client.get(attendance_url(own)).status_code == 200
     assert client.get(attendance_url(other)).status_code == 403
     assert client.get("/api/admin/events/999999/attendance").status_code == 404
+
+
+def test_lookup_and_manual_after_de_assignment_are_403_too(settled):
+    event = live_event()
+    coordinator = staff_member(Role.EVENT_COORDINATOR, event)
+    desk = Desk(coordinator, event)
+    _, registration = confirmed_in(event)
+    assert desk.lookup("70011122233").status_code == 200
+    EventStaffAssignment.objects.filter(account=coordinator).update(
+        removed_at=timezone.now(), removed_by=coordinator
+    )
+    for response in (desk.lookup("70011122233"), desk.manual(registration), desk.scan(registration)):
+        assert response.status_code == 403
+    assert AttendanceRecord.objects.count() == 0
+
+
+def test_a_coordinator_demoted_to_volunteer_while_still_assigned_as_coordinator_has_no_scope():
+    event = live_event()
+    member = staff_member(Role.EVENT_COORDINATOR, event)
+    desk = Desk(member, event)
+    _, registration = confirmed_in(event)
+    Account.objects.filter(pk=member.pk).update(
+        role=Role.VOLUNTEER
+    )  # the assignment row still says COORDINATOR
+    for response in (desk.scan(registration), desk.key_in(registration), desk.lookup("70011122233")):
+        assert response.status_code == 403, response.content
+    assert desk.manual(registration).status_code == 403
+    assert client_for(member).get(EVENTS).json()["results"] == []
+    assert AttendanceRecord.objects.count() == 0

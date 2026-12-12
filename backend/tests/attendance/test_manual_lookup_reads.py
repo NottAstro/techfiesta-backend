@@ -154,3 +154,31 @@ def test_the_counts_and_the_attendance_list(coord, settled):
     assert coord.client.get(attendance_url(coord.event) + "?method=SKIP").status_code == 400
     assert body["event"]["ref"] == coord.event.ref
     assert client_for(make_account(Role.ADMIN)).get(attendance_url(coord.event)).status_code == 200
+
+
+def test_the_device_label_is_a_conservative_label(coord):
+    _, registration = confirmed_in(coord.event)
+    for bad in ("Gate" + chr(10) + "2", "<b>x</b>", "a;drop", "caf" + chr(233), " ", "x" * 41, 5):
+        response = post(
+            coord.client,
+            "/api/staff/checkin/scan",
+            {
+                "event_id": coord.event.pk,
+                "registration": registration.ref,
+                "key_reason": "QR_UNREADABLE",
+                "device_label": bad,
+            },
+        )
+        assert response.status_code == 400, bad
+    assert coord.key_in(registration, device_label="Gate 2 #A-1.b").json()["outcome"] == "CHECKED_IN"
+
+
+def test_a_lookup_hit_is_logged_with_refs_only(coord, caplog):
+    import logging
+
+    participant, registration = confirmed_in(coord.event, sap_id="70055566678")
+    caplog.set_level(logging.INFO)
+    coord.lookup("70055566678")
+    text = " | ".join(r.getMessage() for r in caplog.records)
+    assert f"registration={registration.ref}" in text and coord.event.ref in text
+    assert "70055566678" not in text and participant.full_name not in text

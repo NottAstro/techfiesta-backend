@@ -461,6 +461,9 @@ def lookup(*, actor_id: int, body: dict) -> dict:
         if registration is None:
             logger.info("Check-in lookup found no registration: staff=%s event=%s", actor.pk, event.ref)
             return {"outcome": Outcome.REFUSED.value, "reason": Refusal.NOT_REGISTERED.value, "card": None}
+        logger.info(
+            "Check-in lookup hit: staff=%s event=%s registration=%s", actor.pk, event.ref, registration.ref
+        )
         record = (
             AttendanceRecord.objects.filter(registration_id=registration.pk).first()
             if registration.state == RegistrationState.CHECKED_IN.value

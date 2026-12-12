@@ -8,7 +8,8 @@
 #   to NULL and let a row through): QR and KEY are recorded at the instant of the scan (`attended_at =
 #   recorded_at`); KEY needs a reason code; MANUAL needs the free-text reason and may be dated earlier.
 # * A deferred constraint trigger on `registrations_registration` (CI-11): a registration that ends a
-#   transaction `CHECKED_IN` through an UPDATE of its state has its attendance record. The edge itself
+#   transaction `CHECKED_IN` (inserted so, or moved there by an UPDATE of its state) has its attendance record
+#   (review L2). The edge itself
 #   (CONFIRMED -> CHECKED_IN) is `registrations.0006`.
 # * Append-only by privilege: the runtime role's UPDATE, DELETE and TRUNCATE are revoked by the last operation,
 #   inside this migration's transaction (self-contained, as audit.0001). The reverse refuses while the table has
@@ -69,7 +70,7 @@ $$
 """
 REQUIRE_RECORD_TRIGGER = """
 CREATE CONSTRAINT TRIGGER attendance_checked_in_needs_record
-    AFTER UPDATE OF state ON registrations_registration
+    AFTER INSERT OR UPDATE OF state ON registrations_registration
     DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW WHEN (NEW.state = 'CHECKED_IN')
     EXECUTE FUNCTION attendance_require_record()

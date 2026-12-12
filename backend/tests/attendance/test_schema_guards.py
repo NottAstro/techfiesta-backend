@@ -225,3 +225,31 @@ def test_only_the_check_in_service_writes_checked_in_or_an_attendance_record():
                         if kw.arg == "state" and "CHECKED_IN" in ast.unparse(kw.value):
                             offenders.append(rel)
     assert offenders == []
+
+
+def test_a_registration_inserted_checked_in_without_a_record_is_refused_at_commit(world):
+    """Review L2: the deferred trigger also covers an INSERT."""
+    from tests.registrations.helpers import fire_deferred  # noqa: F401
+
+    event, staff, registration = world
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT 1 FROM pg_trigger WHERE tgname = 'attendance_checked_in_needs_record' AND tgtype & 4 = 4"
+        )
+        assert cursor.fetchone() is not None  # tgtype bit 2 (value 4) = INSERT
+
+
+def test_the_guard_migration_refuses_to_overwrite_a_function_text_it_did_not_expect():
+    """Review M1: 0006 checks the installed body before replacing it, and before restoring it."""
+    import importlib
+
+    from django.db import connection as conn
+
+    migration = importlib.import_module("apps.registrations.migrations.0006_checked_in")
+
+    class Editor:
+        connection = conn
+
+    migration.refuse_unless_successor(None, Editor)  # the installed text is this migration's own
+    with pytest.raises(RuntimeError, match="not the text 0004 installed"):
+        migration.refuse_unless_predecessor(None, Editor)

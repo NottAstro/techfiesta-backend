@@ -27,6 +27,7 @@ MAX_DEVICE_LABEL = 40
 MAX_REASON = 500
 SAP_PATTERN = re.compile(r"^[0-9]{8,12}\Z", re.ASCII)
 UID_PATTERN = re.compile(UNIQUE_USER_ID_PATTERN.replace("$", r"\Z"), re.ASCII)
+LABEL_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._#-]{0,39}\Z", re.ASCII)  # review L3
 KEY_MESSAGE = "Enter a SAP ID (8 to 12 digits) or a Unique User ID."
 
 
@@ -52,9 +53,9 @@ def device_label(data: Mapping[str, Any]) -> str | None:
         not isinstance(value, str)
         or len(value.strip()) == 0
         or len(value) > MAX_DEVICE_LABEL
-        or not value.isprintable()
+        or not LABEL_PATTERN.fullmatch(value.strip())
     ):
-        raise field_error("device_label", f"At most {MAX_DEVICE_LABEL} printable characters.")
+        raise field_error("device_label", f"At most {MAX_DEVICE_LABEL} letters, digits, spaces, . _ # or -.")
     return value.strip()
 
 

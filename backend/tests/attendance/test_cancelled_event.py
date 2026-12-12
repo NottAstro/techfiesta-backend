@@ -1,7 +1,7 @@
 """A cancelled event takes no check-in (plan 4.6e T-13, CI-17, ED-10).
 
 DEPENDENCY: the `cancelled_at` column is slice 4.6d1's and is not on this branch. These tests plant the answer
-through `cancellation.planted_cancellations`; the helper is also proven to read the column once it exists."""
+through the `plant_cancelled` fixture; the helper is also proven to read the column once it exists."""
 
 from __future__ import annotations
 
@@ -24,7 +24,9 @@ from tests.attendance.helpers import (
 pytestmark = pytest.mark.django_db
 
 
-def test_scan_lookup_and_manual_refuse_a_cancelled_live_event_and_a_sibling_still_works(settled):
+def test_scan_lookup_and_manual_refuse_a_cancelled_live_event_and_a_sibling_still_works(
+    plant_cancelled, settled
+):
     event, sibling = live_event(), live_event()
     coordinator = staff_member(Role.EVENT_COORDINATOR, event, sibling)
     cancelled_desk, open_desk = Desk(coordinator, event), Desk(coordinator, sibling)
@@ -32,7 +34,7 @@ def test_scan_lookup_and_manual_refuse_a_cancelled_live_event_and_a_sibling_stil
     cancelled_desk.scan(early)  # checked in before the cancellation
     _, registration = confirmed_in(event)
     _, other = confirmed_in(sibling)
-    cancellation.planted_cancellations.add(event.pk)
+    plant_cancelled(event.pk)
     audits = AuditLog.objects.count()
     for response in (
         cancelled_desk.scan(registration),

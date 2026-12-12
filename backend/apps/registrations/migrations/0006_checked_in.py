@@ -86,6 +86,37 @@ $$
 """
 
 
+def _body(sql_text: str) -> str:
+    """The function body between the `$$` delimiters, whitespace-normalised."""
+    return " ".join(sql_text.split("$$")[1].split())
+
+
+def _installed_body(schema_editor) -> str | None:
+    with schema_editor.connection.cursor() as cursor:
+        cursor.execute("SELECT prosrc FROM pg_proc WHERE proname = 'registrations_registration_guard'")
+        row = cursor.fetchone()
+    return None if row is None else " ".join(row[0].split())
+
+
+def refuse_unless_predecessor(apps, schema_editor):
+    """Review M1: 4.6c and 4.6d replace this function too. Never overwrite text this migration did not expect:
+    refuse unless the installed body is exactly `0004`'s (the integrator then re-bases the edges, K-2)."""
+    if schema_editor.connection.vendor == "postgresql" and _installed_body(schema_editor) != _body(GUARD_IN_FORCE):
+        raise RuntimeError(
+            "Refusing registrations.0006: registrations_registration_guard is not the text 0004 installed; "
+            "re-base this migration's edge onto the text in force."
+        )
+
+
+def refuse_unless_successor(apps, schema_editor):
+    """The reverse restores `0004`'s text only over this migration's own text (M1)."""
+    if schema_editor.connection.vendor == "postgresql" and _installed_body(schema_editor) != _body(GUARD_WITH_CHECKED_IN):
+        raise RuntimeError(
+            "Refusing to unapply registrations.0006: the guard function was changed after it; "
+            "re-base before reversing."
+        )
+
+
 def refuse_reverse_while_checked_in(apps, schema_editor):
     """TD-42: the edge is never removed while a registration is `CHECKED_IN`; the table is locked first."""
     connection = schema_editor.connection
@@ -105,6 +136,8 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.RunPython(refuse_unless_predecessor, migrations.RunPython.noop),
         migrations.RunSQL(sql=GUARD_WITH_CHECKED_IN, reverse_sql=GUARD_IN_FORCE),
+        migrations.RunPython(migrations.RunPython.noop, refuse_unless_successor),
         migrations.RunPython(migrations.RunPython.noop, refuse_reverse_while_checked_in),
     ]
