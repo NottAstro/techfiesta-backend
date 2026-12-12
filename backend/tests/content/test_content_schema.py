@@ -324,6 +324,8 @@ def test_every_constraint_the_integrity_map_and_the_services_rely_on_exists_by_n
         c.name for model in apps.get_app_config("content").get_models() for c in model._meta.constraints
     }
     expected |= {"content_faq_keywords_shape", "content_speaker_event_idx", "content_sponsor_tier_idx"}
+    # 4.7b1: the three announcement indexes (declared in Meta.indexes, so not in `_meta.constraints`).
+    expected |= {"content_ann_active_idx", "content_ann_due_email_idx", "content_ann_event_idx"}
     with connection.cursor() as cursor:
         cursor.execute(
             "SELECT conname FROM pg_constraint WHERE conrelid::regclass::text LIKE 'content\\_%'"
@@ -331,7 +333,9 @@ def test_every_constraint_the_integrity_map_and_the_services_rely_on_exists_by_n
         )
         present = {row[0] for row in cursor.fetchall()}
     assert expected <= present, sorted(expected - present)
-    assert len(expected) == 31  # 28 model constraints, the keyword CHECK and the two indexes
+    # 28 model constraints, the keyword CHECK and the two indexes; deliberate change (4.7b1 plan 4): the
+    # announcement tables add 12 model constraints and 3 indexes (content.0002), 31 -> 46.
+    assert len(expected) == 46
 
 
 def _migrate(targets) -> None:

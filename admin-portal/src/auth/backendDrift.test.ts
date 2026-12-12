@@ -68,13 +68,18 @@ describe('SETTING_KEYS drift (festival/models.py)', () => {
     // Slice 4.5: + payment_pending_timeout_minutes, 27 -> 28 (plan PY-18).
     // Slice 4.6a1: + registration_hold_minutes, 28 -> 29 (plan CK-13).
     // Slice 4.13a (plan AC-16): + accommodation_submissions_per_account, accommodation_submission_window_minutes, 29 -> 31.
-    expect(backend.length).toBe(31)
+    // Slice 4.11a1a (plan TU-15): + topup_initiations_per_participant, topup_initiation_window_minutes, 31 -> 33.
+    // Slice 4.7b1: + announcement_emails_per_minute, 33 -> 34 (plan AN-9).
+    expect(backend.length).toBe(34)
     expect([...SETTING_KEYS]).toEqual(backend)
   })
 
   it('lists exactly the backend COIN_SETTING_FIELDS (slice 4.4a)', () => {
     const block = models.split('COIN_SETTING_FIELDS: tuple[str, ...] = (')[1]?.split(')')[0] ?? ''
-    expect([...block.matchAll(/"(\w+)"/g)].map((m) => m[1])).toEqual([...COIN_SETTING_KEYS])
+    const backend = [...block.matchAll(/"(\w+)"/g)].map((m) => m[1])
+    // Slice 4.11a: + topup_coins_per_rupee, topup_min_amount_paise and topup_max_total_paise, 2 -> 5 (plan TU-4, TU-6).
+    expect(backend.length).toBe(5)
+    expect(backend).toEqual([...COIN_SETTING_KEYS])
   })
 })
 

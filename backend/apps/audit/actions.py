@@ -84,6 +84,11 @@ class AuditAction(StrEnum):
     REGISTRATION_CREATED = "registration.created"
     REGISTRATION_ORDER_EXPIRED = "registration.order_expired"
     REGISTRATION_VOIDED = "registration.voided"
+    # 4.6b1 CF-19: payment confirmation. Never a name, e-mail, SAP ID, QR token or payload.
+    REGISTRATION_ORDER_PAID = "registration.order_paid"
+    REGISTRATION_CONFIRMED = "registration.confirmed"
+    REGISTRATION_CONFIRMATION_HELD = "registration.confirmation_held"
+    REGISTRATION_ORDER_FAILED = "registration.order_failed"
     # Accommodation (FR-AUD-1 "Accommodation"; 4.13a plan section 10). Metadata is refs and counts only:
     # never a
     # person's gender, identity, name, email, mobile, college or stay dates (SD-88, FR-ACM-9).
@@ -104,6 +109,8 @@ class AuditAction(StrEnum):
     ACCOMMODATION_WELFARE_DISCLOSED = "accommodation.welfare_disclosed"  # audit-only note of a disclosure
     ACCOMMODATION_GENDER_OPTION_CREATED = "accommodation.gender_option_created"
     ACCOMMODATION_GENDER_OPTION_CHANGED = "accommodation.gender_option_changed"
+    # 4.13b (FR-ACM-23, FR-ANL-22): a warden export left the system. Ids, counts and the file's hash only.
+    ACCOMMODATION_WARDEN_EXPORTED = "accommodation.warden_exported"
     # Redemption, inventory and vendors (FR-AUD-1 "Redemption"; 4.12a RD-19). Metadata holds references only,
     # never the QR token, the redemption code, or a personal value (SD-88).
     REDEMPTION_QR_SCANNED = "redemption.qr_scanned"
@@ -150,6 +157,22 @@ class AuditAction(StrEnum):
     PREDICTIONS_MARKET_VOIDED = "predictions.market_voided"
     PREDICTIONS_RESOLUTION_APPLIED = "predictions.resolution_applied"
 
+    # Top-ups (FR-AUD-1 "Top-up"; 4.11a TU-23, SD-88): references, states and counts only, never a name, an
+    # email, a mobile number, a SAP ID or a campus. None needs a reason.
+    TOPUPS_INITIATED = "topups.initiated"
+    TOPUPS_CREDITED = "topups.credited"
+    TOPUPS_CLOSED = "topups.closed"
+    # Announcements (FR-AUD-1 "Content: announcement publication"; 4.7b1 plan section 10). Metadata is ids,
+    # enums and counts only: never a title, a body or an address (SD-88).
+    ANNOUNCEMENT_CREATED = "content.announcement_created"
+    ANNOUNCEMENT_PUBLISHED = "content.announcement_published"
+    ANNOUNCEMENT_CHANGED = "content.announcement_changed"
+    ANNOUNCEMENT_UNPUBLISHED = "content.announcement_unpublished"  # a reason is required
+    ANNOUNCEMENT_EMAIL_STARTED = "content.announcement_email_started"
+    ANNOUNCEMENT_EMAIL_QUEUED = "content.announcement_email_queued"
+    ANNOUNCEMENT_EMAIL_CANCELLED = "content.announcement_email_cancelled"
+    NOTIFICATION_PREFERENCE_CHANGED = "notifications.preference_changed"  # a participant's own (AN-15)
+
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
     CORRECTION = "audit.correction"
@@ -172,11 +195,13 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.CORRECTION,
         AuditAction.REGISTRATION_ORDER_EXPIRED,  # 4.6a1 CK-21: "The unpaid registration hold lapsed."
         AuditAction.REGISTRATION_VOIDED,
+        AuditAction.REGISTRATION_ORDER_FAILED,  # 4.6b1 CF-19
         # 4.13a: a settings change, a rejection and an Admin's gender correction each state a reason.
         AuditAction.ACCOMMODATION_SETTINGS_CHANGED,
         AuditAction.ACCOMMODATION_REJECTED,
         AuditAction.ACCOMMODATION_GENDER_CORRECTED,
         AuditAction.ACCOMMODATION_DECIDED,  # 4.13a: PR #4 robustness fix, a decision states its reason
+        AuditAction.ACCOMMODATION_WARDEN_EXPORTED,  # 4.13b WX-11: personal data leaving the system
         # 4.4b (AJ-17): the requester's reason, and the reason of a rejection or a cancellation. An approval
         # note is optional.
         AuditAction.COINS_ADJUSTMENT_REQUESTED,
@@ -193,5 +218,6 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         # 4.5 (OQ-P1 (a)): an Admin applying a missed capture states why.
         AuditAction.PAYMENT_RECONCILIATION_APPLIED,
         AuditAction.PREDICTIONS_MARKET_VOIDED,  # 4.10 FR-PRD-7: the reason a market was voided
+        AuditAction.ANNOUNCEMENT_UNPUBLISHED,  # 4.7b1 FR-CNT-10: the reason an announcement was withdrawn
     }
 )

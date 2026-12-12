@@ -44,6 +44,12 @@ class EmailLog(models.Model):
     class Meta:
         indexes = [models.Index(fields=["state", "next_attempt_at"], name="notif_email_due_idx")]
         constraints = [
+            # 4.7b1 AN-10: one announcement email per recipient per dispatch is a database fact.
+            models.UniqueConstraint(
+                fields=["correlation_id", "account"],
+                condition=Q(template="announcement"),
+                name="notif_email_announcement_once",
+            ),
             models.CheckConstraint(condition=Q(state__in=EmailState.values), name="notif_email_state_valid"),
             models.CheckConstraint(condition=Q(attempts__gte=0), name="notif_email_attempts_non_negative"),
             models.CheckConstraint(
@@ -106,3 +112,18 @@ class EmailTemplateVersion(models.Model):
 
     def __str__(self) -> str:
         return f"{self.template_key} v{self.version}"
+
+
+class NotificationPreference(models.Model):
+    """A participant's email preferences (4.7b1 AN-15; FR-CNT-16; TB-13, TB-40). One row per account; no row
+    means "receive" (B-3). Only the announcement path reads it: a signup or reset code, a password-changed
+    notice and every other transactional email ignore it (an AST guard enforces the three reading modules)."""
+
+    account = models.OneToOneField(
+        settings.AUTH_USER_MODEL, primary_key=True, on_delete=models.PROTECT, related_name="+"
+    )
+    announcement_email = models.BooleanField()
+    updated_at = models.DateTimeField(db_default=Now())
+
+    def __str__(self) -> str:
+        return f"preferences of account {self.account_id}"

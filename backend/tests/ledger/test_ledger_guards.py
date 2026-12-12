@@ -78,6 +78,14 @@ def test_no_other_model_carries_a_coin_balance_column():
         # redemption (the hold amount, RD-8); neither is a participant's holdings.
         "redemption.InventoryItem.price_coins",
         "redemption.Redemption.price_coins",
+        # Deliberate change (4.11a plan section 13.3): the Admin-set rate (configuration) and a top-up's
+        # stored `coins`, a quote of what a payment will credit, not a participant's holdings.
+        "festival.PlatformSettings.topup_coins_per_rupee",
+        "topups.TopUp.coins",
+        "topups.TopUp.rate_coins_per_rupee",  # the rate in force at initiation (FR-TOP-4), a quote too
+        # Deliberate change (4.6b1a, adoption M-3): the reward a registration was confirmed with (the event's
+        # effective value, FR-CFG-15); the entry in the ledger is the holding.
+        "registrations.Registration.base_coins_awarded",
     }
     found = []
     for model in apps.get_models():

@@ -11,7 +11,7 @@ from pathlib import Path
 from django.db import connection
 
 from apps.payments.payables import Applied
-from apps.registrations import checkout, payable
+from apps.registrations import checkout, payable, qr
 from apps.registrations import selection as payload
 from apps.registrations.models import CapacityReservation, OrderPayment, Registration, RegistrationOrder
 from tests.ledger.helpers import sqlstate
@@ -66,10 +66,17 @@ def probe_success(*, lock, payment):
             [order.pk],
         )
         cursor.execute(
-            "UPDATE registrations_registration SET state = 'CONFIRMED', is_paid = true, paid_at = statement_timestamp() "
-            "WHERE order_id = %s AND state = 'PENDING_PAYMENT'",
+            "SELECT id FROM registrations_registration WHERE order_id = %s AND state = 'PENDING_PAYMENT'",
             [order.pk],
         )
+        for (registration_id,) in cursor.fetchall():
+            # Deliberate change (4.6b1a, M-3): a CONFIRMED row carries confirmed_at, coins and a token.
+            cursor.execute(
+                "UPDATE registrations_registration SET state = 'CONFIRMED', is_paid = true, "
+                "paid_at = statement_timestamp(), confirmed_at = statement_timestamp(), "
+                "base_coins_awarded = 0, qr_token = %s WHERE id = %s",
+                [qr.new_token(), registration_id],
+            )
     return Applied()
 
 
@@ -191,7 +198,8 @@ def planted_awaiting(order_id: int) -> None:
                 [order_id],
             ),
             (
-                "UPDATE registrations_registration SET state = 'PENDING_PAYMENT', is_paid = false, paid_at = NULL "
+                "UPDATE registrations_registration SET state = 'PENDING_PAYMENT', is_paid = false, paid_at = NULL, "
+                "confirmed_at = NULL, base_coins_awarded = NULL, qr_token = NULL "
                 "WHERE order_id = %s",
                 [order_id],
             ),

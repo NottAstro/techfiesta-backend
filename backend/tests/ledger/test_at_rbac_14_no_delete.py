@@ -70,10 +70,16 @@ def test_AT_RBAC_14_even_the_owner_role_cannot_update_delete_or_truncate_an_entr
         # Deliberate change (4.10 plan, review M-5): `predictions_stake` references entries and holds, so it
         # joins the group and its statement trigger is disabled too.
         cursor.execute("ALTER TABLE predictions_stake DISABLE TRIGGER predictions_stake_no_truncate")
+        # Deliberate change (4.11a plan section 13.3): a top-up references entries (its pending and credit
+        # entry) and its payment link references the top-up, so both join the group and their statement
+        # triggers are disabled too.
+        cursor.execute("ALTER TABLE topups_topup DISABLE TRIGGER topups_topup_no_truncate")
+        cursor.execute("ALTER TABLE topups_topuppayment DISABLE TRIGGER topups_topuppayment_no_truncate")
         group = (
             "TRUNCATE ledger_ledgerentry, ledger_hold, ledger_balance,"
             " ledger_adjustmentrequest, ledger_reversalrequest,"
-            " redemption_redemption, redemption_stockmovement, predictions_stake"
+            " redemption_redemption, redemption_stockmovement, predictions_stake,"
+            " topups_topup, topups_topuppayment"
         )
     assert sqlstate(group) == RESTRICT_VIOLATION
 

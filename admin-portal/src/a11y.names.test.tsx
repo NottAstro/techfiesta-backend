@@ -182,7 +182,9 @@ describe('signed-in pages', () => {
     // Slice 4.5: + the payment pending timeout, 32 -> 33.
     // Slice 4.6a1: + the unpaid registration hold, 33 -> 34.
     // Slice 4.13a: the two accommodation limits join the settings controls, 34 -> 36.
-    expect(document.querySelectorAll(CONTROLS).length).toBe(36)
+    // Slice 4.7b1: + the announcement email rate, 36 -> 37.
+    // Slice 4.11a1b: + the Top-ups group (rate, minimum, maximum and the limiter pair), 37 -> 42.
+    expect(document.querySelectorAll(CONTROLS).length).toBe(42)
   })
 
   it('the scan-or-enter demo', async () => {

@@ -23,4 +23,6 @@ urlpatterns = [
         name="admin-email-template-versions",
     ),
     path("admin/email-log", views.EmailLogView.as_view(), name="admin-email-log"),
+    # 4.7b1 AN-15: the participant's own preferences.
+    path("notifications/preferences", views.PreferencesView.as_view(), name="notification-preferences"),
 ]

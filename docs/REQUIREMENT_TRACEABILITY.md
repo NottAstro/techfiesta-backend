@@ -24,20 +24,22 @@
 | **Held at Partial: FR-TEAM-18** | AUD-08: the SRS gives it no acceptance test. The only full-scope evidence (the AT-ACC-15 test in test_profile_reverification.py, which also cites FR-TEAM-18) proves the Unique User ID stays the same through an email change. 'Displayed on the participant's dashboard' (Team A) and 'safe to share with a team leader' are not yet proven. |
 | **Held at Partial: FR-RBAC-6** | 4.3 plan H M-4: AT-RBAC-02 proves a Coordinator cannot view or modify foreign events on the event, schedule, staff and blocker routes; the registrations view (4.6a), check-in (4.6e), results (4.6f) and exports (4.14, FR-ANL-23) must each re-prove it before it is Tested. |
 | **Held at Partial: NFR-PRIV-3** | 4.15a (RT-13): retention jobs SD-90/SD-92 built in 4.15a; export, purge and the Admin-configurable period are 4.15b (SD-94). |
-| **Held at Partial: FR-CNT-13** | 4.7a ET-19: the templates and registry for five of the 18 trigger rows exist (OTP for signup, OTP for password reset, password changed, staff initial credentials, external approval or rejection); the other 13 triggers arrive with their slices (AT-CNT-05 is 4.6b's). Released when every row of FR_CNT_13_TRIGGERS names a registered template. |
-| **Held at Partial: FR-CNT-1** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: sponsors, speakers, the FAQ, the festival information, the event feed and the schedule are served read-only from the system of record; only announcements (slice 4.7b) are not yet, so the requirement is not fully evidenced. |
-| **Held at Partial: FR-CNT-2** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: the boundary is proven for the content built so far (festival information, sponsors, speakers, FAQ, the event feed and the schedule); only announcements (slice 4.7b) must still be added to the same boundary test. |
-| **Held at Partial: FR-API-10** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the schedule included, is cacheable with strong ETags and 304s; announcements (slice 4.7b) must join it, and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6). |
-| **Held at Partial: FR-LDG-8** | 4.4a LG-23 (TD-24): the engine proves its own postings are atomic with their audit row (AT-PAY-09 at the engine); 4.12a re-proves 'one transaction' for redemption (hold, reserve, settle and expiry); the other consumer slices (4.6b, 4.9 to 4.11) must each re-prove it, so the requirement is not yet fully evidenced. |
+| **Held at Partial: FR-CNT-13** | 4.7a ET-19, 4.11a TU-17: the templates and registry for six of the 18 trigger rows exist (OTP for signup, OTP for password reset, password changed, staff initial credentials, external approval or rejection, top-up confirmed with terms); the other 12 triggers arrive with their slices (AT-CNT-05 is 4.6b's). Released when every row of FR_CNT_13_TRIGGERS names a registered template. |
+| **Held at Partial: FR-CNT-8** | 4.7b1 (plan section 1): the public list, the dashboard feed and the platform-wide email to every ACTIVE participant are proven; email for an event-scoped announcement (FR-CNT-9) is slice 4.7b2 and is refused until then. Released when 4.7b2 proves it. |
+| **Held at Partial: FR-API-10** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the schedule included, is cacheable with strong ETags and 304s; announcements joined it in 4.7b1, and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6). |
+| **Held at Partial: FR-LDG-8** | 4.4a LG-23 (TD-24): the engine proves its own postings are atomic with their audit row (AT-PAY-09 at the engine); 4.12a re-proves 'one transaction' for redemption (hold, reserve, settle and expiry); the other consumer slices (4.9 to 4.11) must each re-prove it (4.6b1a proves it for the registration confirmation: AT-PAY-09 with a real event), so the requirement is not yet fully evidenced. |
 | **Held at Partial: FR-TOP-17** | 4.4a LG-23 (TD-24): the coin expiry setting and the spending cut-off are proven; the sweep that expires unspent coins at the same timestamp is slice 4.11b (FR-TOP-18, FR-TOP-20c) and must use the same instant. |
 | **Held at Partial: FR-TOP-19b** | 4.4a review M-7: unset means spendable and the configuration shows null (proven at the API), but the 'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read. |
 | **Held at Partial: FR-LDG-18** | 4.4b plan section 1 (TD-24): the shortfall of a clamped reversal is recorded on the entry and shown to staff; 'surfaced in reconciliation (section 14.5)' is FR-ANL-19, slice 4.14. |
 | **Held at Partial: FR-RBAC-4** | 4.4b plan section 1 (TD-24): every 4.4b Coin Manager action is audited with the five facts; 4.12a audits every stock adjustment with its actor, reason, counters and time; the pool (4.9) and top-up exception (4.11a) actions are still to come and must each re-prove it. |
 | **Held at Partial: FR-RBAC-5** | 4.4b review M-3: both halves are proven for the manual credit, debit, adjustment and reversal paths, and an AST guard plus the ledger_verify converse check confine correction postings to the approval workflow; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that must each go through it before the requirement is Tested. |
-| **Held at Partial: FR-PAY-7** | 4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or registrations' are consumer effects: 4.6b (confirmations, registrations) and 4.11a (coins) must each re-prove them. |
-| **Held at Partial: FR-PAY-11** | 4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, proven per slice by the payable contract suite (4.6b for registration orders, 4.11a, 4.13). |
+| **Held at Partial: FR-PAY-7** | 4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or registrations' are consumer effects: 4.11a re-proved the coins for the TOPUP flow (AT-TOP-04, race R1) and 4.6b1a re-proves them for registration orders (one PAID, one reward per registration). |
+| **Held at Partial: FR-PAY-11** | 4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, proven per slice by the payable contract suite: re-proved for TOPUP by 4.11a (C-1 to C-7, race R2) and for registration orders by 4.6b1a; still to come for accommodation (4.13). |
+| **Held at Partial: FR-TOP-5** | 4.11a adoption M-5 (OD-01): ACTIVE is required to start a top-up and the TOPUP flow runs end to end with the signed fake gateway, but the live-gateway clause is FR-PAY-4's, which stays Partial until a real gateway is chosen. |
+| **Held at Partial: FR-TOP-22** | 4.11a plan section 1 (TD-24): the API terms (four statements, the expiry date) and the confirmation email are proven; 'the top-up screen must state' is Team A's screen (Phase 5). |
 | **Held at Partial: FR-LDG-17** | 4.4b review M-3: a Coin Manager's reversal is held for an Admin and a direct reversal is refused (AT-PAY-16), proven for the 4.4b paths; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that must each re-prove it. |
-| **Held at Partial: FR-REG-4** | 4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per event), but the per-record team association, the Base Coin award and the QR come with 4.6b and 4.6c. |
+| **Held at Partial: FR-REG-4** | 4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per event) and 4.6b1a adds the Base Coin award and the QR, but the per-record team association comes with 4.6c. |
+| **Held at Partial: FR-REG-6b** | 4.6b plan section 1 (TD-24): AT-REG-03b and AT-REG-21 pass for solo registrations, but step 4's 'PENDING_TEAM_CONFIRMATION where invitations remain' needs teams (slice 4.6c). |
 | **Held at Partial: FR-LDG-9** | 4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route. |
 | **Held at Partial: FR-TOP-19** | 4.12a plan section 1 (TD-24): AT-TOP-11 passes for the redemption start (SD-114 (2)); slice 4.11b's expiry sweep must not use the end date either, and re-proves it. |
 | **Held at Partial: NFR-PRIV-1** | 4.12a plan section 1 (TD-24): AT-RBAC-13 is its only acceptance test and passes for the redemption routes; every later slice that returns personal data must re-prove it. |
@@ -48,13 +50,11 @@
 | **Held at Partial: FR-PRD-19** | 4.10 plan section 1: every prediction hold ends in a terminal state and none expires; 'the system must report any hold that has not' is the active-holds report, FR-ANL-14, slice 4.14a. |
 | **Held at Partial: FR-PRD-21** | 4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a and 4.6b; until it exists every participant is eligible. |
 | **Held at Partial: FR-LDG-19** | 4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but 'returning the stock to inventory' is FR-RDM-14, slice 4.12. |
-| **Held at Partial: FR-ACM-9** | 4.13a plan section 1: gender stays out of every participant response, email, audit row and log line and appears only to an Admin; the warden-export half is slice 4.13b. |
 | **Held at Partial: FR-ACM-12** | 4.13a plan section 1: the API returns the computed charge and the verbatim notices before payment; the form that shows them is the participant website's (Team A). |
 | **Held at Partial: FR-ACM-12c** | 4.13a plan section 1: the config route carries the 'not pro-rated' statement verbatim; the form that states it is the participant website's (Team A). |
 | **Held at Partial: FR-ACM-14** | 4.13a plan section 1: its own flow, payment records and reconciliation data are proved; the per-flow reconciliation report is slice 4.14b's. |
 | **Held at Partial (acceptance test): AT-SEC-01** | SD-96/R-1 implemented (header trusted only with TF_TRUSTED_PROXY_COUNT >= 1), but production terminates TLS at a proxy: rejection of plain HTTP reaching the app directly, and a proxy that overwrites X-Forwarded-Proto, depend on deployment topology; held until the Phase 7 deployment check. |
 | **Held at Partial (acceptance test): AT-RBAC-20** | AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8. |
-| **Held at Partial (acceptance test): AT-PAY-09** | 4.4a review M-7: the engine's atomic posting is proven at the engine, but the AT's 'failure during a business event' needs a real event, which exists from slice 4.6b; held until a consumer re-proves it. |
 | **Held at Partial (acceptance test): AT-TOP-11b** | 4.4a review M-7: the null expiry and the spendable result are proven at the API; the portal warning the AT also expects is proven by Vitest, which srs_trace does not read. |
 | **Held at Partial (acceptance test): AT-RDM-15** | 4.12a plan section 1: the stock flags are proven per pool at the API; the portal banner the AT also expects is proven by Vitest, which srs_trace does not read. |
 | **Held at Partial (acceptance test): AT-RDM-16** | 4.12a plan section 1: lookup returns name, item and reference and writes nothing, and confirm needs the reference; 'the preview comes before Confirm' is the portal's, proven by Vitest. |
@@ -62,8 +62,9 @@
 | **Held at Partial (acceptance test): AT-RDM-20** | 4.12a plan section 1: no route takes a client time or a batch; 'Not confirmed' with nothing kept for later is the portal's, proven by Vitest, which srs_trace does not read. |
 | **Held at Partial (acceptance test): AT-ACM-06** | 4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the participant website's screen (Team A). |
 | **Held at Partial (acceptance test): AT-ACM-08** | 4.13a plan section 1: the payment is its own flow with its own records; the per-flow reconciliation report the AT also expects is slice 4.14b's. |
+| **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 210 `Tested`; 128 `Partial`; 314 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 248 `Tested`; 135 `Partial`; 269 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -158,7 +159,7 @@
 | FR-PAY-3c | 3.1.1 (L696) | The order must record: order ID, participant (payer) ID, line items, total amount, gateway order ID, gateway payment ID, payment state and full state history. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | No SRS AT | Partial |
 | FR-PAY-3d | 3.1.1 (L698) | Each line item must record: event ID, the child registration ID, the event fee at the time of checkout, and whether participation is solo or team (with the team… | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | No SRS AT | Partial |
 | FR-PAY-3e | 3.1.1 (L700) | One payment belongs to one order. | A-58 | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-PAY-22 | Tested |
-| FR-PAY-3f | 3.1.1 (L702) | A free event may appear as a line item with a zero fee. | — | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-REG-03j | Pending |
+| FR-PAY-3f | 3.1.1 (L702) | A free event may appear as a line item with a zero fee. | — | Payments | RegistrationOrder, OrderLineItem, Payment | POST /api/registrations; POST /api/payments/initiate | Participant (own) | AT-REG-03j | Tested |
 | FR-PAY-4 | 3.2 (L710) | All real-money collection must go through a configured payment gateway (Razorpay, UPI or equivalent). | — | Payments | Payment | POST /api/payments/initiate | Participant (own) | No SRS AT | Partial |
 | FR-PAY-5 | 3.2 (L712) | Only a verified server-side gateway callback (webhook) may confirm a payment. | A-11 | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | AT-PAY-02 | Tested |
 | FR-PAY-6 | 3.2 (L714) | Every incoming webhook must have its signature verified against the gateway's shared secret before any part of its payload is trusted. | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | AT-PAY-03 | Tested |
@@ -224,8 +225,8 @@
 | FR-CFG-11 | 4.4 (L1025) | For team events, eligibility must be evaluated against every member, not the leader alone. | — | Configuration | RegisterableEvent; PROPOSED: EligibilityRule (TB-06) | POST /api/registrations/validate; POST /api/registrations | Admin configures; System evaluates | AT-REG-15 | Partial |
 | FR-CFG-12 | 4.5 (L1029) | Admin must be able to configure, outside any individual event: | — | Configuration | Configuration — PROPOSED: PlatformSettings + history (TB-02) | GET /api/admin/config; PATCH /api/admin/config | Admin | No SRS AT | Partial |
 | FR-CFG-13 | 4.5 (L1059) | Every configuration change must be audited with before and after values and the acting Admin's identity (FR-AUD-1). | — | Configuration | AuditLog; PROPOSED: PlatformSettings history (TB-02) | GET /api/admin/config; PATCH /api/admin/config | Admin | AT-CFG-07 | Partial |
-| FR-CFG-14 | 4.5 (L1061) | Configuration changes must not retroactively alter settled records. | — | Configuration | config_version on Registration, RegistrationOrder, Attempt, ChallengeAssignment; rate on PROPOSED TopUp (TB-14) | — | System | AT-CFG-05 | Partial |
-| FR-CFG-15 | 4.5 (L1063) | Every ledger entry, attempt, challenge assignment and registration must store the version or effective values of the configuration that governed it, so that historical… | — | Configuration | config_version on LedgerEntry, Attempt, ChallengeAssignment, Registration | — | System | No SRS AT | Partial |
+| FR-CFG-14 | 4.5 (L1061) | Configuration changes must not retroactively alter settled records. | — | Configuration | config_version on Registration, RegistrationOrder, Attempt, ChallengeAssignment; rate on PROPOSED TopUp (TB-14) | — | System | AT-CFG-05 | Tested |
+| FR-CFG-15 | 4.5 (L1063) | Every ledger entry, attempt, challenge assignment and registration must store the version or effective values of the configuration that governed it, so that historical… | — | Configuration | config_version on LedgerEntry, Attempt, ChallengeAssignment, Registration | — | System | No SRS AT | Tested |
 | FR-CFG-16 | 4.6 (L1094) | State transitions must follow the sequence above. | — | Configuration | RegisterableEvent (state) | PROPOSED: event state-transition actions (TB-36); POST /api/admin/events/:id/finalize | Admin | No SRS AT | Partial |
 | FR-CFG-17 | 4.6 (L1096) | An event must not reach `ADMIN_FINALIZED` while it has unresolved flagged SideQuest attempts, pending team confirmations or unsettled holds. | — | Configuration | RegisterableEvent (state) | PROPOSED: event state-transition actions (TB-36); POST /api/admin/events/:id/finalize | Admin | AT-CFG-11 | Partial |
 | FR-CFG-18 | 4.6 (L1098) | Registration must be refused unless the event is in `REGISTRATION_OPEN` and the current time is between its registration-open and registration-close timestamps. | — | Configuration | RegisterableEvent (state) | POST /api/registrations; POST /api/registrations/validate | System | AT-CFG-09, AT-CFG-10 | Tested |
@@ -246,29 +247,29 @@
 | FR-REG-5d | 5.2.1 (L1150) | Reservation must occur inside a single transaction with locks on every affected event's capacity counter, so two simultaneous multi-event checkouts cannot both reserve… | A-59 | Registration | RegistrationOrder, CapacityReservation, RegisterableEvent | POST /api/registrations/validate; POST /api/registrations | System | AT-REG-03f | Partial |
 | FR-REG-6 | 5.2.1 (L1154) | After payment, the child registrations must become independent. | A-60 | Registration | Registration | GET /api/orders/:id | System | AT-REG-03h | Pending |
 | FR-REG-6a | 5.2.1 (L1156) | The submission response must report the order plus per-event outcomes, so the frontend can show what was created and, where the checkout was blocked, which events caused… | — | Registration | RegistrationOrder, CapacityReservation, RegisterableEvent | POST /api/registrations/validate; POST /api/registrations | System | No SRS AT | Tested |
-| FR-REG-6b | 5.2a (L1187) | On a verified successful webhook for an order, the system must, in one transaction: | — | Registration | RegistrationOrder, Registration, CapacityReservation | POST /api/webhooks/payment | Gateway → System | AT-REG-03b, AT-REG-21 | Pending |
-| FR-REG-6c | 5.2a (L1194) | Confirmation must remain independent per child registration after payment. | A-60 | Registration | RegistrationOrder, Registration, CapacityReservation | POST /api/webhooks/payment | Gateway → System | AT-REG-03c | Pending |
-| FR-REG-6d | 5.2a (L1196) | Base Coins must be credited per event, only once that event's own registration reaches `CONFIRMED` — never on payment of the order as a whole. | A-60 | Registration | RegistrationOrder, Registration, CapacityReservation | POST /api/webhooks/payment | Gateway → System | AT-REG-03d | Pending |
-| FR-REG-6e | 5.2a (L1198) | One QR code must be issued per confirmed child registration, not per order (§5.6). | A-60 | Registration | Registration (qr_token) | GET /api/registrations | Gateway → System | No SRS AT | Pending |
+| FR-REG-6b | 5.2a (L1187) | On a verified successful webhook for an order, the system must, in one transaction: | — | Registration | RegistrationOrder, Registration, CapacityReservation | POST /api/webhooks/payment | Gateway → System | AT-REG-03b, AT-REG-21 | Partial |
+| FR-REG-6c | 5.2a (L1194) | Confirmation must remain independent per child registration after payment. | A-60 | Registration | RegistrationOrder, Registration, CapacityReservation | POST /api/webhooks/payment | Gateway → System | AT-REG-03c | Partial |
+| FR-REG-6d | 5.2a (L1196) | Base Coins must be credited per event, only once that event's own registration reaches `CONFIRMED` — never on payment of the order as a whole. | A-60 | Registration | RegistrationOrder, Registration, CapacityReservation | POST /api/webhooks/payment | Gateway → System | AT-REG-03d | Partial |
+| FR-REG-6e | 5.2a (L1198) | One QR code must be issued per confirmed child registration, not per order (§5.6). | A-60 | Registration | Registration (qr_token) | GET /api/registrations | Gateway → System | No SRS AT | Tested |
 | FR-REG-6f | 5.2a (L1200) | Where a child registration becomes `VOID` at roster lock or is cancelled, no Base Coins are issued for that event and no refund is made, in whole or in part, of the… | — | Registration | RegistrationOrder, Registration, CapacityReservation | POST /api/webhooks/payment | Gateway → System | AT-REG-03h | Pending |
-| FR-REG-7 | 5.3 (L1236) | A registration must reach `CONFIRMED` only when all of the following hold: | B-46 (unconfirmed) | Registration | Registration, Team, TeamMember / Invitation | POST /api/invitations/:id/accept | System | AT-REG-05, AT-REG-08 | Pending |
+| FR-REG-7 | 5.3 (L1236) | A registration must reach `CONFIRMED` only when all of the following hold: | B-46 (unconfirmed) | Registration | Registration, Team, TeamMember / Invitation | POST /api/invitations/:id/accept | System | AT-REG-05, AT-REG-08 | Partial |
 | FR-REG-8 | 5.3 (L1245) | Payment alone must not confirm a registration. | — | Registration | Registration, Team, TeamMember / Invitation | POST /api/invitations/:id/accept | System | AT-REG-04 | Pending |
 | FR-REG-9 | 5.4 (L1249) | Where an event has a capacity limit, the system must count: registrations for `SOLO` events, and teams for `TEAM` events. | — | Registration | CapacityReservation, RegisterableEvent | POST /api/registrations; GET /api/events (places_remaining) | System | No SRS AT | Tested |
 | FR-REG-10 | 5.4 (L1251) | Capacity must be reserved before payment, inside the validating transaction, with a lock on each affected event's capacity counter (FR-REG-5b, FR-REG-5d). | A-59 | Registration | CapacityReservation, RegisterableEvent | POST /api/registrations; GET /api/events (places_remaining) | System | No SRS AT | Partial |
-| FR-REG-10a | 5.4 (L1253) | A reservation must become a confirmed occupancy when the order is paid (FR-REG-6b), and must be released when the order expires or fails. | A-59 | Registration | CapacityReservation, RegisterableEvent | POST /api/registrations; GET /api/events (places_remaining) | System | AT-REG-08 | Pending |
+| FR-REG-10a | 5.4 (L1253) | A reservation must become a confirmed occupancy when the order is paid (FR-REG-6b), and must be released when the order expires or fails. | A-59 | Registration | CapacityReservation, RegisterableEvent | POST /api/registrations; GET /api/events (places_remaining) | System | AT-REG-08 | Tested |
 | FR-REG-10b | 5.4 (L1255) | Available capacity must be computed as the configured limit minus confirmed occupancies minus active reservations. | A-59 | Registration | CapacityReservation, RegisterableEvent | POST /api/registrations; GET /api/events (places_remaining) | System | AT-REG-03g | Tested |
 | FR-REG-11 | 5.4 (L1257) | When capacity is reached, the event must refuse further registrations, and any checkout including it must be blocked (FR-REG-5a). | A-27; B-12 (unconfirmed) | Registration | CapacityReservation, RegisterableEvent | POST /api/registrations; GET /api/events (places_remaining) | System; Admin may raise the cap | AT-REG-09, AT-REG-10 | Tested |
 | FR-REG-12 | 5.4 (L1259) | A cancelled or voided registration must return its place to the available capacity. | — | Registration | CapacityReservation, RegisterableEvent | POST /api/registrations; GET /api/events (places_remaining) | System | AT-REG-11 | Pending |
 | FR-REG-13 | 5.4 (L1261) | A capacity reservation must not persist beyond an Admin-configurable provisional-hold period. | B-13 (unconfirmed) | Registration | CapacityReservation, RegisterableEvent | POST /api/registrations; GET /api/events (places_remaining) | System | AT-REG-03e, AT-REG-12 | Tested |
-| FR-REG-14 | 5.5 (L1265) | On a registration reaching `CONFIRMED`, the system must credit the event's configured Base Coin reward, as a `REGISTRATION_REWARD` ledger entry, in the same transaction… | — | Registration | LedgerEntry (REGISTRATION_REWARD), Registration (base_coins_awarded) | — | System | No SRS AT | Pending |
-| FR-REG-15 | 5.5 (L1267) | For a solo registration, the full Base Coin reward goes to the participant. | — | Registration | LedgerEntry (REGISTRATION_REWARD), Registration (base_coins_awarded) | — | System | AT-REG-07 | Pending |
+| FR-REG-14 | 5.5 (L1265) | On a registration reaching `CONFIRMED`, the system must credit the event's configured Base Coin reward, as a `REGISTRATION_REWARD` ledger entry, in the same transaction… | — | Registration | LedgerEntry (REGISTRATION_REWARD), Registration (base_coins_awarded) | — | System | No SRS AT | Tested |
+| FR-REG-15 | 5.5 (L1267) | For a solo registration, the full Base Coin reward goes to the participant. | — | Registration | LedgerEntry (REGISTRATION_REWARD), Registration (base_coins_awarded) | — | System | AT-REG-07 | Tested |
 | FR-REG-16 | 5.5 (L1269) | For a team registration, the Base Coin reward must be divided equally among all team members. | A-21 | Registration | LedgerEntry (REGISTRATION_REWARD), Registration (base_coins_awarded) | — | System | AT-REG-06 | Pending |
 | FR-REG-17 | 5.5 (L1273) | Each member's share must be a separate ledger entry against that member's own balance, sharing one correlation ID, so that every participant's history shows their own… | — | Registration | LedgerEntry (REGISTRATION_REWARD), Registration (base_coins_awarded) | — | System | AT-REG-06 | Pending |
-| FR-REG-18 | 5.5 (L1275) | Base Coins must not be credited to a registration that is `PENDING_PAYMENT`, `PENDING_TEAM_CONFIRMATION`, `CANCELLED` or `VOID`. | — | Registration | LedgerEntry (REGISTRATION_REWARD), Registration (base_coins_awarded) | — | System | AT-REG-04 | Pending |
-| FR-REG-19 | 5.6 (L1279) | On confirmation, the system must issue a QR code per registration. | A-24 | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Pending |
+| FR-REG-18 | 5.5 (L1275) | Base Coins must not be credited to a registration that is `PENDING_PAYMENT`, `PENDING_TEAM_CONFIRMATION`, `CANCELLED` or `VOID`. | — | Registration | LedgerEntry (REGISTRATION_REWARD), Registration (base_coins_awarded) | — | System | AT-REG-04 | Partial |
+| FR-REG-19 | 5.6 (L1279) | On confirmation, the system must issue a QR code per registration. | A-24 | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Tested |
 | FR-REG-20 | 5.6 (L1281) | Each QR must be delivered both to the participant's dashboard (via API) and by email. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | AT-CNT-05 | Pending |
-| FR-REG-21 | 5.6 (L1283) | A QR must encode an opaque, signed, single-purpose token identifying the registration. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Pending |
-| FR-REG-22 | 5.6 (L1285) | A QR must be scoped to its own event. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Pending |
+| FR-REG-21 | 5.6 (L1283) | A QR must encode an opaque, signed, single-purpose token identifying the registration. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Tested |
+| FR-REG-22 | 5.6 (L1285) | A QR must be scoped to its own event. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Partial |
 | FR-REG-23 | 5.6 (L1287) | A QR must be invalidated when its registration is cancelled or voided, and must be reissued if the registration is subsequently reinstated. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Pending |
 | FR-REG-24 | 5.6 (L1289) | For a team registration, each member receives their own QR for that event. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Pending |
 | FR-REG-25 | 5.7 (L1293) | An Event Coordinator assigned to an event, or a Volunteer the Coordinator has assigned to it, must be able to scan a participant's QR for that event. | — | Registration | Registration; PROPOSED: AttendanceRecord fields (TB-08) | POST /api/staff/checkin/scan; POST /api/staff/checkin/manual | Admin; Event Coord (S); Volunteer (S) (§2.4 Scan QR for check-in) | No SRS AT | Pending |
@@ -550,23 +551,23 @@
 
 | Req ID | § (line) | Summary | Origin | Module | DB entity | API | Permission / role | Acceptance tests | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| FR-TOP-1 | 10.1 (L2420) | The rupee-to-coin conversion rate must be an Admin-configurable setting of the form "₹1 = ___ coins". | A-41 | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | No SRS AT | Pending |
-| FR-TOP-2 | 10.1 (L2422) | This specification deliberately does not fix the rate. | A-41 | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | No SRS AT | Pending |
-| FR-TOP-3 | 10.1 (L2424) | The system must refuse to open top-ups while the conversion rate is unset. | — | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | AT-TOP-01 | Pending |
-| FR-TOP-4 | 10.1 (L2426) | Changing the rate must not revalue coins already issued (FR-CFG-14). | — | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | AT-CFG-06 | Pending |
-| FR-TOP-5 | 10.2 (L2430) | A participant with an `ACTIVE` account must be able to purchase coins with real money through the payment gateway, as its own payment flow (FR-PAY-2). | — | Top-ups | Payment; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/payments/initiate | Participant (ACTIVE) | No SRS AT | Pending |
-| FR-TOP-6 | 10.2 (L2432) | Admin must be able to configure a minimum top-up amount and a maximum total top-up per participant, both defaulting to no limit. | B-05 (unconfirmed) | Top-ups | Payment; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | AT-TOP-14 | Pending |
+| FR-TOP-1 | 10.1 (L2420) | The rupee-to-coin conversion rate must be an Admin-configurable setting of the form "₹1 = ___ coins". | A-41 | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | No SRS AT | Partial |
+| FR-TOP-2 | 10.1 (L2422) | This specification deliberately does not fix the rate. | A-41 | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | No SRS AT | Partial |
+| FR-TOP-3 | 10.1 (L2424) | The system must refuse to open top-ups while the conversion rate is unset. | — | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | AT-TOP-01 | Tested |
+| FR-TOP-4 | 10.1 (L2426) | Changing the rate must not revalue coins already issued (FR-CFG-14). | — | Top-ups | PROPOSED: PlatformSettings (TB-02), TopUp (TB-14) | PATCH /api/admin/config; POST /api/topups/initiate | Admin (§2.4 Set conversion rate / expiry / caps) | AT-CFG-06 | Tested |
+| FR-TOP-5 | 10.2 (L2430) | A participant with an `ACTIVE` account must be able to purchase coins with real money through the payment gateway, as its own payment flow (FR-PAY-2). | — | Top-ups | Payment; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/payments/initiate | Participant (ACTIVE) | No SRS AT | Partial |
+| FR-TOP-6 | 10.2 (L2432) | Admin must be able to configure a minimum top-up amount and a maximum total top-up per participant, both defaulting to no limit. | B-05 (unconfirmed) | Top-ups | Payment; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | AT-TOP-14 | Tested |
 | FR-TOP-6a | 10.2.1 (L2440) | The dashboard must report coins in circulation against the coin value of remaining inventory (§14.4), so organisers can see whether outstanding coins are still spendable. | B-26 (unconfirmed) | Analytics | LedgerEntry, InventoryItem | GET /api/admin/reports/* | Admin | AT-TOP-15 | Pending |
 | FR-TOP-6b | 10.2.1 (L2442) | Admin must be able to set a stock-aware top-up guard: a threshold at which top-ups close automatically because the coin value of remaining inventory has fallen below… | B-26 (unconfirmed) | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | AT-TOP-16, AT-TOP-17 | Pending |
 | FR-TOP-6c | 10.2.1 (L2444) | Admin must be able to close top-ups manually at any time, independently of the guard. | B-26 (unconfirmed) | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | No SRS AT | Pending |
-| FR-TOP-7 | 10.2.1 (L2448) | The top-up flow must be: | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | No SRS AT | Pending |
-| FR-TOP-8 | 10.2.1 (L2470) | `TOPUP_PENDING` must have no effect on the participant's balance. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-02 | Pending |
-| FR-TOP-9 | 10.2.1 (L2472) | Coins must be credited only on a signature-verified webhook reporting `SUCCESS` (FR-PAY-5, FR-PAY-6). | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-03 | Pending |
-| FR-TOP-10 | 10.2.1 (L2474) | Top-up webhook processing must be idempotent. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-04 | Pending |
-| FR-TOP-11 | 10.2.1 (L2476) | The coin amount credited must be computed from the rate stored on the `TOPUP_PENDING` record, not from the rate current at the time the webhook arrives. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-05 | Pending |
-| FR-TOP-12 | 10.2.1 (L2478) | The participant must receive an email confirmation of every successful top-up, stating the amount paid, the coins credited, the rate applied, and the Transaction ID. | — | Top-ups | PROPOSED: EmailLog (TB-12), TopUp (TB-14) | — (confirmation email) | System | No SRS AT | Pending |
-| FR-TOP-13 | 10.3 (L2482) | Top-ups are non-refundable. There is no participant-initiated refund path, and the system must not provide one. | A-42; A-70 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-06 | Pending |
-| FR-TOP-14 | 10.3 (L2484) | A participant must not be able to convert coins back into money, in whole or in part, whether the coins were purchased or earned. | A-42 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-07 | Pending |
+| FR-TOP-7 | 10.2.1 (L2448) | The top-up flow must be: | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | No SRS AT | Tested |
+| FR-TOP-8 | 10.2.1 (L2470) | `TOPUP_PENDING` must have no effect on the participant's balance. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-02 | Tested |
+| FR-TOP-9 | 10.2.1 (L2472) | Coins must be credited only on a signature-verified webhook reporting `SUCCESS` (FR-PAY-5, FR-PAY-6). | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-03 | Tested |
+| FR-TOP-10 | 10.2.1 (L2474) | Top-up webhook processing must be idempotent. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-04 | Tested |
+| FR-TOP-11 | 10.2.1 (L2476) | The coin amount credited must be computed from the rate stored on the `TOPUP_PENDING` record, not from the rate current at the time the webhook arrives. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-05 | Tested |
+| FR-TOP-12 | 10.2.1 (L2478) | The participant must receive an email confirmation of every successful top-up, stating the amount paid, the coins credited, the rate applied, and the Transaction ID. | — | Top-ups | PROPOSED: EmailLog (TB-12), TopUp (TB-14) | — (confirmation email) | System | No SRS AT | Tested |
+| FR-TOP-13 | 10.3 (L2482) | Top-ups are non-refundable. There is no participant-initiated refund path, and the system must not provide one. | A-42; A-70 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-06 | Tested |
+| FR-TOP-14 | 10.3 (L2484) | A participant must not be able to convert coins back into money, in whole or in part, whether the coins were purchased or earned. | A-42 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-07 | Tested |
 | FR-TOP-15 | 10.3 (L2486) | `TOPUP_REVERSAL` must exist only for gateway-side exceptions handled by Coin Manager or Admin — a duplicate charge, a gateway-initiated chargeback, or a payment the… | A-70 | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-08 | Pending |
 | FR-TOP-16 | 10.3 (L2488) | A `TOPUP_REVERSAL` must not drive the balance negative (FR-LDG-10). | — | Top-ups | LedgerEntry (TOPUP_REVERSAL) | None participant-facing; POST /api/admin/coins/adjust (gateway-side reversal) | Coin Mgr or Admin, with Admin authorisation | AT-TOP-09 | Partial |
 | FR-TOP-17 | 10.4 (L2492) | Coin expiry must be governed solely by an Admin-configured expiry timestamp. | A-43; A-62 | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | No SRS AT | Partial |
@@ -580,11 +581,11 @@
 | FR-TOP-20b | 10.4 (L2517) | Every expiry configuration change must be audited with before and after values, the acting Admin and a mandatory reason, because it changes the value of coins… | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11c | Tested |
 | FR-TOP-20c | 10.4 (L2519) | An extension must be applied before the expiry job has run. | B-39 (unconfirmed) | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | PATCH /api/admin/config; — (expiry sweep job) | Admin only | AT-TOP-11d | Pending |
 | FR-TOP-21 | 10.4 (L2521) | A participant must be able to see their balance and, where an expiry timestamp is configured, when it applies. | — | Top-ups | LedgerEntry (EXPIRY); PROPOSED: PlatformSettings (TB-02) | GET /api/coins/balance | Participant (own) | No SRS AT | Tested |
-| FR-TOP-22 | 10.4.1 (L2525) | The top-up screen and the top-up confirmation email must both state, in plain language, that: | A-44 | Top-ups | PROPOSED: TopUp terms acknowledgement (TB-14) | POST /api/topups/initiate | Participant | AT-TOP-12, AT-TOP-18 | Pending |
-| FR-TOP-23 | 10.4.1 (L2532) | The participant must acknowledge these terms before the payment is initiated. | A-44 | Top-ups | PROPOSED: TopUp terms acknowledgement (TB-14) | POST /api/topups/initiate | Participant | AT-TOP-13 | Pending |
-| FR-TOP-24 | 10.5 (L2538) | The ledger must distinguish coins credited by purchase (`TOPUP_CREDIT`) from coins credited by earning (all reward types), through the transaction type already recorded… | — | Top-ups | LedgerEntry (transaction type) | GET /api/admin/reports/* | Admin | No SRS AT | Pending |
+| FR-TOP-22 | 10.4.1 (L2525) | The top-up screen and the top-up confirmation email must both state, in plain language, that: | A-44 | Top-ups | PROPOSED: TopUp terms acknowledgement (TB-14) | POST /api/topups/initiate | Participant | AT-TOP-12, AT-TOP-18 | Partial |
+| FR-TOP-23 | 10.4.1 (L2532) | The participant must acknowledge these terms before the payment is initiated. | A-44 | Top-ups | PROPOSED: TopUp terms acknowledgement (TB-14) | POST /api/topups/initiate | Participant | AT-TOP-13 | Tested |
+| FR-TOP-24 | 10.5 (L2538) | The ledger must distinguish coins credited by purchase (`TOPUP_CREDIT`) from coins credited by earning (all reward types), through the transaction type already recorded… | — | Top-ups | LedgerEntry (transaction type) | GET /api/admin/reports/* | Admin | No SRS AT | Tested |
 | FR-TOP-25 | 10.5 (L2540) | Reconciliation must report purchased and earned coins separately (§14.4), because purchased coins correspond to real money received and earned coins do not. | — | Top-ups | LedgerEntry (transaction type) | GET /api/admin/reports/* | Admin | No SRS AT | Pending |
-| FR-TOP-26 | 10.5 (L2542) | Spending must not distinguish between purchased and earned coins. | — | Top-ups | LedgerEntry (transaction type) | All coin-spending endpoints | System | No SRS AT | Pending |
+| FR-TOP-26 | 10.5 (L2542) | Spending must not distinguish between purchased and earned coins. | — | Top-ups | LedgerEntry (transaction type) | All coin-spending endpoints | System | No SRS AT | Tested |
 
 ### §11 Redemption and Vendor Portal
 
@@ -635,7 +636,7 @@
 | FR-ACM-6 | 12.3 (L2681) | The application must collect gender for every person named on it. | A-50 | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Tested |
 | FR-ACM-7 | 12.3 (L2683) | An accommodation group must be single-gender. | A-50; B-04 (unconfirmed) | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | AT-ACM-03 | Tested |
 | FR-ACM-8 | 12.3 (L2687) | Where gender was not captured at signup, the system must collect it on the accommodation form, and must store it against the participant's profile for reuse (FR-TEAM-3,… | — | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Tested |
-| FR-ACM-9 | 12.3 (L2689) | Gender must be treated as restricted personal data, visible only to Admin and to the warden export (NFR-PRIV-1). | — | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Partial |
+| FR-ACM-9 | 12.3 (L2689) | Gender must be treated as restricted personal data, visible only to Admin and to the warden export (NFR-PRIV-1). | — | Accommodation | Account (gender), AccommodationApplication (gender) | POST /api/accommodation/applications | Participant submits; gender visible to Admin and warden export only | No SRS AT | Tested |
 | FR-ACM-10 | 12.4 (L2693) | Admin must be able to configure: | B-04 (unconfirmed) | Accommodation | PROPOSED: AccommodationSettings (TB-26) | GET /api/accommodation/config; PATCH /api/admin/config | Admin | No SRS AT | Tested |
 | FR-ACM-11 | 12.4 (L2705) | Admin must be able to configure whether NMIMS participants may apply. | — | Accommodation | PROPOSED: AccommodationSettings (TB-26) | GET /api/accommodation/config; PATCH /api/admin/config | Admin | No SRS AT | Tested |
 | FR-ACM-12 | 12.4 (L2707) | The total charge must be computed as charge per person × number of people, flat for the whole covered period, and must be shown before payment. | — | Accommodation | AccommodationApplication (charge_per_person, total_charge) | POST /api/accommodation/applications | System | AT-ACM-06 | Partial |
@@ -651,33 +652,33 @@
 | FR-ACM-18 | 12.6 (L2766) | Accommodation payments are non-refundable, both inside and outside the system. | A-52; A-70; A-76 | Accommodation | AccommodationApplication | None (no refund path) | — | AT-ACM-09 | Tested |
 | FR-ACM-19 | 12.6 (L2768) | Where Admin rejects a paid application, the system must: | A-76 | Accommodation | AccommodationApplication | PROPOSED: accommodation decision action (TB-36) | Admin | AT-ACM-10, AT-ACM-10b | Tested |
 | FR-ACM-19a | 12.6 (L2775) | The system must not contain an automated gateway-refund path for accommodation. | A-76 | Accommodation | AccommodationApplication | None (no refund path) | — | AT-ACM-10a | Tested |
-| FR-ACM-20 | 12.7 (L2779) | Admin must be able to export all `CONFIRMED` accommodation applications as a spreadsheet (Excel) for the hostel warden. | A-51 | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Pending |
-| FR-ACM-21 | 12.7 (L2781) | The export must contain one row per person, with: | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Pending |
-| FR-ACM-22 | 12.7 (L2800) | The export must be sortable and groupable by gender and by group, since that is how the warden allocates. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Pending |
-| FR-ACM-23 | 12.7 (L2802) | Each export must be timestamped and audited, recording who generated it and when, because it contains personal data leaving the system. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-13 | Pending |
-| FR-ACM-24 | 12.7 (L2804) | The export must include only `CONFIRMED` applications. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-12 | Pending |
-| FR-ACM-25 | 12.7 (L2806) | Admin must be able to regenerate the export at any time, and must be able to export a delta — applications confirmed since a given date — so the warden can be sent… | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-14 | Partial |
+| FR-ACM-20 | 12.7 (L2779) | Admin must be able to export all `CONFIRMED` accommodation applications as a spreadsheet (Excel) for the hostel warden. | A-51 | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Tested |
+| FR-ACM-21 | 12.7 (L2781) | The export must contain one row per person, with: | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Tested |
+| FR-ACM-22 | 12.7 (L2800) | The export must be sortable and groupable by gender and by group, since that is how the warden allocates. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-11 | Tested |
+| FR-ACM-23 | 12.7 (L2802) | Each export must be timestamped and audited, recording who generated it and when, because it contains personal data leaving the system. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-13 | Tested |
+| FR-ACM-24 | 12.7 (L2804) | The export must include only `CONFIRMED` applications. | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-12 | Tested |
+| FR-ACM-25 | 12.7 (L2806) | Admin must be able to regenerate the export at any time, and must be able to export a delta — applications confirmed since a given date — so the warden can be sent… | — | Accommodation | AccommodationApplication, Occupant, AuditLog | GET /api/admin/exports/* | Admin | AT-ACM-14 | Tested |
 
 ### §13 Sponsors, Speakers, Announcements and FAQ
 
 | Req ID | § (line) | Summary | Origin | Module | DB entity | API | Permission / role | Acceptance tests | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| FR-CNT-1 | 13.1 (L2816) | The system must be the source of truth for all content that changes, and must expose it through read-only public APIs (§15.3) that Team A's frontend fetches. | A-53 | Content | RegisterableEvent, Sponsor, Speaker, FAQEntry, Announcement | Public content endpoints (§15.3) | Public read; Admin write | No SRS AT | Partial |
-| FR-CNT-2 | 13.1 (L2818) | The boundary must be as follows: | A-53; A-54 | Content | RegisterableEvent, Sponsor, Speaker, FAQEntry, Announcement | Public content endpoints (§15.3) | Public read; Admin write | No SRS AT | Partial |
+| FR-CNT-1 | 13.1 (L2816) | The system must be the source of truth for all content that changes, and must expose it through read-only public APIs (§15.3) that Team A's frontend fetches. | A-53 | Content | RegisterableEvent, Sponsor, Speaker, FAQEntry, Announcement | Public content endpoints (§15.3) | Public read; Admin write | No SRS AT | Tested |
+| FR-CNT-2 | 13.1 (L2818) | The boundary must be as follows: | A-53; A-54 | Content | RegisterableEvent, Sponsor, Speaker, FAQEntry, Announcement | Public content endpoints (§15.3) | Public read; Admin write | No SRS AT | Tested |
 | FR-CNT-3 | 13.1 (L2831) | Static editorial text that never changes during the festival — the About page story, club descriptions — must not require an Admin CRUD screen. | A-54 | Content | RegisterableEvent, Sponsor, Speaker, FAQEntry, Announcement | Public content endpoints (§15.3) | Public read; Admin write | No SRS AT | Tested |
 | FR-CNT-4 | 13.2 (L2835) | Admin must be able to configure and publish: festival name, edition, theme, tagline, former name, host, city, contact email, social links, and the campus list. | — | Content | PROPOSED: PlatformSettings (TB-02), Campus (TB-01) | GET /api/fest; PATCH /api/admin/config | Admin | No SRS AT | Tested |
 | FR-CNT-5 | 13.2 (L2837) | The festival info API must return dates as unannounced until Admin sets them (FR-SYS-6), so that Team A's countdown, calendar export and day labels activate… | — | Content | PROPOSED: PlatformSettings (TB-02), Campus (TB-01) | GET /api/fest; PATCH /api/admin/config | Admin | No SRS AT | Tested |
-| FR-CNT-6 | 13.3 (L2841) | Admin must be able to publish announcements — schedule updates, venue changes, emergency notices. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | No SRS AT | Pending |
-| FR-CNT-7 | 13.3 (L2843) | An announcement must carry: title, body, severity (`INFO`, `IMPORTANT`, `URGENT`), optional event scope, publish timestamp, optional expiry timestamp, and pinned flag. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | No SRS AT | Pending |
-| FR-CNT-8 | 13.3 (L2845) | Announcements must be deliverable by: | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-01 | Pending |
-| FR-CNT-9 | 13.3 (L2851) | Where an announcement is scoped to an event, email delivery must go only to participants with a `CONFIRMED` registration for that event. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-02 | Pending |
-| FR-CNT-10 | 13.3 (L2853) | Admin must be able to edit and unpublish an announcement. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-03 | Pending |
-| FR-CNT-11 | 13.3 (L2855) | Announcement email sending must be rate-controlled and queued, and must record per-recipient delivery outcome so a failed send is visible. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | No SRS AT | Pending |
+| FR-CNT-6 | 13.3 (L2841) | Admin must be able to publish announcements — schedule updates, venue changes, emergency notices. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | No SRS AT | Tested |
+| FR-CNT-7 | 13.3 (L2843) | An announcement must carry: title, body, severity (`INFO`, `IMPORTANT`, `URGENT`), optional event scope, publish timestamp, optional expiry timestamp, and pinned flag. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | No SRS AT | Tested |
+| FR-CNT-8 | 13.3 (L2845) | Announcements must be deliverable by: | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-01 | Partial |
+| FR-CNT-9 | 13.3 (L2851) | Where an announcement is scoped to an event, email delivery must go only to participants with a `CONFIRMED` registration for that event. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-02 | Partial |
+| FR-CNT-10 | 13.3 (L2853) | Admin must be able to edit and unpublish an announcement. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-03 | Tested |
+| FR-CNT-11 | 13.3 (L2855) | Announcement email sending must be rate-controlled and queued, and must record per-recipient delivery outcome so a failed send is visible. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | No SRS AT | Tested |
 | FR-CNT-12 | 13.4 (L2859) | Email is the only outbound notification channel. | A-55 | Content (notifications) | EmailLog (email is the only channel: no SMS, push or WhatsApp component exists) | — (outbound email) | System | AT-CNT-04 | Tested |
 | FR-CNT-13 | 13.4 (L2861) | The system must send email for: | — | Content (notifications) | EmailLog; code registry apps.notifications.templates (TemplateSpec, FR_CNT_13_TRIGGERS) | — (outbound email) | System | AT-CNT-05 | Partial |
 | FR-CNT-14 | 13.4 (L2884) | Every email must be recorded with recipient, template, trigger, timestamp and delivery outcome, and must be auditable. | — | Content (notifications) | EmailLog (recipient, template, template_version, trigger, state, timestamps) | GET /api/admin/email-log | Admin (VIEW_FULL_AUDIT) | AT-CNT-07 | Tested |
 | FR-CNT-15 | 13.4 (L2886) | Email templates must be configurable by Admin without a code change. | — | Content (notifications) | EmailTemplateVersion (append-only), code registry | GET, PUT /api/admin/email-templates/:key; POST .../reset, .../preview; GET .../versions | Admin (CONFIGURE_PLATFORM) | No SRS AT | Tested |
-| FR-CNT-16 | 13.4 (L2888) | Transactional email — OTP, QR delivery, payment confirmation — must not be suppressible by a participant preference. | — | Content (notifications) | PROPOSED: NotificationPreference (TB-13) | PROPOSED: notification preference endpoint (TB-40) | Participant (own) | AT-CNT-06 | Pending |
+| FR-CNT-16 | 13.4 (L2888) | Transactional email — OTP, QR delivery, payment confirmation — must not be suppressible by a participant preference. | — | Content (notifications) | PROPOSED: NotificationPreference (TB-13) | PROPOSED: notification preference endpoint (TB-40) | Participant (own) | AT-CNT-06 | Tested |
 | FR-CNT-17 | 13.5 (L2892) | Admin must be able to manage sponsors: name, tier, logo upload, website link, display order, and active flag. | — | Content | Sponsor, SponsorTier, ContentImage (logo) | GET /api/sponsors; GET /api/content/images/:name; /api/admin/sponsor-tiers[/:id]; /api/admin/sponsors[/:id]; PUT, DELETE /api/admin/sponsors/:id/logo (TB-36) | Admin (§2.4 Manage sponsors / speakers; MANAGE_CONTENT) | No SRS AT | Tested |
 | FR-CNT-18 | 13.5 (L2894) | Admin must be able to manage the sponsor tier list — its names, descriptions and display order. | — | Content | Sponsor, SponsorTier, ContentImage (logo) | GET /api/sponsors; GET /api/content/images/:name; /api/admin/sponsor-tiers[/:id]; /api/admin/sponsors[/:id]; PUT, DELETE /api/admin/sponsors/:id/logo (TB-36) | Admin (§2.4 Manage sponsors / speakers; MANAGE_CONTENT) | No SRS AT | Tested |
 | FR-CNT-19 | 13.5 (L2896) | The sponsors API must return sponsors grouped by tier in display order, so Team A's logo wall and tier sections populate from configuration. | — | Content | Sponsor, SponsorTier, ContentImage (logo) | GET /api/sponsors; GET /api/content/images/:name; /api/admin/sponsor-tiers[/:id]; /api/admin/sponsors[/:id]; PUT, DELETE /api/admin/sponsors/:id/logo (TB-36) | Admin (§2.4 Manage sponsors / speakers; MANAGE_CONTENT) | AT-CNT-08 | Tested |
@@ -710,7 +711,7 @@
 | FR-ANL-15 | 14.4 (L2993) | Admin must be able to view any participant's complete coin history: every entry, type, amount, balance after, reason, actor and linked transaction. | — | Analytics | LedgerEntry | GET /api/admin/reports/* | Admin (Coin Mgr may also view coin history, §2.4) | No SRS AT | Pending |
 | FR-ANL-16 | 14.5 (L2997) | The system must provide a payment reconciliation report per flow, listing: | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-PAY-19 | Pending |
 | FR-ANL-16a | 14.5 (L3007) | The `REGISTRATION` flow's reconciliation must additionally report, per order: | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-PAY-23, AT-PAY-24, AT-PAY-25, AT-REG-21, AT-REG-22 | Partial |
-| FR-ANL-17 | 14.5 (L3018) | Admin must be able to resolve a reconciliation discrepancy by applying the missed effect — for example processing a confirmed-but-unapplied top-up, or advancing the… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | PROPOSED: reconciliation resolve action (TB-36) | Admin | AT-PAY-20, AT-PAY-26 | Pending |
+| FR-ANL-17 | 14.5 (L3018) | Admin must be able to resolve a reconciliation discrepancy by applying the missed effect — for example processing a confirmed-but-unapplied top-up, or advancing the… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | PROPOSED: reconciliation resolve action (TB-36) | Admin | AT-PAY-20, AT-PAY-26 | Partial |
 | FR-ANL-18 | 14.5 (L3020) | The system must provide a vendor reconciliation report comparing, per stall: coins debited by redemption against stock dispensed. | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-RDM-14 | Partial |
 | FR-ANL-19 | 14.5 (L3022) | The system must report every unrecovered reversal shortfall — reversals that could not reclaim their full amount because the coins were already spent (FR-LDG-18,… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | No SRS AT | Pending |
 | FR-ANL-20 | 14.5 (L3024) | The system must provide an end-of-festival close-out report combining: all three payment flows reconciled; the coin circulation report; all holds resolved or explained;… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-ANL-09 | Pending |
@@ -753,7 +754,7 @@
 | FR-API-23 | 15.4.2 (L3209) | `POST /api/webhooks/payment` must verify the gateway signature before trusting any field (FR-PAY-6), must be idempotent (FR-PAY-7), and must return success to the… | — | Payments | Payment | POST /api/webhooks/payment | Gateway (signature-verified) | No SRS AT | Tested |
 | FR-API-24 | 15.4.2 (L3211) | No participant-facing endpoint must be able to mark a payment successful. | — | Payments | Payment | POST /api/payments/initiate; GET /api/payments/:id (cannot mark success) | Participant (own) | No SRS AT | Tested |
 | FR-API-25 | 15.4.3 (L3230) | `GET /api/coins/balance` must return confirmed balance, total active holds, and available balance as distinct values (FR-LDG-11), so the frontend never offers a… | — | Coin Ledger | LedgerEntry, Hold | GET /api/coins/balance | Participant (own) | No SRS AT | Tested |
-| FR-API-26 | 15.4.3 (L3232) | `POST /api/topups/initiate` must return the terms required by FR-TOP-22 and must require their acknowledgement in the request. | — | Top-ups | PROPOSED: TopUp (TB-14) | POST /api/topups/initiate | Participant (own) | No SRS AT | Pending |
+| FR-API-26 | 15.4.3 (L3232) | `POST /api/topups/initiate` must return the terms required by FR-TOP-22 and must require their acknowledgement in the request. | — | Top-ups | PROPOSED: TopUp (TB-14) | POST /api/topups/initiate | Participant (own) | No SRS AT | Tested |
 | FR-API-27 | 15.4.4 (L3245) | `POST /api/redemptions` must be refused where available balance is insufficient, stock is zero, the vendor is suspended, or the configured coin expiry has passed — each… | — | Redemption | Redemption, Hold, InventoryItem, Vendor | POST /api/redemptions | Participant (own) | No SRS AT | Partial |
 | FR-API-31a | 15.4a (L3280) | Staff endpoints used on the day — check-in scanning, lab check-in, attempt start, redemption confirmation — must be usable from a mobile web browser on a volunteer's own… | B-28 (unconfirmed) | API (cross-cutting) | — | Staff endpoints (§15.4a) | Staff (role-checked) | AT-API-02 | Pending |
 | FR-API-31b | 15.4a (L3282) | Every staff endpoint that scans or looks up a participant must degrade to manual key entry (SAP ID or Unique User ID), so a failed camera or an unreadable code never… | B-28 (unconfirmed) | API (cross-cutting) | — | Staff endpoints (§15.4a) | Staff (role-checked) | AT-API-01 | Pending |
@@ -909,8 +910,8 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-CFG-02 | L3888 | Admin sets festival to 4 days | FR-SYS-5, FR-API-16 | Tested |
 | AT-CFG-03 | L3889 | Festival dates unset | FR-SYS-6, FR-API-17 | Tested |
 | AT-CFG-04 | L3890 | Admin creates a Parent Exhibit with 5 sub-events, each with its own cap | FR-CFG-2, FR-CFG-4 | Tested |
-| AT-CFG-05 | L3891 | Admin changes a Base Coin reward after coins were issued | FR-CFG-14 | Pending |
-| AT-CFG-06 | L3892 | Admin changes the conversion rate after top-ups exist | FR-TOP-4 | Pending |
+| AT-CFG-05 | L3891 | Admin changes a Base Coin reward after coins were issued | FR-CFG-14 | Tested |
+| AT-CFG-06 | L3892 | Admin changes the conversion rate after top-ups exist | FR-TOP-4 | Tested |
 | AT-CFG-07 | L3893 | Any configuration change | FR-CFG-13 | Partial |
 | AT-CFG-08 | L3894 | Event with an open-ended slot (`end: null`) | FR-CFG-7, FR-API-14 | Tested |
 | AT-CFG-09 | L3895 | Registration attempted on an event in `PUBLISHED` | FR-CFG-18 | Tested |
@@ -925,21 +926,21 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-REG-02 | L3904 | One submission selecting 3 events | FR-REG-4 | Tested |
 | AT-REG-03 | L3905 | One submission where one of three events is full | FR-REG-5a, FR-API-20a | Tested |
 | AT-REG-03a | L3906 | Submission of three valid paid events | FR-REG-4a, FR-REG-5b, FR-API-20 | Tested |
-| AT-REG-03b | L3907 | Order's combined payment confirmed by webhook | FR-REG-6b | Pending |
-| AT-REG-03c | L3908 | Order containing one solo and one team event, paid | FR-REG-6c | Pending |
-| AT-REG-03d | L3909 | Base Coins checked after an order is paid but before a team event confirms | FR-REG-6d | Pending |
+| AT-REG-03b | L3907 | Order's combined payment confirmed by webhook | FR-REG-6b | Tested |
+| AT-REG-03c | L3908 | Order containing one solo and one team event, paid | FR-REG-6c | Partial |
+| AT-REG-03d | L3909 | Base Coins checked after an order is paid but before a team event confirms | FR-REG-6d | Partial |
 | AT-REG-03e | L3910 | Order left unpaid past the provisional-hold period | FR-REG-5c, FR-REG-13 | Tested |
 | AT-REG-03f | L3911 | Two simultaneous multi-event checkouts competing for one event's last place | FR-REG-5d | Partial |
 | AT-REG-03g | L3912 | Capacity queried while another order holds an active reservation | FR-REG-10b | Tested |
 | AT-REG-03h | L3913 | One child registration voids at roster lock; order checked | FR-REG-6, FR-REG-6f | Pending |
 | AT-REG-03i | L3914 | `POST /api/registrations/validate` called | FR-API-19a | Pending |
-| AT-REG-03j | L3915 | Order with a zero total (all events free) | FR-PAY-3f | Pending |
+| AT-REG-03j | L3915 | Order with a zero total (all events free) | FR-PAY-3f | Tested |
 | AT-REG-03k | L3916 | Order containing two line items for the same event | FR-DATA-2a | Tested |
 | AT-REG-04 | L3917 | Paid team registration with one invitation outstanding | FR-REG-8, FR-REG-18 | Pending |
 | AT-REG-05 | L3918 | Last invitation accepted on a paid team registration | FR-REG-7 | Pending |
 | AT-REG-06 | L3919 | Team of 4 confirms on an event with a 50-coin Base reward | FR-REG-16, FR-REG-17 | Pending |
-| AT-REG-07 | L3920 | Solo registration confirms | FR-REG-15 | Pending |
-| AT-REG-08 | L3921 | Confirmation of a registration whose reservation was already converted | FR-REG-7, FR-REG-10a | Pending |
+| AT-REG-07 | L3920 | Solo registration confirms | FR-REG-15 | Tested |
+| AT-REG-08 | L3921 | Confirmation of a registration whose reservation was already converted | FR-REG-7, FR-REG-10a | Tested |
 | AT-REG-09 | L3922 | Capacity reached | FR-REG-11 | Tested |
 | AT-REG-10 | L3923 | Admin raises a capacity limit | FR-REG-11 | Tested |
 | AT-REG-11 | L3924 | A confirmed registration is cancelled | FR-REG-12 | Pending |
@@ -990,7 +991,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-PAY-06 | L3969 | Attempt to apply a top-up payment to a registration | FR-PAY-3 | Partial |
 | AT-PAY-07 | L3970 | Ledger balance recomputed from entries | FR-LDG-2 | Tested |
 | AT-PAY-08 | L3971 | Two ledger writes with the same idempotency key | FR-LDG-5, FR-LDG-6, FR-DATA-5 | Tested |
-| AT-PAY-09 | L3972 | Ledger write fails inside a business transaction | FR-LDG-8 | Partial |
+| AT-PAY-09 | L3972 | Ledger write fails inside a business transaction | FR-LDG-8 | Tested |
 | AT-PAY-10 | L3973 | Two concurrent redemptions against one balance sufficient for only one | FR-LDG-9 | Partial |
 | AT-PAY-11 | L3974 | Debit exceeding available balance | FR-LDG-10 | Tested |
 | AT-PAY-12 | L3975 | Participant with coins under hold attempts to spend them elsewhere | FR-LDG-11 | Tested |
@@ -1103,13 +1104,13 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 
 | AT ID | Line | Test (abridged) | Req (as cited) | Status |
 |---|---|---|---|---|
-| AT-TOP-01 | L4085 | Top-up attempted with the conversion rate unset | FR-TOP-3 | Pending |
-| AT-TOP-02 | L4086 | `TOPUP_PENDING` recorded | FR-TOP-8 | Pending |
-| AT-TOP-03 | L4087 | Top-up webhook confirms success | FR-TOP-9 | Pending |
-| AT-TOP-04 | L4088 | Top-up webhook delivered twice | FR-TOP-10 | Pending |
-| AT-TOP-05 | L4089 | Rate changed between initiation and webhook | FR-TOP-11 | Pending |
-| AT-TOP-06 | L4090 | Refund requested for a top-up | FR-TOP-13 | Pending |
-| AT-TOP-07 | L4091 | Coins offered for conversion back to money | FR-TOP-14 | Pending |
+| AT-TOP-01 | L4085 | Top-up attempted with the conversion rate unset | FR-TOP-3 | Tested |
+| AT-TOP-02 | L4086 | `TOPUP_PENDING` recorded | FR-TOP-8 | Tested |
+| AT-TOP-03 | L4087 | Top-up webhook confirms success | FR-TOP-9 | Tested |
+| AT-TOP-04 | L4088 | Top-up webhook delivered twice | FR-TOP-10 | Tested |
+| AT-TOP-05 | L4089 | Rate changed between initiation and webhook | FR-TOP-11 | Tested |
+| AT-TOP-06 | L4090 | Refund requested for a top-up | FR-TOP-13 | Tested |
+| AT-TOP-07 | L4091 | Coins offered for conversion back to money | FR-TOP-14 | Tested |
 | AT-TOP-08 | L4092 | `TOPUP_REVERSAL` attempted by a participant | FR-TOP-15 | Pending |
 | AT-TOP-09 | L4093 | `TOPUP_REVERSAL` where coins were already spent | FR-TOP-16 | Pending |
 | AT-TOP-10 | L4094 | Expiry sweep runs | FR-TOP-18 | Pending |
@@ -1120,9 +1121,9 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-TOP-11d | L4099 | Admin extends the expiry after coins were already expired by a run | FR-TOP-20c | Pending |
 | AT-TOP-11e | L4100 | Coin Manager attempts to set or extend an expiry | FR-TOP-20a | Tested |
 | AT-TOP-11f | L4101 | Expiry applied to one campaign or coin group | FR-TOP-20 | Pending |
-| AT-TOP-12 | L4102 | Top-up screen and confirmation email inspected | FR-TOP-22 | Pending |
-| AT-TOP-13 | L4103 | Top-up initiated without acknowledging the terms | FR-TOP-23 | Pending |
-| AT-TOP-14 | L4104 | Top-up above the configured per-participant maximum | FR-TOP-6 | Pending |
+| AT-TOP-12 | L4102 | Top-up screen and confirmation email inspected | FR-TOP-22 | Partial |
+| AT-TOP-13 | L4103 | Top-up initiated without acknowledging the terms | FR-TOP-23 | Tested |
+| AT-TOP-14 | L4104 | Top-up above the configured per-participant maximum | FR-TOP-6 | Tested |
 
 ### §17.11 Redemption and inventory
 
@@ -1160,22 +1161,22 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-ACM-10 | L4139 | Admin rejects a paid application | FR-ACM-19 | Tested |
 | AT-ACM-10a | L4140 | Codebase and templates searched for an accommodation gateway-refund path | FR-ACM-19a | Tested |
 | AT-ACM-10b | L4141 | Rejection email text inspected | FR-ACM-19 step 3 | Tested |
-| AT-ACM-11 | L4142 | Warden export generated | FR-ACM-20, FR-ACM-21, FR-ACM-22 | Pending |
-| AT-ACM-12 | L4143 | Export contents checked | FR-ACM-24 | Pending |
-| AT-ACM-13 | L4144 | Export generated twice | FR-ACM-23 | Pending |
-| AT-ACM-14 | L4145 | Delta export requested | FR-ACM-25 | Partial |
+| AT-ACM-11 | L4142 | Warden export generated | FR-ACM-20, FR-ACM-21, FR-ACM-22 | Tested |
+| AT-ACM-12 | L4143 | Export contents checked | FR-ACM-24 | Tested |
+| AT-ACM-13 | L4144 | Export generated twice | FR-ACM-23 | Tested |
+| AT-ACM-14 | L4145 | Delta export requested | FR-ACM-25 | Tested |
 | AT-ACM-15 | L4146 | Room assignment sought in the system | FR-ACM-1 | Tested |
 
 ### §17.13 Content and notifications
 
 | AT ID | Line | Test (abridged) | Req (as cited) | Status |
 |---|---|---|---|---|
-| AT-CNT-01 | L4152 | Admin publishes an announcement | FR-CNT-8 | Pending |
+| AT-CNT-01 | L4152 | Admin publishes an announcement | FR-CNT-8 | Tested |
 | AT-CNT-02 | L4153 | Event-scoped announcement emailed | FR-CNT-9 | Pending |
-| AT-CNT-03 | L4154 | Announcement unpublished after email was sent | FR-CNT-10 | Pending |
+| AT-CNT-03 | L4154 | Announcement unpublished after email was sent | FR-CNT-10 | Tested |
 | AT-CNT-04 | L4155 | SMS or push notification sought | FR-CNT-12 | Tested |
 | AT-CNT-05 | L4156 | Registration confirmed | FR-CNT-13, FR-REG-20 | Pending |
-| AT-CNT-06 | L4157 | Participant disables announcement email | FR-CNT-16 | Pending |
+| AT-CNT-06 | L4157 | Participant disables announcement email | FR-CNT-16 | Tested |
 | AT-CNT-07 | L4158 | Every email sent | FR-CNT-14 | Tested |
 | AT-CNT-08 | L4159 | Sponsors API called | FR-CNT-19 | Tested |
 | AT-CNT-09 | L4160 | FAQ API called | FR-CNT-25 | Tested |
@@ -1243,7 +1244,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-TOP-15 | L4222 | Coins in circulation exceed the coin value of remaining stock | FR-TOP-6a | Pending |
 | AT-TOP-16 | L4223 | Stock-aware guard enabled and its threshold crossed | FR-TOP-6b | Pending |
 | AT-TOP-17 | L4224 | Stock-aware guard left at its default | FR-TOP-6b | Pending |
-| AT-TOP-18 | L4225 | Top-up disclosure text inspected | FR-TOP-22 | Pending |
+| AT-TOP-18 | L4225 | Top-up disclosure text inspected | FR-TOP-22 | Tested |
 | AT-RDM-16 | L4226 | Operator enters a participant's redemption code | FR-RDM-12a | Pending |
 | AT-RDM-17 | L4227 | Same redemption code entered twice | FR-RDM-12b | Pending |
 | AT-RDM-18 | L4228 | Redemption code after its hold expires | FR-RDM-12b | Pending |
@@ -1255,9 +1256,9 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-PAY-21 | L4234 | Four paid events selected in one submission | FR-PAY-3a, FR-PAY-3b | Tested |
 | AT-PAY-22 | L4235 | Payment record inspected for a registration order | FR-PAY-3e, FR-DATA-3a | Tested |
 | AT-PAY-23 | L4236 | Order total compared against its line items | FR-DATA-2b, FR-ANL-16a | Partial |
-| AT-PAY-24 | L4237 | Order paid but a child registration left unmarked | FR-ANL-16a | Pending |
+| AT-PAY-24 | L4237 | Order paid but a child registration left unmarked | FR-ANL-16a | Partial |
 | AT-PAY-25 | L4238 | Expired order checked for stale reservations | FR-ANL-16a | Partial |
-| AT-PAY-26 | L4239 | Missed webhook on a paid order resolved by Admin | FR-ANL-17 | Pending |
+| AT-PAY-26 | L4239 | Missed webhook on a paid order resolved by Admin | FR-ANL-17 | Partial |
 | AT-API-01 | L4240 | Staff QR scan attempted with the camera unavailable | FR-API-31b | Pending |
 | AT-API-02 | L4241 | Staff endpoints opened on a mobile browser | FR-API-31a | Pending |
 | AT-SYS-01 | L4242 | Offline queueing sought for any staff action | FR-SYS-9 | Pending |
@@ -1280,8 +1281,8 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-SQ-53 | L4259 | `IN_SYSTEM` clue-solving config fetched through a participant endpoint | FR-DATA-11c | Pending |
 | AT-CHL-23 | L4260 | Pool submitted with fees, then Admin approves | FR-CHL-7a | Pending |
 | AT-CHL-24 | L4261 | SideQuest Manager attempts to approve their own pool | FR-CHL-3, §2.4 | Pending |
-| AT-REG-21 | L4262 | Child registration's paid marker checked after its order's payment confirms | FR-REG-6b, FR-ANL-16a | Pending |
-| AT-REG-22 | L4263 | A child registration seeded as paid with no paid parent order | FR-ANL-16a | Pending |
+| AT-REG-21 | L4262 | Child registration's paid marker checked after its order's payment confirms | FR-REG-6b, FR-ANL-16a | Tested |
+| AT-REG-22 | L4263 | A child registration seeded as paid with no paid parent order | FR-ANL-16a | Partial |
 
 ## 3. Normative non-ID content
 

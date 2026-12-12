@@ -565,11 +565,12 @@ def test_ed_04_a_concurrent_cancellation_waits_for_the_checkout_that_relies_on_t
     who, dependent_slug, registration_pk = committed(build)
 
     def cancel():
-        # an Admin cancellation updates the registration row; it must wait for the SHARE lock
+        # An Admin cancellation updates the registration row; it must wait for the SHARE lock. Deliberate change
+        # (4.6b1a, CF-16): the edge trigger does not yet allow CONFIRMED -> CANCELLED (4.6d adds it), so the
+        # update is the row-lock-equivalent touch of `updated_at`; any UPDATE conflicts with FOR SHARE.
         with connection.cursor() as cursor:
             cursor.execute(
-                "UPDATE registrations_registration SET state = 'CANCELLED', updated_at = statement_timestamp() "
-                "WHERE id = %s",
+                "UPDATE registrations_registration SET updated_at = statement_timestamp() WHERE id = %s",
                 [registration_pk],
             )
         return "CANCELLED"
@@ -594,7 +595,7 @@ def test_ed_04_a_concurrent_cancellation_waits_for_the_checkout_that_relies_on_t
     )
     assert (
         scalar(observer, "SELECT state FROM registrations_registration WHERE id = %s", [registration_pk])
-        == "CANCELLED"
+        == "CONFIRMED"  # unchanged by the touch; the cancellation edge arrives with 4.6d
     )
 
 

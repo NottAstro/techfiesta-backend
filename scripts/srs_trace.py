@@ -619,31 +619,26 @@ HELD_PARTIAL: dict[str, str] = {
         "period are 4.15b (SD-94)."
     ),
     "FR-CNT-13": (
-        "4.7a ET-19: the templates and registry for five of the 18 trigger rows exist (OTP for signup, OTP for "
-        "password reset, password changed, staff initial credentials, external approval or rejection); the "
-        "other 13 triggers arrive with their slices (AT-CNT-05 is 4.6b's). Released when every row of "
-        "FR_CNT_13_TRIGGERS names a registered template."
+        "4.7a ET-19, 4.11a TU-17: the templates and registry for six of the 18 trigger rows exist (OTP for "
+        "signup, OTP for password reset, password changed, staff initial credentials, external approval or "
+        "rejection, top-up confirmed with terms); the other 12 triggers arrive with their slices (AT-CNT-05 is "
+        "4.6b's). Released when every row of FR_CNT_13_TRIGGERS names a registered template."
     ),
-    "FR-CNT-1": (
-        "4.2a CS-22 (TD-24), reworded by 4.2b EF-16: sponsors, speakers, the FAQ, the festival information, "
-        "the event feed and the schedule are served read-only from the system of record; only announcements "
-        "(slice 4.7b) are not yet, so the requirement is not fully evidenced."
-    ),
-    "FR-CNT-2": (
-        "4.2a CS-22 (TD-24), reworded by 4.2b EF-16: the boundary is proven for the content built so far "
-        "(festival information, sponsors, speakers, FAQ, the event feed and the schedule); only announcements "
-        "(slice 4.7b) must still be added to the same boundary test."
+    "FR-CNT-8": (
+        "4.7b1 (plan section 1): the public list, the dashboard feed and the platform-wide email to every "
+        "ACTIVE participant are proven; email for an event-scoped announcement (FR-CNT-9) is slice 4.7b2 and "
+        "is refused until then. Released when 4.7b2 proves it."
     ),
     "FR-API-10": (
         "4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the "
-        "schedule included, is cacheable with strong ETags and 304s; announcements (slice 4.7b) must join it, "
+        "schedule included, is cacheable with strong ETags and 304s; announcements joined it in 4.7b1, "
         "and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6)."
     ),
     "FR-LDG-8": (
         "4.4a LG-23 (TD-24): the engine proves its own postings are atomic with their audit row (AT-PAY-09 at "
         "the engine); 4.12a re-proves 'one transaction' for redemption (hold, reserve, settle and expiry); the "
-        "other consumer slices (4.6b, 4.9 to 4.11) must each re-prove it, so the requirement is not yet fully "
-        "evidenced."
+        "other consumer slices (4.9 to 4.11) must each re-prove it (4.6b1a proves it for the registration "
+        "confirmation: AT-PAY-09 with a real event), so the requirement is not yet fully evidenced."
     ),
     "FR-TOP-17": (
         "4.4a LG-23 (TD-24): the coin expiry setting and the spending cut-off are proven; the sweep that expires "
@@ -672,13 +667,23 @@ HELD_PARTIAL: dict[str, str] = {
     "FR-PAY-7": (
         "4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one "
         "transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or "
-        "registrations' are consumer effects: 4.6b (confirmations, registrations) and 4.11a (coins) must each "
-        "re-prove them."
+        "registrations' are consumer effects: 4.11a re-proved the coins for the TOPUP flow (AT-TOP-04, race "
+        "R1) and 4.6b1a re-proves them for registration orders (one PAID, one reward per registration)."
     ),
     "FR-PAY-11": (
         "4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at "
         "infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, "
-        "proven per slice by the payable contract suite (4.6b for registration orders, 4.11a, 4.13)."
+        "proven per slice by the payable contract suite: re-proved for TOPUP by 4.11a (C-1 to C-7, race R2) and "
+        "for registration orders by 4.6b1a; still to come for accommodation (4.13)."
+    ),
+    "FR-TOP-5": (
+        "4.11a adoption M-5 (OD-01): ACTIVE is required to start a top-up and the TOPUP flow runs end to end "
+        "with the signed fake gateway, but the live-gateway clause is FR-PAY-4's, which stays Partial until a "
+        "real gateway is chosen."
+    ),
+    "FR-TOP-22": (
+        "4.11a plan section 1 (TD-24): the API terms (four statements, the expiry date) and the confirmation "
+        "email are proven; 'the top-up screen must state' is Team A's screen (Phase 5)."
     ),
     "FR-LDG-17": (
         "4.4b review M-3: a Coin Manager's reversal is held for an Admin and a direct reversal is refused "
@@ -687,7 +692,12 @@ HELD_PARTIAL: dict[str, str] = {
     ),
     "FR-REG-4": (
         "4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per "
-        "event), but the per-record team association, the Base Coin award and the QR come with 4.6b and 4.6c."
+        "event) and 4.6b1a adds the Base Coin award and the QR, but the per-record team association comes "
+        "with 4.6c."
+    ),
+    "FR-REG-6b": (
+        "4.6b plan section 1 (TD-24): AT-REG-03b and AT-REG-21 pass for solo registrations, but step 4's "
+        "'PENDING_TEAM_CONFIRMATION where invitations remain' needs teams (slice 4.6c)."
     ),
     "FR-LDG-9": (
         "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "
@@ -729,10 +739,7 @@ HELD_PARTIAL: dict[str, str] = {
         "4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but "
         "'returning the stock to inventory' is FR-RDM-14, slice 4.12."
     ),
-    "FR-ACM-9": (
-        "4.13a plan section 1: gender stays out of every participant response, email, audit row and log line and "
-        "appears only to an Admin; the warden-export half is slice 4.13b."
-    ),
+    # 4.13b: FR-ACM-9 is released from HELD_PARTIAL: the warden-export half is built and tested (WX-16, WX-17).
     "FR-ACM-12": (
         "4.13a plan section 1: the API returns the computed charge and the verbatim notices before payment; the "
         "form that shows them is the participant website's (Team A)."
@@ -760,10 +767,8 @@ HELD_PARTIAL_ATS: dict[str, str] = {
         "AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; "
         "the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8."
     ),
-    "AT-PAY-09": (
-        "4.4a review M-7: the engine's atomic posting is proven at the engine, but the AT's 'failure during a "
-        "business event' needs a real event, which exists from slice 4.6b; held until a consumer re-proves it."
-    ),
+    # Deliberate change (4.6b1a): AT-PAY-09 leaves the hold; the registration confirmation is a real business
+    # event (tests/registrations/test_confirmation.py).
     "AT-TOP-11b": (
         "4.4a review M-7: the null expiry and the spendable result are proven at the API; the portal warning "
         "the AT also expects is proven by Vitest, which srs_trace does not read."
@@ -791,6 +796,10 @@ HELD_PARTIAL_ATS: dict[str, str] = {
     "AT-ACM-08": (
         "4.13a plan section 1: the payment is its own flow with its own records; the per-flow reconciliation "
         "report the AT also expects is slice 4.14b's."
+    ),
+    "AT-TOP-12": (
+        "4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the "
+        "top-up screen the AT also inspects is Team A's (Phase 5)."
     ),
 }
 

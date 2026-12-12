@@ -36,7 +36,8 @@ describe('navigation', () => {
 
 describe('section landing page and sub-navigation', () => {
   it('lists the sub-pages, with one Accommodation item in the main navigation', async () => {
-    await open('/accommodation', {}, 'Accommodation')
+    // Slice 4.13b (integration): the landing page carries the warden export panel, which reads the last exports.
+    await open('/accommodation', { 'GET /api/admin/audit?action=accommodation.warden_exported&page=1&page_size=10': { json: { ok: true, count: 0, next: null, previous: null, results: [] } } }, 'Accommodation')
     const main = screen.getByRole('navigation', { name: 'Main' })
     expect(within(main).getAllByRole('link', { name: /Accommodation|Hostel requests/ }).map((a) => a.textContent)).toEqual(['Accommodation'])
     const sub = screen.getByRole('navigation', { name: 'Accommodation sections' })

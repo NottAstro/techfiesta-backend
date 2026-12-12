@@ -60,3 +60,19 @@ def recount(event_id: int) -> int:
         )
         row = cursor.fetchone()
     return row[0] if row else 0
+
+
+def convert(*, event_id: int, instant: datetime) -> None:
+    """A reservation became a place (4.6b CF-7): `places_taken + 1` and `places_reserved = count(live ACTIVE)`
+    in one UPDATE, under the event's lock (G8). The converted reservation was written CONVERTED first, so the
+    recount no longer includes it and `taken + reserved` never grows (the capacity CHECK cannot fail). Like
+    `recount`, it bumps neither `version` nor `updated_at` (R-d). This module is the only writer of both
+    counters (an AST guard enforces it)."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE events_registerableevent SET places_taken = places_taken + 1, places_reserved = ("
+            "SELECT count(*) FROM registrations_capacityreservation "
+            "WHERE event_id = %s AND state = 'ACTIVE' AND expires_at > %s) "
+            "WHERE id = %s",
+            [event_id, instant, event_id],
+        )
