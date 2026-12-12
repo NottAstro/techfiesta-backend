@@ -50,8 +50,20 @@ def test_the_payments_core_imports_no_business_app_and_a_business_app_only_the_s
         if rel.startswith("payments/") and "/migrations/" not in rel:
             core_problems += [f"{rel}: {name}" for name in forbidden_imports(source)]
         elif not rel.startswith(
-            ("payments/", "idempotency/", "festival/", "core/", "accounts/", "audit/", "access/")
+            (
+                "payments/",
+                "idempotency/",
+                "festival/",
+                "core/",
+                "accounts/",
+                "audit/",
+                "access/",
+                "reconciliation/",
+            )
         ):
+            # `reconciliation/` (4.14b1, deliberate): the Admin reader of the payments core. It calls
+            # `payments.reconcile` unchanged and reads the payment tables; it is no payable and no consumer of
+            # the seam. Nothing in `payments/` imports it (the core check above still covers `payments/`).
             # a business app (registrations, later): only the two seam modules, and only from its own code
             if "/migrations/" in rel or rel.startswith("ledger/"):
                 continue
