@@ -6,6 +6,7 @@ test probes the database, not a service."""
 from __future__ import annotations
 
 import ast
+import os
 import re
 from pathlib import Path
 
@@ -229,3 +230,16 @@ def test_every_trigger_function_pins_its_search_path():
         functions = len(re.findall(r"CREATE (?:OR REPLACE )?FUNCTION", text))
         assert functions >= 1
         assert text.count("SET search_path = pg_catalog, public, pg_temp") >= functions, path.name
+
+
+def test_sidequest_verify_re_hashes_the_stored_files_and_checks_the_links(world, private_media):
+    from apps.sidequest import verify
+
+    attempt, rf, row = imported(world)
+    assert verify.problems() == []
+    path = os.path.join(private_media, rf.stored_file.storage_name)
+    with open(path, "ab") as fh:
+        fh.write(b"x")
+    assert any("does not match its size and hash" in p and rf.ref in p for p in verify.problems())
+    os.remove(path)
+    assert any("cannot be read" in p for p in verify.problems())

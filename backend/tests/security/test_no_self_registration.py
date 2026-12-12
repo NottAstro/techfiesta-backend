@@ -804,6 +804,10 @@ KNOWN_CREATION_CALLS = {
         "ExternalHandle.objects.create",
         "LabCheckIn.objects.create",
     },
+    # Slice 4.8b (deliberate addition, plan B.12, TD-38 pattern): `importing.py` is the one writer of result
+    # files and rows, `files/service.py` the one writer of stored files. No Account is made.
+    "sidequest/importing.py": {"ResultFile.objects.create", "ResultRow.objects.create"},
+    "files/service.py": {"StoredFile.objects.create"},
 }
 
 

@@ -99,6 +99,13 @@ SRS_2_4 = {
     Capability.APPROVE_SIDEQUEST_LIMITS: {ADMIN},
     Capability.OPERATE_LAB: {ADMIN, SQM, EC, VOL},
     Capability.RECORD_RETROSPECTIVE_ATTEMPT: {ADMIN, SQM},
+    # Deliberate change (4.8b plan B.3, B.12; FR-SQ-28, 29, 33, 35d): a role gate for the result import. A
+    # Volunteer or Coordinator uploads only while a live PROCTOR counts (a Coordinator also with an
+    # assignment) and an Event Coordinator reads files only with SIDEQUEST_REVIEW or an assignment: both
+    # are judged in the service. 41 -> 44 capabilities.
+    Capability.UPLOAD_RESULTS: {ADMIN, SQM, EC, VOL},
+    Capability.BIND_RESULT_ROWS: {ADMIN, SQM},
+    Capability.VIEW_RESULT_FILES: {ADMIN, SQM, EC},
 }
 
 

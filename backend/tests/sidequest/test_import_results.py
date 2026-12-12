@@ -539,3 +539,78 @@ def test_a_session_closed_during_the_import_window_still_takes_the_file(world):
     )
     r = upload(manager(world), world.session.ref, xb.result_file([row_for(world, attempt, p)]))
     assert r.status_code == 201 and r.json()["rows"][0]["outcome"] == "APPLIED"
+
+
+def test_l8_the_import_takes_its_locks_in_the_one_fixed_order(world, monkeypatch):
+    """Plan B.3, SQ-12, IC-4: the file is G0 day, G1 accounts, G12 session; each matched row is G0 day, G1 the
+    operator with the participant, G12 counter, session, participant limit, then the attempt row."""
+    from apps.sidequest import importing
+    from apps.sidequest import locks as sq_locks
+
+    seen: list[str] = []
+
+    def spy(owner, name, label):
+        original = getattr(owner, name)
+
+        def wrapper(*args, **kwargs):
+            seen.append(label)
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(owner, name, wrapper)
+
+    spy(sq_locks, "day_lock", "G0 day")
+    spy(importing, "lock_actor", "G1 accounts")
+    for name in ("lock_counter", "lock_session", "lock_participant_limit"):
+        spy(sq_locks, name, f"G12 {name[5:]}")
+    original_rows = importing.event_locks.lock_rows
+
+    def lock_rows(model, keys, mode, **kw):
+        if model is Attempt:
+            seen.append("G12 attempt")
+        return original_rows(model, keys, mode, **kw)
+
+    monkeypatch.setattr(importing.event_locks, "lock_rows", lock_rows)
+    p = world.registered()
+    attempt = attempt_for(world, p, finish=True)
+    seen.clear()
+    r = upload(manager(world), world.session.ref, xb.result_file([row_for(world, attempt, p)]))
+    assert r.status_code == 201
+    assert seen == [
+        "G0 day", "G1 accounts", "G12 session",  # the file
+        "G0 day", "G1 accounts", "G12 counter", "G12 session", "G12 participant_limit", "G12 attempt",  # the row
+    ]  # fmt: skip
+
+
+def test_a_flagged_attempt_keeps_its_state_and_has_its_result_stored(world):
+    """FR-RBAC-12: the flag governs. 4.8c raises flags; until then the routing is proved on the decision."""
+    import datetime
+
+    from apps.sidequest import parsing, routing
+    from apps.sidequest.models import Attempt as A
+
+    p = world.registered()
+    attempt = A.objects.get(pk=attempt_for(world, p, finish=True).pk)
+    attempt.state = "FLAGGED"  # in memory only: the attempt guard allows no such edge yet
+    parsed = parsing.parse(
+        dict(zip(["handle", "unique_user_id", "name", "event", "day", "attempt_number", "tier", "accuracy", "time_taken"],
+                 [attempt.external_handle, p.unique_user_id, "n", world.event.ref, 1, 1, "EASY", 90, 60], strict=True)),
+        festival_start=datetime.date(2027, 2, 1),
+    )  # fmt: skip
+    decision = routing.decide(
+        attempt=attempt, tier=attempt.tier, session=world.session, event_refs=frozenset({world.event.ref.upper()}),
+        parsed=parsed, terminal_code=attempt.terminal_assigned.code, identity_ok=True, limit_exceeded=False,
+        now=attempt.completed_at, window_minutes=10, completed_at=attempt.completed_at,
+    )  # fmt: skip
+    assert (
+        decision.new_state is None and decision.outcome == "REVIEW_REQUIRED"
+    )  # never SUBMITTED over FLAGGED
+    assert decision.check_failed == "FLAGGED_ATTEMPT"
+
+
+def test_the_database_allows_no_flagged_edge_in_4_8b(world):
+    from django.db import DatabaseError, connection, transaction
+
+    p = world.registered()
+    attempt = attempt_for(world, p, finish=True)
+    with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute("UPDATE sidequest_attempt SET state = 'FLAGGED' WHERE id = %s", [attempt.pk])

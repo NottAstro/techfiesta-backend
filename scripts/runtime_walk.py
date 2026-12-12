@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import http.cookiejar
+import io
 import json
 import re
 import secrets
@@ -27,6 +28,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 import zlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -127,6 +129,48 @@ def upload_file(
     request.add_header("Accept", "application/json")
     request.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
     request.add_header("X-CSRFToken", client.cookie("csrftoken") or "")
+    try:
+        with client.opener.open(request, timeout=30) as response:
+            return response.status, _json(response.read())
+    except urllib.error.HTTPError as error:
+        return error.code, _json(error.read())
+
+
+def xlsx_bytes(rows: list[list[str]], *, extra: dict[str, bytes] | None = None) -> bytes:
+    """A minimal clean `.xlsx` built with the standard library (4.8b walk): inline strings only."""
+    ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+    def cell(column: int, row: int, text: str) -> str:
+        return f'<c r="{chr(64 + column)}{row}" t="inlineStr"><is><t>{text}</t></is></c>'
+
+    sheet = "".join(f'<row r="{n}">' + "".join(cell(c, n, v) for c, v in enumerate(r, 1)) + "</row>" for n, r in enumerate(rows, 1))
+    parts = {
+        "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>',
+        "xl/workbook.xml": f'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="{ns}" xmlns:r="{rel}"><sheets><sheet name="R" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": f'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{pkg}"><Relationship Id="rId1" Type="{rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        "xl/worksheets/sheet1.xml": f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="{ns}"><sheetData>{sheet}</sheetData></worksheet>',
+    }
+    parts.update(extra or {})
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in parts.items():
+            archive.writestr(name, data)
+    return out.getvalue()
+
+
+def post_multipart(client: Client, path: str, fields: dict[str, str], content: bytes, headers: dict[str, str]) -> tuple[int, dict]:
+    """POST a multipart form (text fields and one `file`) through the client's cookie jar and CSRF token."""
+    boundary = "----walk" + secrets.token_hex(8)
+    parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{n}"\r\n\r\n{v}\r\n'.encode() for n, v in fields.items()]
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="walk.xlsx"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode() + content + b"\r\n")
+    request = urllib.request.Request(f"{client.base}/api{path}", data=b"".join(parts) + f"--{boundary}--\r\n".encode(), method="POST")
+    request.add_header("Accept", "application/json")
+    request.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
+    request.add_header("X-CSRFToken", client.cookie("csrftoken") or "")
+    for name, value in headers.items():
+        request.add_header(name, value)
     try:
         with client.opener.open(request, timeout=30) as response:
             return response.status, _json(response.read())
@@ -1507,6 +1551,40 @@ def main() -> int:
         expect(f"W-a6: a participant on {method} {path}: 403", coin_user.call(method, path, {} if method == "POST" else None), 403, "FORBIDDEN")
     status, sq_settings = admin.call("GET", "/admin/sidequest/settings")
     check("the configuration version moved with every catalogue write", status == 200 and sq_settings.get("settings", {}).get("config_version", 0) >= 8, status, sq_settings, ">= 8")
+    run_django("from django.core.management import call_command; call_command('sidequest_verify')")
+
+    # Slice 4.8b (SideQuest result import; plan B.7). W-b1 to W-b4 (two rows match and bind) need an attempt, so
+    # they wait with W-a7 for a real CONFIRMED SideQuest registration; what needs no attempt runs here.
+    print("== SideQuest result import (4.8b)")
+    sq_ref = sq_session.get("ref")
+    header = ["External Handle", "Unique User ID", "Participant Name", "Event ID", "Festival Day", "Attempt Number", "Difficulty Level", "Time Taken"]
+    no_accuracy = xlsx_bytes([header, ["walk_handle", "TF26-ABCDEFGH", "Fake", "EV", "1", "1", "EASY", "61"]])
+    expect("W-b5: a participant's upload is refused before the body is read: 403", post_multipart(coin_user, "/staff/sidequest/results/import", {"session": sq_ref}, no_accuracy, {"Idempotency-Key": "walk-b5-" + run}), 403, "FORBIDDEN")
+    expect("an Event Coordinator without PROCTOR or an assignment: 403", post_multipart(sq_coordinator, "/staff/sidequest/results/import", {"session": sq_ref}, no_accuracy, {"Idempotency-Key": "walk-b5c-" + run}), 403, "FORBIDDEN")
+    macro = xlsx_bytes([header], extra={"xl/vbaProject.bin": b"\x00\x01"})
+    refused = post_multipart(sq_volunteer, "/staff/sidequest/results/import", {"session": sq_ref}, macro, {"Idempotency-Key": "walk-b6-" + run})
+    check("W-b6: a macro workbook from the session Proctor is refused: 400 FILE_TYPE_REFUSED", refused[0] == 400 and refused[1].get("reason") == "FILE_TYPE_REFUSED", refused[0], refused[1], "400 FILE_TYPE_REFUSED")
+    status, listed = admin.call("GET", "/staff/sidequest/results")
+    check("  a refused file is not kept: no result file exists", status == 200 and listed.get("results") == [], status, listed, "no files")
+    missing = post_multipart(sq_volunteer, "/staff/sidequest/results/import", {"session": sq_ref}, no_accuracy, {"Idempotency-Key": "walk-b7-" + run})
+    check("a clean workbook missing the Accuracy column is refused naming it: 400 MISSING_COLUMNS", missing[0] == 400 and missing[1].get("details", {}).get("columns") == ["Accuracy"], missing[0], missing[1], "400 MISSING_COLUMNS [Accuracy]")
+    status, listed = admin.call("GET", "/staff/sidequest/results")
+    kept = listed.get("results", [])
+    check("  it is kept as a file record (SB-5)", status == 200 and len(kept) == 1, status, listed, "one file")
+    again = post_multipart(sq_volunteer, "/staff/sidequest/results/import", {"session": sq_ref}, no_accuracy, {"Idempotency-Key": "walk-b7b-" + run})
+    status, listed = admin.call("GET", "/staff/sidequest/results")
+    check("W-b2: the same bytes again store nothing new", again[0] == 400 and len(listed.get("results", [])) == 1, again[0], again[1], "400, still one file")
+    if kept:
+        got, body, response_headers = admin.call_bytes("GET", f"/staff/sidequest/results/{kept[0].get('ref')}/download")
+        check(
+            "W-b7: the download is the raw file as an attachment (nosniff, sandbox, no-store)",
+            got == 200 and body == no_accuracy and response_headers.get("content-disposition", "").startswith("attachment") and response_headers.get("x-content-type-options") == "nosniff" and "sandbox" in response_headers.get("content-security-policy", "") and "no-store" in response_headers.get("cache-control", ""),
+            got,
+            {},
+            "200, bytes unchanged, attachment headers",
+        )
+    expect("the Proctor may not read stored files: 403", sq_volunteer.call("GET", "/staff/sidequest/results"), 403, "FORBIDDEN")
+    expect("a participant may not read stored files: 403", coin_user.call("GET", "/staff/sidequest/results"), 403, "FORBIDDEN")
     run_django("from django.core.management import call_command; call_command('sidequest_verify')")
 
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")

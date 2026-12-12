@@ -573,15 +573,24 @@ def _apply_row(
     )
 
 
-def _lock_for_row(actor_id: int, session: LabSession, *, also: list[int]):
-    """G0, G1, G9 and G12 up to the session, then the authority re-check. Returns (me, session, counter, now,
-    context)."""
+def _lock_for_row(
+    actor_id: int, session: LabSession, *, participant_id: int | None = None, attempt_id: int | None = None
+):
+    """G0, G1, G9, then G12 in the fixed order (counter, session, participant limit, attempt), the instant
+    read AFTER every lock, then the authority re-check. A row that names no attempt takes only the session.
+    Returns (me, session, counter or None, now, context, window)."""
     event = session.activity.event
     sq_locks.day_lock(session.day_id, shared=True)  # G0
-    me = lock_actor(actor_id, roles=scope.OPERATOR_ROLES, also=also)  # G1
+    me = lock_actor(
+        actor_id, roles=scope.OPERATOR_ROLES, also=[] if participant_id is None else [participant_id]
+    )  # G1
     assigned = me.role == Role.EVENT_COORDINATOR and is_assigned_under_share_lock(me.pk, event.pk)  # G9
-    counter = sq_locks.lock_counter(sq_locks.SHARE)  # G12
+    counter = sq_locks.lock_counter(sq_locks.SHARE) if participant_id is not None else None  # G12
     locked = sq_locks.lock_session(session.pk, sq_locks.SHARE)
+    if participant_id is not None:
+        sq_locks.lock_participant_limit(participant_id)
+    if attempt_id is not None:
+        event_locks.lock_rows(Attempt, [attempt_id], sq_locks.NO_KEY_UPDATE)
     now = clock.instant()  # after every lock
     window = SideQuestSettings.objects.get(pk=1).result_upload_window_minutes
     context = scope.require_uploader(
@@ -592,7 +601,7 @@ def _lock_for_row(actor_id: int, session: LabSession, *, also: list[int]):
 
 def _finish_without_attempt(result_file_id, session, raw, parsed, outcome, check, message, actor_id) -> None:
     with transaction.atomic():
-        _lock_for_row(actor_id, session, also=[])
+        _lock_for_row(actor_id, session)
         _insert_row(result_file_id, raw, parsed, outcome, check, message, None)
 
 
@@ -603,10 +612,8 @@ def _finish_matched(
     event = session.activity.event
     with transaction.atomic():
         me, session, _counter, now, context, window = _lock_for_row(
-            actor_id, session, also=[pick.participant_id]
+            actor_id, session, participant_id=pick.participant_id, attempt_id=pick.attempt_id
         )
-        sq_locks.lock_participant_limit(pick.participant_id)  # G12, before the attempt
-        event_locks.lock_rows(Attempt, [pick.attempt_id], sq_locks.NO_KEY_UPDATE)
         attempt = Attempt.objects.select_related("tier", "terminal_assigned", "activity").get(
             pk=pick.attempt_id
         )

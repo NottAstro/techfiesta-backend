@@ -48,6 +48,9 @@ LAB_DESK_ROUTES = frozenset(
         "staff-sidequest-checkin",
         "staff-sidequest-attempts",
         "staff-sidequest-attempt-finish",
+        # 4.8b (UPLOAD_RESULTS admits a Volunteer at the role gate; plan B.3): 403 until a live PROCTOR counts
+        # for the session. The file list, report, download, unmatched queue and bind stay 403 for a Volunteer.
+        "staff-sidequest-results-import",
     }
 )
 VOLUNTEER_REACHABLE = PUBLIC_VIEWS | SHARED_BY_EVERY_SIGNED_IN_ROLE | VOLUNTEER_CHECKIN_DESK | LAB_DESK_ROUTES
