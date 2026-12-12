@@ -16,6 +16,7 @@ from django.utils import timezone
 
 from apps.accounts.models import Account, AccountState, Role, SecurityState
 from apps.events.models import EventStaffAssignment, StaffKind
+from apps.registrations import qr
 from apps.registrations.models import (
     CapacityReservation,
     OrderLineItem,
@@ -210,6 +211,8 @@ def _shared_order(world):
         registration = Registration.objects.create(
             ref=refs_new_registration(), event=event, participant=ada, order=order,
             capacity_reservation=reservation, state="CONFIRMED", is_paid=True, paid_at=now,
+            # Deliberate change (4.6b1a, M-3; merge fix): a CONFIRMED row carries confirmed_at, coins and a QR token.
+            confirmed_at=now, base_coins_awarded=0, qr_token=qr.new_token(),
             event_config_version=event.config_version,
         )  # fmt: skip
         OrderLineItem.objects.create(
