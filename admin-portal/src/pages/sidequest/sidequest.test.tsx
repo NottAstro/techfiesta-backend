@@ -99,6 +99,20 @@ describe('lab desk', () => {
     await waitFor(() => expect(screen.getByText(/is finished on LAB-A-01/)).toBeInTheDocument())
   })
 
+  it('M-1: a participant refused as not active does not sign the operator out', async () => {
+    const refusal = {
+      status: 409,
+      json: { ...envelope('ELIGIBILITY_FAILED', "This participant's account cannot take part now."), reason: 'ACCOUNT_NOT_ACTIVE' },
+    }
+    const { user } = await openAt('/sidequest/desk', 'VOLUNTEER', routes({ 'POST /api/staff/sidequest/lookup': refusal }), 'Lab desk')
+    await user.selectOptions(await screen.findByLabelText('Lab session'), SESSION.ref)
+    await user.type(screen.getByLabelText('SAP ID or Unique User ID'), '70000001')
+    await user.click(screen.getByRole('button', { name: 'Look up' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent("This participant's account cannot take part now.")
+    expect(screen.getByRole('heading', { level: 1, name: 'Lab desk' })).toBeInTheDocument()
+    expect(screen.getByLabelText('SAP ID or Unique User ID')).toBeInTheDocument() // still signed in, still on the desk
+  })
+
   it('blocks Start when the limit is reached and says which limit', async () => {
     const reached: Card = { ...CARD, attempts: { used_today: 1, remaining: 0, limit_reached: true, limit: 'DAY', override_extra: 0 } }
     const { user } = await openAt(
@@ -117,14 +131,21 @@ describe('lab desk', () => {
 describe('setup, approvals and retrospective entry', () => {
   it('shows the Setup tabs and keeps reward fields to an Admin (SQB-3)', async () => {
     const routes = {
+      'GET /api/admin/sidequest/settings': ok({
+        settings: { default_daily_limit: 1, festival_total_cap: null, result_upload_window_minutes: 10, lookup_limit_per_window: 60, lookup_window_minutes: 10, result_file_max_bytes: 1, result_file_max_rows: 1, evidence_max_bytes: 1, version: 1, config_version: 3 },
+      }),
       'GET /api/admin/sidequest/activities': ok({ results: [] }),
       'GET /api/admin/sidequest/tiers': ok({ results: [] }),
       'GET /api/admin/events?page=1&page_size=100': ok({ count: 0, next: null, previous: null, results: [] }),
     }
     await openAt('/sidequest/setup', 'SIDEQUEST_MANAGER', routes, 'SideQuest setup')
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Activities and tiers', 'Terminals', 'Days and windows', 'Limits', 'Sessions', 'Handles', 'Settings'])
     expect(await screen.findByText(/set by an Admin. A new tier starts at 0/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Reward coins')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Activities and tiers', 'Terminals', 'Days and windows', 'Limits', 'Sessions', 'Handles', 'Settings'])
+    // H-1, M-3: the limits are the Admin's, so a Manager gets no Save button on the settings.
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Settings' }))
+    expect(await screen.findByLabelText('Default attempts per participant per day')).toHaveAttribute('readonly')
+    expect(screen.queryByRole('button', { name: 'Save settings' })).not.toBeInTheDocument()
   })
 
   it('shows the reward field to an Admin', async () => {

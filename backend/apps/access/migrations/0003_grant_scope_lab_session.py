@@ -35,7 +35,7 @@ DO $$
 BEGIN
   LOCK TABLE access_permissiongrant IN SHARE MODE;
   IF EXISTS (SELECT 1 FROM access_permissiongrant WHERE scope_lab_session_id IS NOT NULL) THEN
-    RAISE EXCEPTION 'access.0003 cannot be reversed while session-scoped grants exist: dropping scope_lab_session_id would make them platform-wide. Revoke them first.';
+    RAISE EXCEPTION 'access.0003 cannot be reversed while any grant, live or revoked, is limited to a lab session: removing the column would make it platform-wide and erase which session a past grant covered.';
   END IF;
 END $$;
 """

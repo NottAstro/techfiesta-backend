@@ -1,11 +1,12 @@
 """Who may take part, and the FR-SQ-14 card (plan A.3, A.9 SQ-8).
 
 Eligibility (FR-SQ-2, 16): a `CONFIRMED` (or `CHECKED_IN`) registration for the activity's SideQuest
-event, and
-an `ACTIVE` account with no security restriction. The registration is judged FIRST, so an identifier that
-names
-no registration, a staff account or an unregistered or suspended participant all answer the same
-`NOT_REGISTERED` with no name or identifier: the lab desk cannot be used to turn SAP IDs into names (SQ-8).
+event, and an `ACTIVE` account with no security restriction. The registration is judged FIRST, so an
+identifier that names no participant, a staff account, or a participant with no confirmed registration
+(suspended or not) all answer the same `NOT_REGISTERED`, with no name or identifier: the lab desk cannot
+be used to turn SAP IDs into names (SQ-8). A registered participant who is suspended or restricted is
+refused `ELIGIBILITY_FAILED` with `reason` `ACCOUNT_NOT_ACTIVE` (never the `ACCOUNT_NOT_ACTIVE` code: the
+portal signs the CALLER out on that code).
 """
 
 from __future__ import annotations
@@ -50,6 +51,12 @@ def registration_for(event_id: int, participant_id: int) -> Registration | None:
         .order_by("-id")
         .first()
     )
+
+
+def locked_registration(registration_id: int) -> Registration | None:
+    """The registration a check-in names, re-read after the caller locked its row: None unless it is still
+    `CONFIRMED` or `CHECKED_IN` (a cancellation committed before the lock is seen here)."""
+    return Registration.objects.filter(pk=registration_id, state__in=CONFIRMED_STATES).first()
 
 
 def judge(participant: Account | None, registration: Registration | None) -> None:

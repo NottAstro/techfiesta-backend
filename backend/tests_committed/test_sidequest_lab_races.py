@@ -363,3 +363,33 @@ def test_r_a10_participant_suspended_during_a_start(monkeypatch, observer, world
     )
     assert results["first"][0] == "ok"
     assert results["second"][:2] == ("refused", 409)  # ACCOUNT_NOT_ACTIVE; no deadlock
+
+
+def test_l1_two_check_ins_of_one_participant_both_succeed_with_one_row(monkeypatch, observer, world):
+    """The participant limit lock (FOR UPDATE) serialises the check-ins: no unique-key 500."""
+    from apps.sidequest.models import LabCheckIn
+
+    pid, uid = person(world)
+    pause = Pause()
+    original = locks.lock_participant_limit
+
+    def wrapped(*a, **k):
+        original(*a, **k)
+        pause.stop()
+
+    monkeypatch.setattr(locks, "lock_participant_limit", wrapped)
+
+    def check():
+        return lab.check_in(
+            operator_id=world.admin.pk,
+            session_ref=world.session.ref,
+            key_type="unique_user_id",
+            key_value=uid,
+            correlation_id=uuid.uuid4(),
+        ).created
+
+    results = _run(
+        pause, check, check, second_waits=lambda: blocked_by(observer, pause.pid), what="the limit lock"
+    )
+    assert (results["first"][1], results["second"][1]) == (True, False)
+    assert LabCheckIn.objects.filter(participant_id=pid).count() == 1

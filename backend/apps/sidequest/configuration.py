@@ -50,7 +50,9 @@ from .models import (
 )
 
 ROLES = scope.CONFIGURE_ROLES
-ADMIN_ONLY_TIER_FIELDS = ("reward_coins", "min_score", "min_speed", "min_accuracy")
+# SQB-3 (rewards, thresholds) and SQB-5 / SRS 2.4 "Configure attempt limits: Admin Y, SQ Mgr A" (a
+# tier's own daily limit is a limit): a SideQuest Manager proposes, an Admin sets.
+ADMIN_ONLY_TIER_FIELDS = ("reward_coins", "min_score", "min_speed", "min_accuracy", "daily_limit")
 SETTINGS_BOUNDS: dict[str, tuple[int, int]] = {
     "default_daily_limit": (0, 100),
     "festival_total_cap": (0, 1000),
@@ -62,8 +64,19 @@ SETTINGS_BOUNDS: dict[str, tuple[int, int]] = {
     "evidence_max_bytes": (1024, 50 * 1024 * 1024),
 }
 SETTINGS_NULLABLE = frozenset({"festival_total_cap"})
-ADMIN_ONLY_SETTINGS = frozenset({"festival_total_cap"})  # it is a limit (SQB-5)
-ADMIN_ONLY_REWARD = "Only an Admin sets reward values and thresholds."
+# The limits (SQB-5), the PROCTOR upload window (ED-C17: modifying Proctor authority is Admin only) and
+# the lookup
+# rate limit (SQ-8) are the Admin's; a SideQuest Manager proposes limits through the approval queue.
+ADMIN_ONLY_SETTINGS = frozenset(
+    {
+        "default_daily_limit",
+        "festival_total_cap",
+        "result_upload_window_minutes",
+        "lookup_limit_per_window",
+        "lookup_window_minutes",
+    }
+)
+ADMIN_ONLY_REWARD = "Only an Admin sets reward values, thresholds and a tier's daily limit."
 STALE = "This record changed since you loaded it. Reload and try again."
 
 
@@ -129,7 +142,9 @@ def update_settings(
     with transaction.atomic():
         me = _begin(actor)
         if ADMIN_ONLY_SETTINGS & changes.keys() and me.role != Role.ADMIN:
-            raise errors.forbidden("Only an Admin changes the festival total cap.")
+            raise errors.forbidden(
+                "Only an Admin changes attempt limits, the upload window and the lookup limit."
+            )
         locks.lock_counter(locks.UPDATE)
         event_locks.lock_rows(SideQuestSettings, [1], locks.UPDATE)
         row = SideQuestSettings.objects.get(pk=1)

@@ -68,8 +68,11 @@ def not_registered() -> ApiError:
 
 
 def not_active() -> ApiError:
+    # ELIGIBILITY_FAILED, not ACCOUNT_NOT_ACTIVE: the portal signs the CALLER out on that code (SRS 15.5
+    # names the
+    # caller's own account), and this is the participant's account.
     return coded(
-        ErrorCode.ACCOUNT_NOT_ACTIVE,
+        ErrorCode.ELIGIBILITY_FAILED,
         "This participant's account cannot take part now.",
         reason="ACCOUNT_NOT_ACTIVE",
     )

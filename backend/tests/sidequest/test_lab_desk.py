@@ -76,14 +76,15 @@ def test_at_sq_04_unregistered_is_refused_without_a_name(world):
 def test_suspended_participant_is_refused_after_the_registration_check(world):
     p = world.registered(state=AccountState.SUSPENDED)
     r = lookup(desk(world), world, p)
-    assert r.status_code == 409 and r.json()["code"] == "ACCOUNT_NOT_ACTIVE"
+    assert r.status_code == 409 and r.json()["code"] == "ELIGIBILITY_FAILED"
+    assert r.json()["reason"] == "ACCOUNT_NOT_ACTIVE"  # M-1: never the code that signs the caller out
     unreg = participant(state=AccountState.SUSPENDED)
     assert lookup(desk(world, world.admin), world, unreg).json()["reason"] == "NOT_REGISTERED"
 
 
 def test_restricted_security_state_is_not_active(world):
     p = world.registered(security=SecurityState.FORCE_PASSWORD_RESET)
-    assert lookup(desk(world), world, p).json()["code"] == "ACCOUNT_NOT_ACTIVE"
+    assert lookup(desk(world), world, p).json()["reason"] == "ACCOUNT_NOT_ACTIVE"
 
 
 @pytest.mark.srs("FR-SQ-17", "FR-RBAC-10")
@@ -443,3 +444,177 @@ def test_retrospective_entry_is_marked_and_review_required(world, at):
     # A Volunteer holding PROCTOR cannot record one.
     world.proctor(session=True)
     assert call(signed_in(world.volunteer), "POST", f"{LAB}/attempts/retrospective", body).status_code == 403
+
+
+def test_m2_a_handle_that_differs_from_the_mapping_is_refused_at_the_desk(world):
+    from apps.sidequest.models import ExternalHandle
+
+    p, q = world.registered(), world.registered()
+    ExternalHandle.objects.create(participant=p, handle="Mapped", set_by=world.admin)
+    ExternalHandle.objects.create(participant=q, handle="theirs", set_by=world.admin)
+    api = desk(world)
+    cp = do_checkin(api, world, p).json()["checkin"]["ref"]
+    r = do_start(api, cp, external_handle="THEIRS")  # another participant's handle, in another case
+    assert r.status_code == 409 and r.json()["reason"] == "HANDLE_MISMATCH"
+    assert do_start(api, cp, external_handle="other").json()["reason"] == "HANDLE_MISMATCH"
+    ok = do_start(api, cp, external_handle="mapped")  # the same handle in another case is the mapping
+    assert ok.status_code == 201 and Attempt.objects.get().external_handle == "Mapped"
+    assert ExternalHandle.objects.get(participant=p).handle == "Mapped"
+
+
+def test_l2_a_claimed_idempotency_key_is_a_409_not_a_500(world, monkeypatch):
+    from apps.idempotency import records
+
+    def clash(**kwargs):
+        raise records.KeyConflict
+
+    monkeypatch.setattr(records, "claim", clash)
+    p = world.registered()
+    api = desk(world)
+    r = do_start(api, do_checkin(api, world, p).json()["checkin"]["ref"], external_handle="h")
+    assert r.status_code == 409 and "idempotency_key" in r.json()["errors"]
+    assert Attempt.objects.count() == 0  # the attempt rolled back with the failed claim
+
+
+def test_l3_the_day_is_re_derived_after_the_locks(world, at, monkeypatch):
+    from apps.sidequest import clock
+    from tests.sidequest.world import ist
+
+    p = world.registered()
+    api = desk(world)
+    cin = do_checkin(api, world, p).json()["checkin"]["ref"]
+    moments = iter([ist(1, 23, 59), ist(2, 0, 1)])  # the pre-read, then the instant after the locks
+    monkeypatch.setattr(clock, "instant", lambda: next(moments, ist(2, 0, 1)))
+    r = do_start(api, cin, external_handle="h")
+    assert r.status_code == 409 and r.json()["reason"] == "DAY_CHANGED"
+    assert Attempt.objects.count() == 0
+
+
+def test_l4_a_tier_deactivated_after_the_pre_read_is_refused_under_the_locks(world, monkeypatch):
+    from apps.sidequest import locks
+    from apps.sidequest.models import DifficultyTier
+
+    p = world.registered()
+    api = desk(world)
+    cin = do_checkin(api, world, p).json()["checkin"]["ref"]
+    original = locks.lock_counter
+
+    def deactivate_then_lock(mode):
+        DifficultyTier.objects.filter(code="EASY").update(active=False)  # as a committed configuration change
+        return original(mode)
+
+    monkeypatch.setattr(locks, "lock_counter", deactivate_then_lock)
+    r = do_start(api, cin, external_handle="h")
+    assert r.status_code == 400 and "tier" in r.json()["errors"]
+    assert Attempt.objects.count() == 0
+
+
+def test_l6_a_registration_cancelled_after_the_check_in_refuses_the_start(world):
+    from apps.registrations.models import Registration
+
+    p = world.registered()
+    api = desk(world)
+    cin = do_checkin(api, world, p).json()["checkin"]["ref"]
+    Registration.objects.filter(participant=p).update(state="CANCELLED")
+    r = do_start(api, cin, external_handle="h")
+    assert r.status_code == 409 and r.json()["reason"] == "NOT_REGISTERED"
+
+
+def test_l7_a_retrospective_session_must_be_of_the_attempts_day_and_the_tier_active(world):
+    import uuid
+
+    from apps.sidequest import configuration
+    from tests.sidequest.world import ist
+
+    p = world.registered()
+    api = signed_in(world.sqm)
+    day2, _ = configuration.open_session(
+        actor=world.sqm,
+        activity_id=world.activity.pk,
+        day_number=2,
+        label="Day 2",
+        correlation_id=uuid.uuid4(),
+    )
+    body = {
+        "unique_user_id": p.unique_user_id,
+        "tier_id": world.tiers["EASY"].pk,
+        "terminal": "LAB-A-01",
+        "external_handle": "paper",
+        "started_at": ist(1, 9, 30).isoformat(),
+        "completed_at": ist(1, 9, 45).isoformat(),
+        "reason": "Paper record",
+        "session": day2.ref,
+    }
+    assert call(api, "POST", f"{LAB}/attempts/retrospective", body).status_code == 400
+    DifficultyTier = type(world.tiers["EASY"])
+    DifficultyTier.objects.filter(pk=world.tiers["EASY"].pk).update(active=False)
+    assert (
+        call(api, "POST", f"{LAB}/attempts/retrospective", {**body, "session": world.session.ref}).status_code
+        == 400
+    )
+
+
+def test_l8_the_start_takes_its_locks_in_the_one_fixed_order(world, monkeypatch):
+    """SQ-L / SQ-12: G0 day, G1 actor with the participant, G8g gate, then the G12 rows (counter, session,
+    registration, participant limit, terminal). Mutation caught: any reordering."""
+    from apps.events import blockers
+    from apps.sidequest import lab
+    from apps.sidequest import locks as sq_locks
+
+    seen: list[str] = []
+
+    def spy(owner, name, label):
+        original = getattr(owner, name)
+
+        def wrapper(*args, **kwargs):
+            seen.append(label)
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(owner, name, wrapper)
+
+    spy(sq_locks, "day_lock", "G0 day")
+    spy(lab, "lock_actor", "G1 accounts")
+    spy(blockers, "lock_gate_for_creation", "G8g gate")
+    for name in (
+        "lock_counter",
+        "lock_session",
+        "lock_registration",
+        "lock_participant_limit",
+        "lock_terminal",
+    ):
+        spy(sq_locks, name, f"G12 {name[5:]}")
+    p = world.registered()
+    api = desk(world)
+    cin = do_checkin(api, world, p).json()["checkin"]["ref"]
+    seen.clear()
+    assert do_start(api, cin, external_handle="h").status_code == 201
+    assert seen == [
+        "G0 day",
+        "G1 accounts",
+        "G8g gate",
+        "G12 counter",
+        "G12 session",
+        "G12 registration",
+        "G12 participant_limit",
+        "G12 terminal",
+    ]
+
+
+def test_l8_a_volunteer_cannot_open_a_session_and_a_coordinator_is_refused_the_desk(world):
+    vol = signed_in(world.volunteer)
+    world.proctor(session=True)
+    r = call(
+        vol, "POST", f"{LAB}/sessions", {"activity_id": world.activity.pk, "day_number": 1, "label": "x"}
+    )
+    assert r.status_code == 403  # a Proctor operates the lab; opening a session is configuration
+    assert call(vol, "POST", f"{LAB}/sessions/{world.session.ref}/close").status_code == 403
+    coord = signed_in(world.coordinator)
+    for method, url, body in (
+        ("POST", f"{LAB}/lookup", {"session": world.session.ref, "sap_id": "12345678"}),
+        ("POST", f"{LAB}/checkin", {"session": world.session.ref, "sap_id": "12345678"}),
+        ("POST", f"{LAB}/sessions", {"activity_id": 1, "day_number": 1, "label": "x"}),
+        ("POST", f"{LAB}/attempts/retrospective", {}),
+        ("GET", f"{LAB}/sessions/{world.session.ref}/board", None),
+    ):
+        assert call(coord, method, url, body).status_code == 403, url
+    assert call(coord, "GET", f"{LAB}/sessions").json()["results"] == []

@@ -372,15 +372,17 @@ function SettingsForm({ s, admin, onSaved }: { s: sq.SideQuestSettings; admin: b
   const [upload, setUpload] = useState(String(s.result_upload_window_minutes))
   const [lookups, setLookups] = useState(String(s.lookup_limit_per_window))
   const act = useAction()
+  // The limits, the upload window and the lookup limit are the Admin's (SQB-5, ED-C17, SQ-8): a SideQuest Manager
+  // sees them and proposes a limit on the Limits tab.
   return (
-    <form aria-label="SideQuest settings" onSubmit={(e: FormEvent) => { e.preventDefault(); void act.run(async () => { const body: Record<string, unknown> = { version: s.version, default_daily_limit: whole(daily), result_upload_window_minutes: whole(upload), lookup_limit_per_window: whole(lookups) }; if (admin) body.festival_total_cap = nullableWhole(cap); await sq.patchSettings(body); onSaved() }) }}>
-      <Field id="sq-set-daily" label="Default attempts per participant per day" value={daily} onChange={setDaily} inputMode="numeric" />
-      <Field id="sq-set-cap" label="Festival total cap (blank for none)" value={cap} onChange={setCap} inputMode="numeric" readOnly={!admin} hint={admin ? undefined : 'Only an Admin changes the festival total.'} />
-      <Field id="sq-set-upload" label="Result upload window after a session closes (minutes)" value={upload} onChange={setUpload} inputMode="numeric" />
-      <Field id="sq-set-lookups" label="Lookups per operator per window" value={lookups} onChange={setLookups} inputMode="numeric" />
-      <p className="hint">Configuration version {s.config_version}.</p>
+    <form aria-label="SideQuest settings" onSubmit={(e: FormEvent) => { e.preventDefault(); void act.run(async () => { await sq.patchSettings({ version: s.version, default_daily_limit: whole(daily), result_upload_window_minutes: whole(upload), lookup_limit_per_window: whole(lookups), festival_total_cap: nullableWhole(cap) }); onSaved() }) }}>
+      <Field id="sq-set-daily" label="Default attempts per participant per day" value={daily} onChange={setDaily} inputMode="numeric" readOnly={!admin} />
+      <Field id="sq-set-cap" label="Festival total cap (blank for none)" value={cap} onChange={setCap} inputMode="numeric" readOnly={!admin} />
+      <Field id="sq-set-upload" label="Result upload window after a session closes (minutes)" value={upload} onChange={setUpload} inputMode="numeric" readOnly={!admin} />
+      <Field id="sq-set-lookups" label="Lookups per operator per window" value={lookups} onChange={setLookups} inputMode="numeric" readOnly={!admin} />
+      <p className="hint">{admin ? `Configuration version ${s.config_version}.` : 'Only an Admin changes these. Propose a limit on the Limits tab.'}</p>
       <FormError message={act.error} />
-      <button type="submit" disabled={act.busy}>Save settings</button>
+      {admin && <button type="submit" disabled={act.busy}>Save settings</button>}
     </form>
   )
 }

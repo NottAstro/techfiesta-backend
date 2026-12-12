@@ -56,15 +56,21 @@ def test_sqb3_a_manager_creates_a_tier_at_reward_zero_but_cannot_set_rewards(wor
     )
     assert call(api, "PATCH", f"{ADMIN}/tiers/{tid}", {"version": v, "reward_coins": 5}).status_code == 403
     assert call(api, "PATCH", f"{ADMIN}/tiers/{tid}", {"version": v, "min_accuracy": 90}).status_code == 403
+    # H-1 (SRS 2.4 "Configure attempt limits": Admin Y, SQ Mgr A): a tier's own daily limit is a limit.
+    assert call(api, "PATCH", f"{ADMIN}/tiers/{tid}", {"version": v, "daily_limit": 2}).status_code == 403
     assert (
         call(
-            api, "PATCH", f"{ADMIN}/tiers/{tid}", {"version": v, "label": "Harder", "daily_limit": 2}
+            api, "POST", f"{ADMIN}/tiers", {"activity_id": act, "code": "X2", "label": "X", "daily_limit": 1}
         ).status_code
-        == 200
+        == 403
     )
+    assert call(api, "PATCH", f"{ADMIN}/tiers/{tid}", {"version": v, "label": "Harder"}).status_code == 200
     admin = admin_api(world)
     r = call(
-        admin, "PATCH", f"{ADMIN}/tiers/{tid}", {"version": v + 1, "reward_coins": 25, "min_accuracy": "90.5"}
+        admin,
+        "PATCH",
+        f"{ADMIN}/tiers/{tid}",
+        {"version": v + 1, "reward_coins": 25, "min_accuracy": "90.5", "daily_limit": 3},
     )
     assert r.status_code == 200 and r.json()["tier"]["reward_coins"] == 25
     assert DifficultyTier.objects.get(pk=tid).min_accuracy is not None  # FR-SQ-51b: configuration only
@@ -154,12 +160,26 @@ def test_at_sq_02_the_admin_changes_the_daily_limit_and_it_takes_effect(world):
     r = call(admin, "PATCH", f"{ADMIN}/settings", {"version": settings["version"], "default_daily_limit": 2})
     assert r.status_code == 200 and r.json()["settings"]["default_daily_limit"] == 2
     assert do_start(desk, cin, terminal="LAB-A-02", external_handle="h").status_code == 201
-    # festival_total_cap is a limit: Admin only (SQB-5); the Manager may change the rest.
+    # H-1, M-3: the limits, the PROCTOR upload window and the lookup limit are the Admin's (SQB-5, ED-C17,
+    # SQ-8); a Manager (and a Coordinator with SIDEQUEST_MANAGE) changes only the file limits.
     sqm = signed_in(world.sqm)
     v = call(sqm, "GET", f"{ADMIN}/settings").json()["settings"]["version"]
-    assert call(sqm, "PATCH", f"{ADMIN}/settings", {"version": v, "festival_total_cap": 3}).status_code == 403
+    for name in (
+        "festival_total_cap",
+        "default_daily_limit",
+        "result_upload_window_minutes",
+        "lookup_limit_per_window",
+        "lookup_window_minutes",
+    ):
+        assert call(sqm, "PATCH", f"{ADMIN}/settings", {"version": v, name: 3}).status_code == 403, name
+    make_grant(world.coordinator, world.admin, "SIDEQUEST_MANAGE")
+    coord = signed_in(world.coordinator)
+    for name in ("default_daily_limit", "result_upload_window_minutes", "lookup_limit_per_window"):
+        assert call(coord, "PATCH", f"{ADMIN}/settings", {"version": v, name: 3}).status_code == 403, name
+    r = call(coord, "PATCH", f"{ADMIN}/tiers/{world.tiers['EASY'].pk}", {"version": 1, "daily_limit": 1})
+    assert r.status_code == 403
     assert (
-        call(sqm, "PATCH", f"{ADMIN}/settings", {"version": v, "lookup_limit_per_window": 100}).status_code
+        call(sqm, "PATCH", f"{ADMIN}/settings", {"version": v, "result_file_max_rows": 400}).status_code
         == 200
     )
 
@@ -355,3 +375,11 @@ def test_a_coin_manager_and_a_participant_are_refused_every_lab_route(world):
         == 403
     )
     assert call(vol, "GET", f"{LAB}/sessions").json()["results"] == []
+
+
+def test_l5_a_coordinator_with_sidequest_manage_is_refused_a_limit_before_the_body_is_read(world):
+    make_grant(world.coordinator, world.admin, "SIDEQUEST_MANAGE")
+    api = signed_in(world.coordinator)
+    for url in (f"{ADMIN}/limits", f"{ADMIN}/overrides"):
+        r = call(api, "POST", url, {"bogus": 1})  # an unknown key would be a 400 if the body were read first
+        assert r.status_code == 403, url

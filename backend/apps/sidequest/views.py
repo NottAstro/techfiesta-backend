@@ -297,6 +297,7 @@ class LimitsView(_Configure):
         return ok({"results": [payloads.rule_payload(r) for r in selectors.rules(state=state or None)]})
 
     def post(self, request):
+        scope.require_limit_proposer(request.user)  # refused before the body is read (SQB-5)
         data = v.body_of(
             request, frozenset({"dimension", "activity_id", "tier_id", "day_number", "limit", "reason"})
         )
@@ -359,6 +360,7 @@ class OverridesView(_Configure):
         )
 
     def post(self, request):
+        scope.require_limit_proposer(request.user)
         data = v.body_of(
             request,
             frozenset({"sap_id", "unique_user_id", "activity_id", "day_number", "extra_attempts", "reason"}),

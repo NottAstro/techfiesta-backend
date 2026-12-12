@@ -46,6 +46,7 @@ from .models import (
     ExternalHandle,
     LabCheckIn,
     LabSession,
+    QuestActivity,
     QuestType,
     Terminal,
     TerminalStatus,
@@ -129,7 +130,11 @@ def check_in(
             registration = eligibility.registration_for(d.event.pk, participant.pk) if participant else None
             eligibility.judge(participant, registration)
             sq_locks.lock_registration(registration.pk, sq_locks.SHARE)  # G12, after the session
-            sq_locks.ensure_limit_row(participant.pk)  # SQ-6: created at the first check-in
+            # SQ-6: created at the first check-in. The row lock also serialises two check-ins of one
+            # participant, so the unique (session, participant) key can never be hit by a race.
+            sq_locks.lock_participant_limit(participant.pk)
+            registration = eligibility.registration_for(d.event.pk, participant.pk)  # judged under the lock
+            eligibility.judge(participant, registration)
             day = clock.festival_day_of(d.now)
             card = eligibility.card(
                 participant,
@@ -206,9 +211,6 @@ def _lock_creator(
     """G0 to G12 in the fixed order. Returns (operator, event state, counter, session, now)."""
     if day is not None:
         sq_locks.day_lock(day, shared=True)  # G0
-    now = clock.instant()
-    if clock.festival_day_of(now) != day:  # the day changed while we waited: retry (IC-4)
-        raise errors.conflict("day", "The festival day changed. Try again.", reason="DAY_CHANGED")
     me = lock_actor(operator_id, roles=scope.OPERATOR_ROLES, also=[participant_id])  # G1
     state = blockers.lock_gate_for_creation(event_id)  # G8g
     counter = sq_locks.lock_counter(sq_locks.SHARE)  # G12 in the order below
@@ -216,6 +218,9 @@ def _lock_creator(
     sq_locks.lock_registration(registration_id, sq_locks.SHARE)
     sq_locks.lock_participant_limit(participant_id)
     terminal = sq_locks.lock_terminal(terminal_id, sq_locks.NO_KEY_UPDATE) if terminal_id else None
+    now = clock.instant()  # read after every lock, so the window and the day are judged at the decision
+    if clock.festival_day_of(now) != day:  # the day changed while we waited: retry (IC-4)
+        raise errors.conflict("day", "The festival day changed. Try again.", reason="DAY_CHANGED")
     return me, state, counter, session, terminal, now
 
 
@@ -238,13 +243,23 @@ def _insert_attempt(**fields) -> Attempt:
 
 def _handle_for(participant_id: int, typed: str | None, operator: Account) -> str:
     """FR-SQ-35a, 35c: the handle typed at the desk, else the participant's mapping (pre-fill). A typed handle
-    with no mapping on file becomes the mapping (ED-16: case-insensitively unique); one that differs from an
-    existing mapping is used for this attempt and leaves the mapping alone (an Admin or Manager changes
-    it)."""
+    with no mapping on file becomes the mapping (ED-16: case-insensitively unique). One that differs from the
+    mapping is refused (`HANDLE_MISMATCH`): only an Admin or a SideQuest Manager changes a mapping
+    (`PUT /handles`), so a desk typing can never take over another participant's handle."""
     mapping = ExternalHandle.objects.select_for_update().filter(participant_id=participant_id).first()
     if typed is None:
         if mapping is None:
             raise errors.invalid("external_handle", "Enter the participant's external platform handle.")
+        return mapping.handle
+    if mapping is not None:
+        if typed.lower() != mapping.handle.lower():
+            raise Refuse(
+                errors.conflict(
+                    "external_handle",
+                    "This is not the handle on file for this participant. A Manager changes it.",
+                    reason="HANDLE_MISMATCH",
+                )
+            )
         return mapping.handle
     if mapping is None:
         try:
@@ -320,6 +335,8 @@ def start_attempt(
             return Started(Attempt.objects.get(ref=body["ref"]), replayed=True, body=body)
         participant = Account.objects.get(pk=participant_id)
         try:
+            if gate_state is None:
+                raise Refuse(_gate_missing())
             if gate_state == EventState.SETTLED:
                 raise Refuse(errors.event_settled())
             if day is None:
@@ -331,8 +348,13 @@ def start_attempt(
             d.require_open()
             if activity.quest_type != QuestType.TYPING:
                 raise Refuse(errors.invalid("tier", "Only a Typing activity is started at the lab."))
-            registration = eligibility.registration_for(event.pk, participant_id)
+            registration = eligibility.locked_registration(checkin.registration_id)  # the row locked above
             eligibility.judge(participant, registration)
+            fresh = QuestActivity.objects.get(
+                pk=activity.pk
+            )  # configuration is stable under the counter lock
+            if not fresh.active or not DifficultyTier.objects.filter(pk=tier_id, active=True).exists():
+                raise Refuse(errors.invalid("tier", "This activity or tier is no longer active."))
             if terminal.status != TerminalStatus.AVAILABLE:
                 raise Refuse(errors.terminal_out_of_service())
             if Attempt.objects.filter(terminal_assigned_id=terminal.pk, state=AttemptState.STARTED).exists():
@@ -388,13 +410,18 @@ def start_attempt(
                     "config_version": counter.version,
                 },
             )
-            record = records.claim(
-                account_id=me.pk,
-                scope=IDEMPOTENCY_SCOPE,
-                key=idempotency_key,
-                request_hash=request_digest,
-                resource_ref=attempt.ref,
-            )
+            try:
+                record = records.claim(
+                    account_id=me.pk,
+                    scope=IDEMPOTENCY_SCOPE,
+                    key=idempotency_key,
+                    request_hash=request_digest,
+                    resource_ref=attempt.ref,
+                )
+            except records.KeyConflict as clash:  # a concurrent request of this operator took the key
+                raise errors.conflict(
+                    "idempotency_key", "This Idempotency-Key is being used by another request."
+                ) from clash
             records.complete(record, status_code=201, response=body)
             result = Started(attempt, body=body)
         except Refuse as refused:
@@ -405,6 +432,10 @@ def start_attempt(
     if refusal is not None:
         raise refusal.error
     return result
+
+
+def _gate_missing():
+    return errors.conflict("event", "The SideQuest event is unavailable.", reason="EVENT_UNAVAILABLE")
 
 
 def _window_open(day: int, now: datetime) -> bool:
@@ -493,18 +524,18 @@ def record_retrospective(
     participant_id = eligibility.participant_id_by_key(*participant_key)
     if participant_id is None:
         raise errors.invalid(participant_key[0], "There is no such participant.")
+    day = clock.festival_day_of(started_at)
+    if day is None:
+        raise errors.invalid("started_at", "This is not a festival day.")
     session_id = None
     if session_ref is not None:
         session_id = (
-            LabSession.objects.filter(ref=session_ref, activity_id=activity.pk)
+            LabSession.objects.filter(ref=session_ref, activity_id=activity.pk, day_id=day)
             .values_list("pk", flat=True)
             .first()
         )
         if session_id is None:
-            raise errors.invalid("session", "There is no such lab session for this activity.")
-    day = clock.festival_day_of(started_at)
-    if day is None:
-        raise errors.invalid("started_at", "This is not a festival day.")
+            raise errors.invalid("session", "There is no such lab session for this activity and day.")
     refusal: Refuse | None = None
     out: Attempt | None = None
     with transaction.atomic():
@@ -528,8 +559,12 @@ def record_retrospective(
                 raise errors.invalid(
                     "completed_at", "The finish must be after the start and not in the future."
                 )
+            if gate_state is None:
+                raise Refuse(_gate_missing())
             if gate_state == EventState.SETTLED:
                 raise Refuse(errors.event_settled())
+            if not tier.active or not QuestActivity.objects.filter(pk=activity.pk, active=True).exists():
+                raise Refuse(errors.invalid("tier_id", "This activity or tier is no longer active."))
             try:
                 settlement_guard.refuse_if_settled(day)
             except errors.ApiError as settled:
