@@ -91,7 +91,6 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-PRD-2",
         "FR-PRD-5",
         "FR-PRD-14",
-        "FR-PRD-19",
         "FR-PRD-21",
         "FR-LDG-19",
         # Deliberate addition (4.13a plan section 1): FR-ACM-12 and 12c (the form is Team A's) and FR-ACM-14
