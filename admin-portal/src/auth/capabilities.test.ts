@@ -39,7 +39,8 @@ describe('capabilities mirror', () => {
     // Slice 4.6a1 (plan section 10): + REGISTER_FOR_EVENTS, VIEW_OWN_REGISTRATIONS (27 -> 29).
     // Slice 4.13a (plan section 9): + APPLY_ACCOMMODATION (the participant booking), 29 -> 30.
     // Slice 4.7b1 (deliberate change, plan AN-17): + MANAGE_ANNOUNCEMENTS, MANAGE_OWN_NOTIFICATIONS, 30 -> 32.
-    expect(Object.keys(backend).length).toBe(32)
+    // Slice 4.14b1 (deliberate change, plan RC-5): + MANAGE_RECONCILIATION, EXPORT_FESTIVAL_DATA; with 4.11b's MANAGE_COIN_EXPIRY, 32 -> 35.
+    expect(Object.keys(backend).length).toBe(35)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )
@@ -54,8 +55,9 @@ describe('navItemsFor', () => {
     // Slice 4.13a (deliberate change): PR #4's 'Hostel requests' item becomes the one 'Accommodation' section item.
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): Admin gains 'Coins' and 'Coin requests' after 'External approvals'.
     // Slice 4.10 (deliberate change, plan 4.10 section 12): Admin gains 'Predictions' after 'Coin requests'; the Coin Manager does not (AT-PRD-13).
+    // Slice 4.14b1 (deliberate change, plan B.8): Admin gains 'Reconciliation', 'Close-out' and 'Exports' after 'Settlement'.
     // Slice 4.7b1 (deliberate change, plan section 14): Admin gains 'Announcements' after 'Content'; no other role does.
-    ['ADMIN', [...home, 'Events', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Permissions', 'Audit log', 'Settings']],
+    ['ADMIN', [...home, 'Events', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Reconciliation', 'Close-out', 'Exports', 'Permissions', 'Audit log', 'Settings']],
     // Deliberate change, ED-C16 (SD-122): a Coordinator no longer sees Staff accounts.
     // Deliberate change, ED-C17 (SD-123): no Permissions link below Admin.
     ['EVENT_COORDINATOR', [...home, 'Events']],
