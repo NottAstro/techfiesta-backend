@@ -29,6 +29,7 @@ from apps.events.models import (
     RegisterableEvent,
 )
 from apps.festival.models import Campus, EventCategory
+from apps.registrations import qr
 from apps.registrations.models import (
     CapacityReservation,
     OrderLineItem,
@@ -215,6 +216,10 @@ def _seed_children(order: RegistrationOrder, participant, event, *, state: str) 
         state=state,
         is_paid=True,
         paid_at=order.paid_at,
+        # Deliberate change (4.6b1a, M-3): a CONFIRMED row carries confirmed_at, coins and a QR token.
+        confirmed_at=order.paid_at if state in ("CONFIRMED", "CHECKED_IN") else None,
+        base_coins_awarded=0 if state in ("CONFIRMED", "CHECKED_IN") else None,
+        qr_token=qr.new_token() if state in ("CONFIRMED", "CHECKED_IN") else None,
         event_config_version=event.config_version,
     )
     OrderLineItem.objects.create(

@@ -45,7 +45,7 @@ pytestmark = [
 @pytest.fixture(autouse=True)
 def _world():
     pw.LOG.clear()
-    pw.install_probes()
+    pw.remove_probes()  # Deliberate change (4.6b1a): the REAL confirmation callbacks, no probes
     sim.reset()
 
     def apply(sender, connection, **kwargs):
@@ -158,16 +158,13 @@ def test_race_6a_a_callback_holding_the_order_makes_the_job_skip_and_the_next_ru
         scalar(observer, "SELECT applied_outcome FROM payments_payment WHERE id = %s", [payment.pk])
         == "NOT_APPLIED"
     )
-    assert (
-        scalar(observer, "SELECT state FROM registrations_registrationorder WHERE id = %s", [order_pk])
-        == "AWAITING_PAYMENT"
-    )
-    # the next run: a SUCCESS that was NOT_APPLIED does not keep the order alive
-    assert committed(run_job(order_pk)) is True
+    # Deliberate change (4.6b1a, review H-1): the real callback expires the lapsed order in the same Tx-P, so
+    # the order is EXPIRED at once and the next job run finds nothing to do.
     assert (
         scalar(observer, "SELECT state FROM registrations_registrationorder WHERE id = %s", [order_pk])
         == "EXPIRED"
     )
+    assert committed(run_job(order_pk)) is False
     assert scalar(observer, "SELECT state FROM payments_payment WHERE id = %s", [payment.pk]) == "SUCCESS"
     assert len([r for r in pw.LOG if r[1] == payment.ref]) <= 1  # C-8: at most one outcome callback
     clean_problems = committed(registration_verify.problems)

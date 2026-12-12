@@ -425,7 +425,7 @@ def test_section_9_accepts_the_boundaries_and_keeps_markdown_line_breaks():
         organising_club="c" * 200,
         description=markdown,
         capacity_limit=100_000,
-        base_coin_reward=2_147_483_647,
+        base_coin_reward=1_000_000_000,  # Deliberate change (4.6b CF-9)
         fee_type="PAID",
         fee_amount=2_147_483_647,
         participation_mode="TEAM",

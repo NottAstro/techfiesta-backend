@@ -318,6 +318,7 @@ CONSTRAINTS = {
     "events_event_title_not_empty", "events_event_mode_valid", "events_event_team_sizes",
     "events_event_fee_valid", "events_event_capacity_positive", "events_event_counters_nonneg",
     "events_event_capacity_respected", "events_event_rewards_nonneg", "events_event_window_order",
+    "events_event_coin_reward_bound",  # Deliberate change (4.6b CF-9)
     "events_event_state_valid", "events_event_published_stamped", "events_event_category_when_public",
     "events_event_some_participant_type", "events_event_years_valid", "events_event_programmes_valid",
     "events_event_versions_positive", "events_event_archive_complete", "events_event_archive_state",

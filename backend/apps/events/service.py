@@ -87,6 +87,7 @@ COLUMN_TO_NAME = {column: name for name, column in EVENT_COLUMNS.items()}
 EVENT_FIELDS = frozenset({*EVENT_COLUMNS, "options", "eligibility"})
 STRUCTURAL = ("participation_mode", "fee_type", "requires_sidequest_linkage")  # §5.4
 MAX_STORABLE = validation.MAX_STORABLE
+MAX_COIN_REWARD = 1_000_000_000  # the ledger's MAX_AMOUNT (4.6b CF-9): a reward above it could not be posted
 ELIGIBILITY_COLUMNS = ["allow_nmims", "allow_external", "eligible_years", "eligible_programmes"]
 
 
@@ -109,8 +110,10 @@ def _parse_column(name: str, raw: Any) -> Any:
         return v.integer(name, raw, low=1, high=v.MAX_TEAM_SIZE, nullable=True)
     if name == "fee_type":
         return v.choice(name, raw, ("FREE", "PAID"))
-    if name in ("fee_amount", "base_coin_reward", "winner_coin_reward"):
+    if name == "fee_amount":
         return v.integer(name, raw, low=0, high=MAX_STORABLE)
+    if name in ("base_coin_reward", "winner_coin_reward"):
+        return v.integer(name, raw, low=0, high=MAX_COIN_REWARD)  # 4.6b CF-9
     if name == "capacity_limit":
         return v.integer(name, raw, low=1, high=v.MAX_CAPACITY, nullable=True)
     if name in TIMESTAMPS:
