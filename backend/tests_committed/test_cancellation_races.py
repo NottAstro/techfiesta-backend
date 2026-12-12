@@ -37,13 +37,55 @@ def scalar(observer, sql: str, params=()):
     return observer.execute(sql, params).fetchone()[0]
 
 
+_MADE: list[int] = []  # the events this module committed: their rows go at the end of each test
+
+
+@pytest.fixture(autouse=True)
+def cleanup(observer):
+    """The markets and events these races commit go again, so a later module's cleanup of the events tables
+    meets no foreign key from them (the 4.10 races do the same). Only this module's events are removed:
+    registrations of other modules can never be deleted."""
+    yield
+    ids = list(_MADE)
+    _MADE.clear()
+    if not ids:
+        return
+    observer.execute("SET lock_timeout = '15s'")
+    with observer.transaction():
+        for table in ("predictions_stake", "predictions_outcome", "predictions_market"):
+            observer.execute(f"ALTER TABLE {table} DISABLE TRIGGER USER")
+        observer.execute(
+            "DELETE FROM predictions_stake WHERE market_id IN (SELECT id FROM predictions_market WHERE event_id = ANY(%s))",
+            [ids],
+        )
+        observer.execute("DELETE FROM predictions_market WHERE event_id = ANY(%s)", [ids])
+        observer.execute(
+            "DELETE FROM predictions_outcome WHERE market_id NOT IN (SELECT id FROM predictions_market)"
+        )
+        observer.execute("SET CONSTRAINTS ALL IMMEDIATE")
+        for table in ("predictions_stake", "predictions_outcome", "predictions_market"):
+            observer.execute(f"ALTER TABLE {table} ENABLE TRIGGER USER")
+    with observer.transaction():
+        observer.execute("SET CONSTRAINTS ALL DEFERRED")
+        for table in (
+            "events_eventprerequisite",
+            "events_eventslugalias",
+            "events_eventconfigversion",
+            "events_eventgate",
+        ):
+            observer.execute(f"DELETE FROM {table} WHERE event_id = ANY(%s)", [ids])
+        observer.execute("DELETE FROM events_registerableevent WHERE id = ANY(%s)", [ids])
+
+
 def _event() -> tuple[int, str, int]:
     def make():
         with transaction.atomic():
             e = make_event(fee=10000)
         return e.pk, e.slug, e.version
 
-    return committed(make)
+    made = committed(make)
+    _MADE.append(made[0])
+    return made
 
 
 def _cancel(admin: int, event_pk: int, slug: str, version: int):
