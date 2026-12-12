@@ -26,8 +26,8 @@ def test_a_live_registration_is_registered_and_a_void_one_is_not(shopper):
     assert eligibility.is_registered(event.pk, account.pk) is False
     assert checkout(client, [event], 10000).status_code == 201
     assert eligibility.is_registered(event.pk, account.pk) is True  # PENDING_PAYMENT is a live registration
-    # Deliberate change (4.6d1): the edge exists now, but a PENDING_PAYMENT row is cancelled by the cascade only;
-    # the cancellation (with its three CHECKed columns) is planted with the triggers off.
+    # Deliberate change (4.6d1): the edge exists now, but a PENDING_PAYMENT row is cancelled by the cascade
+    # only; the cancellation (with its three CHECKed columns) is planted with the triggers off.
     from tests.registrations.helpers import planted
 
     planted(

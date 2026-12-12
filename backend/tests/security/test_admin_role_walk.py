@@ -80,7 +80,7 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     # Slice 4.6d1 (ED-10, ED-35, ED-C16; plan RL-3): cancelling an event is Admin only (MANAGE_EVENTS).
     "admin-event-cancel": {"POST": ADMIN_ONLY},
     "admin-event-cancellation": {"GET": ADMIN_ONLY},
-    # Slice 4.6d1 (RL-9, RL-16; ED-35, ED-C16): cancelling one registration is Admin only (CANCEL_REGISTRATIONS).
+    # Slice 4.6d1 (RL-9, RL-16; ED-35, ED-C16): cancelling a registration is Admin only.
     "admin-registration-cancel": {"POST": ADMIN_ONLY},
     # 4.6a2 (plan 22; ED-35, ED-C16): staff registration reads are VIEW_EVENTS (Admin; a Coordinator scoped to
     # its assigned events in the service). No other role.

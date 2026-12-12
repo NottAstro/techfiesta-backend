@@ -38,6 +38,15 @@ def scalar(observer, sql: str, params=()):
     return observer.execute(sql, params).fetchone()[0]
 
 
+@pytest.fixture(autouse=True)
+def _no_kick():
+    """The marker's on-commit kick runs the cascade at once in tests (eager Celery). The races drive the cascade
+    by hand, so the kick is taken off for the test and put back after it."""
+    cancellation.unregister(event_cancellation.kick)
+    yield
+    cancellation.register_after_commit(event_cancellation.kick)
+
+
 _MADE: list[int] = []  # the events this module committed: their rows go at the end of each test
 
 
@@ -571,5 +580,20 @@ def test_r8_two_cascade_workers_never_do_the_same_unit_twice(monkeypatch, observ
         )
         == 1
     )
-    assert committed(event_cancellation.run)["completed"] == 1
+    # the first worker finished its own run (cancelled, then completed); a later run finds nothing to do
+    assert scalar(
+        observer,
+        "SELECT cancellation_completed_at IS NOT NULL FROM events_registerableevent WHERE id = %s",
+        [event_pk],
+    )
+    assert committed(event_cancellation.run)["completed"] == 0
+    assert (
+        scalar(
+            observer,
+            "SELECT count(*) FROM audit_auditlog WHERE action = 'config.event_cancellation_completed' "
+            "AND target_id = %s",
+            [str(event_pk)],
+        )
+        == 1
+    )
     _clean()
