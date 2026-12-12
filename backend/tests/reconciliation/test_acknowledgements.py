@@ -220,3 +220,8 @@ def test_a_replacement_of_a_base_that_is_not_outstanding_is_a_400(monkeypatch):
     refused = post(client, URL, body("SHORTFALL:TX-ZZZZZZZZ#2"))
     assert refused.status_code == 400 and "subject_key" in refused.json()["errors"]
     _ = connection
+
+
+def test_m2_the_key_column_holds_a_long_capture_key():
+    key = "PAYMENT:LATE_CAPTURE:PY-AAAAAAAA:pay_" + "x" * 60
+    assert len(key) > 96 and acknowledgements.parse_key(key).base == key

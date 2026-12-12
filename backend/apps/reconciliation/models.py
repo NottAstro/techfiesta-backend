@@ -61,7 +61,7 @@ class Item(models.Model):
     gateway_payment_id = models.CharField(max_length=64, null=True)  # noqa: DJ001
     system_amount_paise = models.BigIntegerField(null=True)
     gateway_amount_paise = models.BigIntegerField(null=True)
-    subject_key = models.CharField(max_length=96)
+    subject_key = models.CharField(max_length=160)
     created_at = models.DateTimeField(db_default=Now())
 
     class Meta:
@@ -76,7 +76,7 @@ class Item(models.Model):
 
 
 class Acknowledgement(models.Model):
-    subject_key = models.CharField(max_length=96)
+    subject_key = models.CharField(max_length=160)
     kind = models.CharField(max_length=9)
     disposition = models.CharField(max_length=21)
     reason = models.TextField()

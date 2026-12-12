@@ -13,19 +13,15 @@ calls the gateway (a list, then up to 200 re-fetches with 10 s timeouts) and can
   CURRENT while nothing in the flow has changed since. Applying a missed capture changes it, so the earlier run
   is stale and a new run must show the item gone.
 * `fail_stale` fails a run left RUNNING (a dead worker) or QUEUED (a lost message) for too long.
-* A run that reaches the 200 re-fetch cap records `counts.refetch_capped`; the close-out treats it as not
-  clean. `compare()` does not report the cap, so the cap is detected by counting its re-fetch calls (a run
-  that makes exactly 200 is treated as capped: conservative).
+* A run that reaches the 200 re-fetch cap records `counts.refetch_capped` (reported by
+  `payments.reconcile.compare_with_cap`); the close-out treats it as not clean.
 """
 
 from __future__ import annotations
 
 import logging
-import threading
 import uuid
 from collections import Counter
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from django.db import IntegrityError, connection, transaction
@@ -37,7 +33,6 @@ from apps.core.errors import ApiError
 from apps.payments import reconcile
 from apps.payments.adapters.base import GatewayUnavailable
 from apps.payments.adapters.registry import AdapterUnavailable
-from apps.payments.models import Payment
 
 from . import refs
 from .errors import conflict, invalid
@@ -55,7 +50,6 @@ from .types import (
 logger = logging.getLogger(__name__)
 
 MAX_HOURS = 24 * 31
-_PATCH_LOCK = threading.Lock()
 
 
 # --- the watermark (RC-4) -----------------------------------------------------------------------------------
@@ -167,24 +161,6 @@ def _enqueue(run_id: int) -> None:
 # --- executing a run ----------------------------------------------------------------------------------------
 
 
-@contextmanager
-def _counting_refetches() -> Iterator[dict[str, int]]:
-    """Count the re-fetches `compare()` makes, without changing it."""
-    calls = {"n": 0}
-    original = reconcile._recheck
-
-    def counting(adapter, klass, subject):
-        calls["n"] += 1
-        return original(adapter, klass, subject)
-
-    with _PATCH_LOCK:
-        reconcile._recheck = counting
-        try:
-            yield calls
-        finally:
-            reconcile._recheck = original
-
-
 def execute(run_id: int) -> str:
     """Execute one QUEUED run; returns the run's final state ("" when there was nothing to do)."""
     claimed = _claim(run_id)
@@ -192,28 +168,17 @@ def execute(run_id: int) -> str:
         return ""
     flow, since, until = claimed.flow, claimed.since, claimed.until
     try:
-        with _counting_refetches() as calls:
-            found = reconcile.compare(flow=flow, since=since, until=until)
+        comparison = reconcile.compare_with_cap(flow=flow, since=since, until=until)
     except (GatewayUnavailable, AdapterUnavailable, ApiError) as exc:
         logger.warning("Reconciliation run %s: the gateway failed (%s).", claimed.ref, type(exc).__name__)
         return _fail(run_id, RunError.GATEWAY_ERROR)
     except Exception as exc:  # noqa: BLE001
         logger.error("Reconciliation run %s failed (%s).", claimed.ref, type(exc).__name__)
         return _fail(run_id, RunError.INTERNAL)
-    found = _only_this_flow(found, flow)
+    found = comparison.items
     if len(found) > MAX_ITEMS_PER_RUN:
         return _fail(run_id, RunError.TOO_MANY_ITEMS)
-    return _finish(run_id, found, capped=calls["n"] >= reconcile.MAX_REFETCH)
-
-
-def _only_this_flow(found: list[reconcile.Item], flow: str) -> list[reconcile.Item]:
-    """A run of one flow never shows another flow's payment (T-2). `compare()` matches a gateway capture to a
-    local payment of ANY flow, so a capture of a payment that belongs to another flow comes back as a
-    GATEWAY_ONLY item of this one; it is dropped here (`compare()` itself is not changed). A capture with no
-    local payment at all cannot be attributed to a flow and stays."""
-    refs_seen = {item.payment_ref for item in found if item.payment_ref}
-    foreign = set(Payment.objects.filter(ref__in=refs_seen).exclude(flow=flow).values_list("ref", flat=True))
-    return [item for item in found if item.payment_ref not in foreign]
+    return _finish(run_id, found, capped=comparison.refetch_capped)
 
 
 def _claim(run_id: int) -> Run | None:

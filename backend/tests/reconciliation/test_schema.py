@@ -278,3 +278,22 @@ def test_a_run_moves_only_forward_keeps_its_identity_and_never_changes_once_fini
         == RESTRICT
     )
     assert sqlstate("DELETE FROM reconciliation_run WHERE id = %s", [run]) == RESTRICT
+
+
+def test_h1_the_event_time_is_the_databases_never_the_callers():
+    """Review H-1: `closed_at()` reads `created_at`, so an event cannot be inserted with a past time."""
+    who = admin()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO reconciliation_closeoutevent (seq, kind, actor_id, reason, report, report_sha256, correlation_id, created_at) "
+            "VALUES (1, 'CLOSED', %s, 'a reason for the test', '{}', %s, %s, '2001-01-01T00:00:00+00:00') RETURNING created_at > now() - interval '1 minute'",
+            [who.pk, "a" * 64, str(uuid.uuid4())],
+        )
+        assert cursor.fetchone()[0] is True
+
+
+def test_l2_a_reopened_event_without_the_state_row_moving_is_refused_at_commit():
+    who = admin()
+    _close(who)
+    insert_event(seq=2, kind="REOPENED", actor_id=who.pk)  # the state row still says CLOSED
+    assert sqlstate("SET CONSTRAINTS ALL IMMEDIATE") == RESTRICT

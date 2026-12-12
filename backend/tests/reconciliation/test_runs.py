@@ -60,7 +60,11 @@ def test_a_run_lists_the_gateway_only_and_system_only_classes_with_stable_subjec
     assert run.state == "DONE" and run.counts["by_class"]["GATEWAY_ONLY"] == 1
     assert run.counts["by_class"]["SYSTEM_ONLY"] == 1 and run.counts["total"] == 2
     assert run.counts["refetch_capped"] is False and run.since is not None and run.until is not None
-    assert keys(run) == {f"PAYMENT:GATEWAY_ONLY:{pending.ref}", f"PAYMENT:SYSTEM_ONLY:{system.ref}"}
+    system = refresh(system)
+    assert keys(run) == {
+        f"PAYMENT:GATEWAY_ONLY:{pending.ref}:pay_missed",
+        f"PAYMENT:SYSTEM_ONLY:{system.ref}:{system.gateway_payment_id}",
+    }
     again = run_now()  # the same discrepancy produces the same key: an acknowledgement survives re-runs
     assert keys(again) == keys(run)
     audit = AuditLog.objects.filter(action="payments.reconciliation_run", target_id=run.ref).get()
@@ -248,3 +252,73 @@ def test_a_run_with_no_payment_in_the_flow_is_clean(probe):
     run = run_now()
     assert run.state == "DONE" and run.counts["total"] == 0 and run.flow_watermark is None
     assert runs.is_current(run)
+
+
+@pytest.mark.srs("FR-ANL-16", "FR-PAY-10", scope="infrastructure")
+def test_h2_a_capture_of_another_flow_is_neither_an_item_nor_a_refetch(pending, monkeypatch):
+    """Review H-2: foreign captures are excluded before the loop, so they never burn the re-fetch cap."""
+    from apps.payments import reconcile
+
+    sim.capture(gateway_order_id=pending.gateway_order_id, gateway_payment_id="pay_mine")
+    who = payer()
+    for n in range(3):  # three TOPUP captures the gateway lists
+        topup = insert_payment(who.pk, flow="TOPUP", target_type="TOPUP", state="INITIATED")
+        ref = Payment.objects.get(pk=topup).ref
+        order = fake.FakeAdapter().create_order(
+            receipt=ref, amount_paise=5000, currency="INR", expires_at=clock.now() + timedelta(hours=1)
+        )
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE payments_payment SET gateway_order_id = %s, state = 'PENDING', state_changed_at = statement_timestamp() WHERE id = %s",
+                [order.gateway_order_id, topup],
+            )
+        sim.capture(gateway_order_id=order.gateway_order_id, gateway_payment_id=f"pay_topup_{n}")
+    monkeypatch.setattr(
+        reconcile, "MAX_REFETCH", 1
+    )  # one re-fetch only: the foreign captures must not use it
+    result = reconcile.compare_with_cap(
+        flow=FLOW, since=clock.now() - timedelta(days=1), until=clock.now() + timedelta(days=1)
+    )
+    assert [i.payment_ref for i in result.items] == [pending.ref] and result.refetch_capped is False
+    topup_result = reconcile.compare_with_cap(
+        flow="TOPUP", since=clock.now() - timedelta(days=1), until=clock.now() + timedelta(days=1)
+    )
+    assert pending.ref not in {i.payment_ref for i in topup_result.items}  # no leak of the other flow's ref
+    assert topup_result.refetch_capped is True  # four TOPUP-or-unknown candidates against a cap of one
+
+
+def test_h2_the_command_reports_the_cap(pending, monkeypatch):
+    import io
+
+    from django.core.management import call_command
+
+    from apps.payments import reconcile
+
+    monkeypatch.setattr(reconcile, "MAX_REFETCH", 1)
+    for _ in range(2):
+        extra = another()
+        sim.capture(gateway_order_id=extra.gateway_order_id)
+    out = io.StringIO()
+    call_command("payments_reconcile", flow=FLOW, hours=24, stdout=out)
+    assert "REFETCH_CAPPED" in out.getvalue()
+    assert (
+        AuditLog.objects.filter(action="payments.reconciliation_run").latest("id").metadata["refetch_capped"]
+        is True
+    )
+
+
+@pytest.mark.srs("FR-ANL-20", scope="infrastructure")
+def test_m2_two_captures_of_one_payment_have_different_keys(pending):
+    """Review M-2: a note about one capture never covers a later duplicate of the same payment."""
+    sim.capture(gateway_order_id=pending.gateway_order_id, gateway_payment_id="pay_a")
+    assert deliver(pending, payment_id="pay_a").status_code == 200
+    assert deliver(pending, payment_id="pay_b").status_code == 200
+    run = run_now()
+    duplicates = [k for k in keys(run) if ":DUPLICATE_CAPTURE:" in k]
+    assert duplicates and all(
+        k.startswith(f"PAYMENT:DUPLICATE_CAPTURE:{pending.ref}:pay_") for k in duplicates
+    )
+    assert runs.subject_key("DUPLICATE_CAPTURE", "PY-AAAAAAAA", "pay_1", "x") != runs.subject_key(
+        "DUPLICATE_CAPTURE", "PY-AAAAAAAA", "pay_2", "x"
+    )
+    assert len(runs.subject_key("LATE_CAPTURE", "PY-AAAAAAAA", "pay_" + "x" * 60, "x")) <= 160

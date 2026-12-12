@@ -91,12 +91,12 @@ def test_p1_and_p2_need_a_current_full_run_and_every_item_explained(probe):
     assert (
         result.status == FAIL
         and result.counts["unacknowledged"] == 1
-        and result.refs == [f"PAYMENT:GATEWAY_ONLY:{pending.ref}"]
+        and result.refs == [f"PAYMENT:GATEWAY_ONLY:{pending.ref}:pay_x"]
     )
     assert result.acknowledgeable is True
     acknowledgements.acknowledge(
         actor_id=admin().pk,
-        subject_key=f"PAYMENT:GATEWAY_ONLY:{pending.ref}",
+        subject_key=f"PAYMENT:GATEWAY_ONLY:{pending.ref}:pay_x",
         disposition="EXPLAINED",
         reason="Paid at the counter",
         correlation_id=uuid.uuid4(),

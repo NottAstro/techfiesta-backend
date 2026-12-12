@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from django.db import transaction
+from django.db import connection, transaction
 
 from apps.core.errors import ApiError
 from apps.idempotency import records
@@ -100,7 +100,19 @@ def claim_first(
                 raise conflict(
                     "idempotency_key", "A request with this key is still running.", "KEY_IN_PROGRESS"
                 ) from None
-    status, body = operation()  # a refusal propagates; the claim stays IN_PROGRESS and the same key may retry
+    # review L-3: two requests with one key never run the operation together (a session advisory lock on the
+    # record; the second is refused while the first runs, and may retry).
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0))", [f"recon-idem:{record.pk}"])
+        if not cursor.fetchone()[0]:
+            raise conflict("idempotency_key", "A request with this key is still running.", "KEY_IN_PROGRESS")
+    try:
+        status, body = (
+            operation()
+        )  # a refusal propagates; the claim stays IN_PROGRESS and the same key may retry
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock(hashtextextended(%s, 0))", [f"recon-idem:{record.pk}"])
     with transaction.atomic():
         records.complete(record, status_code=status, response=body)
     return status, body

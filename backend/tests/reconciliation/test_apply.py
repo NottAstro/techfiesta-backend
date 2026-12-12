@@ -57,7 +57,9 @@ def run_flow():
 def test_applying_a_missed_accommodation_capture_confirms_through_on_success_and_makes_the_run_stale(missed):
     application, payment = missed
     first = run_flow()
-    assert f"PAYMENT:GATEWAY_ONLY:{payment.ref}" in first.items.values_list("subject_key", flat=True)
+    assert f"PAYMENT:GATEWAY_ONLY:{payment.ref}:pay_missed_1" in first.items.values_list(
+        "subject_key", flat=True
+    )
     assert runs.is_current(first)
     who = admin()
     client = signed_in(who)

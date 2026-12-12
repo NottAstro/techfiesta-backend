@@ -123,7 +123,7 @@ CHECKS = [
 
 CREATE_REFUSE_FUNCTION = """
 CREATE FUNCTION reconciliation_refuse_change() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     RAISE EXCEPTION 'reconciliation: % on % refused (append-only, or never deleted or truncated)',
         TG_OP, TG_TABLE_NAME USING ERRCODE = 'restrict_violation';
@@ -133,7 +133,7 @@ $$
 
 CREATE_RUN_GUARD = """
 CREATE FUNCTION reconciliation_run_guard() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
     IF OLD.state IN ('DONE', 'FAILED') THEN
         RAISE EXCEPTION 'a finished reconciliation run never changes' USING ERRCODE = 'restrict_violation';
@@ -156,7 +156,7 @@ $$
 
 CREATE_PURGE_FUNCTION = """
 CREATE FUNCTION reconciliation_purge_begun() RETURNS boolean
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     found boolean := false;
 BEGIN
@@ -185,12 +185,13 @@ $$
 
 CREATE_EVENT_GUARD = """
 CREATE FUNCTION reconciliation_closeoutevent_guard() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     last_seq integer;
     current_state text;
 BEGIN
     NEW.txid := pg_current_xact_id()::text::bigint;
+    NEW.created_at := now();  -- never a caller's past time: closed_at() reads it (review H-1)
     SELECT coalesce(max(seq), 0) INTO last_seq FROM reconciliation_closeoutevent;
     IF NEW.seq <> last_seq + 1 THEN
         RAISE EXCEPTION 'a close-out event takes the next sequence number' USING ERRCODE = 'restrict_violation';
@@ -208,7 +209,7 @@ $$
 
 CREATE_STATE_GUARD = """
 CREATE FUNCTION reconciliation_closeoutstate_guard() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     last_event record;
 BEGIN
@@ -244,8 +245,31 @@ END;
 $$
 """
 
+CREATE_EVENT_SETTLED = """
+CREATE FUNCTION reconciliation_closeoutevent_settled() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+    s record;
+BEGIN
+    -- review L-2: at commit, an event that is still the latest must agree with the state row, so a REOPENED (or
+    -- CLOSED) event cannot be written without moving the state row with it.
+    IF NEW.seq <> (SELECT max(seq) FROM reconciliation_closeoutevent) THEN
+        RETURN NULL;
+    END IF;
+    SELECT state, current_event_id INTO s FROM reconciliation_closeoutstate WHERE id = 1;
+    IF (NEW.kind = 'CLOSED' AND (s.state <> 'CLOSED' OR s.current_event_id IS DISTINCT FROM NEW.id))
+       OR (NEW.kind = 'REOPENED' AND s.state <> 'OPEN') THEN
+        RAISE EXCEPTION 'a % event must move the close-out state with it', NEW.kind
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    RETURN NULL;
+END;
+$$
+"""
+
 TRIGGERS = [
     CREATE_REFUSE_FUNCTION,
+    CREATE_EVENT_SETTLED,
     CREATE_RUN_GUARD,
     CREATE_PURGE_FUNCTION,
     CREATE_EVENT_GUARD,
@@ -256,6 +280,8 @@ TRIGGERS = [
     "FOR EACH ROW EXECUTE FUNCTION reconciliation_refuse_change()",
     "CREATE TRIGGER reconciliation_closeoutevent_guard BEFORE INSERT ON reconciliation_closeoutevent "
     "FOR EACH ROW EXECUTE FUNCTION reconciliation_closeoutevent_guard()",
+    "CREATE CONSTRAINT TRIGGER reconciliation_closeoutevent_settled AFTER INSERT ON reconciliation_closeoutevent "
+    "DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reconciliation_closeoutevent_settled()",
     "CREATE TRIGGER reconciliation_closeoutstate_guard BEFORE UPDATE ON reconciliation_closeoutstate "
     "FOR EACH ROW EXECUTE FUNCTION reconciliation_closeoutstate_guard()",
     "CREATE TRIGGER reconciliation_closeoutstate_no_delete BEFORE DELETE ON reconciliation_closeoutstate "
@@ -273,6 +299,8 @@ DROP_TRIGGERS = (
     [f"DROP TRIGGER {table}_no_truncate ON {table}" for table in reversed(TABLES)]
     + [f"DROP TRIGGER {table}_append_only ON {table}" for table in reversed(APPEND_ONLY)]
     + [
+        "DROP TRIGGER reconciliation_closeoutevent_settled ON reconciliation_closeoutevent",
+        "DROP FUNCTION reconciliation_closeoutevent_settled()",
         "DROP TRIGGER reconciliation_closeoutstate_no_delete ON reconciliation_closeoutstate",
         "DROP TRIGGER reconciliation_closeoutstate_guard ON reconciliation_closeoutstate",
         "DROP TRIGGER reconciliation_closeoutevent_guard ON reconciliation_closeoutevent",
@@ -390,7 +418,7 @@ class Migration(migrations.Migration):
                 ('gateway_payment_id', models.CharField(max_length=64, null=True)),
                 ('system_amount_paise', models.BigIntegerField(null=True)),
                 ('gateway_amount_paise', models.BigIntegerField(null=True)),
-                ('subject_key', models.CharField(max_length=96)),
+                ('subject_key', models.CharField(max_length=160)),
                 ('created_at', models.DateTimeField(db_default=django.db.models.functions.datetime.Now())),
                 ('run', models.ForeignKey(db_index=False, on_delete=django.db.models.deletion.PROTECT, related_name='items', to='reconciliation.run')),
             ],
@@ -402,7 +430,7 @@ class Migration(migrations.Migration):
             name='Acknowledgement',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('subject_key', models.CharField(max_length=96)),
+                ('subject_key', models.CharField(max_length=160)),
                 ('kind', models.CharField(max_length=9)),
                 ('disposition', models.CharField(max_length=21)),
                 ('reason', models.TextField()),

@@ -740,7 +740,7 @@ Every route is Admin only: `MANAGE_RECONCILIATION` (reconciliation and close-out
 - **Close-out is a signed report, not a lock:** webhooks and corrections still arrive; `GET .../closeout` shows the drift. The report holds refs, codes and counts only. Reopening is refused once personal data has been purged (the database refuses it too).
 - **Exports** audit `reconciliation.exported` (kind, filters, row count, columns version; never a file value) in the same transaction that reads the rows, refuse above 100 000 rows (400 `TOO_MANY_ROWS`, no audit row, no file), and carry no mobile, SAP ID, year, gender, ID document, welfare value, gateway signature or raw body. Standard library only.
 - **Emails.** Closing and reopening queue the security notice `reconciliation_closeout_notice` to each OTHER active Admin.
-- **Migrations.** `reconciliation.0001_initial` (five tables, CHECKs, guard triggers) and `ledger.0006_shortfall_idx`.
+- **Migrations.** `reconciliation.0001_initial` (five tables, CHECKs, guard triggers) and `ledger.0007_shortfall_idx`.
 ## 9r. Coins: expiry sweep and cohort expiry (slice 4.11b) — LIVE-PENDING (plan `docs/phase-4/4.11b-EXPIRY-CP0-PLAN.md`; ED-12, ED-C6, ED-C1)
 Admin only (`MANAGE_COIN_EXPIRY`; Coin Manager, every other role and every participant 403 `FORBIDDEN`, judged before any lookup, so an unknown reference also answers 403; anonymous 401). No participant route changes: an expired balance is an `EXPIRY` entry in the participant's history (`type: "EXPIRY"`, a fixed reason, no Admin text).
 

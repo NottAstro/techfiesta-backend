@@ -422,7 +422,9 @@ def purge_begun() -> bool:
 
 
 def _reopen_once(actor_id: int, reason: str, key: str, fields: dict, correlation_id: uuid.UUID):
-    with _repeatable_read():
+    # B.5.5 (review M-1): READ COMMITTED, so a reopen that waited behind 4.15b's FOR SHARE reads the committed
+    # purge state afresh instead of failing with 40001 on a stale snapshot.
+    with transaction.atomic():
         state = _lock_state()
         actor = Account.objects.get(pk=actor_id, role=Role.ADMIN)
 

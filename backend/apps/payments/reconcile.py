@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from django.db import connection, transaction
+from django.db.models import Q
 
 from apps.accounts.models import Role
 from apps.accounts.services.actors import current_actor
@@ -88,18 +89,35 @@ class Item:
     gateway_amount_paise: int | None = None
 
 
+@dataclass(frozen=True)
+class Comparison:
+    """The items, and whether the re-fetch cap was reached (candidates past the 200th are not checked)."""
+
+    items: list[Item]
+    refetch_capped: bool
+
+
 def compare(*, flow: str, since: datetime, until: datetime) -> list[Item]:
+    return compare_with_cap(flow=flow, since=since, until=until).items
+
+
+def compare_with_cap(*, flow: str, since: datetime, until: datetime) -> Comparison:
     adapter = get_adapter()
     gateway = adapter.list_payments(since=since, until=until)  # (1) the gateway first
     with read_snapshot():  # (2) one local snapshot
         payments = _payments(flow, since, until)
         receipts = _receipts(flow, since, until)
+        # 4.14b1 review H-2: the gateway lists captures of EVERY flow. One query names the ones that belong to
+        # another flow, so they are neither items of this flow nor re-fetches against the cap.
+        foreign = _foreign_captures(flow, gateway)
     items: list[Item] = []
     by_order = {p.gateway_order_id: p for p in payments if p.gateway_order_id}
     by_ref = {p.ref: p for p in payments}
     seen_orders: set[str] = set()
     candidates: list[tuple[str, GatewayPayment | Payment]] = []
     for captured in gateway:
+        if (captured.gateway_order_id, captured.payment_ref) in foreign:
+            continue  # another flow's payment: not this flow's discrepancy
         seen_orders.add(captured.gateway_order_id)
         local = by_order.get(captured.gateway_order_id) or by_ref.get(captured.payment_ref or "")
         if local is None:
@@ -139,10 +157,27 @@ def compare(*, flow: str, since: datetime, until: datetime) -> list[Item]:
                 Item(UNPROCESSED_RECEIPT, payment_ref, receipt.gateway_order_id, receipt.gateway_payment_id)
             )
     for klass, subject in candidates[:MAX_REFETCH]:  # (3) fetch again, compare with a fresh read
-        resolved = _recheck(adapter, klass, subject)
+        resolved = _recheck(adapter, klass, subject, flow)
         if resolved is not None:
             items.append(resolved)
-    return items
+    return Comparison(items, len(candidates) > MAX_REFETCH)
+
+
+def _foreign_captures(flow: str, gateway: list[GatewayPayment]) -> set[tuple[str, str | None]]:
+    """(gateway order id, our receipt ref) of the gateway captures whose local payment is of another flow."""
+    orders = [c.gateway_order_id for c in gateway]
+    refs = [c.payment_ref for c in gateway if c.payment_ref]
+    if not orders:
+        return set()
+    other = Payment.objects.exclude(flow=flow).filter(Q(gateway_order_id__in=orders) | Q(ref__in=refs))
+    owned = {(p.gateway_order_id, p.ref) for p in other}
+    by_order = {order for order, _ in owned}
+    by_ref = {ref for _, ref in owned}
+    return {
+        (c.gateway_order_id, c.payment_ref)
+        for c in gateway
+        if c.gateway_order_id in by_order or c.payment_ref in by_ref
+    }
 
 
 def _item(klass: str, local: Payment, captured: GatewayPayment | None) -> Item:
@@ -188,7 +223,7 @@ def _receipts(flow: str, since: datetime, until: datetime) -> list[tuple[Webhook
         last = page[-1].pk
 
 
-def _recheck(adapter, klass: str, subject: GatewayPayment | Payment) -> Item | None:
+def _recheck(adapter, klass: str, subject: GatewayPayment | Payment, flow: str) -> Item | None:
     """A candidate is fetched again and set against a fresh plain read; it stays an item only if both
     agree."""
     if klass == GATEWAY_ONLY:
@@ -199,6 +234,8 @@ def _recheck(adapter, klass: str, subject: GatewayPayment | Payment) -> Item | N
             Payment.objects.filter(gateway_order_id=captured.gateway_order_id).first()
             or Payment.objects.filter(ref=captured.payment_ref or "").first()
         )
+        if local is not None and local.flow != flow:
+            return None  # another flow's payment (review H-2): never leak its ref here
         if (
             local is not None
             and local.state == State.SUCCESS

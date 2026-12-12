@@ -51,7 +51,7 @@ class ParsedKey:
 
 
 def parse_key(raw: object) -> ParsedKey:
-    if not isinstance(raw, str) or len(raw) > 96 or (match := _KEY.match(raw)) is None:
+    if not isinstance(raw, str) or len(raw) > 160 or (match := _KEY.match(raw)) is None:
         raise invalid("subject_key", "Not a discrepancy key.")
     n = match["n"]
     base = f"{match['kind']}:{match['body']}"
