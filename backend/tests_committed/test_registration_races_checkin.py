@@ -8,7 +8,7 @@ column (the cancellation helper's dependency, `apps/attendance/cancellation.py`)
 (the LIVE -> RESULTS_PENDING edge is 4.6f's): it takes the event and its gate `FOR NO KEY UPDATE`, as the real
 `lifecycle.transition` does.
 
-Every race builds NEW participants and events (registration, attendance and audit rows can never be deleted).
+Every race builds NEW participants and events (registration, attendance and audit rows can never be deleted). The file is named to sort after the event and confirmation race files, whose clean-up deletes event rows.
 
 MUTATIONS (outcomes recorded in the slice record): N-1 dropping `attendance_record_registration_key` and the row
 lock lets R-1 write two records; N-3 skipping the event re-read after the gate lets R-3 commit a record after the
@@ -28,7 +28,10 @@ from apps.accounts.models import Role
 from apps.attendance import service
 from apps.events import locks as event_locks
 from apps.events.models import EventStaffAssignment, RegisterableEvent
-from tests.attendance.helpers import confirmed_in, live_event, payload_of, staff_member
+from apps.registrations import checkout, selection
+from apps.registrations.models import Registration
+from tests.attendance.helpers import payload_of, staff_member
+from tests.registrations.helpers import make_event, make_participant
 from tests_committed.race import committed, pause_race
 
 pytestmark = [pytest.mark.django_db, pytest.mark.srs("FR-REG-28", "FR-REG-22", scope="infrastructure")]
@@ -51,18 +54,32 @@ def _short_lock_timeout():
 
 
 def world(*, participants: int = 1, role: str = Role.VOLUNTEER):
-    """A committed LIVE event, a staff account assigned to it and confirmed participants: ids and payloads."""
+    """A committed event (opened free, then LIVE), a staff account assigned to it and confirmed participants.
+    Each registration is made by the real zero-total checkout, so the counters and `registrations_verify`
+    stay consistent (the rows can never be deleted, and later files in this directory verify the whole book)."""
 
     def make():
         with transaction.atomic():
-            event = live_event()
+            event = make_event(fee=0)
             staff = staff_member(role, event)
-            rows = [confirmed_in(event) for _ in range(participants)]
-            return {
-                "event": event.pk,
-                "staff": staff.pk,
-                "registrations": [(r.pk, r.ref, payload_of(r, event)) for _, r in rows],
-            }
+            payers = [make_participant() for _ in range(participants)]
+        rows = []
+        for payer in payers:
+            checkout.submit(
+                payer_id=payer.pk,
+                entries=selection.Selection((selection.Entry(event.slug, None),), 0),
+                request_key=f"race-{uuid.uuid4().hex[:20]}",
+                correlation_id=uuid.uuid4(),
+            )
+            registration = Registration.objects.get(participant_id=payer.pk, event_id=event.pk)
+            assert registration.state == "CONFIRMED"
+            rows.append((registration, payer))
+        RegisterableEvent.objects.filter(pk=event.pk).update(state="LIVE")
+        return {
+            "event": event.pk,
+            "staff": staff.pk,
+            "registrations": [(r.pk, r.ref, payload_of(r, event)) for r, _ in rows],
+        }
 
     return committed(make)
 

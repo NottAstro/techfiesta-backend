@@ -31,7 +31,11 @@ METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 SHARED_BY_EVERY_SIGNED_IN_ROLE = frozenset(
     {"auth-profile", "auth-logout", "auth-password-change", "audit-mine"}
 )
-VOLUNTEER_REACHABLE = PUBLIC_VIEWS | SHARED_BY_EVERY_SIGNED_IN_ROLE
+# Deliberate change (4.6e plan CI-3, CI-4; §2.4 "Scan QR for check-in": Volunteer S; ED-35, ED-C16): the three
+# check-in desk routes a Volunteer reaches on its own assigned events. `manual` and attendance stay 403
+# for a Volunteer (they are not listed here, so this walk still proves it); no coin or configuration route.
+VOLUNTEER_CHECKIN_DESK = frozenset({"staff-checkin-events", "staff-checkin-lookup", "staff-checkin-scan"})
+VOLUNTEER_REACHABLE = PUBLIC_VIEWS | SHARED_BY_EVERY_SIGNED_IN_ROLE | VOLUNTEER_CHECKIN_DESK
 COIN_AND_CONFIGURATION_NAMES = frozenset(
     {
         "admin-config",

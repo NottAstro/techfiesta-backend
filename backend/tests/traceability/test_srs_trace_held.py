@@ -99,6 +99,12 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-ACM-14",
         # Deliberate addition (4.6b plan section 1, TD-24): FR-REG-6b (team branch of step 4 is 4.6c).
         "FR-REG-6b",
+        # Deliberate addition (4.6e plan section 1, TD-24): the halves of these that belong to later slices.
+        "FR-REG-29",
+        "FR-REG-31",
+        "FR-API-31a",
+        "FR-API-31b",
+        "FR-ANL-23",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)
