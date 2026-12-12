@@ -248,6 +248,19 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "AND e.source_type = 'registration' AND e.source_id = g.ref) <> 1",
     ),
     (
+        "a team's net Base Coin issuance (rewards minus their linked reversals) is above the event's reward "
+        "(ED-C26, or the reward was lowered after it was issued)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_team t ON t.order_id = o.id "
+        "JOIN events_registerableevent e ON e.id = t.event_id "
+        "WHERE o.id = ANY(%s) AND ("
+        "SELECT COALESCE(sum(en.amount), 0) - COALESCE(sum((SELECT COALESCE(sum(rv.amount), 0) "
+        "FROM ledger_ledgerentry rv WHERE rv.reverses_id = en.id)), 0) "
+        "FROM ledger_ledgerentry en JOIN registrations_registration g ON g.ref = en.source_id "
+        "WHERE g.team_id = t.id AND en.type = 'REGISTRATION_REWARD' AND en.source_type = 'registration') "
+        "> e.base_coin_reward",
+    ),
+    (
         "no history row for the current state",
         "SELECT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) AND NOT EXISTS ("
         "SELECT 1 FROM registrations_orderstatechange h WHERE h.order_id = o.id AND h.to_state = o.state)",

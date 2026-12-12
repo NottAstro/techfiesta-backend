@@ -285,3 +285,56 @@ def test_t9_an_invite_against_the_admin_lowering_the_maximum_has_one_serial_outc
     maximum = scalar(observer, "SELECT max_team_size FROM events_registerableevent WHERE id = %s", [pk])
     assert live <= maximum
     clean()
+
+
+def test_t16_a_removal_against_a_newcomers_acceptance_never_pushes_net_issuance_above_the_reward(
+    monkeypatch, observer
+):
+    """ED-C26: a confirmed team (R = 90, 30 each), one member removed with a real reversal while a newcomer
+    accepts: either order, the newcomer shares only what is unissued and the team's net issuance stays <= 90."""
+    import uuid
+
+    from apps.registrations import reversals, roster
+    from tests_committed.test_team_races import team_ref
+
+    _, leader, invitees, order_ref = team_order(2, accepted=2, reward=90)
+    assert committed(capture(pay(leader, order_ref))) == 200
+    assert states(observer, order_ref) == {"CONFIRMED"}
+
+    def reverse(*, session, entry, reason, request_key, correlation_id):
+        return session.reverse(entry_id=entry.pk, correlation_id=correlation_id, reason=reason)
+
+    monkeypatch.setattr(reversals, "available", lambda: True)
+    monkeypatch.setattr(reversals, "reverse_reward", reverse)
+    newcomer = person()
+    tref = team_ref(leader)
+    invited = committed(
+        lambda: (
+            roster.invite(
+                leader_id=leader, team_ref=tref, raw_key=sap_of(newcomer), correlation_id=uuid.uuid4()
+            ).slot.ref
+        )
+    )
+    victim = slot_ref(leader, account=invitees[0])
+
+    def remove():
+        return roster.remove(
+            leader_id=leader, team_ref=tref, member_ref=victim, correlation_id=uuid.uuid4()
+        ).slot.state
+
+    out = run_pair(respond(invitations.accept, newcomer, invited), remove)
+    assert all(v[0] == "ok" for v in out.values()), out
+
+    def net() -> int:
+        issued = observer.execute(
+            "SELECT COALESCE(sum(e.amount), 0), COALESCE(sum((SELECT COALESCE(sum(r.amount), 0) FROM ledger_ledgerentry r "
+            "WHERE r.reverses_id = e.id)), 0) FROM ledger_ledgerentry e JOIN registrations_registration g ON g.ref = e.source_id "
+            "JOIN registrations_registrationorder o ON o.id = g.order_id WHERE o.ref = %s AND e.type = 'REGISTRATION_REWARD'",
+            [order_ref],
+        ).fetchone()
+        return issued[0] - issued[1]
+
+    assert net() <= 90
+    committed(reevaluation.run)
+    assert net() <= 90
+    clean()

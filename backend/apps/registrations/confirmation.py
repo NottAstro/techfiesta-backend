@@ -327,26 +327,66 @@ def hold_team_locked(
     return moved
 
 
+def split_pool(pool: int, count: int) -> list[int]:
+    """ED-C26: `pool` coins shared equally by `count` members: each gets `floor(pool / count)` and the
+    remainder
+    `pool mod count` goes one coin each to the FIRST members (the caller passes them in ascending registration
+    id, the leader first when its row has the lowest id). The total is exactly `pool`, never more (the retired
+    `ceil(R / n)` issued 52 for a reward of 50 over 4 members)."""
+    if count <= 0 or pool <= 0:
+        return [0] * max(count, 0)
+    base, remainder = divmod(pool, count)
+    return [base + (1 if index < remainder else 0) for index in range(count)]
+
+
+def team_net_issued(team) -> int:
+    """The coins the team's registrations hold now: every `REGISTRATION_REWARD` posted for one of its
+    rows minus
+    the linked reversals of those entries (ED-C26's net issuance), read from the ledger itself, so a reversal
+    that was clamped to the member's balance (LG-14) leaves its shortfall counted as issued."""
+    from apps.ledger.models import LedgerEntry
+
+    refs = list(Registration.objects.filter(team_id=team.pk).values_list("ref", flat=True))
+    rewards = list(
+        LedgerEntry.objects.filter(
+            type=EntryType.REGISTRATION_REWARD.value, source_type="registration", source_id__in=refs
+        ).values_list("pk", "amount")
+    )
+    issued = sum(amount for _, amount in rewards)
+    reversed_back = sum(
+        LedgerEntry.objects.filter(reverses_id__in=[pk for pk, _ in rewards]).values_list("amount", flat=True)
+    )
+    return issued - reversed_back
+
+
 def confirm_team_locked(
     *, team, event, session, instant, cause: str, audit_actor, correlation_id, base
 ) -> int:
-    """Confirm every waiting row of a READY team in one transaction (FR-REG-7, 16, 17; TM-14).
+    """Confirm every waiting row of a READY team in one transaction (FR-REG-7, 16, 17; ED-C26).
 
-    The share is `ceil(R / n)` of the event's LIVE reward `R` over the `n` live rows (AT-REG-06: 50 / 4 gives
-    13 each), posted as one `REGISTRATION_REWARD` per row from the session with one correlation id. FR-REG-16
-    fixes shares at confirmation: if a row of the team has been paid before (a re-confirmation after a
-    demotion, or a member who joined a confirmed team), that share is the team's; a row that already holds
-    its coins keeps them and its QR token (ED-37) and only returns to CONFIRMED. Rows are taken in ascending
-    id, each with its own token (a collision retries in a savepoint)."""
+    POOL ACCOUNTING (ED-C26). The team's registration reward is capped at the event's LIVE reward `R`:
+    `pool = R - net issued` (`team_net_issued`, from the ledger under the order and ledger locks), and
+    the pool
+    is shared equally by the rows that hold no coins yet (`base_coins_awarded IS NULL`), in ascending id, by
+    `split_pool`. So: at first confirmation the pool is `R` and every row is paid (50 over 4 gives 13, 13, 12,
+    12); a member who joins a confirmed team receives only what is still unissued (0 while the pool is empty;
+    nobody already paid is debited); a member removed with their reward reversed returns exactly that
+    amount to
+    the pool for a replacement; a row that already holds coins (ED-37: a demoted row, or a repeated request)
+    gets nothing more and only returns to CONFIRMED; a lowered `R` never issues (the pool is floored at 0).
+    One `REGISTRATION_REWARD` per row, keyed by the row's own ref, with one correlation id (FR-REG-17), so a
+    repeat is idempotent. Rows are taken in ascending id, each with its own QR token (a collision retries)."""
     rows = list(Registration.objects.filter(team_id=team.pk, state__in=LIVE_ROWS).order_by("id"))
     waiting = [row for row in rows if row.state in CONFIRMABLE]
-    paid_before = [row.base_coins_awarded for row in rows if row.base_coins_awarded is not None]
+    unpaid = [row for row in waiting if row.base_coins_awarded is None]
     reward = int(event.base_coin_reward)
-    share = max(paid_before) if paid_before else -(-reward // len(rows))  # ceil(R / n)
+    pool = max(0, reward - team_net_issued(team))
+    amounts = dict(zip((row.pk for row in unpaid), split_pool(pool, len(unpaid)), strict=True))
     confirmed = 0
     for row in waiting:
         account = session.accounts[row.participant_id]
         ledger_ref = ""
+        share = amounts.get(row.pk, row.base_coins_awarded)
         if row.base_coins_awarded is None:
             if share > 0:
                 entry = session.credit(
@@ -371,12 +411,7 @@ def confirm_team_locked(
             event_ref=event.ref,
             previous_status=row.state,
             new_status=RegistrationState.CONFIRMED.value,
-            metadata={
-                **base,
-                "team": team.ref,
-                "base_coins_awarded": share if row.base_coins_awarded is None else row.base_coins_awarded,
-                "ledger_entry": ledger_ref,
-            },
+            metadata={**base, "team": team.ref, "base_coins_awarded": share, "ledger_entry": ledger_ref},
         )
         if row.base_coins_awarded is None:  # a re-confirmed row was told once already
             queue_email(
@@ -395,7 +430,14 @@ def confirm_team_locked(
             participant=Account.objects.get(pk=team.leader_id),
             target=("team", team.ref),
             event_ref=event.ref,
-            metadata={**base, "team": team.ref, "size": len(rows), "share": share, "cause": cause},
+            metadata={
+                **base,
+                "team": team.ref,
+                "size": len(rows),
+                "pool": pool,
+                "issued": sum(amounts.values()),
+                "cause": cause,
+            },
         )
     return confirmed
 

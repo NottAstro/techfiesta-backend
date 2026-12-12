@@ -75,27 +75,41 @@ def test_a_ready_team_confirms_at_payment_with_equal_rounded_up_shares_and_one_q
     pay(client, order_ref)
     rows = rows_of_order(order_ref)
     assert len(rows) == 4 and {r.state for r in rows} == {"CONFIRMED"}
-    assert {r.base_coins_awarded for r in rows} == {13}
+    assert [r.base_coins_awarded for r in rows] == [13, 13, 12, 12]  # ED-C26: floor + remainder, leader first
     assert len({r.qr_token for r in rows}) == 4 and all(len(r.qr_token) == 26 for r in rows)
     entries = LedgerEntry.objects.filter(type="REGISTRATION_REWARD", source_id__in=[r.ref for r in rows])
     assert entries.count() == 4 and {e.amount for e in entries} == {13}
     assert len({e.correlation_id for e in entries}) == 1  # one correlation id (FR-REG-17)
     event.refresh_from_db()
     assert (event.places_taken, event.places_reserved) == (1, 0)  # one place for the team
-    assert audit_rows("registration.team_confirmed").get().metadata["share"] == 13
+    assert audit_rows("registration.team_confirmed").get().metadata["issued"] == 50
     assert verify.problems() == []
 
 
-def test_three_rows_and_a_reward_of_ten_give_four_each_and_a_reward_of_zero_posts_nothing():
+def test_a_reward_of_ten_over_three_rows_is_four_three_three_and_a_reward_of_zero_posts_nothing():
     leader, invitees, event, client, order_ref, _ = build(2, reward=10)
     pay(client, order_ref)
-    assert {r.base_coins_awarded for r in rows_of_order(order_ref)} == {4}
+    assert [r.base_coins_awarded for r in rows_of_order(order_ref)] == [
+        4,
+        3,
+        3,
+    ]  # ED-C26: 10 over 3, not 4 x 3
     leader2, _, event2, client2, order2, _ = build(2, reward=0)
     pay(client2, order2)
     assert {r.base_coins_awarded for r in rows_of_order(order2)} == {0}
     assert not LedgerEntry.objects.filter(
         type="REGISTRATION_REWARD", source_id__in=[r.ref for r in rows_of_order(order2)]
     ).exists()
+
+
+def fake_reverse(calls):
+    """The adapter faked to post a REAL reversal through the session (what 4.6d1's `reverse_linked` will do)."""
+
+    def reverse(*, session, entry, reason, request_key, correlation_id):
+        calls.append(entry.source_id)
+        return session.reverse(entry_id=entry.pk, correlation_id=correlation_id, reason=reason)
+
+    return reverse
 
 
 @pytest.mark.srs("AT-REG-04", "AT-REG-05", "FR-REG-8", "FR-REG-18", "AT-TEAM-10")
@@ -121,14 +135,19 @@ def test_paid_with_an_invitation_outstanding_waits_then_the_last_acceptance_conf
     assert reevaluation.run()["confirmed"] == 1
     rows = rows_of_order(order_ref)
     assert {x.state for x in rows} == {"CONFIRMED"} and {x.base_coins_awarded for x in rows} == {25}
-    # ... and the replacement joins the confirmed team: confirmed at once, with the team's share
+    # ... and a newcomer joins the confirmed team: confirmed at once, sharing only what is still unissued
     third = person()
     assert send(client, "POST", f"/api/teams/{team_ref}/members", {"key": third.sap_id}).status_code == 201
     r = send(client_for(third), "POST", f"/api/invitations/{slot_of_ref(team_ref, third).ref}/accept", {})
     assert r.status_code == 200 and r.json()["registration"]["state"] == "CONFIRMED"
     rows = rows_of_order(order_ref)
-    assert {x.state for x in rows} == {"CONFIRMED"} and {x.base_coins_awarded for x in rows} == {25}
-    assert LedgerEntry.objects.filter(type="REGISTRATION_REWARD").count() == 3
+    assert {x.state for x in rows} == {"CONFIRMED"}
+    assert [x.base_coins_awarded for x in rows] == [
+        25,
+        25,
+        0,
+    ]  # ED-C26: the pool of 50 is spent, the newcomer gets 0
+    assert LedgerEntry.objects.filter(type="REGISTRATION_REWARD").count() == 2
     assert verify.problems() == []
 
 
@@ -269,7 +288,7 @@ def test_a_demoted_member_who_keeps_coins_is_removed_only_with_a_reversal_and_ne
     pay(client, order_ref)
     calls: list[str] = []
     monkeypatch.setattr(reversals, "available", lambda: True)
-    monkeypatch.setattr(reversals, "reverse_reward", lambda **kw: calls.append(kw["entry"].source_id))
+    monkeypatch.setattr(reversals, "reverse_reward", fake_reverse(calls))
     first, second = invitees
     assert (
         send(
@@ -291,7 +310,7 @@ def test_a_demoted_member_who_keeps_coins_is_removed_only_with_a_reversal_and_ne
     monkeypatch.setattr(reversals, "reward_entry", lambda ref: None)
     assert send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}").status_code == 409
     monkeypatch.setattr(reversals, "reward_entry", real_entry)
-    monkeypatch.setattr(reversals, "reverse_reward", lambda **kw: calls.append(kw["entry"].source_id))
+    monkeypatch.setattr(reversals, "reverse_reward", fake_reverse(calls))
     done = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}")
     assert done.status_code == 200, done.content
     row = Registration.objects.get(participant=second)
@@ -312,17 +331,16 @@ def test_a_demoted_member_who_keeps_coins_is_removed_only_with_a_reversal_and_ne
         assert accepted.status_code == 200, accepted.content
     live = [r for r in rows_of_order(order_ref) if r.state != "VOID"]
     assert {r.state for r in live} == {"CONFIRMED"} and len(live) == 3
-    reversed_refs = set(calls)
+    from apps.registrations.confirmation import team_net_issued
+
     net: dict[int, int] = {}
     for entry in LedgerEntry.objects.filter(type="REGISTRATION_REWARD"):
-        kept = (
-            0 if entry.source_id in reversed_refs else entry.amount
-        )  # a faked reversal takes its entry back
-        net[entry.participant_id] = net.get(entry.participant_id, 0) + kept
+        back = sum(LedgerEntry.objects.filter(reverses_id=entry.pk).values_list("amount", flat=True))
+        net[entry.participant_id] = net.get(entry.participant_id, 0) + entry.amount - back
     # the removed people were re-invited and re-accepted: each holds one share now, never two
-    assert all(amount == 10 for amount in net.values()) and sum(net.values()) == 30 == sum(
-        r.base_coins_awarded for r in live
-    )
+    assert all(amount == 10 for amount in net.values()) and sum(net.values()) == 30
+    assert team_net_issued(live[0].team) == 30 == sum(r.base_coins_awarded for r in live)
+    assert verify.problems() == []
 
 
 @pytest.mark.srs("FR-ANL-16a", scope="infrastructure")
