@@ -37,13 +37,23 @@ REASON = "Closing for the race test"
 @pytest.fixture(autouse=True)
 def _one_passing_check(monkeypatch, observer):
     monkeypatch.setattr(
-        checks, "REGISTRY", (("T-0", "A test check", lambda: CheckResult("", "", CheckStatus.PASS), False, "b1"),)
+        checks,
+        "REGISTRY",
+        (("T-0", "A test check", lambda: CheckResult("", "", CheckStatus.PASS), False, "b1"),),
     )
     yield
     state = observer.execute("SELECT state FROM reconciliation_closeoutstate").fetchone()[0]
     if state == "CLOSED":  # leave it OPEN for the next test (a reopen is the only way back)
         admin = active_admin()
-        committed(lambda: closeout.reopen(actor_id=admin, reason=REASON, confirm="REOPEN RECONCILIATION", key=_key(), correlation_id=uuid.uuid4()))
+        committed(
+            lambda: closeout.reopen(
+                actor_id=admin,
+                reason=REASON,
+                confirm="REOPEN RECONCILIATION",
+                key=_key(),
+                correlation_id=uuid.uuid4(),
+            )
+        )
 
 
 def _key() -> str:
@@ -52,17 +62,28 @@ def _key() -> str:
 
 def _digest(admin_pk: int) -> str:
     def preview():
-        return closeout.preview(actor=Account.objects.get(pk=admin_pk), correlation_id=uuid.uuid4())["report_sha256"]
+        return closeout.preview(actor=Account.objects.get(pk=admin_pk), correlation_id=uuid.uuid4())[
+            "report_sha256"
+        ]
 
     return committed(preview)
 
 
 def _close(admin_pk: int, sha: str):
-    return closeout.close(actor_id=admin_pk, reason=REASON, confirm="CLOSE RECONCILIATION", report_sha256=sha, key=_key(), correlation_id=uuid.uuid4())
+    return closeout.close(
+        actor_id=admin_pk,
+        reason=REASON,
+        confirm="CLOSE RECONCILIATION",
+        report_sha256=sha,
+        key=_key(),
+        correlation_id=uuid.uuid4(),
+    )
 
 
 def _events(observer) -> int:
-    return observer.execute("SELECT count(*) FROM reconciliation_closeoutevent WHERE kind = 'CLOSED'").fetchone()[0]
+    return observer.execute(
+        "SELECT count(*) FROM reconciliation_closeoutevent WHERE kind = 'CLOSED'"
+    ).fetchone()[0]
 
 
 def _in_thread(results: dict, name: str, fn, start: threading.Barrier | None = None):
@@ -90,7 +111,8 @@ def test_r1_two_closes_at_once_write_exactly_one_event_and_one_audit_row(observe
     for thread in threads:
         thread.join(40)
     outcomes = sorted(
-        (value[0] if isinstance(value, tuple) else getattr(value, "status", type(value).__name__)) for value in results.values()
+        (value[0] if isinstance(value, tuple) else getattr(value, "status", type(value).__name__))
+        for value in results.values()
     )
     assert outcomes == [201, 409], results  # one close, one ALREADY_CLOSED (never a second event)
     loser = next(v for v in results.values() if isinstance(v, ApiError))
@@ -99,7 +121,9 @@ def test_r1_two_closes_at_once_write_exactly_one_event_and_one_audit_row(observe
     assert committed(lambda: AuditLog.objects.filter(action="reconciliation.closed").count()) == audits + 1
 
 
-def test_t15_a_close_that_waited_behind_another_gets_40001_is_retried_and_answers_already_closed(observer, monkeypatch):
+def test_t15_a_close_that_waited_behind_another_gets_40001_is_retried_and_answers_already_closed(
+    observer, monkeypatch
+):
     admin = active_admin()
     sha = _digest(admin)
     before = _events(observer)
@@ -123,7 +147,9 @@ def test_t15_a_close_that_waited_behind_another_gets_40001_is_retried_and_answer
     assert held.wait(15)
     second = _in_thread(results, "second", lambda: _close(admin, sha))
     for _ in range(100):  # the second is waiting on the singleton row
-        waiting = observer.execute("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()").fetchone()[0]
+        waiting = observer.execute(
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+        ).fetchone()[0]
         if waiting:
             break
         threading.Event().wait(0.1)
@@ -131,12 +157,16 @@ def test_t15_a_close_that_waited_behind_another_gets_40001_is_retried_and_answer
     first.join(40)
     second.join(40)
     assert results["first"][0] == 201
-    assert isinstance(results["second"], ApiError) and results["second"].extra["detail_code"] == "ALREADY_CLOSED"
+    assert (
+        isinstance(results["second"], ApiError) and results["second"].extra["detail_code"] == "ALREADY_CLOSED"
+    )
     assert "40001" in seen  # it waited, got a serialization failure and ran again as a fresh transaction
     assert _events(observer) == before + 1
 
 
-def test_t15_with_the_retries_exhausted_the_serialization_failure_surfaces_and_nothing_is_written(observer, monkeypatch):
+def test_t15_with_the_retries_exhausted_the_serialization_failure_surfaces_and_nothing_is_written(
+    observer, monkeypatch
+):
     admin = active_admin()
     sha = _digest(admin)
     before = _events(observer)
@@ -158,7 +188,9 @@ def test_t15_with_the_retries_exhausted_the_serialization_failure_surfaces_and_n
     assert held.wait(15)
     second = _in_thread(results, "second", lambda: _close(admin, sha))
     for _ in range(100):
-        waiting = observer.execute("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()").fetchone()[0]
+        waiting = observer.execute(
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+        ).fetchone()[0]
         if waiting:
             break
         threading.Event().wait(0.1)
@@ -166,7 +198,9 @@ def test_t15_with_the_retries_exhausted_the_serialization_failure_surfaces_and_n
     first.join(40)
     second.join(40)
     assert results["first"][0] == 201
-    assert isinstance(results["second"], OperationalError) and retry.sqlstate_of(results["second"]) == "40001"  # the busy answer, 503 with Retry-After
+    assert (
+        isinstance(results["second"], OperationalError) and retry.sqlstate_of(results["second"]) == "40001"
+    )  # the busy answer, 503 with Retry-After
     assert _events(observer) == before + 1
 
 
@@ -187,10 +221,20 @@ def test_r2_a_reopen_waits_for_a_transaction_holding_closed_at_with_the_lock_and
     first = _in_thread(results, "purge", purge_side)
     assert held.wait(15)
     reopening = _in_thread(
-        results, "reopen", lambda: closeout.reopen(actor_id=admin, reason=REASON, confirm="REOPEN RECONCILIATION", key=_key(), correlation_id=uuid.uuid4())
+        results,
+        "reopen",
+        lambda: closeout.reopen(
+            actor_id=admin,
+            reason=REASON,
+            confirm="REOPEN RECONCILIATION",
+            key=_key(),
+            correlation_id=uuid.uuid4(),
+        ),
     )
     for _ in range(100):
-        waiting = observer.execute("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()").fetchone()[0]
+        waiting = observer.execute(
+            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+        ).fetchone()[0]
         if waiting:
             break
         threading.Event().wait(0.1)
@@ -208,9 +252,17 @@ def test_r3_the_same_discrepancy_acknowledged_twice_at_once_gives_one_row_and_on
         who = make_participant()
         original = credit(who, 100)
         with posting([who]) as session:
-            session.debit(participant=who.pk, type=EntryType.CHALLENGE_ACCEPT_FEE, amount=70, source=src(), correlation_id=cid())
+            session.debit(
+                participant=who.pk,
+                type=EntryType.CHALLENGE_ACCEPT_FEE,
+                amount=70,
+                source=src(),
+                correlation_id=cid(),
+            )
         with posting([who], manager) as session:
-            return session.reverse(entry_id=original.id, correlation_id=cid(), reason="Refunded", type=EntryType.REVERSAL).ref
+            return session.reverse(
+                entry_id=original.id, correlation_id=cid(), reason="Refunded", type=EntryType.REVERSAL
+            ).ref
 
     from apps.ledger import releasers, sources
 
@@ -228,7 +280,11 @@ def test_r3_the_same_discrepancy_acknowledged_twice_at_once_gives_one_row_and_on
 
         with transaction.atomic():
             return acknowledgements.acknowledge(
-                actor_id=admin, subject_key=f"SHORTFALL:{ref}", disposition="EXPLAINED", reason="Explained in the race", correlation_id=uuid.uuid4()
+                actor_id=admin,
+                subject_key=f"SHORTFALL:{ref}",
+                disposition="EXPLAINED",
+                reason="Explained in the race",
+                correlation_id=uuid.uuid4(),
             )
 
     threads = [_in_thread(results, f"a{n}", acknowledge, start) for n in range(2)]
@@ -244,13 +300,24 @@ def test_t14_an_event_written_in_an_earlier_transaction_cannot_close_the_state(o
     transaction to flip the row, even as the table owner."""
     admin = active_admin()
     committed(lambda: _close(admin, _digest(admin)))
-    committed(lambda: closeout.reopen(actor_id=admin, reason=REASON, confirm="REOPEN RECONCILIATION", key=_key(), correlation_id=uuid.uuid4()))
-    event = observer.execute("SELECT id FROM reconciliation_closeoutevent WHERE kind = 'CLOSED' ORDER BY seq DESC LIMIT 1").fetchone()[0]
+    committed(
+        lambda: closeout.reopen(
+            actor_id=admin,
+            reason=REASON,
+            confirm="REOPEN RECONCILIATION",
+            key=_key(),
+            correlation_id=uuid.uuid4(),
+        )
+    )
+    event = observer.execute(
+        "SELECT id FROM reconciliation_closeoutevent WHERE kind = 'CLOSED' ORDER BY seq DESC LIMIT 1"
+    ).fetchone()[0]
 
     def forge():
         with connection.cursor() as cursor:
             cursor.execute(
-                "UPDATE reconciliation_closeoutstate SET state = 'CLOSED', current_event_id = %s, version = version + 1 WHERE id = 1", [event]
+                "UPDATE reconciliation_closeoutstate SET state = 'CLOSED', current_event_id = %s, version = version + 1 WHERE id = 1",
+                [event],
             )
 
     with pytest.raises(Exception) as refused:  # noqa: PT011

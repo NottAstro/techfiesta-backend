@@ -769,7 +769,7 @@ KNOWN_CREATION_CALLS = {
     # The Admin list view calls the one announcement service to create a row (no Account is made).
     "content/announcement_views.py": {"announcements.create"},
     "notifications/preferences.py": {"NotificationPreference.objects.create"},
-    # Slice 4.14b1 (deliberate addition, TD-38 pattern): the reconciliation writers of its own rows; no Account
+    # Slice 4.14b1 (deliberate addition, TD-38 pattern): reconciliation writes its own rows; no Account
     # is made. Runs by `request_run`, items by the run's one finish step, notes and events by their services.
     "reconciliation/runs.py": {"Run.objects.create", "Item.objects.bulk_create"},
     "reconciliation/acknowledgements.py": {"Acknowledgement.objects.create"},

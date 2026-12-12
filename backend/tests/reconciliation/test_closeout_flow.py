@@ -57,12 +57,23 @@ def test_the_dry_run_returns_every_check_and_the_digest_and_writes_only_its_audi
     ids = [c["id"] for c in answer["checks"]]
     assert ids == list(checks.IDS) and len(answer["report_sha256"]) == 64 and answer["can_close"] is False
     statuses = {c["id"]: c["status"] for c in answer["checks"]}
-    assert statuses["E-1"] == statuses["S-1"] == statuses["V-1"] == statuses["X-1"] == statuses["L-1"] == "NOT_BUILT"
+    assert (
+        statuses["E-1"]
+        == statuses["S-1"]
+        == statuses["V-1"]
+        == statuses["X-1"]
+        == statuses["L-1"]
+        == "NOT_BUILT"
+    )
     after = counts()
-    assert after["events"] == before["events"] and after["state"] == "OPEN" and after["mail"] == before["mail"]
+    assert (
+        after["events"] == before["events"] and after["state"] == "OPEN" and after["mail"] == before["mail"]
+    )
     assert after["audit"] == before["audit"] + 1
     row = AuditLog.objects.get(action="reconciliation.closeout_previewed")
-    assert row.metadata["report_sha256"] == answer["report_sha256"] and "NOT_BUILT" in row.metadata["statuses"]
+    assert (
+        row.metadata["report_sha256"] == answer["report_sha256"] and "NOT_BUILT" in row.metadata["statuses"]
+    )
     assert closeout.closed_at() is None and closeout.reconciliation_closed() is False
 
 
@@ -85,11 +96,21 @@ def test_a_close_writes_the_event_the_state_the_audit_row_and_the_notice_togethe
     assert response.status_code == 201, response.content
     event = CloseoutEvent.objects.get()
     assert (event.seq, event.kind, event.actor_id, event.reason) == (1, "CLOSED", first.pk, REASON)
-    assert event.report_sha256 == answer["report_sha256"] and closeout.digest_of(event.report) == event.report_sha256
-    assert scalar("SELECT state FROM reconciliation_closeoutstate") == "CLOSED" and scalar("SELECT current_event_id FROM reconciliation_closeoutstate") == event.pk
+    assert (
+        event.report_sha256 == answer["report_sha256"]
+        and closeout.digest_of(event.report) == event.report_sha256
+    )
+    assert (
+        scalar("SELECT state FROM reconciliation_closeoutstate") == "CLOSED"
+        and scalar("SELECT current_event_id FROM reconciliation_closeoutstate") == event.pk
+    )
     assert closeout.closed_at() == event.created_at and closeout.reconciliation_closed() is True
     audit = AuditLog.objects.get(action="reconciliation.closed")
-    assert audit.reason == REASON and audit.metadata["seq"] == 1 and audit.metadata["report_sha256"] == event.report_sha256
+    assert (
+        audit.reason == REASON
+        and audit.metadata["seq"] == 1
+        and audit.metadata["report_sha256"] == event.report_sha256
+    )
     [notice] = EmailLog.objects.filter(template="reconciliation_closeout_notice")
     assert notice.account_id == other.pk and notice.purpose == f"CLOSED:{first.pk}:1"
     assert deliver(notice.pk) and "closed" in mail.outbox[-1].body and first.full_name in mail.outbox[-1].body
@@ -124,14 +145,20 @@ def test_a_second_close_is_already_closed_and_a_replay_returns_the_first_answer(
     assert first.status_code == replay.status_code == 201 and first.json() == replay.json()
     again = post(client, CLOSE, close_body(sha), key="close-key-0002")
     assert again.status_code == 409 and again.json()["detail_code"] == "ALREADY_CLOSED"
-    assert CloseoutEvent.objects.count() == 1 and AuditLog.objects.filter(action="reconciliation.closed").count() == 1
+    assert (
+        CloseoutEvent.objects.count() == 1
+        and AuditLog.objects.filter(action="reconciliation.closed").count() == 1
+    )
 
 
 @pytest.mark.srs("FR-ANL-20", scope="infrastructure")
 def test_a_changed_report_is_refused_and_the_failing_check_blocks(green, monkeypatch):
     client = signed_in(admin())
     sha = preview(client)["report_sha256"]
-    only_checks(monkeypatch, (("T-0", "A test check", lambda: CheckResult("", "", CheckStatus.FAIL, code="X"), False, "b1"),))
+    only_checks(
+        monkeypatch,
+        (("T-0", "A test check", lambda: CheckResult("", "", CheckStatus.FAIL, code="X"), False, "b1"),),
+    )
     refused = post(client, CLOSE, close_body(sha))
     assert refused.status_code == 409 and refused.json()["detail_code"] == "CHECKS_FAILED"
 
@@ -152,7 +179,9 @@ def test_reopen_returns_none_and_a_re_close_gives_a_later_time_and_both_admins_a
     assert closeout.closed_at() > first_time and CloseoutEvent.objects.count() == 3
     notices = EmailLog.objects.filter(template="reconciliation_closeout_notice", account=other).order_by("id")
     assert [n.purpose.split(":")[0] for n in notices] == ["CLOSED", "REOPENED", "CLOSED"]
-    assert not EmailLog.objects.filter(template="reconciliation_closeout_notice", account=first).exists()  # never the actor
+    assert not EmailLog.objects.filter(
+        template="reconciliation_closeout_notice", account=first
+    ).exists()  # never the actor
     reopened = AuditLog.objects.get(action="reconciliation.reopened")
     assert reopened.reason == REASON and reopened.previous_status == "CLOSED"
 
@@ -181,7 +210,10 @@ def test_drift_lists_what_changed_after_closing_and_never_moves_the_marker(green
     post(client, CLOSE, close_body(preview(client)["report_sha256"]))
     when = closeout.closed_at()
     assert client.get(f"{BASE}/closeout").json()["drift"] == []
-    only_checks(monkeypatch, (("T-0", "A test check", lambda: CheckResult("", "", CheckStatus.FAIL, code="X"), False, "b1"),))
+    only_checks(
+        monkeypatch,
+        (("T-0", "A test check", lambda: CheckResult("", "", CheckStatus.FAIL, code="X"), False, "b1"),),
+    )
     drift = client.get(f"{BASE}/closeout").json()
     assert drift["state"] == "CLOSED" and drift["integrity_ok"] is True
     assert [(d["kind"], d["id"], d["now"]) for d in drift["drift"]] == [("CHECK", "T-0", "FAIL")]
@@ -199,11 +231,15 @@ def test_a_forged_state_row_never_starts_the_clock(green):
         cursor.execute("UPDATE reconciliation_closeoutstate SET state = 'OPEN', current_event_id = NULL")
         cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
         cursor.execute("ALTER TABLE reconciliation_closeoutstate ENABLE TRIGGER USER")
-    assert closeout.closed_at() is None and closeout.integrity_ok() is False  # the log says CLOSED, the row says OPEN
+    assert (
+        closeout.closed_at() is None and closeout.integrity_ok() is False
+    )  # the log says CLOSED, the row says OPEN
     all_immediate()
     with connection.cursor() as cursor:
         cursor.execute("ALTER TABLE reconciliation_closeoutstate DISABLE TRIGGER USER")
-        cursor.execute("UPDATE reconciliation_closeoutstate SET state = 'CLOSED', current_event_id = (SELECT min(id) FROM reconciliation_closeoutevent)")
+        cursor.execute(
+            "UPDATE reconciliation_closeoutstate SET state = 'CLOSED', current_event_id = (SELECT min(id) FROM reconciliation_closeoutevent)"
+        )
         cursor.execute("DELETE FROM reconciliation_closeoutstate WHERE FALSE")
         cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
         cursor.execute("ALTER TABLE reconciliation_closeoutstate ENABLE TRIGGER USER")

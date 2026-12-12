@@ -78,7 +78,7 @@ SRS_2_4 = {
     # preference.
     Capability.MANAGE_ANNOUNCEMENTS: {ADMIN},
     Capability.MANAGE_OWN_NOTIFICATIONS: {PART},
-    # Deliberate change (4.14b1 plan RC-5; ED-35): reconciliation, the close-out and the exports are Admin only.
+    # Deliberate change (4.14b1 RC-5; ED-35): reconciliation, close-out and exports are Admin only.
     Capability.MANAGE_RECONCILIATION: {ADMIN},
     Capability.EXPORT_FESTIVAL_DATA: {ADMIN},
 }

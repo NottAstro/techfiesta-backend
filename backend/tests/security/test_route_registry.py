@@ -161,7 +161,7 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-announcement": frozenset({"GET", "PATCH"}),
     "admin-announcement-unpublish": frozenset({"POST"}),
     "admin-announcement-deliveries": frozenset({"GET"}),
-    # Deliberate change (4.14b1 plan B.3, RC-5): +12 names (13 name-method pairs), all non-public Admin routes.
+    # Deliberate change (4.14b1 B.3, RC-5): +12 names (13 name-method pairs), all non-public Admin routes.
     "admin-reconciliation-summary": frozenset({"GET"}),
     "admin-reconciliation-runs": frozenset({"GET", "POST"}),
     "admin-reconciliation-run": frozenset({"GET"}),

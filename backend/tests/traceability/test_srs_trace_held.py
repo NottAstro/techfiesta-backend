@@ -97,7 +97,7 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         # (the per-flow report is 4.14b). 4.13b releases FR-ACM-9: its warden-export half is built and tested.
         "FR-ACM-12",
         "FR-ACM-12c",
-        # Deliberate change (4.14b1 plan B.1): FR-ACM-14 and FR-LDG-18 are released (the per-flow report and the
+        # Deliberate change (4.14b1 B.1): FR-ACM-14 and FR-LDG-18 are released (the per-flow report and the
         # shortfall report are built); FR-ANL-16a, 17, 20, 21 and 23 are held with reasons.
         "FR-ANL-16a",
         "FR-ANL-17",
