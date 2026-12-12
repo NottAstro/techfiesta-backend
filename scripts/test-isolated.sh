@@ -238,7 +238,8 @@ run_walk() {
   WALK_ENV=(DJANGO_SETTINGS_MODULE=config.settings.dev "TF_CREDENTIAL_HMAC_KEY=testonly-hmac-$(rnd 24)"
             "TF_PRIVATE_MEDIA_ROOT=$OUT/private-media" "TF_SETUP_LINK_BASE_URL=http://127.0.0.1:5173/setup-password"
             # 4.11a1a: the walk settles a top-up payment through `payments_fake_settle`, which posts a SIGNED webhook;
-            # a per-run test-only secret, never printed, shared by the server and that command.
+            # a per-run test-only secret, never printed, shared by the server and that command. (4.6b1: the walk
+            # also plays the fake gateway for registration payments.)
             "TF_PAYMENT_WEBHOOK_SECRETS=testonly-whsec-$(rnd 16)")
   log "walk: migrate the disposable database (owner role), check privileges, add a neutral test campus"
   # `set -e` does not apply inside a subshell on the left of `||`, so the steps are chained explicitly.

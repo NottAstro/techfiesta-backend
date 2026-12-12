@@ -135,6 +135,15 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
                 correlation_id=dispatch.correlation_id,
             )
         return target, row
+    if str(template).startswith(
+        "registration_"
+    ):  # 4.6b: the email reads the registration or order at send time
+        from tests.registrations.helpers import make_event, set_confirmed
+
+        target = person(name=name, role=Role.PARTICIPANT)
+        registration = set_confirmed(target, make_event(title="Walk Event", fee=10000))
+        purpose = registration.ref if template == Template.REGISTRATION_CONFIRMED else registration.order.ref
+        return target, queue(target, template, purpose=purpose)
     target = person(name=name)  # external_approved, password_changed
     return target, queue(target, template)
 

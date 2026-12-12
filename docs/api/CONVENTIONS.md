@@ -523,11 +523,36 @@ Participant routes. Anonymous 401; a signed-in account that is not an ACTIVE par
 - **The order.** `{order_id: "OR-…", state, total_amount (paise), reservation_expires_at, payment, line_items: [{event (slug), registration_id: "RG-…", fee_amount, mode, option, registration_state}]}`. **`payment` is null in this slice:** checkout writes no payment, and the payments slice reads and writes it. Pay with `POST /api/payments/initiate` and the order id once that route is available.
 - **`Idempotency-Key`** (FR-API-6) is required: 8 to 64 letters, digits, hyphens or underscores. Reuse one key to retry the same body; use a new key after any change. A replay returns **the same order in its current state** (a replay after expiry shows EXPIRED) with `replayed: true` and status 201; the same key with a different body is 409 `VALIDATION_FAILED` on `errors.idempotency_key`. Only a created order uses up a key: a blocked or refused submission stores nothing, so the key can be used again.
 - **Expiry.** An order that is not paid by `reservation_expires_at` expires within about a minute: its places return, its registrations become `VOID` with `void_reason` `ORDER_EXPIRED`, and no email is sent. An order cannot be paid at or after `reservation_expires_at`, even while it still reads AWAITING_PAYMENT. After a lapse the same participant may register again at once.
-- **INTERIM refusals.** Team events (and any team key) are 400 "Team registration opens with a later release." until team registration is built. An order whose total is 0 (every selected event free) is 400 on `errors.events` until free-event confirmation is built; a mixed free and paid order is accepted.
+- **INTERIM refusals.** Team events (and any team key) are 400 "Team registration opens with a later release." until team registration is built. An order whose total is 0 (every selected event free) is **no longer refused** (slice 4.6b1, section 9p): it is PAID in the 201 itself.
 - **Totals.** If `expected_total_amount` differs from the total the server computes now, the submit is 409 `VALIDATION_FAILED` on `errors.expected_total_amount` and nothing is stored: show the new total and ask again.
 - **Limits.** At most a small number of orders per account per window (429 `RATE_LIMITED` with `Retry-After`; sized by the sign-in failure settings). A database timeout is 503 with `Retry-After`; nothing was written.
 - **Own data only.** Another participant's reference answers 404 exactly like an unknown one; a malformed reference is the generic 404.
 - **No email** is sent for an order's creation or expiry.
+
+### 9k.1 Staff registration reads (slice 4.6a2) � LIVE-PENDING
+Read only, no audit. Capability `VIEW_EVENTS` (Admin and Event Coordinator; no other staff role and no participant: 403 `FORBIDDEN`, judged before any lookup; anonymous 401). Scope (ED-35, ED-C16; FR-RBAC-6): an Admin sees every event; an Event Coordinator only the events it is effectively assigned to, judged on the account as stored now.
+
+| Route | Success | Refusals |
+|---|---|---|
+| `GET /api/admin/events/:id/registrations?state=&q=&page=&page_size=` | Paged `{ok, count, next, previous, results, event}`, newest first. `results[]` is `{registration_id, participant {name, unique_user_id}, state, option, is_paid, void_reason, order_id, created_at}`; `event` is `{id, ref, slug, title, capacity_limit, places_taken, places_reserved, places_remaining}` (`places_remaining` null when there is no limit) | 404 unknown event; **403** a Coordinator on an event it is not assigned to; 400 `errors.state` (not one of the six registration states, exact case) or `errors.q` (over 100 characters or a control character, so a NUL is a 400); 404 for a page past the end |
+| `GET /api/admin/registrations/:RG-ref` | `{ok, registration}` with the list fields plus `event {id, ref, slug, title}`, `fee_amount`, `mode`, `paid_at`, `voided_at` and `order {order_id, state, reservation_expires_at, created_at, expired_at, payment {payment_id, state} or null, state_history [{from, to, at}]}` | **404** for an unknown reference **and** for a Coordinator's foreign one (the same body, so a reference cannot be probed) |
+
+- `q` matches the participant's name or Unique User ID, case-insensitively, as a literal substring (`%` and `_` are not wildcards).
+- **Personal data (NFR-PRIV-1, ED-35).** The participant appears by name and Unique User ID only: never email, mobile, SAP ID, year, campus, gender, welfare or emergency data. The order is shown only as far as this registration concerns it: its other line items (other events) and its total are left out.
+- Each response is one consistent snapshot. `POST`, `PUT`, `PATCH` and `DELETE` are 405.
+
+## 9p. Payment confirmation, Base Coins and the registration QR (slice 4.6b1) — LIVE-PENDING (plan `docs/phase-4/4.6b-PAYMENT-CONFIRMATION-CP0-PLAN.md`; adoption `docs/phase-4/4.6b-4.11a-CP0-ADOPTION.md`; ED-21, ED-22)
+No new route. The registration and order reads of 9k gain fields (additive, section 14). Nothing here is a payment path of its own: the registration order is confirmed only by the payments core's verified webhook (9i) or by an Admin applying a missed capture.
+- **Poll, never trust a redirect.** After paying, poll `GET /api/orders/<OR-ref>` until `state` is `PAID`, `FAILED` or `EXPIRED`. A client-side success page is not payment (FR-PAY-5).
+- **A PAID order.** Its registrations are `CONFIRMED` (with `confirmed_at`, `base_coins_awarded` and a `qr`), or `PENDING_TEAM_CONFIRMATION` when the account was not active when the payment arrived (`is_paid` true, no coins, `qr` null; ED-21). Places move from reserved to taken. The order gains `paid_at` and `failed_at`; `state_history` gains the PAID or FAILED row.
+- **Base Coins.** The event's reward at the moment of confirmation (an Admin's later change never alters coins already issued) is credited once per registration as a ledger entry of type `REGISTRATION_REWARD`; a reward of 0 credits nothing. Amounts are Admin event fields; nothing is fixed in code.
+- **A FAILED order cannot be paid again** (no retry): `POST /api/payments/initiate` answers 409 `RESERVATION_EXPIRED`. Submit a new registration (capacity is checked again). A payment that times out before the hold (an Admin setting below the hold, ED-22) also fails the order.
+- **An all-free selection** (`expected_total_amount: 0`) is PAID in the 201: `state: "PAID"`, `payment: null`, line items `CONFIRMED`; a replay of its key returns the order as it is now. Initiating payment for it is 409 `ORDER_ALREADY_PAID`. **The 4.6a1 INTERIM refusal of all-free selections is removed.**
+- **The registration.** `{..., is_paid, void_reason, paid_at, confirmed_at, base_coins_awarded, qr: {payload} | null, ...}`. `qr` is present only while the state is `CONFIRMED` or `CHECKED_IN`; `confirmed_at` and `base_coins_awarded` are null until then.
+- **The QR.** Encode `qr.payload` byte for byte as a QR code (byte mode, error correction M or higher). Treat it like a ticket: never log, cache or send it to analytics; do not display or store it beyond the screen. It is computed per read and signed; the server renders no image yet (a later slice). Only the owner can read it (another participant's ref is 404).
+- **Webhook.** Unchanged (9i): 200 for every verified delivery, 503 for a transient failure (the gateway retries). Late captures are recorded, never applied (SD-120 B3).
+- **No email yet** for payment or registration confirmation (a later slice).
+
 ## 9g. Redemption: participant routes (slice 4.12a) — LIVE-PENDING (TD-55; SD-114, SD-120)
 Participants only (`REDEEM_COINS`): anonymous 401, other roles 403. The QR a participant's device scans is a signed payload (`<26 characters>:<signature>`); post it unchanged as `token` and never rebuild or cache it. A rotated, tampered or unknown payload is 404 `NOT_FOUND` with `errors.token`.
 
@@ -555,7 +580,7 @@ Stall routes (`OPERATE_STALL`, a Vendor account with a stall) and staff routes (
 | `GET`, `POST …/items/:ref/adjustments` `{kind (RESTOCK, WRITE_OFF, CORRECTION), quantity, direction? (UP, DOWN; CORRECTION only), vendor? (per-stall items), reason}` | `MANAGE_INVENTORY` | `Idempotency-Key` required; 201 `{movement, item, replayed: false}`, a replay 200. More than the free units is 409 `errors.quantity`; a reason is required |
 | `GET /api/admin/inventory/stock?low=&out=&archived=&vendor=&category=&page=` | `MANAGE_INVENTORY` | One row per pool `{item, scope, vendor, stock_remaining, reserved, low_stock_threshold, low_stock, out_of_stock}` plus `summary {low_stock, out_of_stock}`; a bad filter is 400 `errors.<name>` |
 
-Stock is `stock_remaining` (free), `reserved` (under a waiting redemption) and `dispensed`. Settlement, reconciliation and exports are planned for slice 4.12b (section 13).
+Stock is `stock_remaining` (free), `reserved` (under a waiting redemption) and `dispensed`. Settlement, reconciliation and exports (slice 4.12b1) are in section 9q; the shift operator is planned for slice 4.12b2.
 ## 9i. Payments (slice 4.5) — LIVE-PENDING (4.5 plan, adoption of 11 December; owner decisions SD-120)
 
 Payment initiation and detail are live for a registered payable only; **the top-up payable (`TOPUP`, section 9m) is registered from slice 4.11a1a, and no other until slice 4.6a**, so initiation answers 404 for every other target today. The gateway is the signed fake (OD-01); no live key exists.
@@ -751,7 +776,7 @@ The auth, Admin account, approval, configuration, permission-grant (9a), profile
 
 | Area | Status |
 |---|---|
-| Payment confirmation (4.6b), coin spending other than redemption and prediction stakes (balance and history are 9e; redemption 9g; predictions 9j), teams, results and every other SRS §15 endpoint not described above (registration checkout and own reads are 9k; top-ups are 9m) | Phase 4+ |
+| Confirmation emails and the QR image (4.6b2), coin spending other than redemption and prediction stakes (balance and history are 9e; redemption 9g; predictions 9j), teams, results and every other SRS §15 endpoint not described above (registration checkout and own reads are 9k; top-ups are 9m) | Phase 4+ |
 | `Idempotency-Key` on result import (FR-API-6); registration submission (9k), payment initiation (9i), redemption and prediction stakes (9j) and top-up initiation (9m) are live | Phase 4 |
 | `CHECKOUT_BLOCKED` extra field `blocking: [{event, code, message}]` (FR-API-20a) | Phase 4 |
 
@@ -781,6 +806,18 @@ The auth, Admin account, approval, configuration, permission-grant (9a), profile
 - **CSV safety.** Cells that would start a spreadsheet formula (after leading whitespace and invisible format characters, and allowing full-width or small-form variants of `= + - @`) are prefixed with `'`.
 - **Export cap.** An export over the row cap is refused (`400`; narrow `from`/`to`). Known limitation: rows sharing one timestamp cannot be split by a date range, so more same-timestamp rows than the cap cannot be exported.
 - Debt, not built: the export is a plain `GET` with no rate limit; `created_at` is trusted as stored.
+
+## 9q. Vendor settlement, reconciliation and exports (slice 4.12b1) — LIVE-PENDING (plan `docs/phase-4/4.12b1-SETTLEMENT-CP0-PLAN.md`; CADO-10)
+Read-only reports over the redemption data; nothing here changes stock or coins. Every success has `ok: true`. A stall sees only its own figures (the stall comes from the session; no stall or participant parameter is accepted). Figures are all-time, in whole coins and whole units. The shift operator (FR-RDM-5, 12d) is slice 4.12b2: until then the stall account alone is recorded.
+
+| Route | Capability | Notes |
+|---|---|---|
+| `GET /api/vendor/settlement` | `OPERATE_STALL` | `{settlement {stall {ref, stall_name}, redemptions_completed, coins_redeemed, coins_reversed, items_dispensed {total, by_category [{category, units}], by_item [{item {ref, name}, units}]}, stock [{item, scope, stock_remaining, reserved, low_stock, out_of_stock}]}}`. No participant value. A suspended stall may still read it |
+| `GET /api/admin/redemption/settlement` | `MANAGE_INVENTORY` (Admin, Coin Manager) | `{results [{stall {ref, stall_name, state}, …the same figures}], totals}` |
+| `GET /api/admin/redemption/reconciliation?divergent=&vendor=` | `MANAGE_INVENTORY` | `{results [{stall, item, redemptions_completed, coins_redeemed, coins_debited, coins_reversed, coins_net, units_dispensed, expected_coins, difference_coins, written_off_units, corrected_down_units, corrected_up_units, flags, divergent, adjusted}], summary {stalls, rows, divergent_rows, adjusted_rows, unattributed_debits}}`. `stall` is null for adjustments of a shared pool. `flags`: `COINS_WITHOUT_STOCK`, `STOCK_WITHOUT_COINS`, `AMOUNT_MISMATCH` (each makes the row `divergent`; tolerance zero) and `STOCK_ADJUSTED` (listed and flagged, not divergent). `divergent` is `true` or `false`, `vendor` a `VN-` reference; anything else is 400 `errors.<name>`. The summary counts all rows whatever the filters say |
+| `GET /api/admin/redemption/export/settlement`, `GET /api/admin/redemption/export/inventory` | `MANAGE_VENDORS` (Admin only) | A CSV attachment (`text/csv; charset=utf-8`, UTF-8 with a byte-order mark, every field quoted, spreadsheet formulas neutralised), `Cache-Control: no-store`, `nosniff`. Each download is audited (`redemption.settlement_exported`, `redemption.inventory_exported`). A failure is the JSON envelope |
+
+Anonymous 401; any other role 403 before any lookup.
 
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.

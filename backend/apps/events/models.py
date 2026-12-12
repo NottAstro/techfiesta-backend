@@ -205,6 +205,10 @@ class RegisterableEvent(models.Model):
                 name="events_event_rewards_nonneg",
             ),
             models.CheckConstraint(
+                condition=Q(base_coin_reward__lte=1_000_000_000, winner_coin_reward__lte=1_000_000_000),
+                name="events_event_coin_reward_bound",  # 4.6b CF-9: the ledger's MAX_AMOUNT
+            ),
+            models.CheckConstraint(
                 condition=Q(registration_opens_at__isnull=True)
                 | Q(registration_closes_at__isnull=True)
                 | Q(registration_opens_at__lt=F("registration_closes_at")),

@@ -163,6 +163,30 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             "preferences. Emails about your account, sign-in codes, registrations and payments are always "
             "sent.\n"
         )
+    if key.startswith("registration_"):  # 4.6b: new texts, written out here line by line
+        nl = chr(10)
+        if key == "registration_confirmed":
+            return "Techfiesta: your registration is confirmed", nl.join(
+                [
+                    greeting,
+                    "",
+                    f"Your registration {row.purpose} for Walk Event is confirmed.",
+                    "",
+                    "Your entry QR code is on your registration page when you sign in to the Techfiesta "
+                    "website. Keep it private and show it at the event.",
+                    "",
+                ]
+            )
+        return "Techfiesta: payment received", nl.join(
+            [
+                greeting,
+                "",
+                f"Your payment of Rs 100.00 for order {row.purpose} has been received.",
+                "",
+                "Events: Walk Event.",
+                "",
+            ]
+        )
     assert key == "password_changed", f"add the Phase 2 reference for {key}"
     when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
     return "Techfiesta '26: your password was changed", (

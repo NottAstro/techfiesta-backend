@@ -1,6 +1,6 @@
-"""Registration routes (slice 4.6a1, plan section 9). Participant routes only; none is public. The ref
-converters admit only a well-formed `OR-` or `RG-` reference, so any other path under `/api/orders/` or
-`/api/registrations/` is the catch-all's 404 (and `%00` never reaches a view)."""
+"""Registration routes (slice 4.6a1, plan section 9): participant routes, plus two staff reads under
+`/api/admin/` (4.6a2). The ref converters admit only a well-formed `OR-` or `RG-` reference, so any other
+path under `/api/orders/` or `/api/registrations/` is the catch-all's 404 (and `%00` never reaches a view)."""
 
 from django.urls import path, register_converter
 
@@ -30,4 +30,11 @@ urlpatterns = [
     path("registrations/<rgref:ref>", views.RegistrationView.as_view(), name="registration"),
     path("orders", views.OrdersView.as_view(), name="orders"),
     path("orders/<orref:ref>", views.OrderView.as_view(), name="order"),
+    # 4.6a2 (plan 22): staff reads, VIEW_EVENTS plus the events scope; no write.
+    path(
+        "admin/events/<int:pk>/registrations",
+        views.StaffEventRegistrationsView.as_view(),
+        name="admin-event-registrations",
+    ),
+    path("admin/registrations/<rgref:ref>", views.StaffRegistrationView.as_view(), name="admin-registration"),
 ]

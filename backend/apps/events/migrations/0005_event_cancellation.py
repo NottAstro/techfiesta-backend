@@ -65,7 +65,7 @@ REFUSE_WHILE_CANCELLED = [
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM events_registerableevent WHERE cancelled_at IS NOT NULL) THEN
-    RAISE EXCEPTION 'events 0004 cannot be reversed while an event is cancelled';
+    RAISE EXCEPTION 'events 0005 cannot be reversed while an event is cancelled';
   END IF;
 END $$""",
 ]
@@ -74,7 +74,7 @@ END $$""",
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('events', '0003_option_owner_key'),
+        ('events', '0004_coin_reward_bound'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

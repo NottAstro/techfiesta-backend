@@ -60,6 +60,10 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-inventory-item-vendors": {"PUT": ADMIN_ONLY},
     "admin-inventory-item-adjustments": {"GET": ADMIN_COIN, "POST": ADMIN_COIN},
     "admin-inventory-stock": {"GET": ADMIN_COIN},
+    "admin-redemption-settlement": {"GET": ADMIN_COIN},  # 4.12b1
+    "admin-redemption-reconciliation": {"GET": ADMIN_COIN},
+    "admin-redemption-export-settlement": {"GET": ADMIN_ONLY},
+    "admin-redemption-export-inventory": {"GET": ADMIN_ONLY},
     "admin-exhibits": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-exhibit": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-exhibit-archive": {"POST": ADMIN_ONLY},
@@ -76,6 +80,10 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     # Slice 4.6d1 (ED-10, ED-35, ED-C16; plan RL-3): cancelling an event is Admin only (MANAGE_EVENTS).
     "admin-event-cancel": {"POST": ADMIN_ONLY},
     "admin-event-cancellation": {"GET": ADMIN_ONLY},
+    # 4.6a2 (plan 22; ED-35, ED-C16): staff registration reads are VIEW_EVENTS (Admin; a Coordinator scoped to
+    # its assigned events in the service). No other role.
+    "admin-event-registrations": {"GET": ADMIN_EC},
+    "admin-registration": {"GET": ADMIN_EC},
     "admin-predictions-markets": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-predictions-market": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-predictions-market-open": {"POST": ADMIN_ONLY},

@@ -1,14 +1,16 @@
 # ruff: noqa: E501  (long docstrings and fixed SQL text)
-"""`topups_verify` (TU-20; plan section 7; 4.11a1a ships checks 1, 2, 4 and 8): each finds a planted row."""
+"""`topups_verify` (TU-20; plan section 7; 4.11a1a: checks 1, 2, 4 and 8; 4.11a1b: 3 and 5 to 7): each finds a planted row."""
 
 from __future__ import annotations
 
 import io
 import uuid
+from datetime import timedelta
 
 import pytest
 from django.core.management import CommandError, call_command
-from django.db import transaction
+from django.db import connection, transaction
+from django.utils import timezone
 
 from apps.ledger import engine
 from apps.ledger.sources import Source
@@ -109,3 +111,122 @@ def test_check_8_a_topup_payment_without_a_link_and_a_link_with_another_amount_a
         cursor.execute("UPDATE payments_payment SET amount_paise = 20000 WHERE id = %s", [unlinked])
         cursor.execute("ALTER TABLE payments_payment ENABLE TRIGGER USER")
     assert verify.problems() == [f"payment {ref}: its payer or amount differs from top-up {shown['id']}"]
+
+
+def _plant_payment(payment, **columns) -> None:
+    """UPDATE a payment's columns with its guard triggers off (the planted-row device of check 2)."""
+    names = ", ".join(f"{name} = %s" for name in columns)
+    all_immediate()  # an ALTER TABLE refuses while a deferred foreign-key check is pending
+    with connection.cursor() as cursor:
+        cursor.execute("ALTER TABLE payments_payment DISABLE TRIGGER USER")
+        cursor.execute(f"UPDATE payments_payment SET {names} WHERE id = %s", [*columns.values(), payment.pk])  # noqa: S608
+        cursor.execute("ALTER TABLE payments_payment ENABLE TRIGGER USER")
+
+
+def _spending_closed():
+    """A real SUCCESS payment that is NOT_APPLIED: the coin expiry moved earlier before the capture (ED-C10)."""
+    tw.open_topups(10)
+    account = tw.participant()
+    client = tw.signed_in(account)
+    shown = tw.started(client, 10000)
+    payment = tw.paying(client, shown["id"])
+    tw.set_settings(coin_expiry_at=timezone.now() - timedelta(seconds=1))
+    assert deliver(payment).status_code == 200
+    return shown, payment
+
+
+@pytest.mark.srs("FR-TOP-9", "infrastructure", scope="infrastructure")
+def test_check_3_a_real_spending_closed_capture_and_a_job_closed_top_up_verify_clean():
+    shown, payment = _spending_closed()
+    payment.refresh_from_db()
+    assert (payment.state, payment.applied_outcome, payment.applied_reason) == (
+        "SUCCESS",
+        "NOT_APPLIED",
+        "COIN_SPENDING_CLOSED",
+    )
+    # H-1: a top-up the job closed as SPENDING_CLOSED never had a SUCCESS payment; that is not a problem.
+    other = tw.participant()
+    code, ref = tw.raw_topup(
+        other, state="UNFULFILLED", close_reason="SPENDING_CLOSED", resolved_at=timezone.now()
+    )
+    assert code is None, code
+    assert verify.problems() == [], shown
+
+
+@pytest.mark.srs("FR-TOP-9", "infrastructure", scope="infrastructure")
+def test_check_3_a_not_applied_success_payment_with_another_reason_is_found():
+    shown, payment = _spending_closed()
+    _plant_payment(payment, applied_reason="SOME_OTHER_REASON")
+    found = verify.problems()
+    assert any(payment.ref in line and shown["id"] in line and "SPENDING_CLOSED" in line for line in found), (
+        found
+    )
+
+
+@pytest.mark.srs("FR-TOP-9", "infrastructure", scope="infrastructure")
+def test_check_3_a_spending_closed_top_up_whose_payment_was_applied_is_found():
+    shown, payment = _spending_closed()
+    _plant_payment(payment, applied_outcome="APPLIED", applied_reason="")
+    found = verify.problems()
+    assert any(payment.ref in line and shown["id"] in line for line in found), found
+
+
+@pytest.mark.srs("FR-TOP-9", "infrastructure", scope="infrastructure")
+def test_check_5_a_credited_top_up_whose_email_is_another_template_or_another_account_is_found():
+    account, _, shown, _ = _credited()
+    row = tw.topup(shown["id"])
+    stranger = tw.participant()
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE notifications_emaillog SET account_id = %s WHERE id = %s",
+            [stranger.pk, row.confirmation_email_id],
+        )
+    found = verify.problems()
+    assert any(shown["id"] in line and "topup_confirmed email" in line for line in found), found
+    with connection.cursor() as cursor:  # restored: the check passes again, then the template is wrong
+        cursor.execute(
+            "UPDATE notifications_emaillog SET account_id = %s WHERE id = %s",
+            [account.pk, row.confirmation_email_id],
+        )
+    assert verify.problems() == []
+    all_immediate()
+    with connection.cursor() as cursor:
+        cursor.execute("ALTER TABLE notifications_emaillog DISABLE TRIGGER USER")
+        cursor.execute(
+            "UPDATE notifications_emaillog SET template = 'otp' WHERE id = %s", [row.confirmation_email_id]
+        )
+        cursor.execute("ALTER TABLE notifications_emaillog ENABLE TRIGGER USER")
+    assert any(shown["id"] in line for line in verify.problems())
+
+
+@pytest.mark.srs("FR-TOP-9", "infrastructure", scope="infrastructure")
+def test_check_6_an_awaiting_top_up_long_past_its_expiry_is_a_warning_not_a_failure():
+    stale_account, fresh_account = tw.participant(), tw.participant()
+    now = timezone.now()
+    code, stale = tw.raw_topup(
+        stale_account, created_at=now - timedelta(minutes=60), expires_at=now - timedelta(minutes=11)
+    )
+    assert code is None, code
+    code, fresh = tw.raw_topup(
+        fresh_account, created_at=now - timedelta(minutes=60), expires_at=now - timedelta(minutes=5)
+    )
+    assert code is None, code
+    lines = verify.warnings()
+    assert len(lines) == 1 and stale in lines[0] and fresh not in lines[0] and lines[0].startswith("warning:")
+    assert verify.problems() == []
+    out = io.StringIO()
+    call_command("topups_verify", stdout=out)  # exits 0 (no CommandError) and prints the warning
+    assert stale in out.getvalue() and "topups_verify: OK" in out.getvalue()
+
+
+@pytest.mark.srs("FR-TOP-9", "infrastructure", scope="infrastructure")
+def test_check_7_a_recorded_topup_not_awaiting_outcome_is_found_and_only_by_check_7():
+    shown, payment = _spending_closed()
+    _plant_payment(
+        payment, applied_reason="TOPUP_NOT_AWAITING"
+    )  # NOT_APPLIED stays; check 3 defers to check 7
+    found = verify.problems()
+    assert len(found) == 1, found
+    assert any(
+        payment.ref in line and shown["id"] in line and "TOPUP_NOT_AWAITING" in line for line in found
+    ), found

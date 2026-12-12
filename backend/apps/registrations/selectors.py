@@ -68,3 +68,7 @@ def registrations_of(participant_id: int):
 
 def registration_of(participant_id: int, ref: str) -> Registration | None:
     return registrations_of(participant_id).filter(ref=ref).first()
+
+
+def line_item_of_registration(registration_id: int) -> OrderLineItem:
+    return OrderLineItem.objects.get(registration_id=registration_id)

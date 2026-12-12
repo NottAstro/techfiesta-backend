@@ -86,6 +86,11 @@ class AuditAction(StrEnum):
     REGISTRATION_CREATED = "registration.created"
     REGISTRATION_ORDER_EXPIRED = "registration.order_expired"
     REGISTRATION_VOIDED = "registration.voided"
+    # 4.6b1 CF-19: payment confirmation. Never a name, e-mail, SAP ID, QR token or payload.
+    REGISTRATION_ORDER_PAID = "registration.order_paid"
+    REGISTRATION_CONFIRMED = "registration.confirmed"
+    REGISTRATION_CONFIRMATION_HELD = "registration.confirmation_held"
+    REGISTRATION_ORDER_FAILED = "registration.order_failed"
     # Accommodation (FR-AUD-1 "Accommodation"; 4.13a plan section 10). Metadata is refs and counts only:
     # never a
     # person's gender, identity, name, email, mobile, college or stay dates (SD-88, FR-ACM-9).
@@ -125,6 +130,8 @@ class AuditAction(StrEnum):
     REDEMPTION_ITEM_CHANGED = "redemption.item_changed"
     REDEMPTION_ITEM_VENDORS_CHANGED = "redemption.item_vendors_changed"
     REDEMPTION_STOCK_ADJUSTED = "redemption.stock_adjusted"
+    REDEMPTION_SETTLEMENT_EXPORTED = "redemption.settlement_exported"  # 4.12b1 (FR-RDM-28, FR-ANL-22)
+    REDEMPTION_INVENTORY_EXPORTED = "redemption.inventory_exported"
     # Hostel accommodation requests
     ACCOMMODATION_REQUESTED = "accommodation.requested"
     ACCOMMODATION_UPDATED = "accommodation.updated"
@@ -191,6 +198,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.CORRECTION,
         AuditAction.REGISTRATION_ORDER_EXPIRED,  # 4.6a1 CK-21: "The unpaid registration hold lapsed."
         AuditAction.REGISTRATION_VOIDED,
+        AuditAction.REGISTRATION_ORDER_FAILED,  # 4.6b1 CF-19
         # 4.13a: a settings change, a rejection and an Admin's gender correction each state a reason.
         AuditAction.ACCOMMODATION_SETTINGS_CHANGED,
         AuditAction.ACCOMMODATION_REJECTED,

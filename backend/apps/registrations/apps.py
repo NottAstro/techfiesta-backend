@@ -29,3 +29,11 @@ class RegistrationsConfig(AppConfig):
         payable.register()
         # 4.6d1 (ED-10, RL-3): the event-cancellation dry run and progress read count the registrations.
         cancellation.register_counter(hooks.cancellation_counts)
+        # 4.6b1: the confirmation callbacks (S-6, S-7, S-8 SETTING) and the ledger source of the reward.
+        from apps.ledger import sources
+
+        from . import transitions
+
+        sources.register("registration", "An event registration's Base Coin reward (4.6b)")
+        transitions.install()
+        from . import emails  # noqa: F401  (registers the email templates, ET-1, ET-17)

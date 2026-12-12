@@ -25,6 +25,7 @@ import { CreateMarket, EditMarket } from './pages/predictions/MarketForm'
 import { Predictions } from './pages/predictions/Predictions'
 import { Inventory } from './pages/inventory/Inventory'
 import { Stall } from './pages/stall/Stall'
+import { Settlement } from './pages/settlement/Settlement'
 import { Vendors } from './pages/vendors/Vendors'
 import { Content } from './pages/content/Content'
 import { FaqEditor, FaqList } from './pages/content/Faq'
@@ -34,6 +35,7 @@ import { SponsorTiers } from './pages/content/SponsorTiers'
 import { EmailTemplateEditor } from './pages/settings/EmailTemplateEditor'
 import { EmailTemplates } from './pages/settings/EmailTemplates'
 import { ScanDemo } from './pages/dev/ScanDemo'
+import { EventRegistrations } from './pages/events/EventRegistrations'
 import { EventDetails } from './pages/events/EventDetails'
 import { EventLifecycle } from './pages/events/EventLifecycle'
 import { Events } from './pages/events/Events'
@@ -114,6 +116,7 @@ export function App() {
           <Route path="/events/:id/schedule" element={<EventSchedule />} />
           <Route path="/events/:id/lifecycle" element={<EventLifecycle />} />
           <Route path="/events/:id/staff" element={<EventStaff />} />
+          <Route path="/events/:id/registrations" element={<EventRegistrations />} />
           <Route path="/content" element={<Content />} />
           <Route path="/content/sponsor-tiers" element={<SponsorTiers />} />
           <Route path="/content/sponsors" element={<SponsorList />} />
@@ -144,6 +147,7 @@ export function App() {
           <Route path="/stall" element={<Stall />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/vendors" element={<Vendors />} />
+          <Route path="/settlement" element={<Settlement />} />
           <Route path="/permissions" element={<PermissionsPage />} />
           <Route path="/audit" element={<AuditLog />} />
           <Route path="/settings" element={<Settings />} />

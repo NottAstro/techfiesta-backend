@@ -53,6 +53,14 @@ def _reject_application(target):
     )
 
 
+def _cancel_registration(target):
+    from tests.registrations.helpers import planted
+
+    planted(
+        [("UPDATE registrations_registration SET state = 'CANCELLED' WHERE participant_id = %s", [target.pk])]
+    )
+
+
 # What makes a queued email of each template not current (SD-81, AUD-20); None: it can never be. A newer email
 # for the same account, template and purpose supersedes it, which needs no account state a constraint guards.
 STALE = {
@@ -72,6 +80,10 @@ STALE = {
     "accommodation_confirmed": lambda target: _reject_application(target),
     "accommodation_rejected": None,
     "accommodation_paid": None,
+    # 4.6b: a registration confirmation is stale once the registration is no longer CONFIRMED; the payment
+    # notice stays true for a PAID order in every later state.
+    "registration_confirmed": lambda target: _cancel_registration(target),
+    "registration_payment_confirmed": None,
     "email_changed": None,  # OD-42: never stale (not a credential or decision template)
     "topup_confirmed": None,  # 4.11a: a notice about a credited top-up; it never goes stale
     # 4.7b1 AN-14: stale once the recipient is no longer ACTIVE (also: unpublished, expired, opted out).
