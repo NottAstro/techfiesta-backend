@@ -529,7 +529,7 @@ Participant routes. Anonymous 401; a signed-in account that is not an ACTIVE par
 - **Own data only.** Another participant's reference answers 404 exactly like an unknown one; a malformed reference is the generic 404.
 - **No email** is sent for an order's creation or expiry.
 
-### 9k.1 Staff registration reads (slice 4.6a2) — LIVE-PENDING
+### 9k.1 Staff registration reads (slice 4.6a2) â€” LIVE-PENDING
 Read only, no audit. Capability `VIEW_EVENTS` (Admin and Event Coordinator; no other staff role and no participant: 403 `FORBIDDEN`, judged before any lookup; anonymous 401). Scope (ED-35, ED-C16; FR-RBAC-6): an Admin sees every event; an Event Coordinator only the events it is effectively assigned to, judged on the account as stored now.
 
 | Route | Success | Refusals |
