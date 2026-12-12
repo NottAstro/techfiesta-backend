@@ -15,6 +15,7 @@ import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { useApiForm } from '../../hooks/useApiForm'
 import { useLoad } from '../../hooks/useLoad'
 import { ConfirmCard } from './ConfirmCard'
+import { OwnSettlement } from './OwnSettlement'
 import { CODE_ERROR, isCode, normaliseCode } from './code'
 
 // Slice 4.12a (plan 4.12 sections 6 and 14): the stall screen, for the Vendor role, mobile first (360 px).
@@ -187,6 +188,8 @@ function StallPage() {
             />
           ))}
       </section>
+
+      <OwnSettlement />
 
       <section aria-labelledby="stall-qr-h">
         <h2 id="stall-qr-h">Show QR</h2>
