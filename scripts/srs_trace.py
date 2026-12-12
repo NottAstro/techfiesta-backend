@@ -695,6 +695,25 @@ HELD_PARTIAL: dict[str, str] = {
         "4.6b plan section 1 (TD-24): AT-REG-03b and AT-REG-21 pass for solo registrations, but step 4's "
         "'PENDING_TEAM_CONFIRMATION where invitations remain' needs teams (slice 4.6c)."
     ),
+    # Slice 4.6e (plan section 1, TD-24): held where a half of the requirement belongs to a later slice.
+    "FR-REG-29": (
+        "4.6e plan section 1 (TD-24): the card (name, Unique User ID, event, registration, the scanned "
+        "participant's own flag and state) is proven for solo registrations; the team name and members come "
+        "with 4.6c1, which registers `attendance.card.team_provider`."
+    ),
+    "FR-REG-31": (
+        "4.6e plan section 1 (TD-24): the per-event counts are proven; the section 14.2 funnel that reads them "
+        "is 4.14a."
+    ),
+    "FR-API-31a": (
+        "4.6e plan section 1 (TD-24): check-in is proven; lab check-in, attempt start and redemption are 4.8 "
+        "and 4.12."
+    ),
+    "FR-API-31b": (
+        "4.6e plan section 1 (TD-24): the check-in degraded mode (key lookup and key check-in) is proven; "
+        "the lab, attempt and redemption degraded modes are 4.8 and 4.12."
+    ),
+    "FR-ANL-23": "4.6e plan section 1 (TD-24): the attendance export for a Coordinator is 4.14b, which reads `attendance.selectors`.",
     "FR-LDG-9": (
         "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "
         "race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route."

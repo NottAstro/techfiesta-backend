@@ -236,6 +236,17 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     # payload is signed and never stored).
     "registrations.Registration": {"ref": FIXED, "state": FIXED, "void_reason": FIXED, "qr_token": FIXED},
     "registrations.OrderLineItem": {"participation_mode": FIXED},
+    # 4.6e (deliberate addition, plan section 12): the attendance record. The reference, method, key reason and
+    # session hash are CHECK-bound fixed values; `reason` is the staff member's own free text (ED-C1), `device_label`
+    # the desk's own label.
+    "attendance.AttendanceRecord": {
+        "ref": FIXED,
+        "method": FIXED,
+        "key_reason": FIXED,
+        "reason": FREE,
+        "staff_session_id": FIXED,
+        "device_label": FREE,
+    },
     "registrations.OrderPayment": {"target_type": FIXED},  # the order-payment link (a CHECK fixes it)
     "registrations.OrderStateChange": {
         "from_state": FIXED,
@@ -414,6 +425,7 @@ PROJECT_APP_LABELS = (
     "notifications",
     "ledger",
     "registrations",
+    "attendance",  # 4.6e (plan section 12)
     "redemption",  # 4.12a (plan section 13.2)
     "payments",
     "idempotency",

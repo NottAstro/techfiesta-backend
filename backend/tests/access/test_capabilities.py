@@ -73,6 +73,12 @@ SRS_2_4 = {
     # participant stakes and reads their own (FR-PRD-8, 21). No named permission confers either (FR-RBAC-3a).
     Capability.MANAGE_PREDICTIONS: {ADMIN},
     Capability.PLACE_PREDICTIONS: {PART},
+    # Deliberate change (4.6e plan CI-4; SRS §2.4 "Scan QR for check-in": Admin Y, Event Coordinator S, Volunteer
+    # S; FR-REG-32 and FR-REG-31 name Admin and Coordinators only for manual entry and the attendance read).
+    # +3 capabilities. No named permission confers any (FR-RBAC-3a).
+    Capability.CHECK_IN_PARTICIPANTS: {ADMIN, EC, VOL},
+    Capability.RECORD_MANUAL_CHECKIN: {ADMIN, EC},
+    Capability.VIEW_ATTENDANCE: {ADMIN, EC},
 }
 
 

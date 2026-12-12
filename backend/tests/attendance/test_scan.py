@@ -15,6 +15,7 @@ from apps.audit.models import AuditLog
 from apps.ledger.models import Balance, LedgerEntry
 from apps.registrations import qr
 from apps.registrations.models import Registration
+from tests.attendance.conftest import *  # noqa: F403
 from tests.attendance.helpers import (
     SCAN,
     Desk,
@@ -24,7 +25,6 @@ from tests.attendance.helpers import (
     post,
     staff_member,
 )
-from tests.attendance.conftest import *  # noqa: F403
 
 pytestmark = pytest.mark.django_db
 
@@ -112,8 +112,8 @@ def test_a_registration_that_is_not_confirmed_is_refused_with_its_reason_and_not
     planted(
         [
             (
-                "UPDATE registrations_registration SET state = %s, confirmed_at = NULL, base_coins_awarded = NULL, qr_token = NULL, voided_at = NULL, void_reason = NULL WHERE id = %s",
-                [state, registration.pk],
+                "UPDATE registrations_registration SET state = %s, confirmed_at = NULL, base_coins_awarded = NULL, qr_token = NULL, voided_at = CASE WHEN %s = 'VOID' THEN statement_timestamp() END, void_reason = CASE WHEN %s = 'VOID' THEN 'ORDER_EXPIRED' END WHERE id = %s",
+                [state, state, state, registration.pk],
             ),
         ]
     )

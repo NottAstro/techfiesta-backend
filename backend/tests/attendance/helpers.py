@@ -90,7 +90,7 @@ class Desk:
     def scan(self, registration: Registration | None = None, *, payload: str | None = None, **extra):
         body = {
             "event_id": self.event.pk,
-            "payload": payload or payload_of(registration, self.event),
+            "payload": payload if payload is not None else payload_of(registration, self.event),
             **extra,
         }
         return post(self.client, SCAN, body)
