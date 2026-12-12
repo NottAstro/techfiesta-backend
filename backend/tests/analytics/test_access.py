@@ -8,7 +8,7 @@ from apps.accounts.models import Role
 from tests.accounts.auth_api import Api
 from tests.analytics.world import BASE, GROUPS, admin_api, api_for
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
 
 ROUTES = [f"{BASE}/dashboard/{g}" for g in GROUPS] + [
     f"{BASE}/funnel",

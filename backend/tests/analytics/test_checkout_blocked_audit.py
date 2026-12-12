@@ -18,7 +18,6 @@ from tests.registrations.helpers import (
     make_event,
     make_participant,
     refused,
-    tables_empty,
 )
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
