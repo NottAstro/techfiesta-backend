@@ -107,12 +107,16 @@ def claim_first(
         if not cursor.fetchone()[0]:
             raise conflict("idempotency_key", "A request with this key is still running.", "KEY_IN_PROGRESS")
     try:
-        status, body = (
-            operation()
-        )  # a refusal propagates; the claim stays IN_PROGRESS and the same key may retry
+        # a request that finished while this one waited is replayed, never run twice
+        again = records.lookup(account_id=account_id, scope=scope, key=key)
+        if again is not None:
+            replayed = _replay(again, request_hash)
+            if replayed is not None:
+                return replayed
+        status, body = operation()  # a refusal propagates; the claim stays IN_PROGRESS and the key may retry
+        with transaction.atomic():  # completed before the lock is released
+            records.complete(record, status_code=status, response=body)
     finally:
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_unlock(hashtextextended(%s, 0))", [f"recon-idem:{record.pk}"])
-    with transaction.atomic():
-        records.complete(record, status_code=status, response=body)
     return status, body

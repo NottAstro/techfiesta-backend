@@ -164,3 +164,38 @@ def test_the_app_writes_no_payment_order_registration_or_ledger_row_of_its_own()
                 if ".objects." in chain and model not in OWN_MODELS:
                     offenders.append(f"{source.name}: {chain}")
     assert offenders == [], offenders
+
+
+def test_a_request_that_finished_while_another_waited_is_replayed_not_run_twice(monkeypatch):
+    """Review L-3: after the advisory lock the record is read again; a COMPLETED one is replayed."""
+    from apps.idempotency import records
+    from apps.reconciliation import idempotent
+
+    who = admin()
+    fields = {"a": 1}
+    record = records.claim(
+        account_id=who.pk,
+        scope="reconciliation-apply",
+        key="replay-key-001",
+        request_hash=records.request_hash(fields),
+        resource_ref="PY-AAAAAAAA",
+    )
+    stale = records.lookup(account_id=who.pk, scope="reconciliation-apply", key="replay-key-001")
+    records.complete(record, status_code=200, response={"ok": True, "first": True})
+    real, calls = records.lookup, []
+
+    def lookup(**kwargs):
+        calls.append(1)
+        return stale if len(calls) == 1 else real(**kwargs)  # the first read is the stale IN_PROGRESS one
+
+    monkeypatch.setattr(idempotent.records, "lookup", lookup)
+    ran = []
+    status, body = idempotent.claim_first(
+        account_id=who.pk,
+        scope="reconciliation-apply",
+        key="replay-key-001",
+        fields=fields,
+        resource_ref="PY-AAAAAAAA",
+        operation=lambda: ran.append(1) or (200, {"ok": True, "first": False}),
+    )
+    assert (status, body) == (200, {"ok": True, "first": True}) and ran == []

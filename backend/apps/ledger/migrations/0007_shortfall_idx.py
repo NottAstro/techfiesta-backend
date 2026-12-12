@@ -7,7 +7,6 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('festival', '0011_announcement_settings'),
         ('ledger', '0006_coin_expiry'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

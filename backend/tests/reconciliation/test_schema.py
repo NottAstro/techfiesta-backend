@@ -32,14 +32,7 @@ def _deferred() -> None:
         cursor.execute("SET CONSTRAINTS reconciliation_closeoutevent_settled DEFERRED")
 
 
-def _deferred() -> None:
-    """`all_immediate()` leaves every constraint immediate; the event/state pair is written in two steps."""
-    with connection.cursor() as cursor:
-        cursor.execute("SET CONSTRAINTS reconciliation_closeoutevent_settled DEFERRED")
-
-
 def _close(account) -> int:
-    _deferred()
     _deferred()
     event = insert_event(
         seq=(scalar("SELECT coalesce(max(seq), 0) FROM reconciliation_closeoutevent") + 1),
@@ -55,7 +48,6 @@ def _close(account) -> int:
 
 
 def _reopen(account) -> int:
-    _deferred()
     _deferred()
     event = insert_event(
         seq=(scalar("SELECT coalesce(max(seq), 0) FROM reconciliation_closeoutevent") + 1),
@@ -320,4 +312,28 @@ def test_l2_a_reopened_event_without_the_state_row_moving_is_refused_at_commit()
     mark = transaction.savepoint()
     insert_event(seq=2, kind="REOPENED", actor_id=who.pk)  # the state row still says CLOSED
     assert sqlstate("SET CONSTRAINTS ALL IMMEDIATE") == RESTRICT
+    transaction.savepoint_rollback(mark)
+
+
+def test_events_alternate_strictly_and_the_first_is_closed():
+    who = admin()
+    assert (
+        sqlstate(
+            "INSERT INTO reconciliation_closeoutevent (seq, kind, actor_id, reason, correlation_id) "
+            "VALUES (1, 'REOPENED', %s, 'a reason', %s)",
+            [who.pk, str(uuid.uuid4())],
+        )
+        == RESTRICT
+    )
+    _deferred()
+    mark = transaction.savepoint()  # an unapplied CLOSED event (the state row is still OPEN) is rolled back
+    insert_event(seq=1, kind="CLOSED", actor_id=who.pk)
+    assert (
+        sqlstate(
+            "INSERT INTO reconciliation_closeoutevent (seq, kind, actor_id, reason, report, report_sha256, "
+            "correlation_id) VALUES (2, 'CLOSED', %s, 'a reason', '{}', %s, %s)",
+            [who.pk, "a" * 64, str(uuid.uuid4())],
+        )
+        == RESTRICT
+    )  # a CLOSED after a CLOSED
     transaction.savepoint_rollback(mark)

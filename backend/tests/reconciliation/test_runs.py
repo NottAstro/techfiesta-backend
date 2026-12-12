@@ -322,3 +322,31 @@ def test_m2_two_captures_of_one_payment_have_different_keys(pending):
         "DUPLICATE_CAPTURE", "PY-AAAAAAAA", "pay_2", "x"
     )
     assert len(runs.subject_key("LATE_CAPTURE", "PY-AAAAAAAA", "pay_" + "x" * 60, "x")) <= 160
+
+
+@pytest.mark.srs("FR-ANL-16", scope="infrastructure")
+def test_a_capture_is_foreign_by_its_order_id_first_and_by_its_receipt_ref_only_when_the_order_is_unknown(
+    pending, monkeypatch
+):
+    """Review (delta 5): an order id that is this flow's wins over a receipt ref that names another flow."""
+    import dataclasses
+
+    from apps.payments import reconcile
+
+    who = payer()
+    topup = insert_payment(who.pk, flow="TOPUP", target_type="TOPUP", state="INITIATED")
+    topup_ref = Payment.objects.get(pk=topup).ref
+    sim.capture(gateway_order_id=pending.gateway_order_id, gateway_payment_id="pay_mine")
+    real = fake.FakeAdapter.list_payments
+
+    def mislabelled(self, **kwargs):  # our own capture, but the gateway echoes another flow's receipt ref
+        return [dataclasses.replace(c, payment_ref=topup_ref) for c in real(self, **kwargs)]
+
+    monkeypatch.setattr(fake.FakeAdapter, "list_payments", mislabelled)
+    window = {"since": clock.now() - timedelta(days=1), "until": clock.now() + timedelta(days=1)}
+    assert [i.payment_ref for i in reconcile.compare_with_cap(flow=FLOW, **window).items] == [pending.ref]
+    # an order id that matches no payment at all is judged by its ref
+    foreign = reconcile._foreign_captures(
+        FLOW, [reconcile.GatewayPayment("order_unknown", "pay_x", topup_ref, 100, "INR", clock.now(), b"")]
+    )
+    assert foreign == {("order_unknown", topup_ref)}

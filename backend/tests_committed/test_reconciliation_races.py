@@ -328,52 +328,55 @@ def test_t14_an_event_written_in_an_earlier_transaction_cannot_close_the_state(o
 
 
 def test_r2_variant_a_reopen_that_waited_for_a_purge_that_commits_cooling_off_is_refused_without_a_40001(
-    observer, monkeypatch
+    observer,
 ):
     """Review M-1: the reopen runs in READ COMMITTED, so after waiting for 4.15b's FOR SHARE it reads the
-    committed purge state afresh and answers PURGE_STARTED (never a serialization failure). The purge side's
-    own table is 4.15b's, so its committed COOLING_OFF is stood in by the flag the reopen reads once the
-    purge side has committed."""
+    committed purge state afresh and answers PURGE_STARTED, through the real SQL function. A stand-in
+    `privacy_purgerun` table (4.15b's own is not built) holds the COOLING_OFF row the purge side commits. In
+    REPEATABLE READ the reopen's snapshot would predate that row and the reopen would wrongly succeed."""
     admin = active_admin()
     committed(lambda: _close(admin, _digest(admin)))
-    held, release = threading.Event(), threading.Event()
-    purge_committed = threading.Event()
-    results: dict = {}
-
-    def purge_side():
-        from django.db import transaction
-
-        with transaction.atomic():
-            closeout.closed_at(lock=True)
-            held.set()
-            assert release.wait(20)
-        purge_committed.set()  # the run is COOLING_OFF and committed
-
-    real_purge_begun = closeout.purge_begun
-    closeout.purge_begun = lambda: purge_committed.is_set()  # restored below, before the fixture's reopen
-    first = _in_thread(results, "purge", purge_side)
-    assert held.wait(15)
-    reopening = _in_thread(
-        results,
-        "reopen",
-        lambda: closeout.reopen(
-            actor_id=admin,
-            reason=REASON,
-            confirm="REOPEN RECONCILIATION",
-            key=_key(),
-            correlation_id=uuid.uuid4(),
-        ),
+    observer.execute(
+        "CREATE TABLE IF NOT EXISTS privacy_purgerun (id bigint PRIMARY KEY, state varchar(20) NOT NULL)"
     )
-    for _ in range(100):
-        if observer.execute(
-            "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
-        ).fetchone()[0]:
-            break
-        threading.Event().wait(0.1)
-    release.set()
-    first.join(30)
-    reopening.join(40)
-    closeout.purge_begun = real_purge_begun
-    refused = results["reopen"]
-    assert isinstance(refused, ApiError) and refused.extra["detail_code"] == "PURGE_STARTED", results
-    assert committed(closeout.closed_at) is not None  # still closed
+    try:
+        held, release = threading.Event(), threading.Event()
+        results: dict = {}
+
+        def purge_side():
+            from django.db import connection, transaction
+
+            with transaction.atomic():
+                closeout.closed_at(lock=True)
+                with connection.cursor() as cursor:
+                    cursor.execute("INSERT INTO privacy_purgerun VALUES (1, 'COOLING_OFF')")
+                held.set()
+                assert release.wait(20)
+
+        first = _in_thread(results, "purge", purge_side)
+        assert held.wait(15)
+        reopening = _in_thread(
+            results,
+            "reopen",
+            lambda: closeout.reopen(
+                actor_id=admin,
+                reason=REASON,
+                confirm="REOPEN RECONCILIATION",
+                key=_key(),
+                correlation_id=uuid.uuid4(),
+            ),
+        )
+        for _ in range(100):
+            if observer.execute(
+                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+            ).fetchone()[0]:
+                break
+            threading.Event().wait(0.1)
+        release.set()
+        first.join(30)
+        reopening.join(40)
+        refused = results["reopen"]
+        assert isinstance(refused, ApiError) and refused.extra["detail_code"] == "PURGE_STARTED", results
+        assert committed(closeout.closed_at) is not None  # still closed
+    finally:
+        observer.execute("DROP TABLE IF EXISTS privacy_purgerun")

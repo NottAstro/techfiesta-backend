@@ -188,6 +188,7 @@ CREATE FUNCTION reconciliation_closeoutevent_guard() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     last_seq integer;
+    last_kind text;
     current_state text;
 BEGIN
     NEW.txid := pg_current_xact_id()::text::bigint;
@@ -195,6 +196,11 @@ BEGIN
     SELECT coalesce(max(seq), 0) INTO last_seq FROM reconciliation_closeoutevent;
     IF NEW.seq <> last_seq + 1 THEN
         RAISE EXCEPTION 'a close-out event takes the next sequence number' USING ERRCODE = 'restrict_violation';
+    END IF;
+    -- strict alternation: the first event is a CLOSED one and no kind follows itself, so no stray event is logged
+    SELECT kind INTO last_kind FROM reconciliation_closeoutevent ORDER BY seq DESC LIMIT 1;
+    IF (last_kind IS NULL AND NEW.kind <> 'CLOSED') OR last_kind = NEW.kind THEN
+        RAISE EXCEPTION 'close-out events alternate, starting with CLOSED' USING ERRCODE = 'restrict_violation';
     END IF;
     SELECT state INTO current_state FROM reconciliation_closeoutstate WHERE id = 1;
     IF (NEW.kind = 'CLOSED' AND current_state IS DISTINCT FROM 'OPEN')

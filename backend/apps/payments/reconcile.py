@@ -164,20 +164,25 @@ def compare_with_cap(*, flow: str, since: datetime, until: datetime) -> Comparis
 
 
 def _foreign_captures(flow: str, gateway: list[GatewayPayment]) -> set[tuple[str, str | None]]:
-    """(gateway order id, our receipt ref) of the gateway captures whose local payment is of another flow."""
+    """(gateway order id, our receipt ref) of the gateway captures that belong to another flow: its order id
+    belongs to a payment of another flow, or it matches no payment and its receipt ref names a payment of
+    another flow. An order id that is this flow's wins over a receipt ref that names another."""
     orders = [c.gateway_order_id for c in gateway]
     refs = [c.payment_ref for c in gateway if c.payment_ref]
     if not orders:
         return set()
-    other = Payment.objects.exclude(flow=flow).filter(Q(gateway_order_id__in=orders) | Q(ref__in=refs))
-    owned = {(p.gateway_order_id, p.ref) for p in other}
-    by_order = {order for order, _ in owned}
-    by_ref = {ref for _, ref in owned}
-    return {
-        (c.gateway_order_id, c.payment_ref)
-        for c in gateway
-        if c.gateway_order_id in by_order or c.payment_ref in by_ref
-    }
+    known = Payment.objects.filter(Q(gateway_order_id__in=orders) | Q(ref__in=refs))
+    flow_of_order = {p.gateway_order_id: p.flow for p in known if p.gateway_order_id in orders}
+    flow_of_ref = {p.ref: p.flow for p in known}
+    foreign: set[tuple[str, str | None]] = set()
+    for capture in gateway:
+        order_flow = flow_of_order.get(capture.gateway_order_id)
+        if order_flow is not None:
+            if order_flow != flow:
+                foreign.add((capture.gateway_order_id, capture.payment_ref))
+        elif capture.payment_ref in flow_of_ref and flow_of_ref[capture.payment_ref] != flow:
+            foreign.add((capture.gateway_order_id, capture.payment_ref))
+    return foreign
 
 
 def _item(klass: str, local: Payment, captured: GatewayPayment | None) -> Item:
