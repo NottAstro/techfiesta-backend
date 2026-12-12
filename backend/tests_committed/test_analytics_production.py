@@ -12,7 +12,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from django.db import connection
+from django.db import connection, transaction
 from psycopg import errors
 
 from apps.analytics.reports import common
@@ -36,7 +36,11 @@ def test_a_write_inside_the_snapshot_raises_read_only_sql_transaction():
 
 
 def test_a_blocked_checkout_commits_its_audit_row_after_the_rollback(observer):
-    payer, event = committed(lambda: (make_participant().pk, make_event(state="REGISTRATION_CLOSED")))
+    def build():
+        with transaction.atomic():  # the event's current-config key is deferred: commit it with its snapshot
+            return make_participant().pk, make_event(state="REGISTRATION_CLOSED")
+
+    payer, event = committed(build)
     body = {"events": [{"event": event.slug}], "expected_total_amount": 0}
 
     def attempt():
