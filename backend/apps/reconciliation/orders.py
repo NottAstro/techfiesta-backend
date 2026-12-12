@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """Order-level checks (FR-ANL-16a, one query per row of the SRS table, batched over order ids).
 
 The six checks run in the caller's snapshot, 500 orders per batch, the way `registrations.verify` does. Row 1

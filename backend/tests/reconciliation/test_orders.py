@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import pytest
 
-from apps.registrations.models import RegistrationOrder
 from apps.reconciliation import orders
+from apps.registrations.models import RegistrationOrder
 from tests.payments.helpers import deliver, signed_in
 from tests.payments.payable_contract import started_ref
-from tests.registrations.helpers import planted
 from tests.reconciliation.helpers import scalar
+from tests.registrations.helpers import planted
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
 

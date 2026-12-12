@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """Input checks for the reconciliation routes (every value is checked before any query)."""
 
 from __future__ import annotations

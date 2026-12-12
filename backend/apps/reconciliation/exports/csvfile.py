@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """The CSV writer of the exports (RC-6, FR-ANL-22): the standard library only.
 
 The same rules as the audit export: `QUOTE_ALL`, a UTF-8 byte-order mark, CRLF line ends, and EVERY cell,

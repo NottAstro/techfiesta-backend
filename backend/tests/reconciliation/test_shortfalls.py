@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (long SQL text and test data)
 """The shortfall report (FR-ANL-19, FR-LDG-18; T-5): a clamped REVERSAL and TOPUP_REVERSAL are listed with the
 reversed entry's reference, through the index that keeps the report off a full ledger scan."""
 

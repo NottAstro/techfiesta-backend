@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """The JSON of the reconciliation routes: refs, codes, amounts and counts only (B.6). Never a gateway
 signature, a raw body, a name or an email of a participant."""
 

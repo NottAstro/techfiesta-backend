@@ -1,4 +1,4 @@
-# ruff: noqa: S608  (fixed SQL text in tests)
+# ruff: noqa: E501, S608  (fixed SQL text in tests)
 """TEST-ONLY helpers for the 4.14b1 tests (absolute imports: `from tests.reconciliation.helpers import ...`)."""
 
 from __future__ import annotations

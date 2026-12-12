@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (long SQL text and test data)
 """The Admin route that applies a missed payment (FR-ANL-17, FR-PAY-10; T-3; AT-PAY-20): through the audited
 4.5 service only, on the ACCOMMODATION flow, never a direct write; the watermark makes the earlier run stale."""
 

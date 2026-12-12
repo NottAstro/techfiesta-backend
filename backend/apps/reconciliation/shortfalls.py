@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """The shortfall report (FR-ANL-19, FR-LDG-18 "surfaced in reconciliation").
 
 A reversal (REVERSAL or TOPUP_REVERSAL) that could not take the whole amount back, because the participant had

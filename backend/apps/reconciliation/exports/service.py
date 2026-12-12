@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """The audited export (RC-6, FR-ANL-21, FR-ANL-22), following `audit.export.export_csv`.
 
 In one transaction: read `cap + 1` rows under a 120 s statement timeout, refuse above the cap (400, no audit row

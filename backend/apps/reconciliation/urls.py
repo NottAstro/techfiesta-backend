@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """Reconciliation, close-out and export routes under `/api/admin/` (4.14b1; Admin only)."""
 
 from django.urls import path

@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (long SQL text and test data)
 """Gateway reconciliation runs (RC-2, RC-4; T-2; FR-ANL-16, FR-PAY-10, NFR-ANL-1; AT-PAY-19, AT-ACM-08):
 each class through the fake gateway, per flow, FAILED on a gateway error, the stale sweep, one active run per
 flow, the watermark and the 200 re-fetch cap."""

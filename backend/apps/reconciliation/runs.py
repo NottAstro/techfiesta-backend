@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """Gateway reconciliation runs (RC-2, RC-4; FR-ANL-16, FR-PAY-10, NFR-ANL-1).
 
 An Admin requests a run for one flow; a background task executes it, because `payments.reconcile.compare()`

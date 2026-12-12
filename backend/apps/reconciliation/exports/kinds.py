@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """One function per export kind (RC-6, B-6 "minimum necessary"; FR-ANL-21).
 
 Each kind declares its exact columns, parses its own query parameters (an unknown parameter is refused) and

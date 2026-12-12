@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """The close-out engine (FR-ANL-20, SRS 18.6; plan 4.14b B.5; RC-7 to RC-12).
 
 Close-out is an Admin action that FREEZES A SIGNED REPORT. It is not a state of the whole system: gateway

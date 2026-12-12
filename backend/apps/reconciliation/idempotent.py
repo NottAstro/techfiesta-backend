@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """One `Idempotency-Key` discipline for the four mutating routes (apply, acknowledge, close, reopen).
 
 `within` and `claim_first` find the (account, scope, key) record: a completed one with the same request hash

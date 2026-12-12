@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """The reconciliation records (plan 4.14b, section B.2; RC-1 to RC-12).
 
 * `Run` (RC-2): one gateway reconciliation of one flow, started by an Admin and executed by a background

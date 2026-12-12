@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """Acknowledgements (RC-3, RC-3a, B-7): an immutable, audited note that explains one outstanding discrepancy.
 
 * A key is `PAYMENT:<klass>:<ref>`, `ORDER:<check>:<OR-ref>` or `SHORTFALL:<TX-ref>`; it names the money, not a

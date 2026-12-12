@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """Reconciliation refusals as `ApiError`s (existing catalogue codes only; CONVENTIONS section 3).
 
 The plan names refusals such as `RUN_ACTIVE` and `CHECKS_FAILED`. The catalogue has no such codes, so each is

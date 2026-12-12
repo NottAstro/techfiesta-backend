@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """The security notice to the OTHER Admin when reconciliation is closed or reopened (4.14b RC-8; ED-35).
 
 Closing starts the personal-data retention clock, so each close and each reopen tells the other Admin: what

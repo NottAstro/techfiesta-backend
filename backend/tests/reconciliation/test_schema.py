@@ -1,3 +1,4 @@
+# ruff: noqa: E501  (long SQL text and test data)
 # ruff: noqa: S608  (fixed SQL text in tests)
 """What the database proves about the reconciliation records (RC-3, RC-11; T-6, T-14 in the one-transaction
 form; the committed forms are in `tests_committed/test_reconciliation_races.py`)."""

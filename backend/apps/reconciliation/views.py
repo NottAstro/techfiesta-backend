@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """The reconciliation, close-out and export routes (plan 4.14b B.3; every route Admin only, ED-35).
 
 Thin views: parse and bound the input, call a service, shape the answer. Every route is

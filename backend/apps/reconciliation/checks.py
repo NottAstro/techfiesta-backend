@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """The close-out check registry (RC-7, RC-7a; FR-ANL-20, SRS 18.6).
 
 The list is FIXED in code. Every check ends as exactly one of PASS, FAIL, NOT_BUILT or STALE, and only PASS

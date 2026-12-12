@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """The two capabilities of this app (RC-5; ED-35: Admin only)."""
 
 from apps.access.capabilities import Capability

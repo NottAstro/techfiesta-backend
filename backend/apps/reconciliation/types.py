@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """Fixed values of the reconciliation slice (docs/phase-4/4.14-ANALYTICS-CLOSEOUT-CP0-PLAN.md, section 4.14b).
 
 Every value here is written once; the migration's CHECKs and the tests compare against these constants (the

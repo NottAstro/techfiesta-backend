@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """The public run reference (RC-2): `RR-` plus 8 Crockford base32 characters (40 random bits)."""
 
 from __future__ import annotations

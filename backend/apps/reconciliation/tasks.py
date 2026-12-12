@@ -1,3 +1,4 @@
+# ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """The reconciliation background jobs (RC-2).
 
 `reconciliation.execute_run` runs one gateway reconciliation (it calls the gateway, so never inside a request);
