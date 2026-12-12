@@ -55,7 +55,8 @@ def world():
 
 def person(world) -> tuple[int, str]:
     def make():
-        p = world.registered()
+        with transaction.atomic():  # the order's deferred check needs its line items in the same commit
+            p = world.registered()
         return p.pk, p.unique_user_id
 
     return committed(make)

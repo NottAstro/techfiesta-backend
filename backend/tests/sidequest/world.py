@@ -101,14 +101,15 @@ class World:
         self.t2 = configuration.create_terminal(
             actor=self.admin, code=f"LAB-A-02{tag}", label="", correlation_id=uuid.uuid4()
         )
-        configuration.set_window(
-            actor=self.admin,
-            day_number=1,
-            opens=time(9),
-            closes=time(17),
-            version=None,
-            correlation_id=uuid.uuid4(),
-        )
+        if not LabDayWindow.objects.filter(day_id=1).exists():  # a committed database builds several worlds
+            configuration.set_window(
+                actor=self.admin,
+                day_number=1,
+                opens=time(9),
+                closes=time(17),
+                version=None,
+                correlation_id=uuid.uuid4(),
+            )
         self.session, _ = configuration.open_session(
             actor=self.sqm,
             activity_id=self.activity.pk,
