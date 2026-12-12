@@ -24,3 +24,10 @@ def at(monkeypatch):
 @pytest.fixture
 def world(db):
     return World()
+
+
+@pytest.fixture(autouse=True)
+def private_media(settings, tmp_path):
+    """Result files land in this test's own directory (4.8b), never in a shared one."""
+    settings.PRIVATE_MEDIA_ROOT = str(tmp_path / "private-media")
+    return tmp_path / "private-media"

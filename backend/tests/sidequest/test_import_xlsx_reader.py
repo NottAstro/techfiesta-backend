@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 # ruff: noqa: S101
 """The standard-library `.xlsx` reader (slice 4.8b; plan B.5, B.6; AT-SEC-06, AT-SEC-07, FR-SQ-28b): clean
 files, tolerance of a hand-made file, and every hostile fixture refused with its own reason code."""
@@ -68,7 +69,9 @@ def test_date1904_is_reported_and_columns_come_from_the_cell_reference():
 
 
 def test_the_workbook_relationship_may_use_an_absolute_target():
-    data = xb.build([["x"]], replace={"xl/_rels/workbook.xml.rels": xb.workbook_rels("/xl/worksheets/sheet1.xml")})
+    data = xb.build(
+        [["x"]], replace={"xl/_rels/workbook.xml.rels": xb.workbook_rels("/xl/worksheets/sheet1.xml")}
+    )
     assert read(data).rows == [(1, {1: "x"})]
 
 
@@ -111,9 +114,7 @@ def test_refused_parts(part, code):
 
 
 def test_an_xlsm_content_type_is_refused():
-    types = xb.CONTENT_TYPES.replace(
-        "spreadsheetml.sheet.main+xml", "ms-excel.sheet.macroEnabled.main+xml"
-    )
+    types = xb.CONTENT_TYPES.replace("spreadsheetml.sheet.main+xml", "ms-excel.sheet.macroEnabled.main+xml")
     refused(xb.build([["x"]], replace={"[Content_Types].xml": types}), "MACRO")
 
 
@@ -136,7 +137,9 @@ def test_external_and_object_relationships_are_refused(rels):
     "part",
     ["xl/sharedStrings.xml", "xl/worksheets/sheet1.xml", "[Content_Types].xml", "xl/_rels/workbook.xml.rels"],
 )
-@pytest.mark.parametrize("marker", ["<!DOCTYPE foo [<!ENTITY a 'b'>]>", "<!doctype x>", "<!ENTITY lol 'lol'>"])
+@pytest.mark.parametrize(
+    "marker", ["<!DOCTYPE foo [<!ENTITY a 'b'>]>", "<!doctype x>", "<!ENTITY lol 'lol'>"]
+)
 def test_a_dtd_or_an_entity_in_any_xml_part_is_refused_before_parsing(part, marker):
     original = {
         "xl/sharedStrings.xml": xb.shared_strings_xml(["a"]),
@@ -145,8 +148,16 @@ def test_a_dtd_or_an_entity_in_any_xml_part_is_refused_before_parsing(part, mark
         "xl/_rels/workbook.xml.rels": xb.workbook_rels(),
     }[part]
     hostile = original.replace("?>", f"?>{marker}", 1)
-    refused(xb.build([["a"]], replace={part: hostile}, extra={"xl/sharedStrings.xml": xb.shared_strings_xml(["a"])}
-                     if part != "xl/sharedStrings.xml" else {part: hostile}), "DTD_OR_ENTITY")
+    refused(
+        xb.build(
+            [["a"]],
+            replace={part: hostile},
+            extra={"xl/sharedStrings.xml": xb.shared_strings_xml(["a"])}
+            if part != "xl/sharedStrings.xml"
+            else {part: hostile},
+        ),
+        "DTD_OR_ENTITY",
+    )
 
 
 def test_a_billion_laughs_sheet_is_refused_without_being_expanded():
@@ -172,7 +183,7 @@ def test_a_reencoded_or_nul_containing_part_is_refused(encoded):
 
 @pytest.mark.parametrize(
     "formula",
-    ["cmd|' /C calc'!A0", "DDE(\"cmd\";\"/C calc\";\"x\")", "=msexcel|'x'!A1", "ddeauto|x!y", "HYPERLINK(\"a\")|b!c"],
+    ["cmd|' /C calc'!A0", 'DDE("cmd";"/C calc";"x")', "=msexcel|'x'!A1", "ddeauto|x!y", 'HYPERLINK("a")|b!c'],
 )
 def test_a_dde_formula_refuses_the_file(formula):
     refused(xb.build([[("f", "x", formula)]]), "DDE_FORMULA")
@@ -182,9 +193,14 @@ def test_an_ordinary_formula_is_kept_as_its_cached_value():
     assert read(xb.build([[("f", 7, "SUM(A1:A3)")]])).rows == [(1, {1: Decimal(7)})]
 
 
-@pytest.mark.parametrize("target", ["../../etc/passwd", "worksheets/../../evil.xml", "/docProps/app.xml", "sheet1.xml"])
+@pytest.mark.parametrize(
+    "target", ["../../etc/passwd", "worksheets/../../evil.xml", "/docProps/app.xml", "sheet1.xml"]
+)
 def test_a_sheet_relationship_pointing_outside_the_worksheets_is_refused(target):
-    refused(xb.build([["x"]], replace={"xl/_rels/workbook.xml.rels": xb.workbook_rels(target)}), "BAD_SHEET_TARGET")
+    refused(
+        xb.build([["x"]], replace={"xl/_rels/workbook.xml.rels": xb.workbook_rels(target)}),
+        "BAD_SHEET_TARGET",
+    )
 
 
 @pytest.mark.parametrize("name", ["../evil.xml", "/abs.xml", "xl/../../x.xml"])
@@ -244,7 +260,10 @@ def test_the_forged_header_fixture_cannot_hide_a_bomb_behind_a_small_declared_si
     data = xb.forge_declared_size(xb.bomb(size=50 * 1024 * 1024), "xl/worksheets/sheet1.xml", 1024)
     with pytest.raises(XlsxRefused) as caught:
         read(data)
-    assert caught.value.code in {"DECOMPRESSION_LIMIT", "BAD_ARCHIVE"}  # refused either way, never read in full
+    assert caught.value.code in {
+        "DECOMPRESSION_LIMIT",
+        "BAD_ARCHIVE",
+    }  # refused either way, never read in full
 
 
 def test_a_huge_declared_size_for_a_tiny_part_is_accepted_when_the_real_bytes_fit():
@@ -273,7 +292,10 @@ def test_more_than_forty_columns_refuses_the_file():
 
 
 def test_an_invalid_xml_sheet_is_a_refusal():
-    refused(xb.build([], replace={"xl/worksheets/sheet1.xml": "<worksheet><sheetData><row></worksheet>"}), "XML_INVALID")
+    refused(
+        xb.build([], replace={"xl/worksheets/sheet1.xml": "<worksheet><sheetData><row></worksheet>"}),
+        "XML_INVALID",
+    )
 
 
 def test_a_bad_cell_reference_is_a_refusal():
@@ -285,4 +307,7 @@ def test_a_bad_cell_reference_is_a_refusal():
 
 
 def test_an_oversized_shared_string_refuses_the_file():
-    refused(xb.build([["a"]], extra={"xl/sharedStrings.xml": xb.shared_strings_xml(["x" * 5000])}), "FILE_TOO_LARGE")
+    refused(
+        xb.build([["a"]], extra={"xl/sharedStrings.xml": xb.shared_strings_xml(["x" * 5000])}),
+        "FILE_TOO_LARGE",
+    )

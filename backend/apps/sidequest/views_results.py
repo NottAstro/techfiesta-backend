@@ -40,7 +40,8 @@ def _cid():
 
 
 class ImportView(APIView):
-    """`POST /api/staff/sidequest/results/import`: multipart `session` and `file`. A participant is refused 403
+    """`POST /api/staff/sidequest/results/import`: multipart `session` and `file`. A participant is refused
+    403
     here, in `initial`, before any parser or upload handler runs (AT-SQ-14)."""
 
     authentication_classes = [HeaderCsrfAuthentication]
@@ -89,7 +90,10 @@ class ImportView(APIView):
         finally:
             handler.close()
             upload.close()
-        return ok(results.report_payload(report), status=http.HTTP_200_OK if report.replayed else http.HTTP_201_CREATED)
+        return ok(
+            results.report_payload(report),
+            status=http.HTTP_200_OK if report.replayed else http.HTTP_201_CREATED,
+        )
 
 
 class _Viewer(APIView):
@@ -154,7 +158,9 @@ class UnmatchedView(_Viewer):
         return ok(
             {
                 "results": shown,
-                "open_attempts": {s.ref: results.open_attempts(s) for s in sessions.values()} if can_bind else {},
+                "open_attempts": {s.ref: results.open_attempts(s) for s in sessions.values()}
+                if can_bind
+                else {},
             }
         )
 
@@ -164,7 +170,11 @@ class DownloadView(_Viewer):
 
     def get(self, request, ref: str):
         v.result_file_ref_or_404(ref)
-        rf = ResultFile.objects.select_related("session__activity__event", "stored_file").filter(ref=ref).first()
+        rf = (
+            ResultFile.objects.select_related("session__activity__event", "stored_file")
+            .filter(ref=ref)
+            .first()
+        )
         if rf is None:
             raise errors.not_found("There is no such result file.")
         with transaction.atomic():
@@ -216,5 +226,3 @@ class BindView(APIView):
                 "attempt": {"ref": done.attempt.ref, "state": done.attempt.state},
             }
         )
-
-

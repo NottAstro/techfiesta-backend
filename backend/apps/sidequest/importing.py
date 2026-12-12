@@ -33,8 +33,8 @@ from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.events import locks as event_locks
 from apps.events.scope import is_assigned, is_assigned_under_share_lock, lock_actor
-from apps.files import service as files
 from apps.festival.service import current_settings
+from apps.files import service as files
 from apps.idempotency import records
 
 from . import attempts as attempt_service
@@ -195,7 +195,11 @@ def run(
 
 
 def build_report(result_file: ResultFile, *, replayed: bool) -> ImportReport:
-    rows = list(ResultRow.objects.filter(result_file_id=result_file.pk).select_related("attempt").order_by("row_number"))
+    rows = list(
+        ResultRow.objects.filter(result_file_id=result_file.pk)
+        .select_related("attempt")
+        .order_by("row_number")
+    )
     counts = {outcome.value: 0 for outcome in RowOutcome}
     for row in rows:
         counts[row.outcome] += 1
@@ -205,7 +209,9 @@ def build_report(result_file: ResultFile, *, replayed: bool) -> ImportReport:
 # --- the file (Tx-F) --------------------------------------------------------------------------------------
 
 
-def _audit_refused(pre: LabSession, actor_id: int, code: str, size: int, sha256: str, correlation_id, address):
+def _audit_refused(
+    pre: LabSession, actor_id: int, code: str, size: int, sha256: str, correlation_id, address
+):
     """A refused file is not kept; it is still traceable by reason, size and hash (no content)."""
     with transaction.atomic():
         me = lock_actor(actor_id, roles=scope.OPERATOR_ROLES)
@@ -299,7 +305,9 @@ def _store_file_tx(
         if existing is None:
             try:
                 with transaction.atomic():  # a savepoint: the loser of a race rolls back its StoredFile too
-                    stored = files.store("SQ_RESULT", source.raw(), detected_type=source.detected_type, owner=me)
+                    stored = files.store(
+                        "SQ_RESULT", source.raw(), detected_type=source.detected_type, owner=me
+                    )
                     created.append(stored.storage_name)
                     existing = ResultFile.objects.create(
                         ref=_new_ref(),
@@ -426,7 +434,13 @@ class _Pick:
 
 
 def _insert_row(
-    result_file_id: int, raw: RawRow, parsed: parsing.ParsedRow, outcome: str, check: str, message: str, attempt_id
+    result_file_id: int,
+    raw: RawRow,
+    parsed: parsing.ParsedRow,
+    outcome: str,
+    check: str,
+    message: str,
+    attempt_id,
 ) -> ResultRow | None:
     """Insert the row inside a savepoint. None when the row already exists (a resumed or concurrent run)."""
     try:
@@ -462,7 +476,11 @@ def _insert_row(
 def _participant(field_name: str, value: str) -> int | None:
     if not value:
         return None
-    return Account.objects.filter(role=Role.PARTICIPANT, **{field_name: value}).values_list("pk", flat=True).first()
+    return (
+        Account.objects.filter(role=Role.PARTICIPANT, **{field_name: value})
+        .values_list("pk", flat=True)
+        .first()
+    )
 
 
 def _find(session: LabSession, parsed: parsing.ParsedRow) -> tuple[_Pick | None, str]:
@@ -470,7 +488,12 @@ def _find(session: LabSession, parsed: parsing.ParsedRow) -> tuple[_Pick | None,
     rows = list(
         Attempt.objects.filter(
             Q(session_id=session.pk)
-            | Q(session__isnull=True, is_retrospective=True, activity_id=session.activity_id, festival_day=session.day_id),
+            | Q(
+                session__isnull=True,
+                is_retrospective=True,
+                activity_id=session.activity_id,
+                festival_day=session.day_id,
+            ),
             external_handle__iexact=parsed.handle,
         )
         .order_by("attempt_number_for_day", "id")
@@ -490,7 +513,11 @@ def _find(session: LabSession, parsed: parsing.ParsedRow) -> tuple[_Pick | None,
         return _Pick(chosen["id"], chosen["participant_id"]), ""
     if done_rows:
         by_number = [r for r in done_rows if number is not None and r["attempt_number_for_day"] == number]
-        chosen = by_number[0] if len(by_number) == 1 else (done_rows[0] if len(done_rows) == 1 and number is None else None)
+        chosen = (
+            by_number[0]
+            if len(by_number) == 1
+            else (done_rows[0] if len(done_rows) == 1 and number is None else None)
+        )
         if chosen is not None:
             return _Pick(chosen["id"], chosen["participant_id"], duplicate=True), ""
     return None, NO_MATCH
@@ -580,7 +607,9 @@ def _finish_matched(
         )
         sq_locks.lock_participant_limit(pick.participant_id)  # G12, before the attempt
         event_locks.lock_rows(Attempt, [pick.attempt_id], sq_locks.NO_KEY_UPDATE)
-        attempt = Attempt.objects.select_related("tier", "terminal_assigned", "activity").get(pk=pick.attempt_id)
+        attempt = Attempt.objects.select_related("tier", "terminal_assigned", "activity").get(
+            pk=pick.attempt_id
+        )
         if ResultRow.objects.filter(result_file_id=result_file_id, row_number=raw.row_number).exists():
             return  # a concurrent or earlier run finished this row
         if attempt.result_row_id is not None:  # re-judged under the lock (R-b2)

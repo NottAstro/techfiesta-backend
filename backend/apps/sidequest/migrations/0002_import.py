@@ -141,11 +141,9 @@ CREATE TRIGGER sidequest_resultfile_no_truncate BEFORE TRUNCATE ON sidequest_res
 """
 COMPOSITE_FKS = [
     "ALTER TABLE sidequest_resultfile ADD CONSTRAINT sidequest_resultfile_stored_sha_fk "
-    "FOREIGN KEY (stored_file_id, sha256) REFERENCES files_storedfile (id, sha256) "
-    "DEFERRABLE INITIALLY DEFERRED",
+    "FOREIGN KEY (stored_file_id, sha256) REFERENCES files_storedfile (id, sha256)",
     "ALTER TABLE sidequest_attempt ADD CONSTRAINT sidequest_attempt_row_file_fk "
-    "FOREIGN KEY (result_row_id, result_file_id) REFERENCES sidequest_resultrow (id, result_file_id) "
-    "DEFERRABLE INITIALLY DEFERRED",
+    "FOREIGN KEY (result_row_id, result_file_id) REFERENCES sidequest_resultrow (id, result_file_id)",
 ]
 COMPOSITE_FKS_REVERSE = [
     "ALTER TABLE sidequest_attempt DROP CONSTRAINT sidequest_attempt_row_file_fk",

@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 # ruff: noqa: S101
 """TEST-ONLY helpers for the 4.8b result-import tests: start attempts through the real desk routes, build a
 result file for them, and upload it through the real multipart route."""
@@ -31,7 +32,9 @@ def attempt_for(world: World, who: Account, *, handle: str | None = None, termin
     handle = handle or new_handle()
     checkin = do_checkin(api, world, who)
     assert checkin.status_code in (200, 201), checkin.content
-    started = do_start(api, checkin.json()["checkin"]["ref"], terminal=terminal, tier=tier, external_handle=handle)
+    started = do_start(
+        api, checkin.json()["checkin"]["ref"], terminal=terminal, tier=tier, external_handle=handle
+    )
     assert started.status_code == 201, started.content
     ref = started.json()["attempt"]["ref"]
     if finish:

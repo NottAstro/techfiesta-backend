@@ -50,12 +50,16 @@ class ResultFile(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["ref"], name="sidequest_resultfile_ref_key"),
             models.UniqueConstraint(fields=["stored_file"], name="sidequest_resultfile_stored_key"),
-            models.UniqueConstraint(fields=["session", "sha256"], name="sidequest_resultfile_session_sha_key"),
+            models.UniqueConstraint(
+                fields=["session", "sha256"], name="sidequest_resultfile_session_sha_key"
+            ),
             models.CheckConstraint(condition=Q(row_count__gte=0), name="sidequest_resultfile_rows"),
             models.CheckConstraint(
                 condition=Q(source_kind__in=SourceKind.values), name="sidequest_resultfile_source"
             ),
-            models.CheckConstraint(condition=Q(sha256__regex=r"^[0-9a-f]{64}$"), name="sidequest_resultfile_sha"),
+            models.CheckConstraint(
+                condition=Q(sha256__regex=r"^[0-9a-f]{64}$"), name="sidequest_resultfile_sha"
+            ),
         ]
         indexes = [models.Index(fields=["session", "uploaded_at"], name="sidequest_rf_session_idx")]
 
@@ -96,7 +100,9 @@ class ResultRow(models.Model):  # noqa: DJ008  (an internal row: no display name
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["result_file", "row_number"], name="sidequest_resultrow_file_row_key"),
+            models.UniqueConstraint(
+                fields=["result_file", "row_number"], name="sidequest_resultrow_file_row_key"
+            ),
             models.UniqueConstraint(fields=["id", "result_file"], name="sidequest_resultrow_id_file_key"),
             models.CheckConstraint(condition=Q(row_number__gte=1), name="sidequest_resultrow_number"),
             models.CheckConstraint(
@@ -104,7 +110,9 @@ class ResultRow(models.Model):  # noqa: DJ008  (an internal row: no display name
             ),
             # The attempt a row applied to, or duplicated, is always named; a rejected row names none.
             models.CheckConstraint(
-                condition=(Q(outcome__in=["APPLIED", "DUPLICATE", "REVIEW_REQUIRED"]) & Q(attempt__isnull=False))
+                condition=(
+                    Q(outcome__in=["APPLIED", "DUPLICATE", "REVIEW_REQUIRED"]) & Q(attempt__isnull=False)
+                )
                 | Q(outcome="UNMATCHED")
                 | (Q(outcome="REJECTED_ROW") & Q(attempt__isnull=True)),
                 name="sidequest_resultrow_attempt_shape",
@@ -112,7 +120,10 @@ class ResultRow(models.Model):  # noqa: DJ008  (an internal row: no display name
             models.CheckConstraint(
                 condition=(
                     Q(bound_by__isnull=True, bound_at__isnull=True, bind_reason="")
-                    | (Q(bound_by__isnull=False, bound_at__isnull=False, attempt__isnull=False) & ~Q(bind_reason=""))
+                    | (
+                        Q(bound_by__isnull=False, bound_at__isnull=False, attempt__isnull=False)
+                        & ~Q(bind_reason="")
+                    )
                 ),
                 name="sidequest_resultrow_bind_shape",
             ),
@@ -128,7 +139,5 @@ class ResultRow(models.Model):  # noqa: DJ008  (an internal row: no display name
         indexes = [
             models.Index(fields=["result_file", "row_number"], name="sidequest_rr_file_idx"),
             models.Index(fields=["attempt"], name="sidequest_rr_attempt_idx"),
-            models.Index(
-                fields=["outcome"], condition=Q(outcome="UNMATCHED"), name="sidequest_rr_open_idx"
-            ),
+            models.Index(fields=["outcome"], condition=Q(outcome="UNMATCHED"), name="sidequest_rr_open_idx"),
         ]

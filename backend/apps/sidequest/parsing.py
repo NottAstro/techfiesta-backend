@@ -1,5 +1,6 @@
 """The cells of one result row, cleaned and judged for completeness and plausibility (slice 4.8b; plan B.3
-"Row fields complete and plausible", FR-SQ-36 "Result fields complete and within plausible ranges", FR-SQ-28b).
+"Row fields complete and plausible", FR-SQ-36 "Result fields complete and within plausible
+ranges", FR-SQ-28b).
 
 A pure function over the raw cell values: no database and no clock. Every refusal names the FIELD and a
 constant reason, never the value (SD-88). A row with a problem becomes `REJECTED_ROW` (SQB-6: the attempt is

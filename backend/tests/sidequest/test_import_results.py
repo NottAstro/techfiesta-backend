@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 # ruff: noqa: S101
 """Result import and matching (slice 4.8b; AT-SQ-12, 14 to 20, 38, 40, 41, 48, 49; FR-SQ-21, 26, 28 to 38, 51c, 52;
 ED-15, ED-16): every FR-SQ-36 check has its own fixture row; a good row never depends on a bad one."""
@@ -54,7 +55,9 @@ def test_an_attempt_still_started_is_matched_and_its_finish_is_derived_not_the_u
     attempt, r = import_one(world, p, finish=False)
     a = reload(attempt)
     assert r.status_code == 201 and a.state == AttemptState.SUBMITTED
-    assert a.completed_at == a.started_at + __import__("datetime").timedelta(milliseconds=61250)  # IC-2, SB-10
+    assert a.completed_at == a.started_at + __import__("datetime").timedelta(
+        milliseconds=61250
+    )  # IC-2, SB-10
     # its terminal is free again: a new attempt can use it
     q = world.registered()
     attempt_for(world, q, finish=False)
@@ -209,7 +212,9 @@ def test_disagreeing_identifiers_route_to_review_never_auto_approve(world):
     assert a.state == AttemptState.UNDER_REVIEW and a.review_reason == "IDENTITY_MISMATCH"
     # the SAP ID of the participant and the Unique User ID of another also disagree
     attempt2 = attempt_for(world, q, finish=True)
-    r2 = upload(manager(world), world.session.ref, xb.result_file([row_for(world, attempt2, q, sap=p.sap_id)]))
+    r2 = upload(
+        manager(world), world.session.ref, xb.result_file([row_for(world, attempt2, q, sap=p.sap_id)])
+    )
     assert r2.json()["rows"][0]["check_failed"] == "IDENTITY_MISMATCH"
 
 
@@ -337,7 +342,11 @@ def test_a_second_row_for_an_attempt_is_a_duplicate_and_changes_nothing(world):
     row = r.json()["rows"][0]
     assert row["outcome"] == "DUPLICATE" and row["attempt_ref"] == attempt.ref
     after = reload(attempt)
-    assert (after.accuracy, after.result_row_id, after.state) == (before.accuracy, before.result_row_id, before.state)
+    assert (after.accuracy, after.result_row_id, after.state) == (
+        before.accuracy,
+        before.result_row_id,
+        before.state,
+    )
     assert ResultFile.objects.count() == 2 and Attempt.objects.filter(result_row__isnull=False).count() == 1
 
 
@@ -359,8 +368,15 @@ def test_the_same_idempotency_key_with_other_bytes_is_a_conflict(world):
     p = world.registered()
     attempt = attempt_for(world, p, finish=True)
     api = manager(world)
-    assert upload(api, world.session.ref, xb.result_file([row_for(world, attempt, p)]), idem="same-key-0001").status_code == 201
-    other = upload(api, world.session.ref, xb.result_file([row_for(world, attempt, p, accuracy=1)]), idem="same-key-0001")
+    assert (
+        upload(
+            api, world.session.ref, xb.result_file([row_for(world, attempt, p)]), idem="same-key-0001"
+        ).status_code
+        == 201
+    )
+    other = upload(
+        api, world.session.ref, xb.result_file([row_for(world, attempt, p, accuracy=1)]), idem="same-key-0001"
+    )
     assert other.status_code == 409 and other.json()["errors"].get("idempotency_key")
 
 
@@ -394,7 +410,9 @@ def test_two_open_attempts_with_one_handle_are_told_apart_by_the_attempt_number(
     rows = [row_for(world, second, p, number=2)]
     r = upload(manager(world), world.session.ref, xb.result_file(rows))
     assert r.json()["rows"][0]["attempt_ref"] == second.ref
-    assert reload(second).state == AttemptState.SUBMITTED and reload(first).state == AttemptState.RESULT_PENDING
+    assert (
+        reload(second).state == AttemptState.SUBMITTED and reload(first).state == AttemptState.RESULT_PENDING
+    )
 
 
 @pytest.mark.parametrize("number", [None, 7])
@@ -412,19 +430,25 @@ def test_two_open_attempts_with_no_usable_number_are_ambiguous_and_never_guessed
 def test_a_handle_is_matched_without_regard_to_case(world):
     p = world.registered()
     attempt = attempt_for(world, p, handle="MixedCase01", finish=True)
-    r = upload(manager(world), world.session.ref, xb.result_file([row_for(world, attempt, p, handle="mixedcase01")]))
+    r = upload(
+        manager(world), world.session.ref, xb.result_file([row_for(world, attempt, p, handle="mixedcase01")])
+    )
     assert r.json()["rows"][0]["outcome"] == "APPLIED"
 
 
 def test_another_sessions_attempt_is_never_matched(world):
-    from apps.sidequest import configuration
-
     import uuid as _uuid
+
+    from apps.sidequest import configuration
 
     p = world.registered()
     attempt = attempt_for(world, p, finish=True)
     other, _ = configuration.open_session(
-        actor=world.sqm, activity_id=world.activity.pk, day_number=1, label="Day 1, Lab B", correlation_id=_uuid.uuid4()
+        actor=world.sqm,
+        activity_id=world.activity.pk,
+        day_number=1,
+        label="Day 1, Lab B",
+        correlation_id=_uuid.uuid4(),
     )
     r = upload(manager(world), other.ref, xb.result_file([row_for(world, attempt, p)]))
     assert r.json()["rows"][0]["outcome"] == "UNMATCHED"
@@ -483,7 +507,9 @@ def test_an_interrupted_import_resumes_only_the_unfinished_rows(world, monkeypat
     assert ResultRow.objects.count() == 1  # row 2 done, rows 3 and 4 not
     r = upload(api, world.session.ref, data)
     assert r.status_code == 200 and [x["outcome"] for x in r.json()["rows"]] == ["APPLIED"] * 3
-    assert ResultRow.objects.count() == 3 and ResultFile.objects.count() == 1 and StoredFile.objects.count() == 1
+    assert (
+        ResultRow.objects.count() == 3 and ResultFile.objects.count() == 1 and StoredFile.objects.count() == 1
+    )
     assert [reload(a).state for a in attempts] == ["SUBMITTED"] * 3
 
 
@@ -505,6 +531,11 @@ def test_a_session_closed_during_the_import_window_still_takes_the_file(world):
     """R-b5: rows are keyed to their session, so a closed session does not stop a manager's import."""
     p = world.registered()
     attempt = attempt_for(world, p, finish=True)
-    assert call(signed_in(world.sqm), "POST", f"/api/staff/sidequest/sessions/{world.session.ref}/close", {}).status_code == 200
+    assert (
+        call(
+            signed_in(world.sqm), "POST", f"/api/staff/sidequest/sessions/{world.session.ref}/close", {}
+        ).status_code
+        == 200
+    )
     r = upload(manager(world), world.session.ref, xb.result_file([row_for(world, attempt, p)]))
     assert r.status_code == 201 and r.json()["rows"][0]["outcome"] == "APPLIED"

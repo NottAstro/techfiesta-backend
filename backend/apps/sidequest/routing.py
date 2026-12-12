@@ -119,9 +119,7 @@ def decide(
             unmet = name
 
     if attempt.state == AttemptState.FLAGGED:
-        return Decision(
-            RowOutcome.REVIEW_REQUIRED, None, reasons, FLAGGED_ATTEMPT, MESSAGES[FLAGGED_ATTEMPT]
-        )
+        return Decision(RowOutcome.REVIEW_REQUIRED, None, reasons, FLAGGED_ATTEMPT, MESSAGES[FLAGGED_ATTEMPT])
     if reasons:
         return Decision(
             RowOutcome.REVIEW_REQUIRED, AttemptState.UNDER_REVIEW, reasons, reasons[0], _message(reasons[0])

@@ -30,7 +30,11 @@ def transition(attempt: Attempt, new_state: str, *, completed_at: datetime | Non
 
 
 def apply_result(
-    attempt: Attempt, new_state: str | None, fields: dict[str, object], *, completed_at: datetime | None = None
+    attempt: Attempt,
+    new_state: str | None,
+    fields: dict[str, object],
+    *,
+    completed_at: datetime | None = None,
 ) -> Attempt:
     """Store a result on a locked attempt in ONE update (4.8b): the result columns and, unless the attempt is
     `FLAGGED` (the flag governs: `new_state` is then None), the new state. `completed_at` is set once, only

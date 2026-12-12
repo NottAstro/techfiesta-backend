@@ -38,7 +38,10 @@ MAX_ROW_NUMBER = 1_048_576
 RATIO_LIMIT = 100
 RATIO_FLOOR = 32 * 1024  # a part smaller than this cannot harm: the ratio is not judged
 ZIP_SIGNATURE = b"PK\x03\x04"
-MAIN_NS = ("http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main")
+MAIN_NS = (
+    "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+    "http://purl.oclc.org/ooxml/spreadsheetml/main",
+)
 
 NESTED_ARCHIVE_SUFFIXES = (
     ".zip", ".jar", ".rar", ".7z", ".gz", ".tgz", ".tar", ".bz2", ".xz", ".cab", ".xlsx", ".xlsm", ".xlsb",
@@ -385,7 +388,9 @@ def read_first_sheet(
         content_types = parts["[Content_Types].xml"].lower()
         if b"macroenabled" in content_types or b"vbaproject" in content_types:
             raise XlsxRefused("MACRO")
-        sheet_name, date1904 = _first_sheet_part(parts["xl/workbook.xml"], parts.get("xl/_rels/workbook.xml.rels"))
+        sheet_name, date1904 = _first_sheet_part(
+            parts["xl/workbook.xml"], parts.get("xl/_rels/workbook.xml.rels")
+        )
         sheet = parts.get(sheet_name)
         if sheet is None:
             raise XlsxRefused("BAD_SHEET_TARGET")

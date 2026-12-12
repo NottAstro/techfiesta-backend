@@ -2,8 +2,9 @@
 
 A `ResultSource` turns whatever it reads into `RawRow`s, with the canonical field names of `columns`; every
 step after it (matching, validation, routing, review) is the same whatever the source. `ExcelSource` reads a
-`.xlsx` through the standard-library reader; `StubApiSource` (tests, and a future API pull) returns rows from a
-list. A source also supplies the bytes to keep (`raw`): the uploaded file, or the stub's canonical JSON.
+`.xlsx` through the standard-library reader; `StubApiSource` (tests, and a future API pull) returns rows
+from a list. A source also supplies the bytes to keep (`raw`): the uploaded file, or the stub's canonical
+JSON.
 """
 
 from __future__ import annotations

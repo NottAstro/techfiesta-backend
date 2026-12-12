@@ -2,7 +2,8 @@
 
 Two pieces, both for the import route only:
 
-* `HeaderCsrfAuthentication`: the project's CSRF-enforcing session authentication with ONE difference. Django's
+* `HeaderCsrfAuthentication`: the project's CSRF-enforcing session authentication with ONE difference.
+  Django's
   CSRF check reads `request.POST` first (the form-field token), which would parse a multipart body in the
   authentication step, before the role is judged and before any upload handler is installed. Here the check is
   given a request whose form POST is empty, so it reads the `X-CSRFToken` header and never touches the body.
@@ -71,7 +72,9 @@ class CappedUploadHandler(FileUploadHandler):
         self._name = ""
         self._content_type = ""
 
-    def new_file(self, field_name, file_name, content_type, content_length, charset=None, content_type_extra=None):
+    def new_file(
+        self, field_name, file_name, content_type, content_length, charset=None, content_type_extra=None
+    ):
         super().new_file(field_name, file_name, content_type, content_length, charset, content_type_extra)
         self.files_seen += 1
         if field_name != FILE_FIELD or self.files_seen > 1:

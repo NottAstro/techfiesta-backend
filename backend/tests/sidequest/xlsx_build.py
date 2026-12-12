@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 # ruff: noqa: S101
 """TEST-ONLY builders for `.xlsx` fixtures (slice 4.8b): a clean workbook, and every hostile variant of plan
 B.6. Built with the standard library only, as the reader under test is."""
@@ -52,7 +53,9 @@ def workbook_rels(target: str = "worksheets/sheet1.xml") -> str:
     )
 
 
-def sheet_xml(rows: Iterable[Iterable[object]], *, shared: list[str] | None = None, inline: bool = True) -> str:
+def sheet_xml(
+    rows: Iterable[Iterable[object]], *, shared: list[str] | None = None, inline: bool = True
+) -> str:
     """`rows` of cell values: str (inline or shared), int/float/Decimal (number), None (empty), ('f', cached,
     formula) for a formula cell (cached None = no cached value), bool."""
     parts = [f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="{NS}"><sheetData>']
@@ -151,7 +154,7 @@ def forge_declared_size(archive: bytes, name: str, declared: int) -> bytes:
 def bomb(name: str = "xl/worksheets/sheet1.xml", size: int = 50 * 1024 * 1024) -> bytes:
     """A workbook whose first sheet inflates to `size` bytes of valid-looking XML from a few KB."""
     head = f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="{NS}"><sheetData>'.encode()
-    filler = b"<row r=\"1\"></row>" * 1024
+    filler = b'<row r="1"></row>' * 1024
     body = bytearray(head)
     while len(body) < size:
         body += filler

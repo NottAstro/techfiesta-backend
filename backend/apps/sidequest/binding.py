@@ -5,8 +5,9 @@ same session, with a mandatory reason. The bind is audited and the attempt goes 
 `review_reason = MANUAL_BIND`: a bound attempt always needs a human review before any reward.
 
 Lock order (the merged one): G0 the shared day lock | G1 the operator and the attempt's participant together,
-ascending | G12 the session `FOR SHARE`, the attempt `FOR NO KEY UPDATE`, then the row `FOR UPDATE`. Authority,
-the row's state and the attempt's state are re-judged on the locked rows; the instant is read after them.
+ascending | G12 the session `FOR SHARE`, the attempt `FOR NO KEY UPDATE`, then the row `FOR UPDATE`.
+Authority, the row's state and the attempt's state are re-judged on the locked rows; the instant is read
+after them.
 """
 
 from __future__ import annotations
@@ -80,7 +81,9 @@ def bind_row(
         if attempt.state not in (AttemptState.STARTED, AttemptState.RESULT_PENDING):
             raise errors.attempt_not_bindable("ATTEMPT_NOT_OPEN")
         settlement_guard.refuse_if_settled(attempt.festival_day)
-        completed_at = routing.effective_completed_at(attempt, row.time_taken_ms, started_at=attempt.started_at)
+        completed_at = routing.effective_completed_at(
+            attempt, row.time_taken_ms, started_at=attempt.started_at
+        )
         previous = attempt.state
         ResultRow.objects.filter(pk=row.pk).update(
             attempt_id=attempt.pk,
