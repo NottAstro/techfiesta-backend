@@ -18,7 +18,7 @@ import threading
 import uuid
 
 import pytest
-from django.db import connections, transaction
+from django.db import OperationalError, connections, transaction
 from django.db.backends.signals import connection_created
 
 from apps.accounts.models import Account, AccountState
@@ -556,11 +556,16 @@ def test_race_R12_a_lock_timeout_behind_a_held_event_row_is_a_503_and_the_receip
     monkeypatch.setattr(processing, "LOCK_TIMEOUT_SECONDS", 0.2)
     body = capture(payment)
     try:
-        assert committed(deliver(body)) == 503  # the lock timeout, not an error
+        with pytest.raises(OperationalError):  # 55P03: the view answers 503 and the receipt stays RECEIVED
+            committed(deliver(body))
     finally:
         release.set()
         thread.join(30)
     assert scalar(observer, "SELECT state FROM payments_payment WHERE id = %s", [payment.pk]) == "PENDING"
+    assert (
+        scalar(observer, "SELECT outcome FROM payments_webhookreceipt WHERE payment_id = %s", [payment.pk])
+        == "RECEIVED"
+    )
     assert committed(deliver(body)) == 200  # the gateway's retry
     assert (
         scalar(observer, "SELECT state FROM registrations_registrationorder WHERE id = %s", [order.pk])
