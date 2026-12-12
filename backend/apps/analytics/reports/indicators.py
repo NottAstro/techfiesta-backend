@@ -1,0 +1,141 @@
+"""The FR-SEC-2 fraud indicators whose data exists (plan A.2; B-3, B-4; FR-SEC-3).
+
+* `refused_redemptions`: repeated redemption starts refused for INSUFFICIENT_COINS (`redemption.start_refused`
+  audit rows, RD-19), per participant per Asia/Kolkata day.
+* `stall_concentration`: one participant's CONFIRMED redemptions at one stall, per day.
+* `topup_velocity`: one payer's top-ups, per clock-aligned hour (Asia/Kolkata); only while `apps.topups` is
+  installed, else the indicator answers NOT_AVAILABLE.
+
+Indicators 1 (terminal), 5 (lookup keys) and 6 (Proctor outliers) are 4.14a2's. The threshold is a request
+parameter with the defaults below (B-3): no stored setting, no migration. This module READS only (B-4,
+FR-SEC-3): nothing is flagged, blocked, reversed or cancelled. It names a participant by Unique User ID and a
+stall by its `VN-` ref.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.apps import apps as django_apps
+
+from apps.audit.actions import AuditAction
+from apps.core.errors import ErrorCode
+
+from . import common
+from .common import Snapshot, Window, figure
+
+KINDS = ("refused_redemptions", "stall_concentration", "topup_velocity")
+DEFAULT_THRESHOLDS = {"refused_redemptions": 3, "stall_concentration": 5, "topup_velocity": 3}
+LABELS = {
+    "refused_redemptions": "Repeated redemptions refused for an insufficient balance",
+    "stall_concentration": "Redemptions concentrated at one stall",
+    "topup_velocity": "Top-up velocity",
+}
+PERIODS = {"refused_redemptions": "day", "stall_concentration": "day", "topup_velocity": "hour"}
+LIMIT = 100
+NOT_AVAILABLE = "NOT_AVAILABLE"
+
+
+def available(kind: str) -> bool:
+    return kind != "topup_velocity" or django_apps.is_installed("apps.topups")
+
+
+def _inner(kind: str, window: Window, threshold: int) -> tuple[str, list]:
+    start, end = window.start, window.end
+    if kind == "refused_redemptions":
+        return (
+            """
+            SELECT acc.unique_user_id AS who, NULL::text AS stall,
+                   to_char((a.created_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS period,
+                   count(*) AS n
+            FROM audit_auditlog a JOIN accounts_account acc ON acc.id = a.participant_id
+            WHERE a.action = %s AND a.metadata ->> 'refusal' = %s AND a.created_at >= %s AND a.created_at < %s
+            GROUP BY a.participant_id, acc.unique_user_id, period HAVING count(*) >= %s
+            """,
+            [
+                AuditAction.REDEMPTION_START_REFUSED.value,
+                str(ErrorCode.INSUFFICIENT_COINS),
+                start,
+                end,
+                threshold,
+            ],
+        )
+    if kind == "stall_concentration":
+        return (
+            """
+            SELECT acc.unique_user_id AS who, v.ref AS stall,
+                   to_char((r.confirmed_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS period,
+                   count(*) AS n
+            FROM redemption_redemption r
+            JOIN accounts_account acc ON acc.id = r.participant_id
+            JOIN redemption_vendor v ON v.id = r.vendor_id
+            WHERE r.state = 'CONFIRMED' AND r.confirmed_at >= %s AND r.confirmed_at < %s
+            GROUP BY r.participant_id, acc.unique_user_id, r.vendor_id, v.ref, period HAVING count(*) >= %s
+            """,
+            [start, end, threshold],
+        )
+    return (
+        """
+        SELECT acc.unique_user_id AS who, NULL::text AS stall,
+               to_char(date_trunc('hour', t.created_at AT TIME ZONE 'Asia/Kolkata'),
+                       'YYYY-MM-DD"T"HH24:00') AS period,
+               count(*) AS n
+        FROM topups_topup t JOIN accounts_account acc ON acc.id = t.payer_id
+        WHERE t.created_at >= %s AND t.created_at < %s
+        GROUP BY t.payer_id, acc.unique_user_id, period HAVING count(*) >= %s
+        """,
+        [start, end, threshold],
+    )
+
+
+def rows_of(kind: str, window: Window, threshold: int) -> list[dict[str, Any]]:
+    inner, params = _inner(kind, window, threshold)
+    sql = f"SELECT who, stall, period, n FROM ({inner}) s ORDER BY n DESC, period DESC, who LIMIT %s"  # noqa: S608
+    rows = common.fetch(sql, [*params, LIMIT])
+    return [
+        {"unique_user_id": who, "stall": stall, "period": period, "count": n}
+        for who, stall, period, n in rows
+    ]
+
+
+def count_of(kind: str, window: Window, threshold: int) -> int:
+    inner, params = _inner(kind, window, threshold)
+    ((n,),) = common.fetch(f"SELECT count(*) FROM ({inner}) s", params)  # noqa: S608
+    return n
+
+
+def report(snap: Snapshot, window: Window, *, kind: str | None, threshold: int | None) -> dict[str, Any]:
+    chosen = [kind] if kind else list(KINDS)
+    results = []
+    for name in chosen:
+        applied = threshold if threshold is not None else DEFAULT_THRESHOLDS[name]
+        entry: dict[str, Any] = {
+            "kind": name,
+            "label": LABELS[name],
+            "period": PERIODS[name],
+            "threshold": applied,
+            "default_threshold": DEFAULT_THRESHOLDS[name],
+        }
+        if available(name):
+            entry.update(status="OK", rows=rows_of(name, window, applied))
+        else:
+            entry.update(status=NOT_AVAILABLE, rows=[])
+        results.append(entry)
+    return {"window": window.as_json(), "defaults": DEFAULT_THRESHOLDS, "results": results}
+
+
+def counts_at_default(snap: Snapshot) -> list[dict[str, Any]]:
+    """The dashboard's health figures (B-4): how many participant-periods exceed each default threshold in the
+    last 7 days. An unavailable indicator is a figure with `available: false`, not a zero."""
+    window = common.window_from({})
+    figures = []
+    for name in KINDS:
+        if available(name):
+            figures.append(
+                figure(
+                    f"health.indicator.{name}", LABELS[name], count_of(name, window, DEFAULT_THRESHOLDS[name])
+                )
+            )
+        else:
+            figures.append(figure(f"health.indicator.{name}", LABELS[name], 0, available=False))
+    return figures

@@ -22,6 +22,7 @@ urlpatterns = [
     path("api/", include("apps.notifications.urls")),  # email templates and the email log (4.7a)
     path("api/", include("apps.accommodation.urls")),  # hostel accommodation requests
     path("api/", include("apps.accommodation.booking_urls")),  # the paid booking (4.13a)
+    path("api/", include("apps.analytics.urls")),  # the Admin analytics dashboard and reports (4.14a1)
     # Keep last: every unrouted /api/* path gets the NOT_FOUND envelope, whether DEBUG is on or off.
     re_path(r"^api/", core_views.unknown_api_path, name="api-not-found"),
 ]

@@ -78,6 +78,9 @@ SRS_2_4 = {
     # preference.
     Capability.MANAGE_ANNOUNCEMENTS: {ADMIN},
     Capability.MANAGE_OWN_NOTIFICATIONS: {PART},
+    # Deliberate change (4.14a1 plan AN-5; §2.4 "View analytics dashboard": the `S` cells of the other roles
+    # are the owner's, plan C-1; ED-35, ED-C16): the Admin only.
+    Capability.VIEW_ANALYTICS: {ADMIN},
 }
 
 

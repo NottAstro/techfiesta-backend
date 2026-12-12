@@ -73,6 +73,9 @@ class Capability(StrEnum):
     # preference. No named permission confers either (FR-RBAC-3a).
     MANAGE_ANNOUNCEMENTS = "MANAGE_ANNOUNCEMENTS"
     MANAGE_OWN_NOTIFICATIONS = "MANAGE_OWN_NOTIFICATIONS"
+    # Slice 4.14a1 (AN-5; SRS §2.4 "View analytics dashboard"; ED-35, ED-C16): the Admin only. The scoped `S`
+    # cells of the other roles are the owner's (4.14 plan C-1); no named permission confers it (FR-RBAC-3a).
+    VIEW_ANALYTICS = "VIEW_ANALYTICS"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -115,6 +118,8 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     # Slice 4.7b1 (AN-17).
     Capability.MANAGE_ANNOUNCEMENTS: _ADMIN,
     Capability.MANAGE_OWN_NOTIFICATIONS: frozenset({Role.PARTICIPANT}),
+    # Slice 4.14a1 (AN-5).
+    Capability.VIEW_ANALYTICS: _ADMIN,
 }
 
 
