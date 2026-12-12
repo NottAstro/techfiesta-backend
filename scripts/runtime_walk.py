@@ -1200,8 +1200,8 @@ def main() -> int:
     check("POST /api/payments/initiate for the top-up: 201 with a PY- payment and a checkout (TU-9)", status == 201 and payment_ref.startswith("PY-") and paid.get("checkout") is not None, status, paid, "201 PY- + checkout")
     status, still = coin_user.call("GET", f"/topups/{topup_ref}")
     check("until the gateway confirms, the top-up is still AWAITING_PAYMENT and the payment is not confirmed", status == 200 and still.get("topup", {}).get("state") == "AWAITING_PAYMENT" and still.get("topup", {}).get("payment", {}).get("confirmed") is False, status, still, "200 AWAITING_PAYMENT")
-    settle = [sys.executable, "manage.py", "payments_fake_settle", payment_ref, "--outcome", "captured", "--url", f"{args.base}/api/webhooks/payment"]
-    settled = subprocess.run(settle, cwd=backend_dir, capture_output=True, text=True, check=False)  # noqa: S603  (fixed command)
+    settle_cmd = [sys.executable, "manage.py", "payments_fake_settle", payment_ref, "--outcome", "captured", "--url", f"{args.base}/api/webhooks/payment"]
+    settled = subprocess.run(settle_cmd, cwd=backend_dir, capture_output=True, text=True, check=False)  # noqa: S603  (fixed command)
     check("the development gateway posts the SIGNED capture webhook: accepted (FR-PAY-6)", settled.returncode == 0, 200 if settled.returncode == 0 else 500, {}, "exit 0")
     status, done = coin_user.call("GET", f"/topups/{topup_ref}")
     topup = done.get("topup", {})
@@ -1212,7 +1212,7 @@ def main() -> int:
     kinds = [row.get("type") for row in history.get("results", [])]
     check("the history shows the TOPUP_PENDING note and the TOPUP_CREDIT (FR-TOP-8, FR-TOP-24)", status == 200 and "TOPUP_PENDING" in kinds and "TOPUP_CREDIT" in kinds, status, history, "TOPUP_PENDING and TOPUP_CREDIT")
     check("the confirmation email with the terms is sent (FR-TOP-12, FR-TOP-22)", mail.has_text(email, "Coins cannot be converted back into money.", mail_mark), 200, {}, "email logged")
-    subprocess.run(settle, cwd=backend_dir, capture_output=True, text=True, check=False)  # noqa: S603  (the same capture again)
+    subprocess.run(settle_cmd, cwd=backend_dir, capture_output=True, text=True, check=False)  # noqa: S603  (the same capture again)
     status, twice = coin_user.call("GET", "/coins/balance")
     check("a second capture of the same payment credits nothing more (AT-TOP-04)", status == 200 and twice.get("confirmed_balance") == after.get("confirmed_balance"), status, twice, "balance unchanged")
     expect("a top-up over the participant maximum: 409 (AT-TOP-14)", coin_user.call_full("POST", "/topups/initiate", {**ack, "amount_paise": 500000, "expected_coins": 50000}, headers=topup_headers("cap"))[:2], 409, "VALIDATION_FAILED")
