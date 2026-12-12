@@ -179,6 +179,7 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "participation_mode": FIXED,
         "fee_type": FIXED,
         "state": FIXED,
+        "cancel_reason": FREE,  # 4.6d1: the Admin's reason for cancelling (staff text, 500 characters)
     },
     "events.EventConfigVersion": {"snapshot": JSON, "reason": FREE},
     "events.EventOption": {"title": FREE},

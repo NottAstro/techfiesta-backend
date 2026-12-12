@@ -690,6 +690,18 @@ One route, `MANAGE_ACCOMMODATION` (Admin only; no other role, no participant, no
 - **Group number.** Permanent: assigned once, by the database, when an application first enters `CONFIRMED` (migration `accommodation.0007_group_number`; existing confirmed rows are numbered in confirmation order), never changed, never reused (a rejection keeps it), may skip. The Admin application detail gains `group_no` (null until confirmed). Full and delta files therefore agree on every group's number.
 - **Recent exports** are read from `GET /api/admin/audit?action=accommodation.warden_exported` (13a). The writer is the standard library only (no new dependency). The `COMPLETED` transition is not built in this slice.
 
+## 9t. Event cancellation (slice 4.6d1) — LIVE-PENDING (plan `docs/phase-4/4.6d-ROSTER-LOCK-CP0-PLAN.md`; ED-10). Admin Portal only, plus one additive public field
+
+An Admin can cancel an event from PUBLISHED up to LIVE. Cancellation is a terminal marker, not a ninth state: the eight lifecycle states are unchanged and the marker can never be undone.
+
+- `POST /api/admin/events/<id>/cancel` (Admin only). Body `{reason, confirm, expected_version, dry_run}`; unknown keys are 400 `NOT_ACCEPTED`. `dry_run: true` returns 200 `{ok, dry_run: true, event: {id, slug, state, version}, counts}` and writes nothing (reason and confirm are optional then). Otherwise `reason` (1 to 500 characters, one line), `confirm` (the event's own slug, typed back; a mismatch is 400 on `confirm`) and `expected_version` are required: 202 `{ok, replayed: false, cancellation}`; the same cancellation again is 200 with `replayed: true`; another reason is 409 on `event`. A stale version, a DRAFT, archived or RESULTS_PENDING-or-later event is 409 on `event`.
+- `GET /api/admin/events/<id>/cancellation` (Admin only): 200 `{ok, cancellation}`, `null` until cancelled, then `{cancelled_at, cancelled_by, reason, completed_at, remaining: {open_orders, registrations, teams}, blocked: [{ref, code, message}], markets_voided}`. Poll it until `completed_at` is set.
+- The Admin event reads gain `cancelled_at`, `cancel_reason`, `cancellation_completed_at` (the list gains `cancelled_at`).
+- A cancelled event refuses every lifecycle move, edit and archive (400 on `event`, "This event has been cancelled."), refuses every checkout line (409 `CHECKOUT_BLOCKED`, blocking code `REGISTRATION_CLOSED`, same message) and refuses new or opened prediction markets (409 on `event`). Its open and closed prediction markets are voided in the same transaction and the stakes are returned in full.
+- **Public (Team A):** the public event object gains `cancelled: true|false`. A cancelled event stays listed: hide the register button (`registration_open` is `false`) and keep the page. The reason is never public.
+- No refund exists anywhere (FR-REG-34): nothing here, and no participant route, cancels a registration.
+- Not built yet (needs 4.6b1): ending each registration and open order of a cancelled event, so `remaining` does not fall and `completed_at` stays null until that checkpoint.
+
 ## 10. Emails — what users experience
 - **Only the latest** setup link or code works (SD-81, LIVE-PENDING). Requesting a new signup code, reset code or setup link, setting a password, changing security state, or suspending the account makes any earlier, still-unsent or already-sent credential for that purpose stop working. Clients should tell users to use the **newest** email and not to request repeatedly.
 - Codes and links are minted when the email is sent, not when requested, so an email may arrive a moment after the `200`. Two credential emails in quick succession may be delayed by up to one sweep interval (SD-86, operational).
