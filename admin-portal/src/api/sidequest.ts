@@ -180,3 +180,69 @@ export function newKey(): string {
   crypto.getRandomValues(bytes)
   return `sq-${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`
 }
+
+// Slice 4.8b contract: docs/api/CONVENTIONS.md section 9x and backend/apps/sidequest (views_results.py,
+// results.py). A result file is addressed by its public `RF-` reference. No row carries a participant's name, SAP
+// ID or Unique User ID; only an unmatched row shows the external handle a manager needs to bind it.
+
+export const RESULT_FILE_REF = /^RF-[0-9A-HJKMNP-TV-Z]{8}$/
+export type RowOutcome = 'APPLIED' | 'REVIEW_REQUIRED' | 'REJECTED_ROW' | 'UNMATCHED' | 'DUPLICATE'
+export interface ResultRow {
+  id: number
+  row_number: number
+  outcome: RowOutcome
+  check_failed: string
+  message: string
+  attempt_ref: string | null
+  bound: boolean
+  handle?: string
+  attempt_number?: number | null
+  tier?: string
+  accuracy?: string | null
+  time_taken_ms?: number | null
+}
+export interface ResultFile {
+  ref: string
+  session_ref: string
+  source_kind: string
+  uploaded_at: string
+  original_filename_display: string
+  row_count: number
+  raw_retained: boolean
+  counts?: Record<RowOutcome, number>
+}
+export interface ResultReport {
+  result_file: ResultFile
+  replayed: boolean
+  rows: ResultRow[]
+  limitation_notice: string
+}
+export interface UnmatchedRow extends ResultRow {
+  session_ref: string
+  result_file_ref: string
+}
+export interface OpenAttempt {
+  ref: string
+  attempt_number: number
+  tier: string
+  terminal: string
+  state: string
+  started_at: string
+}
+
+/** The upload: one `.xlsx` and its session, as multipart. The key makes a retry replay, not repeat, the import. */
+export function uploadResults(session: string, file: File, idempotencyKey: string) {
+  const form = new FormData()
+  form.append('session', session)
+  form.append('file', file)
+  return api.post<{ ok: true } & ResultReport>(`${S}/results/import`, form, { 'Idempotency-Key': idempotencyKey })
+}
+export const listResultFiles = () =>
+  api.get<{ ok: true; results: ResultFile[]; limitation_notice: string }>(`${S}/results`)
+export const getResultFile = (ref: string) => api.get<{ ok: true } & ResultReport>(`${S}/results/${ref}`)
+export const listUnmatched = () =>
+  api.get<{ ok: true; results: UnmatchedRow[]; open_attempts: Record<string, OpenAttempt[]> }>(`${S}/results/unmatched`)
+export const bindRow = (id: number, attempt: string, reason: string) =>
+  api.post<{ ok: true; row: ResultRow; attempt: { ref: string; state: string } }>(`${S}/results/rows/${id}/bind`, { attempt, reason })
+/** The raw file is downloaded by the browser as an attachment; it is never rendered in the portal (FR-SQ-33). */
+export const resultDownloadUrl = (ref: string) => `/api${S}/results/${ref}/download`

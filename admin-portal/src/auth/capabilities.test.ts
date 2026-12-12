@@ -45,7 +45,8 @@ describe('capabilities mirror', () => {
     // Slice 4.14a1 (plan AN-5): + VIEW_ANALYTICS. Merged total after 4.11b, 4.6e and 4.14a1: 37.
     // Slice 4.8a (deliberate change, plan A.12): + CONFIGURE_SIDEQUEST, APPROVE_SIDEQUEST_LIMITS, OPERATE_LAB,
     // RECORD_RETROSPECTIVE_ATTEMPT: 37 -> 41.
-    expect(Object.keys(backend).length).toBe(41)
+    // Slice 4.8b (deliberate change, plan B.12): + UPLOAD_RESULTS, BIND_RESULT_ROWS, VIEW_RESULT_FILES: 41 -> 44.
+    expect(Object.keys(backend).length).toBe(44)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )
