@@ -28,6 +28,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from django.db import IntegrityError, connection, transaction
+from django.db.models import Q
 
 from apps.accounts.models import Account, AccountState, Role
 from apps.accounts.services.actors import current_actor
@@ -38,7 +39,7 @@ from apps.festival.models import PlatformSettings
 
 from . import clock, keys, locks
 from .errors import IdempotencyMismatch, LedgerMisuse, LedgerRefusal, Refusal
-from .models import Hold, LedgerEntry
+from .models import Hold, HoldExpiryMark, LedgerEntry
 from .sources import Source
 from .types import (
     RELEASE_TYPE,
@@ -61,6 +62,10 @@ MAX_REASON_LENGTH = 2000
 _REASON_WHITESPACE = frozenset({"\n", "\t", "\r"})
 _ALLOWED_FORMAT = frozenset({"‌", "‍"})  # zero-width non-joiner and joiner
 SYSTEM, PARTICIPANT, STAFF = "SYSTEM", "PARTICIPANT", "STAFF"
+# 4.11b (plan A-2): the participant sees an entry's reason in their history (SD-116), so an EXPIRY carries a
+# fixed text; an Admin's free-text reason stays on the run and in the audit row.
+EXPIRY_REASON = "Coins expired under the festival's coin expiry."
+EXPIRY_AFTER_REASON = "Coins released from a hold after an expiry were expired with it."
 
 
 # --- Actors, results ----------------------------------------------------------------------------------------
@@ -834,6 +839,8 @@ class Session:
         state = self._state(ctx.participant)
         effects = _Effects(balance=-ctx.amount, held=-ctx.amount) if settle else _Effects(held=-ctx.amount)
         entry, _ = self._write(ctx, state, settings, effects, linked=hold.hold_entry_id, resolve=hold)
+        if not settle:
+            self._expire_after(entry, [hold.id], correlation_id, settings)  # ED-12: spared coins come due now
         return entry
 
     def settle(self, *, hold_id: int, correlation_id: uuid.UUID) -> Entry:
@@ -876,6 +883,110 @@ class Session:
         state = self._state(ctx.participant)
         entry, _ = self._write(
             ctx, state, settings, _Effects(balance=ctx.amount), linked=hold.hold_entry_id, audit_hold=hold
+        )
+        self._expire_after(entry, self._bonus_holds(hold, correlation_id), correlation_id, settings)  # ED-12
+        return entry
+
+    def expire_available(self, *, participant: int, run_ref: str, correlation_id: uuid.UUID) -> Entry | None:
+        """4.11b (ED-12, FR-TOP-18): the sweep's `EXPIRY` for one participant: the balance MINUS ACTIVE holds
+        (held coins are left for their holds; a later release is expired by `_expire_after`). SYSTEM
+        only, keyed
+        `EXPIRY:expiry_run:<run ref>:<participant>`, so a rerun of the run writes nothing twice. Returns None
+        when nothing is available (an entry's amount is at least 1); a replay returns the original entry."""
+        self._live()
+        if self.actor.kind != SYSTEM:
+            raise LedgerMisuse("An expiry is posted by the SYSTEM actor only.")
+        self._participant(participant)
+        source = Source("expiry_run", run_ref)
+        existing = _find_by_key(keys.build(EntryType.EXPIRY.value, source, participant))
+        if existing is not None:
+            return _entry(existing, replayed=True)
+        state = self._state(participant)
+        if state.available < MIN_AMOUNT:
+            return None
+        entry_type, spec = self._type(EntryType.EXPIRY, {Mode.DEBIT})
+        ctx = self._begin(
+            participant=participant,
+            entry_type=entry_type,
+            spec=spec,
+            amount=state.available,
+            source=source,
+            key_source=None,
+            reason=EXPIRY_REASON,
+            correlation_id=correlation_id,
+        )
+        entry, _ = self._write(ctx, state, _read_settings(), _Effects(balance=-ctx.amount))
+        return entry
+
+    def _bonus_holds(self, anchor: HoldInfo, correlation_id: uuid.UUID) -> list[int]:
+        """L-6: a bonus is linked to its anchor hold but pays for every winning stake of the
+        resolution, so every
+        hold of the participant released under the same correlation id is considered with the
+        anchor. Rule: the
+        bonus is expired when ANY of them was marked (a stake placed before a sweep must not launder the bonus
+        that follows it)."""
+        others = Hold.objects.filter(
+            participant_id=anchor.participant_id,
+            resolution_entry__correlation_id=correlation_id,
+            kind=HoldKind.PREDICTION.value,
+        ).values_list("id", flat=True)
+        return [anchor.id, *others]
+
+    @staticmethod
+    def _marked(hold_ids: list[int], settings: _Settings) -> bool:
+        """H-1 (ED-C24): a mark counts only if its run was not SUPERSEDED, and a GLOBAL run's mark
+        only while the
+        `coin_expiry_at` in force is not later than the run's own `expiry_at` (after an extension nobody is
+        debited again); a COHORT run's mark always counts."""
+        counts = Q(run__kind="COHORT")
+        if settings.coin_expiry_at is not None:
+            counts |= Q(run__expiry_at__gte=settings.coin_expiry_at)
+        return (
+            HoldExpiryMark.objects.filter(hold_id__in=hold_ids)
+            .exclude(run__state="SUPERSEDED")
+            .filter(counts)
+            .exists()
+        )
+
+    def _expire_after(
+        self, released: Entry, hold_ids: list[int], correlation_id: uuid.UUID, settings: _Settings
+    ) -> Entry | None:
+        """ED-12: a release, stock return or bonus from a hold that was ACTIVE at a sweep triggers one linked
+        `EXPIRY` of min(amount, available), keyed `EXPIRY:after:<entry>`, in this transaction and under this
+        lock. Posted as SYSTEM whoever posted the release. Nothing when no hold has a counting mark (H-1) or
+        nothing is available; a staff correction never reaches here, so it is not re-expired."""
+        if released.replayed or not self._marked(hold_ids, settings):
+            return None
+        state = self._state(released.participant_id)
+        amount = min(released.amount, state.available)
+        if amount < MIN_AMOUNT:
+            return None
+        system = Session(
+            participants=self.participants,
+            actor=Actor.system(),
+            actor_account=None,
+            accounts=self.accounts,
+            instant=self.instant,
+            path=self._path,
+        )
+        entry_type, spec = system._type(EntryType.EXPIRY, {Mode.DEBIT})
+        ctx = system._begin(
+            participant=released.participant_id,
+            entry_type=entry_type,
+            spec=spec,
+            amount=amount,
+            source=Source("after", str(released.id)),
+            key_source=None,
+            reason=EXPIRY_AFTER_REASON,
+            correlation_id=correlation_id,
+        )
+        entry, _ = system._write(
+            ctx,
+            state,
+            settings,
+            _Effects(balance=-amount),
+            linked=released.id,
+            audit_hold=Hold.objects.filter(pk=hold_ids[0]).first(),
         )
         return entry
 

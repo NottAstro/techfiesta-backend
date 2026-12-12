@@ -308,6 +308,8 @@ def test_the_retry_sweep_and_session_purge_are_scheduled():
         # Deliberate change (4.4a plan §12.2, LG-18): the redemption hold-expiry job (FR-LDG-19), 5 -> 6
         # tasks.
         "ledger.release_expired_holds",
+        # Deliberate change (4.11b plan section 3, FR-TOP-18): the coin expiry sweep and its cohort runs.
+        "ledger.run_coin_expiry",
         # Deliberate change (4.6a1 plan §14.3, CK-14): the unpaid-order expiry job (FR-REG-5c, 13), 6 -> 7.
         "registrations.expire_orders",
         # Deliberate change (4.5 plan section 12.2, PY-11, review M-4): the payment expiry job (FR-PAY-11) and

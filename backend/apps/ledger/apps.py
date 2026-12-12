@@ -20,3 +20,9 @@ class LedgerConfig(AppConfig):
         # key is `<TYPE>:coin_adjustment:<AJ ref>:<participant>`. A reversal is keyed by its target entry
         # (source type `entry`).
         sources.register("coin_adjustment", "A manual coin adjustment request (4.4b)")
+
+        # 4.11b (ED-12, FR-TOP-18): an EXPIRY is keyed by the run that wrote it (`expiry_run`) or by the
+        # release or
+        # bonus entry it follows (`after`).
+        sources.register("expiry_run", "A coin expiry run (4.11b)")
+        sources.register("after", "A release or bonus after an expiry sweep (4.11b, ED-12)")

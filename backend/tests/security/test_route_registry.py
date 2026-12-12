@@ -101,6 +101,12 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-coins-reversal-approve": frozenset({"POST"}),
     "admin-coins-reversal-reject": frozenset({"POST"}),
     "admin-coins-reversal-cancel": frozenset({"POST"}),
+    # 4.11b: the coin expiry routes (Admin only).
+    "admin-coin-expiry-cohorts": frozenset({"GET", "POST"}),
+    "admin-coin-expiry-dry-run": frozenset({"GET"}),
+    "admin-coin-expiry-apply": frozenset({"POST"}),
+    "admin-coin-expiry-runs": frozenset({"GET"}),
+    "admin-coin-expiry-run": frozenset({"GET"}),
     "admin-coins-participant": frozenset({"GET"}),
     "admin-coins-participant-history": frozenset({"GET"}),
     "admin-coins-entry": frozenset({"GET"}),

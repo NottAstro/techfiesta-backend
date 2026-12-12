@@ -721,6 +721,13 @@ KNOWN_CREATION_CALLS = {
     # Slice 4.4b (deliberate addition, plan section 11.3, TD-38 pattern): the correction workflow's one writer
     # of the two request tables. No Account is made.
     "ledger/corrections.py": {"AdjustmentRequest.objects.create", "ReversalRequest.objects.create"},
+    # Slice 4.11b (deliberate addition, plan section 2, TD-38 pattern): the expiry service is the one writer
+    # of cohorts, runs and hold marks. No Account is made.
+    "ledger/expiry.py": {
+        "ExpiryCohort.objects.create",
+        "ExpiryRun.objects.create",
+        "HoldExpiryMark.objects.bulk_create",
+    },
     # Slice 4.12a (deliberate addition, plan section 13.2, TD-38 pattern): the redemption services are the
     # only writers of the five redemption tables (an AST guard proves it). No Account is made.
     "redemption/services/flow.py": {"Redemption.objects.create", "StockMovement.objects.create"},

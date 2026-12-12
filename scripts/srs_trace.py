@@ -640,11 +640,6 @@ HELD_PARTIAL: dict[str, str] = {
         "other consumer slices (4.9 to 4.11) must each re-prove it (4.6b1a proves it for the registration "
         "confirmation: AT-PAY-09 with a real event), so the requirement is not yet fully evidenced."
     ),
-    "FR-TOP-17": (
-        "4.4a LG-23 (TD-24): the coin expiry setting and the spending cut-off are proven; the sweep that expires "
-        "unspent coins at the same timestamp is slice 4.11b (FR-TOP-18, FR-TOP-20c) and must use the same "
-        "instant."
-    ),
     "FR-TOP-19b": (
         "4.4a review M-7: unset means spendable and the configuration shows null (proven at the API), but the "
         "'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read."
@@ -702,10 +697,6 @@ HELD_PARTIAL: dict[str, str] = {
     "FR-LDG-9": (
         "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "
         "race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route."
-    ),
-    "FR-TOP-19": (
-        "4.12a plan section 1 (TD-24): AT-TOP-11 passes for the redemption start (SD-114 (2)); slice 4.11b's "
-        "expiry sweep must not use the end date either, and re-proves it."
     ),
     "NFR-PRIV-1": (
         "4.12a plan section 1 (TD-24): AT-RBAC-13 is its only acceptance test and passes for the redemption "

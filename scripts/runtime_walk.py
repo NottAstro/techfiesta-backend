@@ -1318,6 +1318,48 @@ def main() -> int:
         "two audited exports",
     )
 
+    print("== coin expiry: an Admin cohort, its dry run and apply; only Admin may (slice 4.11b; ED-12, ED-C6)")
+    cohort_name = f"Walk NMIMS {run}"
+    expect("the Coin Manager signs in again (an earlier step ended that session): 200", coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}), 200)
+    expect("a Coin Manager cannot create an expiry cohort: 403 FORBIDDEN (FR-TOP-20a)", coin_manager.call("POST", "/admin/coins/expiry/cohorts", {"name": cohort_name, "participant_type": "NMIMS"}), 403, "FORBIDDEN")
+    expect("a participant cannot list the expiry runs: 403 FORBIDDEN", coin_user.call("GET", "/admin/coins/expiry/runs"), 403, "FORBIDDEN")
+    expect("a cohort of a named list is refused: 400", admin.call("POST", "/admin/coins/expiry/cohorts", {"name": cohort_name, "participant_type": "NMIMS", "participants": [uid]}), 400, "VALIDATION_FAILED")
+    expect("a cohort with no attribute is refused: 400", admin.call("POST", "/admin/coins/expiry/cohorts", {"name": cohort_name}), 400, "VALIDATION_FAILED")
+    created = expect("Admin creates a cohort of every NMIMS participant: 201", admin.call("POST", "/admin/coins/expiry/cohorts", {"name": cohort_name, "participant_type": "NMIMS"}), 201).get("cohort", {})
+    cohort_ref = created.get("id", "")
+    expect("a Coin Manager cannot run the dry run: 403 FORBIDDEN", coin_manager.call("GET", f"/admin/coins/expiry/cohorts/{cohort_ref}/dry-run"), 403, "FORBIDDEN")
+    _, before = coin_user.call("GET", "/coins/balance")
+    status, dry = admin.call("GET", f"/admin/coins/expiry/cohorts/{cohort_ref}/dry-run")
+    figures = dry.get("dry_run", {})
+    check("the dry run answers a count and a total", status == 200 and figures.get("count", 0) >= 1 and figures.get("total", 0) >= 1, status, dry, "200 count and total")
+    _, after_dry = coin_user.call("GET", "/coins/balance")
+    check("the dry run changed nothing: the balance is the same", before.get("confirmed_balance") == after_dry.get("confirmed_balance"), 200, after_dry, "unchanged")
+    status, runs = admin.call("GET", "/admin/coins/expiry/runs")
+    check("the dry run created no run", status == 200 and runs.get("count") == 0, status, runs, "count 0")
+    apply_url = f"/admin/coins/expiry/cohorts/{cohort_ref}/apply"
+    good = {"reason": "Runtime walk: festival coins end for NMIMS", "confirm_count": figures.get("count"), "confirm_total": figures.get("total")}
+    expect("apply without an Idempotency-Key: 400", admin.call("POST", apply_url, good), 400, "VALIDATION_FAILED")
+    expect("apply without a reason: 400", admin.call_full("POST", apply_url, {**good, "reason": ""}, headers={"Idempotency-Key": f"walk-exp-{run}-0"})[:2], 400, "VALIDATION_FAILED")
+    stale = admin.call_full("POST", apply_url, {**good, "confirm_total": figures.get("total", 0) + 1}, headers={"Idempotency-Key": f"walk-exp-{run}-0"})
+    check("apply with stale dry-run figures: 409 with the current figures", stale[0] == 409 and stale[1].get("dry_run") == figures, stale[0], stale[1], "409 dry_run")
+    status, applied, _ = admin.call_full("POST", apply_url, good, headers={"Idempotency-Key": f"walk-exp-{run}-1"})
+    run_ref = applied.get("run", {}).get("id", "")
+    check("Admin applies the expiry with the dry run's figures: 202 RUNNING", status == 202 and applied["run"]["state"] in ("RUNNING", "DONE"), status, applied, "202")
+    status, again, _ = admin.call_full("POST", apply_url, good, headers={"Idempotency-Key": f"walk-exp-{run}-1"})
+    check("the same key and body replays: 200, the same run", status == 200 and again.get("run", {}).get("id") == run_ref, status, again, "200 same run")
+    final_state = ""
+    for _ in range(60):
+        _, found = admin.call("GET", f"/admin/coins/expiry/runs/{run_ref}")
+        final_state = found.get("run", {}).get("state", "")
+        if final_state == "DONE":
+            break
+        time.sleep(1)
+    check("the worker finishes the run: DONE with counts (ED-C6)", final_state == "DONE" and found["run"]["affected_count"] >= 1 and found["run"]["total_expired"] >= 1, 200, found, "DONE")
+    _, expired = coin_user.call("GET", "/coins/balance")
+    check("only balance minus holds expired: the confirmed balance equals the held coins (ED-12)", expired.get("confirmed_balance") == expired.get("active_holds") and expired.get("available_balance") == 0, 200, expired, "available 0")
+    _, history = coin_user.call("GET", "/coins/history")
+    check("the participant's history shows the EXPIRY entry with the fixed reason", any(row.get("type") == "EXPIRY" for row in history.get("results", [])), 200, history, "an EXPIRY row")
+
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
     return 1 if FAILURES else 0
 
