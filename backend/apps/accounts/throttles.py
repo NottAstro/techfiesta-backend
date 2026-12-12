@@ -60,6 +60,10 @@ class Scope:
     limit_setting: str
     window_setting: str  # minutes
     multiplier: int = 1  # 4.5 (review M-2): a global cap is a multiple of a per-address setting
+    # 4.6e CI-14: a scope sized by code constants instead of settings (no festival migration). When `limit`
+    # is set, `limit_setting` and `window_setting` are unused and `window_minutes` is the window.
+    limit: int | None = None
+    window_minutes: int | None = None
 
 
 LOGIN_FAILURES_PER_ACCOUNT = Scope(
@@ -125,6 +129,11 @@ PAYMENT_ORDERS_PER_ACCOUNT = Scope(
 ACCOMMODATION_SUBMISSIONS = Scope(
     "accommodation-submit", "accommodation_submissions_per_account", "accommodation_submission_window_minutes"
 )
+
+# 4.6e (CI-14, NFR-SEC-8, SD-40): check-in scans per staff account per minute, and key lookups (the
+# enumeration surface) per staff account per five minutes. Code constants, fail-closed like every scope here.
+CHECKIN_SCANS = Scope("checkin-scan", "", "", limit=240, window_minutes=1)
+CHECKIN_LOOKUPS = Scope("checkin-lookup", "", "", limit=30, window_minutes=5)
 
 
 class RateLimitStoreUnavailable(ApiError):
@@ -307,9 +316,13 @@ class AttemptLimiter:
         self.clock = clock if clock is not None else _now
 
     def _window(self, identifier: object) -> tuple[str, int, int, int]:
-        row = current_settings()
-        limit = getattr(row, self.scope.limit_setting) * self.scope.multiplier
-        seconds = getattr(row, self.scope.window_setting) * 60
+        if self.scope.limit is not None and self.scope.window_minutes is not None:
+            limit = self.scope.limit * self.scope.multiplier
+            seconds = self.scope.window_minutes * 60
+        else:
+            row = current_settings()
+            limit = getattr(row, self.scope.limit_setting) * self.scope.multiplier
+            seconds = getattr(row, self.scope.window_setting) * 60
         now = self.clock()
         start = int(now // seconds) * seconds
         retry_after = max(1, math.ceil(start + seconds - now))
