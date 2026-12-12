@@ -275,7 +275,11 @@ def test_a_demoted_member_who_keeps_coins_is_removed_only_with_a_reversal_and_ne
     done = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}")
     assert done.status_code == 200, done.content
     row = Registration.objects.get(participant=second)
-    assert (row.state, row.void_reason) == ("VOID", "MEMBER_REMOVED") and calls == [row.ref]
+    assert (
+        (row.state, row.void_reason) == ("VOID", "MEMBER_REMOVED")
+        and calls[-1] == row.ref
+        and len(calls) == 2
+    )  # the first member's reversal, then this one
 
 
 @pytest.mark.srs("FR-ANL-16a", scope="infrastructure")

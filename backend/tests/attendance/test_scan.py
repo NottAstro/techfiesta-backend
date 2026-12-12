@@ -335,7 +335,8 @@ def test_no_payload_token_or_key_reaches_a_log_line(desk, caplog):
     _, registration = confirmed_in(desk.event, sap_id="70099988877")
     caplog.set_level(logging.DEBUG)
     good = payload_of(registration)
-    desk.scan(payload=good[:-1] + "A")  # a bad signature: logged at WARNING without the payload
+    # a bad signature (flake fix, 4.6c1: the last character must really change, 1 time in 32 it was already "A")
+    desk.scan(payload=good[:-1] + ("B" if good[-1] == "A" else "A"))  # logged at WARNING without the payload
     desk.scan(registration)
     desk.lookup("70099988877")
     desk.key_in(registration)
