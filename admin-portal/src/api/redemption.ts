@@ -1,4 +1,4 @@
-import { api, API_BASE } from './client'
+import { api, API_BASE, download } from './client'
 import { buildQuery } from './query'
 import type { Page } from './types'
 
@@ -259,3 +259,62 @@ export const stockQuery = (f: StockFilters, page: number) =>
     ['page', page],
   ])
 export const getStock = (f: StockFilters, page: number) => api.get<StockPage>(`/admin/inventory/stock${stockQuery(f, page)}`)
+
+// ---- Settlement, reconciliation and exports (slice 4.12b1; docs/phase-4/4.12b1-SETTLEMENT-CP0-PLAN.md section 4) --
+// Read-only. A stall reads only its own figures (OPERATE_STALL); Admin and Coin Manager read every stall and the
+// reconciliation (MANAGE_INVENTORY); the two CSV exports are Admin only (MANAGE_VENDORS). No participant value.
+export interface ItemsDispensed {
+  total: number
+  by_category: Array<{ category: string; units: number }>
+  by_item: Array<{ item: { ref: string; name: string }; units: number }>
+}
+export interface SettlementFigures {
+  redemptions_completed: number
+  coins_redeemed: number
+  coins_reversed: number
+  items_dispensed: ItemsDispensed
+}
+export interface OwnSettlement extends SettlementFigures {
+  stall: { ref: string; stall_name: string }
+  stock: StallStockRow[]
+}
+export interface StallSettlement extends SettlementFigures {
+  stall: { ref: string; stall_name: string; state: StallState }
+}
+export type ReconFlag = 'COINS_WITHOUT_STOCK' | 'STOCK_WITHOUT_COINS' | 'AMOUNT_MISMATCH' | 'STOCK_ADJUSTED'
+export interface ReconRow {
+  stall: { ref: string; stall_name: string } | null
+  item: { ref: string; name: string; category: string }
+  redemptions_completed: number
+  coins_redeemed: number
+  coins_debited: number
+  coins_reversed: number
+  coins_net: number
+  units_dispensed: number
+  expected_coins: number
+  difference_coins: number
+  written_off_units: number
+  corrected_down_units: number
+  corrected_up_units: number
+  flags: ReconFlag[]
+  divergent: boolean
+  adjusted: boolean
+}
+export interface ReconSummary {
+  stalls: number
+  rows: number
+  divergent_rows: number
+  adjusted_rows: number
+  unattributed_debits: number | null
+}
+export const getOwnSettlement = () => api.get<{ ok: true; settlement: OwnSettlement }>('/vendor/settlement')
+export const getAllSettlement = () =>
+  api.get<{ ok: true; results: StallSettlement[]; totals: SettlementFigures }>('/admin/redemption/settlement')
+export const getReconciliation = (divergentOnly: boolean) =>
+  api.get<{ ok: true; results: ReconRow[]; summary: ReconSummary }>(
+    `/admin/redemption/reconciliation${divergentOnly ? '?divergent=true' : ''}`,
+  )
+export const SETTLEMENT_EXPORT_FILENAME = 'vendor-settlement.csv'
+export const INVENTORY_EXPORT_FILENAME = 'inventory.csv'
+export const exportSettlement = () => download('/admin/redemption/export/settlement')
+export const exportInventoryReport = () => download('/admin/redemption/export/inventory')

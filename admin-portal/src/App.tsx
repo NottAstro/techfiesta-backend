@@ -25,6 +25,7 @@ import { CreateMarket, EditMarket } from './pages/predictions/MarketForm'
 import { Predictions } from './pages/predictions/Predictions'
 import { Inventory } from './pages/inventory/Inventory'
 import { Stall } from './pages/stall/Stall'
+import { Settlement } from './pages/settlement/Settlement'
 import { Vendors } from './pages/vendors/Vendors'
 import { Content } from './pages/content/Content'
 import { FaqEditor, FaqList } from './pages/content/Faq'
@@ -146,6 +147,7 @@ export function App() {
           <Route path="/stall" element={<Stall />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/vendors" element={<Vendors />} />
+          <Route path="/settlement" element={<Settlement />} />
           <Route path="/permissions" element={<PermissionsPage />} />
           <Route path="/audit" element={<AuditLog />} />
           <Route path="/settings" element={<Settings />} />

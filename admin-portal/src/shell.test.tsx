@@ -21,7 +21,7 @@ const me = (role: Role): Handler => ({ json: { ok: true, account: fakeAccount({ 
 // Slice 4.4b (deliberate change, plan 4.4b section 11.3): 'Coins' and 'Coin requests' follow 'External approvals'.
 // Slice 4.13a (deliberate change): PR #4's 'Hostel requests' item is the one 'Accommodation' section item.
 // Slice 4.10 (deliberate change, plan 4.10 section 12): 'Predictions' follows 'Coin requests', Admin only (AT-PRD-13).
-const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Permissions', 'Audit log', 'Settings']
+const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Permissions', 'Audit log', 'Settings']
 const BASIC = ['Home', 'My activity']
 const cases: Array<[Role, string[]]> = [
   ['ADMIN', ADMIN_LINKS],
@@ -29,7 +29,7 @@ const cases: Array<[Role, string[]]> = [
   // Deliberate change, ED-C17 (SD-123): the Permissions link (GRANT_PROCTOR) is Admin only now.
   ['EVENT_COORDINATOR', [...BASIC, 'Events']],
   ['SIDEQUEST_MANAGER', [...BASIC]],
-  ['COIN_MANAGER', [...BASIC, 'Coins', 'Coin requests', 'Inventory', 'Vendors']], // slice 4.4b plan section 11.3
+  ['COIN_MANAGER', [...BASIC, 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Settlement']], // slice 4.4b plan section 11.3
   ['VOLUNTEER', BASIC],
   ['VENDOR', [...BASIC, 'Stall']], // slice 4.12a
 ]

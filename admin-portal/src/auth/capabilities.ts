@@ -38,6 +38,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Stall', to: '/stall', capability: 'OPERATE_STALL' },
   { label: 'Inventory', to: '/inventory', capability: 'MANAGE_INVENTORY' },
   { label: 'Vendors', to: '/vendors', capability: 'MANAGE_INVENTORY' },
+  // Slice 4.12b1: settlement and reconciliation (MANAGE_INVENTORY, as the API); the exports on it need MANAGE_VENDORS.
+  { label: 'Settlement', to: '/settlement', capability: 'MANAGE_INVENTORY' },
   {
     label: 'Permissions',
     to: '/permissions',

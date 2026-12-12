@@ -17,6 +17,7 @@ const stockRows = [
   { item: { ref: 'IT-ABCD2345', name: 'Fake T-shirt', category: 'MERCHANDISE' }, scope: 'PLATFORM', stock_remaining: 3, reserved: 1, low_stock: true, out_of_stock: false },
   { item: { ref: 'IT-EFGH2345', name: 'Fake Sticker', category: 'SWAG' }, scope: 'PER_VENDOR', stock_remaining: 0, reserved: 0, low_stock: false, out_of_stock: true },
 ]
+const ownSettlement = { stall: { ref: 'VN-ABCD2345', stall_name: 'Swag Corner' }, redemptions_completed: 2, coins_redeemed: 300, coins_reversed: 0, items_dispensed: { total: 2, by_category: [{ category: 'MERCHANDISE', units: 2 }], by_item: [{ item: { ref: 'IT-ABCD2345', name: 'Fake T-shirt' }, units: 2 }] }, stock: [] }
 const LOOKUP = 'POST /api/vendor/redemptions/lookup'
 const CONFIRM = 'POST /api/vendor/redemptions/confirm'
 const base = (over: Record<string, Handler> = {}, role: Role = 'VENDOR'): Record<string, Handler> => ({
@@ -24,6 +25,7 @@ const base = (over: Record<string, Handler> = {}, role: Role = 'VENDOR'): Record
   'GET /api/vendor/stall': { json: { ok: true, stall } },
   'GET /api/vendor/holds': { json: { ok: true, results: [row] } },
   'GET /api/vendor/inventory': { json: { ok: true, results: stockRows } },
+  'GET /api/vendor/settlement': { json: { ok: true, settlement: ownSettlement } },
   ...over,
 })
 async function open(routes: Record<string, Handler> = {}, role: Role = 'VENDOR') {
@@ -209,5 +211,20 @@ describe('nothing is kept on the device (AT-RDM-20)', () => {
     expect(setItem).not.toHaveBeenCalled()
     expect((globalThis as { indexedDB?: unknown }).indexedDB).toBeUndefined()
     setItem.mockRestore()
+  })
+})
+
+describe('the stall reads its own settlement (4.12b1, FR-RDM-26)', () => {
+  it('shows its own figures and asks for no stall or participant', async () => {
+    const { calls } = await open()
+    expect(await screen.findByText(/Handovers completed: 2\. Coins redeemed: 300\./)).toBeInTheDocument()
+    expect(await screen.findByRole('table', { name: 'Items dispensed' })).toBeInTheDocument()
+    expect(calls.filter((c) => c.path.startsWith('/api/vendor/settlement')).map((c) => c.path)).toEqual(['/api/vendor/settlement'])
+  })
+
+  it('shows a refusal in place and keeps the rest of the screen', async () => {
+    await open({ 'GET /api/vendor/settlement': { status: 403, json: envelope('FORBIDDEN', 'This account has no stall.') } })
+    expect(await screen.findByText(/no stall/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Collection code')).toBeInTheDocument()
   })
 })
