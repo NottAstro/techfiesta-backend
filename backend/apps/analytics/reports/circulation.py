@@ -22,7 +22,7 @@ from typing import Any
 
 from django.db.models import Count, Sum
 
-from apps.ledger.models import Balance, LedgerEntry
+from apps.ledger.models import Balance, Hold, LedgerEntry
 from apps.ledger.types import Direction, EntryType
 
 from . import common
@@ -155,6 +155,7 @@ def compute() -> dict[str, Any]:
             removed_total += coins
         lines.append({"key": key, "label": label, "side": side, "entries": bucket["entries"], "coins": coins})
     balances = Balance.objects.aggregate(balance=Sum("balance"), held=Sum("held"))
+    active_holds = int(Hold.objects.filter(state="ACTIVE").aggregate(n=Sum("amount"))["n"] or 0)
     in_circulation = int(balances["balance"] or 0)
     held = int(balances["held"] or 0)
     by_key = {line["key"]: line["coins"] for line in lines}
@@ -166,7 +167,9 @@ def compute() -> dict[str, Any]:
         "balances_sum": in_circulation,
         "entries_effect_sum": all_effect,
     }
-    balanced = len(set(checks.values())) == 1 and not unmapped
+    # A fourth, independent check (review L5): the active holds add up to what the balances say is held.
+    holds_match = active_holds == int(balances["held"] or 0)
+    balanced = len(set(checks.values())) == 1 and not unmapped and holds_match
     spendable = in_circulation - held
     inventory = _inventory_value()
     excess = spendable - inventory
@@ -181,6 +184,11 @@ def compute() -> dict[str, Any]:
         "earned": earned,
         "balanced": balanced,
         "checks": checks,
+        "holds_check": {
+            "active_holds": active_holds,
+            "balances_held": int(balances["held"] or 0),
+            "matches": holds_match,
+        },
         "differences": {
             "balances_vs_lines": in_circulation - figure_i,
             "entries_vs_lines": all_effect - figure_i,

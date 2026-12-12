@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 
 APPS = Path(__file__).resolve().parents[2] / "apps"
+# 4.14a1: the two read-only report modules that sum the bonus type; they never post it.
+ANALYTICS_READERS = {"analytics/reports/circulation.py", "analytics/reports/dashboard.py"}
 
 
 def _modules():

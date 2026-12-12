@@ -19,7 +19,7 @@ from django.apps import apps as django_apps
 from django.db.models import Count, Q
 
 from apps.events.models import RegisterableEvent
-from apps.registrations import payable
+from apps.registrations.hooks import payment_path_registered
 from apps.registrations.models import Registration
 
 from .common import Snapshot, percent
@@ -33,7 +33,7 @@ STAGES = (
 
 
 def stage_availability() -> dict[str, bool]:
-    payment_path = "success" in payable.TRANSITIONS
+    payment_path = payment_path_registered()
     return {
         "registered": True,
         "paid": payment_path,

@@ -31,6 +31,7 @@ MAX_WINDOW_DAYS = 31
 DEFAULT_WINDOW_DAYS = 7
 MIN_CELL = 5  # AN-8 / B-2: k = 5
 SUPPRESSED = "<5"
+COMPLEMENT = "suppressed"  # a complement cell: hidden only so the small cells cannot be subtracted out
 CLEARED_LABEL = "Cleared (personal data purged)"  # AN-8a: a NULL gender code, never dropped or merged
 UNIT_COUNT, UNIT_COINS, UNIT_PAISE, UNIT_PERCENT, UNIT_RATIO = "count", "coins", "paise", "percent", "ratio"
 
@@ -98,29 +99,24 @@ def percent(part: int, whole: int) -> float | None:
 def suppress_split(cells: Mapping[str | None, int], *, total_shown: bool = True) -> tuple[dict, bool]:
     """Suppress a split of one population into cells.
 
-    Any cell from 1 to 4 becomes "<5". If exactly one cell is suppressed, the smallest other non-zero cell is
-    suppressed too, so the hidden one cannot be recovered by subtraction from a visible total. If no such
-    cell exists (the one non-zero cell is the whole population), the total is hidden instead. Returns the
-    cells as shown (a NULL key stays NULL: the caller labels it) and whether the total may be shown. A zero is
-    never suppressed: it identifies no one.
+    A cell from 1 to 4 is shown as "<5" (its value really is below 5). Whenever any cell is hidden, the
+    smallest visible non-zero cell is hidden too, as a COMPLEMENT shown as "suppressed" (never "<5": its value
+    may be large), so the hidden cells cannot be recovered by subtracting the visible ones from a visible
+    total, and two hidden cells of 4 cannot be pinned by their sum. If no visible non-zero cell is left, the
+    total is hidden too. Returns the cells as shown (a NULL key stays NULL: the caller labels it) and whether
+    the total may be shown. A zero is never suppressed: it identifies no one.
     """
-    shown: dict[str | None, int | str] = {}
-    hidden = [key for key, count in cells.items() if 0 < count < MIN_CELL]
-    for key, count in cells.items():
-        shown[key] = SUPPRESSED if key in hidden else count
-    total_ok = True
-    if len(hidden) == 1 and total_shown:
-        others = sorted(
-            ((count, str(key)) for key, count in cells.items() if key not in hidden and count > 0)
-        )
-        if others:
-            victim = next(key for key, count in cells.items() if key not in hidden and count == others[0][0])
-            shown[victim] = SUPPRESSED
-        else:
-            total_ok = False
-    elif hidden and total_shown and sum(cells.values()) < MIN_CELL:
-        total_ok = False  # every non-zero cell is hidden and the total would name their sum
-    return shown, total_ok
+    small = [key for key, count in cells.items() if 0 < count < MIN_CELL]
+    shown: dict[str | None, int | str] = {
+        key: SUPPRESSED if key in small else count for key, count in cells.items()
+    }
+    if not small:
+        return shown, True
+    visible = [(count, str(key), key) for key, count in cells.items() if key not in small and count > 0]
+    if visible:
+        shown[min(visible, key=lambda item: item[:2])[2]] = COMPLEMENT
+    still_visible = [key for key, value in shown.items() if isinstance(value, int) and value > 0]
+    return shown, not (total_shown and not still_visible)
 
 
 # --- Windows (AN-10) --------------------------------------------------------------------------------------
@@ -178,10 +174,12 @@ def window_from(params, *, today: date | None = None) -> Window:
     return Window(first, last)
 
 
-def positive_int(params, name: str, *, default: int | None = None, maximum: int = 1_000_000) -> int | None:
+def positive_int(
+    params, name: str, *, default: int | None = None, maximum: int = 1_000_000, minimum: int = 1
+) -> int | None:
     value = params.get(name)
     if value is None or value == "":
         return default
-    if not value.isascii() or not value.isdigit() or not 1 <= int(value) <= maximum:
-        raise _bad(name, f"Use a whole number from 1 to {maximum}.")
+    if not value.isascii() or not value.isdigit() or not minimum <= int(value) <= maximum:
+        raise _bad(name, f"Use a whole number from {minimum} to {maximum}.")
     return int(value)

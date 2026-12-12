@@ -24,6 +24,8 @@ pytestmark = pytest.mark.django_db
 
 APPS = Path(__file__).resolve().parents[2] / "apps"
 REDEMPTION = APPS / "redemption"
+# 4.14a1: the two read-only report modules that name the redemption types; they never post them.
+ANALYTICS_READERS = {"analytics/reports/circulation.py", "analytics/reports/dashboard.py"}
 MODELS = {"Vendor", "InventoryItem", "Allocation", "Redemption", "StockMovement"}
 WRITES = {"create", "update", "delete", "bulk_create", "bulk_update", "get_or_create", "update_or_create"}
 

@@ -56,3 +56,10 @@ def test_topup_velocity_counts_per_hour_and_is_not_available_without_the_app(mon
     monkeypatch.setattr(django_apps, "is_installed", lambda name: False if name == "apps.topups" else True)
     gone = result(fetch(admin_api(), "indicators"), "topup_velocity")
     assert gone["status"] == "NOT_AVAILABLE" and gone["rows"] == []
+
+
+def test_a_threshold_below_two_is_refused_and_two_is_accepted():
+    api = admin_api()
+    url = "/api/admin/analytics/indicators"
+    assert api.client.get(url, {"kind": "refused_redemptions", "threshold": "1"}).status_code == 400
+    assert api.client.get(url, {"kind": "refused_redemptions", "threshold": "2"}).status_code == 200

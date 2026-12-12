@@ -117,17 +117,16 @@ def report(snap: Snapshot, window: Window, *, kind: str | None, threshold: int |
             "default_threshold": DEFAULT_THRESHOLDS[name],
         }
         if available(name):
-            entry.update(status="OK", rows=rows_of(name, window, applied))
+            results.append({**entry, "status": "OK", "rows": rows_of(name, window, applied)})
         else:
-            entry.update(status=NOT_AVAILABLE, rows=[])
-        results.append(entry)
+            results.append({**entry, "status": NOT_AVAILABLE, "rows": []})
     return {"window": window.as_json(), "defaults": DEFAULT_THRESHOLDS, "results": results}
 
 
 def counts_at_default(snap: Snapshot) -> list[dict[str, Any]]:
     """The dashboard's health figures (B-4): how many participant-periods exceed each default threshold in the
     last 7 days. An unavailable indicator is a figure with `available: false`, not a zero."""
-    window = common.window_from({})
+    window = common.window_from({}, today=snap.computed_at.astimezone(common.IST).date())
     figures = []
     for name in KINDS:
         if available(name):

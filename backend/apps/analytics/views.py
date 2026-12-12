@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 from apps.core.errors import ApiError, ErrorCode
 from apps.core.responses import ok
 
+from .limits import AnalyticsLimiter
 from .permissions import CanViewAnalytics
 from .reports import circulation, common, dashboard, funnel, holds, indicators, staff
 
@@ -24,6 +25,10 @@ EVENT_REF = re.compile(r"^EV-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII)
 
 class AnalyticsView(APIView):
     permission_classes = [IsAuthenticated, CanViewAnalytics]
+
+    def check_throttles(self, request):
+        """After the permission check (so a non-Admin is 403, not counted), one unit per request per Admin."""
+        AnalyticsLimiter().consume(request.user.pk).enforce()
 
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(request, response, *args, **kwargs)
@@ -116,7 +121,8 @@ class IndicatorsView(AnalyticsView):
     def get(self, request):
         params = request.query_params
         kind = _choice(params, "kind", indicators.KINDS)
-        threshold = common.positive_int(params, "threshold", maximum=100_000)
+        # a floor of 2 (review L4): a threshold of 1 would list every participant who did the thing once
+        threshold = common.positive_int(params, "threshold", minimum=2, maximum=100_000)
         if threshold is not None and kind is None:
             raise _invalid("kind", "Choose the indicator the threshold applies to.")
         window = common.window_from(params)

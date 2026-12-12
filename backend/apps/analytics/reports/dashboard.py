@@ -414,7 +414,7 @@ def accommodation(snap: Snapshot) -> Group:
         figure(
             "accommodation.housed",
             "People housed",
-            total if total_ok else common.SUPPRESSED,
+            total if total_ok else common.COMPLEMENT,
             drill=drill("/accommodation/applications", state="CONFIRMED") if total_ok else None,
         )
     )

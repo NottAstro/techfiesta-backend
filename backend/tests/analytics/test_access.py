@@ -67,3 +67,27 @@ def test_an_unknown_group_is_404_for_an_admin_and_403_for_anyone_else():
     # the 4.14a2 groups have no data yet: they are not routes, never an invented zero
     for name in ("teams", "attendance", "sidequest", "challenges"):
         assert admin_api().get(f"{BASE}/dashboard/{name}").status_code == 404
+
+
+def test_an_admin_is_limited_per_minute_and_a_store_fault_fails_closed(monkeypatch):
+    from apps.analytics import limits
+
+    api = admin_api()
+    monkeypatch.setattr(limits, "LIMIT", 3)
+    url = f"{BASE}/funnel"
+    assert [api.get(url).status_code for _ in range(3)] == [200, 200, 200]
+    over = api.get(url)
+    assert over.status_code == 429 and over["Retry-After"]
+    assert admin_api().get(url).status_code == 200  # another Admin has their own allowance
+
+
+def test_a_cache_fault_refuses_the_request_and_never_serves_it(monkeypatch):
+    from django.core.cache import cache
+
+    api = admin_api()
+
+    def broken(*args, **kwargs):
+        raise ConnectionError("down")
+
+    monkeypatch.setattr(cache, "add", broken)
+    assert api.get(f"{BASE}/funnel").status_code == 503

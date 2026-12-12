@@ -99,3 +99,20 @@ def test_circulation_above_the_inventory_value_is_reported_and_the_sum_matches_t
     assert report["circulation_exceeds_inventory"] is True
     assert report["excess_over_inventory"] == report["spendable"] - report["inventory_value"]
     del platform
+
+
+def test_the_active_holds_must_equal_the_held_balances(monkeypatch):
+    """Review L5: a fourth check. Holds add up to `Balance.held`, and a mismatch is an imbalance."""
+    make_world(price=70)  # one active redemption hold of 70
+    report = fetch(admin_api(), "circulation")
+    assert report["holds_check"] == {"active_holds": 70, "balances_held": 70, "matches": True}
+    assert report["balanced"] is True
+
+    class Fake:
+        @staticmethod
+        def aggregate(**kwargs):
+            return {"n": 71}
+
+    monkeypatch.setattr(circulation.Hold.objects, "filter", lambda **kwargs: Fake)
+    broken = fetch(admin_api(), "circulation")
+    assert broken["holds_check"]["matches"] is False and broken["balanced"] is False
