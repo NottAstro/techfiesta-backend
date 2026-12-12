@@ -63,7 +63,10 @@ class SideQuestSettings(models.Model):
             models.CheckConstraint(condition=Q(id=1), name="sidequest_settings_singleton"),
             models.CheckConstraint(
                 condition=Q(default_daily_limit__gte=0, default_daily_limit__lte=100)
-                & (Q(festival_total_cap__isnull=True) | Q(festival_total_cap__gte=0, festival_total_cap__lte=1000))
+                & (
+                    Q(festival_total_cap__isnull=True)
+                    | Q(festival_total_cap__gte=0, festival_total_cap__lte=1000)
+                )
                 & Q(result_upload_window_minutes__gte=1, result_upload_window_minutes__lte=1440)
                 & Q(lookup_limit_per_window__gte=1, lookup_limit_per_window__lte=10000)
                 & Q(lookup_window_minutes__gte=1, lookup_window_minutes__lte=1440)
@@ -143,7 +146,9 @@ class QuestActivity(models.Model):
 
 
 class DifficultyTier(models.Model):
-    activity = models.ForeignKey(QuestActivity, on_delete=models.PROTECT, related_name="tiers", db_index=False)
+    activity = models.ForeignKey(
+        QuestActivity, on_delete=models.PROTECT, related_name="tiers", db_index=False
+    )
     code = models.CharField(max_length=24)
     label = models.CharField(max_length=60)
     sort = models.IntegerField(default=0)
@@ -184,7 +189,7 @@ class DifficultyTier(models.Model):
 
 
 class Terminal(models.Model):
-    """"Occupied" is derived from a `STARTED` attempt and never stored (SQ-3)."""
+    """ "Occupied" is derived from a `STARTED` attempt and never stored (SQ-3)."""
 
     code = models.CharField(max_length=24)
     label = models.CharField(max_length=60, blank=True, default="")
@@ -194,7 +199,9 @@ class Terminal(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["code"], name="sidequest_terminal_code_key"),
-            models.CheckConstraint(condition=Q(status__in=TerminalStatus.values), name="sidequest_terminal_status"),
+            models.CheckConstraint(
+                condition=Q(status__in=TerminalStatus.values), name="sidequest_terminal_status"
+            ),
             models.CheckConstraint(condition=~Q(code=""), name="sidequest_terminal_code_set"),
             models.CheckConstraint(condition=Q(version__gte=1), name="sidequest_terminal_version"),
         ]
@@ -203,7 +210,7 @@ class Terminal(models.Model):
         return self.code
 
 
-class LabDayWindow(models.Model):
+class LabDayWindow(models.Model):  # noqa: DJ008  (an internal row: no display name)
     """No row means the lab is closed that day (SQ-4, fail closed)."""
 
     day = models.ForeignKey(
@@ -221,7 +228,9 @@ class LabDayWindow(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["day"], name="sidequest_window_day_key"),
-            models.CheckConstraint(condition=Q(opens_local__lt=F("closes_local")), name="sidequest_window_order"),
+            models.CheckConstraint(
+                condition=Q(opens_local__lt=F("closes_local")), name="sidequest_window_order"
+            ),
             models.CheckConstraint(condition=Q(version__gte=1), name="sidequest_window_version"),
         ]
 
@@ -262,7 +271,7 @@ class LabSession(models.Model):
         return self.ref
 
 
-class AttemptLimitRule(models.Model):
+class AttemptLimitRule(models.Model):  # noqa: DJ008  (an internal row: no display name)
     dimension = models.CharField(max_length=16, choices=Dimension.choices)
     activity = models.ForeignKey(
         QuestActivity, null=True, blank=True, on_delete=models.PROTECT, related_name="+", db_index=False
@@ -291,7 +300,9 @@ class AttemptLimitRule(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=Q(dimension__in=Dimension.values), name="sidequest_rule_dimension"),
+            models.CheckConstraint(
+                condition=Q(dimension__in=Dimension.values), name="sidequest_rule_dimension"
+            ),
             models.CheckConstraint(condition=Q(state__in=ProposalState.values), name="sidequest_rule_state"),
             models.CheckConstraint(condition=Q(limit__gte=0, limit__lte=1000), name="sidequest_rule_limit"),
             # The shape of each dimension: DAY names a day; TIER a tier (and the tier's own activity, so no
@@ -307,7 +318,11 @@ class AttemptLimitRule(models.Model):
             ),
             models.CheckConstraint(
                 condition=(Q(state="PENDING_APPROVAL", decided_by__isnull=True, decided_at__isnull=True))
-                | Q(state__in=["APPROVED", "REJECTED", "SUPERSEDED"], decided_by__isnull=False, decided_at__isnull=False),
+                | Q(
+                    state__in=["APPROVED", "REJECTED", "SUPERSEDED"],
+                    decided_by__isnull=False,
+                    decided_at__isnull=False,
+                ),
                 name="sidequest_rule_decision",
             ),
             models.UniqueConstraint(
@@ -322,7 +337,7 @@ class AttemptLimitRule(models.Model):
         indexes = [models.Index(fields=["state", "id"], name="sidequest_rule_state_idx")]
 
 
-class AttemptOverride(models.Model):
+class AttemptOverride(models.Model):  # noqa: DJ008  (an internal row: no display name)
     participant = models.ForeignKey(ACCOUNT, on_delete=models.PROTECT, related_name="+")
     activity = models.ForeignKey(QuestActivity, on_delete=models.PROTECT, related_name="+", db_index=False)
     day = models.ForeignKey(
@@ -344,12 +359,18 @@ class AttemptOverride(models.Model):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=Q(extra_attempts__gte=1, extra_attempts__lte=3), name="sidequest_ovr_extra"),
+            models.CheckConstraint(
+                condition=Q(extra_attempts__gte=1, extra_attempts__lte=3), name="sidequest_ovr_extra"
+            ),
             models.CheckConstraint(condition=Q(state__in=ProposalState.values), name="sidequest_ovr_state"),
             models.CheckConstraint(condition=~Q(reason=""), name="sidequest_ovr_reason"),
             models.CheckConstraint(
                 condition=(Q(state="PENDING_APPROVAL", decided_by__isnull=True, decided_at__isnull=True))
-                | Q(state__in=["APPROVED", "REJECTED", "SUPERSEDED"], decided_by__isnull=False, decided_at__isnull=False),
+                | Q(
+                    state__in=["APPROVED", "REJECTED", "SUPERSEDED"],
+                    decided_by__isnull=False,
+                    decided_at__isnull=False,
+                ),
                 name="sidequest_ovr_decision",
             ),
         ]
@@ -359,7 +380,7 @@ class AttemptOverride(models.Model):
         ]
 
 
-class ExternalHandle(models.Model):
+class ExternalHandle(models.Model):  # noqa: DJ008  (an internal row: no display name)
     """FR-SQ-35c, ED-16: one handle per participant, case-insensitively unique. History is in audit rows."""
 
     participant = models.ForeignKey(ACCOUNT, on_delete=models.PROTECT, related_name="+", db_index=False)
@@ -377,7 +398,7 @@ class ExternalHandle(models.Model):
         ]
 
 
-class LabCheckIn(models.Model):
+class LabCheckIn(models.Model):  # noqa: DJ008  (an internal row: no display name)
     ref = models.CharField(max_length=11)  # LC-XXXXXXXX
     session = models.ForeignKey(LabSession, on_delete=models.PROTECT, related_name="+", db_index=False)
     participant = models.ForeignKey(ACCOUNT, on_delete=models.PROTECT, related_name="+", db_index=False)
@@ -395,9 +416,7 @@ class LabCheckIn(models.Model):
         indexes = [models.Index(fields=["participant"], name="sidequest_checkin_part_idx")]
 
 
-class ParticipantLimitLock(models.Model):
+class ParticipantLimitLock(models.Model):  # noqa: DJ008  (an internal row: no display name)
     """SQ-6: the mutex row that serialises every limit check for one participant. It holds NO count."""
 
-    participant = models.OneToOneField(
-        ACCOUNT, primary_key=True, on_delete=models.PROTECT, related_name="+"
-    )
+    participant = models.OneToOneField(ACCOUNT, primary_key=True, on_delete=models.PROTECT, related_name="+")

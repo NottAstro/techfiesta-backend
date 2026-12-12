@@ -347,7 +347,11 @@ def grant_permission(
         elif locked_actor.role == Role.EVENT_COORDINATOR:  # SD-106 (5), judged on the actor as stored now
             raise _invalid("scope", SCOPE_REQUIRED)
         if _live_grant_exists(
-            target, permission, scope_event_id, now, scope_lab_session_id=lab_session.pk if lab_session else None
+            target,
+            permission,
+            scope_event_id,
+            now,
+            scope_lab_session_id=lab_session.pk if lab_session else None,
         ):  # C-4, decided under the target lock
             raise _invalid("permission", ALREADY_HELD)
         try:

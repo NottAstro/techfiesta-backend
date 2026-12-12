@@ -1,4 +1,5 @@
-"""The one writer of `Attempt.state` after creation (IC-3). The database trigger `sidequest_attempt_guard` is the
+"""The one writer of `Attempt.state` after creation (IC-3). The database trigger `sidequest_attempt_guard`
+is the
 guard on the edges: 4.8a allows only STARTED -> RESULT_PENDING, and 4.8b and 4.8c replace the function to add
 theirs. `transition` fires `attempt_state_changed` (in a savepoint, advisory only)."""
 

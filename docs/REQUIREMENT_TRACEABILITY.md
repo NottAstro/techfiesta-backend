@@ -17,7 +17,7 @@
 | **Acceptance tests** | AT IDs whose §17 Req column cites this requirement (explicit citations only). `No SRS AT` = the SRS gives no acceptance test; Phase 6 must add one. |
 | **Status** | Read from the test suite (`backend/tests`): a test named `test_AT_<AREA>_<NN>_…`, or an `@pytest.mark.srs(...)` marker, cites what it proves. **`Tested`** = complete evidence: every SRS acceptance test citing the requirement is fully tested, or, where the SRS gives none, a full-scope test cites it directly. **`Partial`** = some evidence only (infrastructure-scope tests, or not all of its ATs). **`Pending`** = no test yet. `Partial` is never reported as done. |
 | **Held at Partial: NFR-SEC-5** | SD-96/R-1 implemented (header trusted only with TF_TRUSTED_PROXY_COUNT >= 1), but production terminates TLS at a proxy: rejection of plain HTTP reaching the app directly, and a proxy that overwrites X-Forwarded-Proto, depend on deployment topology; held until the Phase 7 deployment check. |
-| **Held at Partial: FR-RBAC-3d** | Task 11 review, updated after slice 4.3: grants now carry an event scope (4.3), but the lab-session scope arrives in 4.8, and no production route yet confers a denied matrix cell through a named permission. |
+| **Held at Partial: FR-RBAC-3d** | Task 11 review, updated after slice 4.8a: grants carry an event scope (4.3) and a lab-session scope (4.8a, SQB-15), and no production route yet confers a denied matrix cell through a named permission (the named permissions gate result upload and review, which 4.8b and 4.8c build). |
 | **Held at Partial: NFR-SEC-8** | 4.2a: the public content routes are now limited per address (CS-9, SD-112: fail-open behind a circuit breaker, the one exception to SD-40); 4.12a RD-15: QR scans and redemption starts are limited per participant and code misses per stall, failing closed; top-up and result upload are rate-limited when their endpoints arrive in Phase 4 |
 | **Held at Partial: FR-TEAM-3** | AUD-08: its only acceptance test (AT-ACC-08) proves the SAP ID digit count. The campus must come 'from the Admin-maintained campus list', and no Admin campus management exists until Phase 4.1 (OD-14); the conditional gender field is untested. |
 | **Held at Partial: FR-TEAM-9** | TD-24: the external signup tests prove the required fields, but the SRS makes the gender field conditional (required only for accommodation, SRS L1440), which is untested until Phase 4.13 (OD-15); held with FR-TEAM-3, which has the same clause. |
@@ -64,7 +64,7 @@
 | **Held at Partial (acceptance test): AT-ACM-08** | 4.13a plan section 1: the payment is its own flow with its own records; the per-flow reconciliation report the AT also expects is slice 4.14b's. |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 236 `Tested`; 126 `Partial`; 290 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 261 `Tested`; 130 `Partial`; 261 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -96,7 +96,7 @@
 | NFR-SYS-4 | 1.8.1 (L245) | Each spike above must be isolatable from the others. | B-42 (unconfirmed) | Platform (cross-cutting) | — | Public content endpoints (§15.3); registration and payment endpoints; staff endpoints (§15.4a) | — | AT-SYS-03, AT-SYS-04, AT-SYS-05 | Pending |
 | FR-SYS-9 | 1.8.2 (L253) | The system must not implement offline queueing. | A-66; B-34 (confirmed) | Platform (cross-cutting) | — | Staff endpoints (§15.4a) | Staff | AT-RDM-20, AT-SYS-01 | Partial |
 | FR-SYS-10 | 1.8.2 (L255) | Every staff action taken on the day must have a documented manual fallback for use when connectivity or a device fails: | A-66; B-34 (confirmed) | Platform (cross-cutting) | AttendanceRecord (§16.1 diagram only; fields PROPOSED TB-08), Attempt; PROPOSED: Attempt.entry_mode (TB-62) | POST /api/staff/checkin/manual; POST /api/staff/sidequest/attempts | Staff | AT-RDM-20 | Partial |
-| FR-SYS-11 | 1.8.2 (L264) | A retrospectively entered attempt must be marked as such, must require review before any reward (§7.8), and must be visible as a distinct category in reporting, so that… | B-34 (confirmed) | SideQuest | Attempt; PROPOSED: Attempt.entry_mode field (TB-62) | POST /api/staff/sidequest/attempts; GET /api/admin/reports/* | SQ Mgr (enters); reviewer approves | AT-SQ-46 | Pending |
+| FR-SYS-11 | 1.8.2 (L264) | A retrospectively entered attempt must be marked as such, must require review before any reward (§7.8), and must be visible as a distinct category in reporting, so that… | B-34 (confirmed) | SideQuest | Attempt; PROPOSED: Attempt.entry_mode field (TB-62) | POST /api/staff/sidequest/attempts; GET /api/admin/reports/* | SQ Mgr (enters); reviewer approves | AT-SQ-46 | Tested |
 
 ### §2 Roles and Role-Based Access Control
 
@@ -107,7 +107,7 @@
 | FR-RBAC-3 | 2.1 (L294) | Every authorisation decision must be enforced server-side. | — | Access Control | — | All endpoints | Enforced server-side on every request | AT-RBAC-01 | Tested |
 | FR-RBAC-3a | 2.1.1 (L298) | Permissions must be a general catalogue, not a single Proctor flag. | B-21 (unconfirmed) | Access Control | PermissionGrant | POST /api/admin/permissions/grant · /revoke; PROPOSED: GET /api/admin/accounts/:id/grants (TB-42) | Admin; SQ Mgr and Event Coord for PROCTOR (§2.4 Grant / revoke Proctor permission) | No SRS AT | Tested |
 | FR-RBAC-3b | 2.1.1 (L307) | `SIDEQUEST_MANAGE` and `SIDEQUEST_REVIEW` must be separately grantable. | A-08; B-21 (unconfirmed) | Access Control | PermissionGrant | POST /api/admin/permissions/grant · /revoke; PROPOSED: GET /api/admin/accounts/:id/grants (TB-42) | Admin; SQ Mgr and Event Coord for PROCTOR (§2.4 Grant / revoke Proctor permission) | AT-RBAC-18, AT-RBAC-19 | Partial |
-| FR-RBAC-3c | 2.1.1 (L311) | Every permission grant must support an optional scope (event, or lab session) and an optional expiry, as `PermissionGrant` already models (§16.2). | B-21 (unconfirmed) | Access Control | PermissionGrant | POST /api/admin/permissions/grant · /revoke; PROPOSED: GET /api/admin/accounts/:id/grants (TB-42) | Admin; SQ Mgr and Event Coord for PROCTOR (§2.4 Grant / revoke Proctor permission) | No SRS AT | Partial |
+| FR-RBAC-3c | 2.1.1 (L311) | Every permission grant must support an optional scope (event, or lab session) and an optional expiry, as `PermissionGrant` already models (§16.2). | B-21 (unconfirmed) | Access Control | PermissionGrant | POST /api/admin/permissions/grant · /revoke; PROPOSED: GET /api/admin/accounts/:id/grants (TB-42) | Admin; SQ Mgr and Event Coord for PROCTOR (§2.4 Grant / revoke Proctor permission) | No SRS AT | Tested |
 | FR-RBAC-3d | 2.1.1 (L313) | The permission matrix in §2.4 expresses role-level capability. | B-21 (unconfirmed) | Access Control | PermissionGrant | POST /api/admin/permissions/grant · /revoke; PROPOSED: GET /api/admin/accounts/:id/grants (TB-42) | Admin; SQ Mgr and Event Coord for PROCTOR (§2.4 Grant / revoke Proctor permission) | AT-RBAC-20 | Partial |
 | FR-RBAC-4 | 2.2.2 (L366) | Every Coin Manager action must be audited with actor identity, target participant, amount, reason and timestamp. | — | Coin Ledger | AuditLog, LedgerEntry | POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:id/approve | Coin Mgr (A above threshold), Admin (§2.4 Manual credit / Large adjustment / Reverse) | No SRS AT | Partial |
 | FR-RBAC-5 | 2.2.2 (L368) | Manual adjustments above an Admin-configurable threshold, and all reversals of settled transactions, must require explicit Admin approval before taking effect. | — | Coin Ledger | LedgerEntry; PROPOSED: AdjustmentRequest, ReversalRequest (TB-15) | POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:id/approve | Coin Mgr (A above threshold), Admin (§2.4 Manual credit / Large adjustment / Reverse) | No SRS AT | Partial |
@@ -115,7 +115,7 @@
 | FR-RBAC-7 | 2.2.6 (L445) | Vendor accounts must be created by Admin only. | — | Redemption | Account (role VENDOR), Vendor | PROPOSED: staff account endpoints (TB-32); None (no vendor self-signup) | Admin only | AT-RBAC-16 | Tested |
 | FR-RBAC-8 | 2.3 (L457) | The Proctor permission must be grantable to an existing SideQuest Manager, Event Coordinator or approved Volunteer account, and revocable at any time. | A-06 | Access Control | PermissionGrant (PROCTOR) | POST /api/admin/permissions/grant · /revoke | Admin; SQ Mgr; Event Coord (to Volunteers) | No SRS AT | Tested |
 | FR-RBAC-9 | 2.3 (L459) | A Proctor grant may carry an expiry, after which it lapses automatically without an explicit revocation. | A-06 | Access Control | PermissionGrant (PROCTOR) | POST /api/admin/permissions/grant · /revoke | Admin; SQ Mgr; Event Coord (to Volunteers) | AT-RBAC-11 | Tested |
-| FR-RBAC-10 | 2.3 (L485) | Every Proctor action must be recorded immutably with proctor identity, terminal ID, session ID, event ID, participant ID, timestamp, action and reason. | — | Access Control | AuditLog | Proctor endpoints (§15.4a) | PROCTOR | AT-SQ-29 | Pending |
+| FR-RBAC-10 | 2.3 (L485) | Every Proctor action must be recorded immutably with proctor identity, terminal ID, session ID, event ID, participant ID, timestamp, action and reason. | — | Access Control | AuditLog | Proctor endpoints (§15.4a) | PROCTOR | AT-SQ-29 | Partial |
 | FR-RBAC-11 | 2.3 (L487) | Proctor actions must be strictly additive. | — | Access Control | ProctorFlag (append-only), AuditLog | POST /api/staff/sidequest/attempts/:id/flag | PROCTOR (additive only) | AT-RBAC-07, AT-RBAC-08, AT-RBAC-09 | Pending |
 | FR-RBAC-12 | 2.3 (L491) | A clean automated or external-software result must not override a valid physical Proctor flag. | — | SideQuest | Attempt, ProctorFlag | POST /api/staff/sidequest/attempts/:id/review | SQ Mgr; Event Coord with SIDEQUEST_REVIEW | AT-SQ-25 | Pending |
 | FR-RBAC-13 | 2.4 (L556) | The bottom two rows are absolute. | — | Access Control | LedgerEntry, AuditLog (database privileges) | None (no update/delete path) | No role, including Admin | AT-RBAC-14 | Tested |
@@ -373,35 +373,35 @@
 | Req ID | § (line) | Summary | Origin | Module | DB entity | API | Permission / role | Acceptance tests | Status |
 |---|---|---|---|---|---|---|---|---|---|
 | FR-SQ-1 | 7.1 (L1652) | The system must not assume that scoring or anti-cheat is automated. | — | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | Staff | AT-SQ-25 | Pending |
-| FR-SQ-2 | 7.1 (L1654) | SideQuest is itself a Registerable Event (§4.2), configured by Admin like any other. | A-25; B-09 (unconfirmed) | SideQuest | RegisterableEvent (requires SideQuest linkage), Registration | POST /api/registrations | Participant (registration); Admin (configuration) | No SRS AT | Pending |
+| FR-SQ-2 | 7.1 (L1654) | SideQuest is itself a Registerable Event (§4.2), configured by Admin like any other. | A-25; B-09 (unconfirmed) | SideQuest | RegisterableEvent (requires SideQuest linkage), Registration | POST /api/registrations | Participant (registration); Admin (configuration) | No SRS AT | Tested |
 | FR-SQ-3 | 7.1 (L1656) | The external typing platform is responsible for calculating the result. | A-31 | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | Staff | No SRS AT | Pending |
-| FR-SQ-3a | 7.1 (L1658) | The external platform is not fixed by this document and may be selected later. | A-67 | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | Staff | AT-SQ-47 | Pending |
+| FR-SQ-3a | 7.1 (L1658) | The external platform is not fixed by this document and may be selected later. | A-67 | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | Staff | AT-SQ-47 | Partial |
 | FR-SQ-3b | 7.1 (L1660) | Excel file upload is mandatory for the first implementation. | A-67 | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | Staff | AT-SQ-50 | Pending |
 | FR-SQ-3c | 7.1 (L1662) | The import pipeline must be built so that its input source is replaceable — a future platform API pull substituting for file upload must not require redesigning… | A-67 | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | Staff | AT-SQ-48 | Pending |
 | FR-SQ-3d | 7.1 (L1664) | Imported results must carry the fields leaderboard ranking depends on (FR-SQ-62), so that any chosen platform's export can drive the boards without a schema change. | — | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | Staff | AT-SQ-49 | Pending |
-| FR-SQ-4 | 7.2 (L1668) | The SideQuest operating window must be Admin-configurable and must be editable by the SideQuest Manager. | A-36 | SideQuest | PROPOSED: FestivalDay operating window (TB-03) | PROPOSED: SideQuest configuration endpoints (TB-36); POST /api/staff/sidequest/attempts | Admin; SQ Mgr (§2.4 Configure operating window) | No SRS AT | Pending |
-| FR-SQ-5 | 7.2 (L1670) | The window must be configurable per festival day, so lab hours can differ from one day to the next. | A-36 | SideQuest | PROPOSED: FestivalDay operating window (TB-03) | PROPOSED: SideQuest configuration endpoints (TB-36); POST /api/staff/sidequest/attempts | Admin; SQ Mgr (§2.4 Configure operating window) | AT-SQ-10 | Pending |
-| FR-SQ-6 | 7.2 (L1674) | Outside the configured window, the system must refuse to start new attempts. | — | SideQuest | PROPOSED: FestivalDay operating window (TB-03) | PROPOSED: SideQuest configuration endpoints (TB-36); POST /api/staff/sidequest/attempts | Admin; SQ Mgr (§2.4 Configure operating window) | AT-SQ-08, AT-SQ-09 | Pending |
-| FR-SQ-7 | 7.3 (L1678) | The default daily attempt limit must be one attempt per participant per day, and must be Admin-configurable. | — | SideQuest | Attempt; PROPOSED: AttemptLimitRule (TB-21) | POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts | Admin; SQ Mgr (A) (§2.4 Configure attempt limits) | AT-SQ-01, AT-SQ-02 | Pending |
-| FR-SQ-8 | 7.3 (L1680) | Attempt limits must be configurable along each of these dimensions: | — | SideQuest | Attempt; PROPOSED: AttemptLimitRule (TB-21) | POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts | Admin; SQ Mgr (A) (§2.4 Configure attempt limits) | No SRS AT | Pending |
-| FR-SQ-9 | 7.3 (L1690) | Where limits from several dimensions apply, the most restrictive governs. | — | SideQuest | Attempt; PROPOSED: AttemptLimitRule (TB-21) | POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts | Admin; SQ Mgr (A) (§2.4 Configure attempt limits) | AT-SQ-06 | Pending |
-| FR-SQ-10 | 7.3 (L1692) | A participant-specific override must require a mandatory reason and must be audited with the granting staff member's identity. | — | SideQuest | Attempt; PROPOSED: AttemptLimitRule (TB-21) | POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts | Admin or SQ Mgr, with mandatory reason | AT-SQ-07 | Pending |
-| FR-SQ-11 | 7.3 (L1694) | The attempt-limit check must be performed at check-in, before a terminal is assigned, and again inside the transaction that starts the attempt. | — | SideQuest | Attempt; PROPOSED: AttemptLimitRule (TB-21) | POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts | Admin; SQ Mgr (A) (§2.4 Configure attempt limits) | No SRS AT | Pending |
-| FR-SQ-12 | 7.3 (L1696) | "Day" must be evaluated in Asia/Kolkata (IST) and must align to the festival day boundaries Admin configures, not to UTC midnight. | B-14 (unconfirmed) | SideQuest | Attempt (festival_day) | POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts | System | AT-SQ-36 | Pending |
-| FR-SQ-13 | 7.4 (L1700) | A Proctor, SideQuest Manager or Event Coordinator must be able to check a participant in by: | — | SideQuest | Attempt, Registration, AuditLog | POST /api/staff/sidequest/checkin | PROCTOR, SQ Mgr, Event Coord | No SRS AT | Pending |
-| FR-SQ-14 | 7.4 (L1706) | On check-in the system must display: | — | SideQuest | Attempt, Registration, AuditLog | POST /api/staff/sidequest/checkin | PROCTOR, SQ Mgr, Event Coord | AT-SQ-03 | Pending |
-| FR-SQ-15 | 7.4 (L1720) | Where the participant has reached their limit, the system must block a new attempt and say which limit was reached. | — | SideQuest | Attempt, Registration, AuditLog | POST /api/staff/sidequest/checkin | PROCTOR, SQ Mgr, Event Coord | AT-SQ-01 | Pending |
-| FR-SQ-16 | 7.4 (L1722) | Where the participant has no `CONFIRMED` SideQuest registration, or is ineligible, or is `SUSPENDED`, check-in must be refused with the reason. | — | SideQuest | Attempt, Registration, AuditLog | POST /api/staff/sidequest/checkin | PROCTOR, SQ Mgr, Event Coord | AT-SQ-04, AT-SQ-05 | Pending |
-| FR-SQ-17 | 7.4 (L1724) | Every check-in, QR scan and lookup must be audited (FR-AUD-1), whether it succeeded or was refused. | — | SideQuest | Attempt, Registration, AuditLog | POST /api/staff/sidequest/checkin | PROCTOR, SQ Mgr, Event Coord | No SRS AT | Pending |
-| FR-SQ-18 | 7.5 (L1728) | The Proctor, SideQuest Manager or Event Coordinator must assign the participant to a specific terminal before the attempt starts. | — | SideQuest | Attempt; PROPOSED: Terminal, LabSession (TB-18, TB-19) | POST /api/staff/sidequest/attempts | Admin, SQ Mgr, PROCTOR (§2.4 Start an attempt / Assign a terminal) | No SRS AT | Pending |
-| FR-SQ-19 | 7.5 (L1730) | Admin or SideQuest Manager must be able to maintain the list of lab terminals, each with an identifier and status (available, occupied, out of service). | — | SideQuest | Attempt; PROPOSED: Terminal, LabSession (TB-18, TB-19) | PROPOSED: terminal CRUD (TB-36) | Admin, SQ Mgr | No SRS AT | Pending |
-| FR-SQ-20 | 7.5 (L1732) | On attempt start the system must record: | — | SideQuest | Attempt; PROPOSED: Terminal, LabSession (TB-18, TB-19) | POST /api/staff/sidequest/attempts | Admin, SQ Mgr, PROCTOR (§2.4 Start an attempt / Assign a terminal) | AT-SQ-11 | Pending |
+| FR-SQ-4 | 7.2 (L1668) | The SideQuest operating window must be Admin-configurable and must be editable by the SideQuest Manager. | A-36 | SideQuest | PROPOSED: FestivalDay operating window (TB-03) | PROPOSED: SideQuest configuration endpoints (TB-36); POST /api/staff/sidequest/attempts | Admin; SQ Mgr (§2.4 Configure operating window) | No SRS AT | Tested |
+| FR-SQ-5 | 7.2 (L1670) | The window must be configurable per festival day, so lab hours can differ from one day to the next. | A-36 | SideQuest | PROPOSED: FestivalDay operating window (TB-03) | PROPOSED: SideQuest configuration endpoints (TB-36); POST /api/staff/sidequest/attempts | Admin; SQ Mgr (§2.4 Configure operating window) | AT-SQ-10 | Tested |
+| FR-SQ-6 | 7.2 (L1674) | Outside the configured window, the system must refuse to start new attempts. | — | SideQuest | PROPOSED: FestivalDay operating window (TB-03) | PROPOSED: SideQuest configuration endpoints (TB-36); POST /api/staff/sidequest/attempts | Admin; SQ Mgr (§2.4 Configure operating window) | AT-SQ-08, AT-SQ-09 | Tested |
+| FR-SQ-7 | 7.3 (L1678) | The default daily attempt limit must be one attempt per participant per day, and must be Admin-configurable. | — | SideQuest | Attempt; PROPOSED: AttemptLimitRule (TB-21) | POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts | Admin; SQ Mgr (A) (§2.4 Configure attempt limits) | AT-SQ-01, AT-SQ-02 | Tested |
+| FR-SQ-8 | 7.3 (L1680) | Attempt limits must be configurable along each of these dimensions: | — | SideQuest | Attempt; PROPOSED: AttemptLimitRule (TB-21) | POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts | Admin; SQ Mgr (A) (§2.4 Configure attempt limits) | No SRS AT | Tested |
+| FR-SQ-9 | 7.3 (L1690) | Where limits from several dimensions apply, the most restrictive governs. | — | SideQuest | Attempt; PROPOSED: AttemptLimitRule (TB-21) | POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts | Admin; SQ Mgr (A) (§2.4 Configure attempt limits) | AT-SQ-06 | Tested |
+| FR-SQ-10 | 7.3 (L1692) | A participant-specific override must require a mandatory reason and must be audited with the granting staff member's identity. | — | SideQuest | Attempt; PROPOSED: AttemptLimitRule (TB-21) | POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts | Admin or SQ Mgr, with mandatory reason | AT-SQ-07 | Tested |
+| FR-SQ-11 | 7.3 (L1694) | The attempt-limit check must be performed at check-in, before a terminal is assigned, and again inside the transaction that starts the attempt. | — | SideQuest | Attempt; PROPOSED: AttemptLimitRule (TB-21) | POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts | Admin; SQ Mgr (A) (§2.4 Configure attempt limits) | No SRS AT | Tested |
+| FR-SQ-12 | 7.3 (L1696) | "Day" must be evaluated in Asia/Kolkata (IST) and must align to the festival day boundaries Admin configures, not to UTC midnight. | B-14 (unconfirmed) | SideQuest | Attempt (festival_day) | POST /api/staff/sidequest/checkin; POST /api/staff/sidequest/attempts | System | AT-SQ-36 | Tested |
+| FR-SQ-13 | 7.4 (L1700) | A Proctor, SideQuest Manager or Event Coordinator must be able to check a participant in by: | — | SideQuest | Attempt, Registration, AuditLog | POST /api/staff/sidequest/checkin | PROCTOR, SQ Mgr, Event Coord | No SRS AT | Tested |
+| FR-SQ-14 | 7.4 (L1706) | On check-in the system must display: | — | SideQuest | Attempt, Registration, AuditLog | POST /api/staff/sidequest/checkin | PROCTOR, SQ Mgr, Event Coord | AT-SQ-03 | Tested |
+| FR-SQ-15 | 7.4 (L1720) | Where the participant has reached their limit, the system must block a new attempt and say which limit was reached. | — | SideQuest | Attempt, Registration, AuditLog | POST /api/staff/sidequest/checkin | PROCTOR, SQ Mgr, Event Coord | AT-SQ-01 | Tested |
+| FR-SQ-16 | 7.4 (L1722) | Where the participant has no `CONFIRMED` SideQuest registration, or is ineligible, or is `SUSPENDED`, check-in must be refused with the reason. | — | SideQuest | Attempt, Registration, AuditLog | POST /api/staff/sidequest/checkin | PROCTOR, SQ Mgr, Event Coord | AT-SQ-04, AT-SQ-05 | Partial |
+| FR-SQ-17 | 7.4 (L1724) | Every check-in, QR scan and lookup must be audited (FR-AUD-1), whether it succeeded or was refused. | — | SideQuest | Attempt, Registration, AuditLog | POST /api/staff/sidequest/checkin | PROCTOR, SQ Mgr, Event Coord | No SRS AT | Tested |
+| FR-SQ-18 | 7.5 (L1728) | The Proctor, SideQuest Manager or Event Coordinator must assign the participant to a specific terminal before the attempt starts. | — | SideQuest | Attempt; PROPOSED: Terminal, LabSession (TB-18, TB-19) | POST /api/staff/sidequest/attempts | Admin, SQ Mgr, PROCTOR (§2.4 Start an attempt / Assign a terminal) | No SRS AT | Tested |
+| FR-SQ-19 | 7.5 (L1730) | Admin or SideQuest Manager must be able to maintain the list of lab terminals, each with an identifier and status (available, occupied, out of service). | — | SideQuest | Attempt; PROPOSED: Terminal, LabSession (TB-18, TB-19) | PROPOSED: terminal CRUD (TB-36) | Admin, SQ Mgr | No SRS AT | Tested |
+| FR-SQ-20 | 7.5 (L1732) | On attempt start the system must record: | — | SideQuest | Attempt; PROPOSED: Terminal, LabSession (TB-18, TB-19) | POST /api/staff/sidequest/attempts | Admin, SQ Mgr, PROCTOR (§2.4 Start an attempt / Assign a terminal) | AT-SQ-11 | Tested |
 | FR-SQ-21 | 7.5 (L1746) | The participant must complete the attempt on the assigned terminal. | — | SideQuest | Attempt; PROPOSED: Terminal, LabSession (TB-18, TB-19) | POST /api/staff/sidequest/attempts | Admin, SQ Mgr, PROCTOR (§2.4 Start an attempt / Assign a terminal) | AT-SQ-12 | Pending |
-| FR-SQ-22 | 7.5 (L1748) | A terminal must not host two concurrent in-progress attempts. | — | SideQuest | Attempt; PROPOSED: Terminal, LabSession (TB-18, TB-19) | POST /api/staff/sidequest/attempts | Admin, SQ Mgr, PROCTOR (§2.4 Start an attempt / Assign a terminal) | AT-SQ-13 | Pending |
-| FR-SQ-23 | 7.5 (L1750) | The attempt enters state `STARTED`, then `RESULT_PENDING` once the participant finishes at the terminal and the result file is awaited. | — | SideQuest | Attempt; PROPOSED: Terminal, LabSession (TB-18, TB-19) | POST /api/staff/sidequest/attempts | Admin, SQ Mgr, PROCTOR (§2.4 Start an attempt / Assign a terminal) | No SRS AT | Pending |
-| FR-SQ-24 | 7.6 (L1754) | The Typing Quest must support difficulty tiers. | A-33 | SideQuest | Attempt (difficulty_tier); PROPOSED: QuestTier (TB-22) | PROPOSED: SideQuest configuration endpoints (TB-36) | Admin, SQ Mgr (§2.4 Configure SideQuest activities) | No SRS AT | Pending |
-| FR-SQ-25 | 7.6 (L1756) | Each tier must carry its own configurable coin reward, and may carry its own attempt limit (FR-SQ-8). | — | SideQuest | Attempt (difficulty_tier); PROPOSED: QuestTier (TB-22) | PROPOSED: SideQuest configuration endpoints (TB-36) | Admin, SQ Mgr (§2.4 Configure SideQuest activities) | No SRS AT | Pending |
-| FR-SQ-26 | 7.6 (L1758) | The tier attempted must be recorded on the attempt and must be carried in the imported result data, so that a result cannot be credited against the wrong tier's reward. | — | SideQuest | Attempt (difficulty_tier); PROPOSED: QuestTier (TB-22) | PROPOSED: SideQuest configuration endpoints (TB-36) | Admin, SQ Mgr (§2.4 Configure SideQuest activities) | AT-SQ-20 | Pending |
+| FR-SQ-22 | 7.5 (L1748) | A terminal must not host two concurrent in-progress attempts. | — | SideQuest | Attempt; PROPOSED: Terminal, LabSession (TB-18, TB-19) | POST /api/staff/sidequest/attempts | Admin, SQ Mgr, PROCTOR (§2.4 Start an attempt / Assign a terminal) | AT-SQ-13 | Tested |
+| FR-SQ-23 | 7.5 (L1750) | The attempt enters state `STARTED`, then `RESULT_PENDING` once the participant finishes at the terminal and the result file is awaited. | — | SideQuest | Attempt; PROPOSED: Terminal, LabSession (TB-18, TB-19) | POST /api/staff/sidequest/attempts | Admin, SQ Mgr, PROCTOR (§2.4 Start an attempt / Assign a terminal) | No SRS AT | Tested |
+| FR-SQ-24 | 7.6 (L1754) | The Typing Quest must support difficulty tiers. | A-33 | SideQuest | Attempt (difficulty_tier); PROPOSED: QuestTier (TB-22) | PROPOSED: SideQuest configuration endpoints (TB-36) | Admin, SQ Mgr (§2.4 Configure SideQuest activities) | No SRS AT | Tested |
+| FR-SQ-25 | 7.6 (L1756) | Each tier must carry its own configurable coin reward, and may carry its own attempt limit (FR-SQ-8). | — | SideQuest | Attempt (difficulty_tier); PROPOSED: QuestTier (TB-22) | PROPOSED: SideQuest configuration endpoints (TB-36) | Admin, SQ Mgr (§2.4 Configure SideQuest activities) | No SRS AT | Tested |
+| FR-SQ-26 | 7.6 (L1758) | The tier attempted must be recorded on the attempt and must be carried in the imported result data, so that a result cannot be credited against the wrong tier's reward. | — | SideQuest | Attempt (difficulty_tier); PROPOSED: QuestTier (TB-22) | PROPOSED: SideQuest configuration endpoints (TB-36) | Admin, SQ Mgr (§2.4 Configure SideQuest activities) | AT-SQ-20 | Partial |
 | FR-SQ-27 | 7.6 (L1760) | Tiers are played on the external platform. | — | SideQuest | Attempt (difficulty_tier); PROPOSED: QuestTier (TB-22) | PROPOSED: SideQuest configuration endpoints (TB-36) | Admin, SQ Mgr (§2.4 Configure SideQuest activities) | No SRS AT | Pending |
 | FR-SQ-28 | 7.7 (L1764) | Within an Admin-configurable window after completion (recommended 5–10 minutes), the result file must be uploaded by a SideQuest Manager, Event Coordinator, or Proctor. | — | SideQuest | ResultFile, Attempt | POST /api/staff/sidequest/results/import | SQ Mgr, Event Coord (S), PROCTOR (§2.4 Upload results); never Participant | No SRS AT | Pending |
 | FR-SQ-29 | 7.7 (L1766) | Participants must not be able to upload their own results. | A-32 | SideQuest | ResultFile, Attempt | POST /api/staff/sidequest/results/import | SQ Mgr, Event Coord (S), PROCTOR (§2.4 Upload results); never Participant | AT-SQ-14 | Pending |
@@ -415,9 +415,9 @@
 | FR-SQ-31 | 7.7.0 (L1826) | Identity matching must not rely on participant name alone. | — | SideQuest | ResultFile, Attempt | POST /api/staff/sidequest/results/import | SQ Mgr, Event Coord (S), PROCTOR (§2.4 Upload results); never Participant | AT-SQ-15, AT-SQ-16 | Pending |
 | FR-SQ-32 | 7.7.0 (L1828) | The import must support a file containing multiple rows, matching each row to its attempt independently, and must report a per-row outcome so a partial import is… | — | SideQuest | ResultFile, Attempt | POST /api/staff/sidequest/results/import | SQ Mgr, Event Coord (S), PROCTOR (§2.4 Upload results); never Participant | AT-SQ-18 | Pending |
 | FR-SQ-33 | 7.7.0 (L1830) | The raw uploaded file must be retained immutably and linked to every attempt it produced, so a reviewer can see exactly what was submitted. | — | SideQuest | ResultFile, Attempt | POST /api/staff/sidequest/results/import | SQ Mgr, Event Coord (S), PROCTOR (§2.4 Upload results); never Participant | AT-SQ-19 | Pending |
-| FR-SQ-35a | 7.7.1 (L1836) | The system must resolve imported rows to attempts by an operator-recorded external identity, captured at attempt start. | B-24 (unconfirmed) | SideQuest | Attempt; PROPOSED: ExternalHandleMapping (TB-20) | POST /api/staff/sidequest/attempts; POST /api/staff/sidequest/results/import | PROCTOR, SQ Mgr | No SRS AT | Pending |
+| FR-SQ-35a | 7.7.1 (L1836) | The system must resolve imported rows to attempts by an operator-recorded external identity, captured at attempt start. | B-24 (unconfirmed) | SideQuest | Attempt; PROPOSED: ExternalHandleMapping (TB-20) | POST /api/staff/sidequest/attempts; POST /api/staff/sidequest/results/import | PROCTOR, SQ Mgr | No SRS AT | Tested |
 | FR-SQ-35b | 7.7.1 (L1838) | The import must join each result row to an attempt on the triple: external handle + session + attempt date. | B-24 (unconfirmed) | SideQuest | Attempt; PROPOSED: ExternalHandleMapping (TB-20) | POST /api/staff/sidequest/attempts; POST /api/staff/sidequest/results/import | PROCTOR, SQ Mgr | No SRS AT | Pending |
-| FR-SQ-35c | 7.7.1 (L1840) | Admin and SideQuest Manager must be able to maintain a persistent mapping of participant to external platform handle, so a returning participant's handle is pre-filled… | B-24 (unconfirmed) | SideQuest | Attempt; PROPOSED: ExternalHandleMapping (TB-20) | PROPOSED: handle mapping endpoints (TB-36) | Admin, SQ Mgr | AT-SQ-42 | Pending |
+| FR-SQ-35c | 7.7.1 (L1840) | Admin and SideQuest Manager must be able to maintain a persistent mapping of participant to external platform handle, so a returning participant's handle is pre-filled… | B-24 (unconfirmed) | SideQuest | Attempt; PROPOSED: ExternalHandleMapping (TB-20) | PROPOSED: handle mapping endpoints (TB-36) | Admin, SQ Mgr | AT-SQ-42 | Tested |
 | FR-SQ-35d | 7.7.1 (L1842) | A result row whose external handle matches no attempt in the session must be reported as unmatched and must be resolvable by a SideQuest Manager, who may manually bind… | B-24 (unconfirmed) | SideQuest | Attempt; PROPOSED: ExternalHandleMapping (TB-20) | PROPOSED: manual bind action (TB-36) | SQ Mgr, with mandatory reason | AT-SQ-40 | Pending |
 | FR-SQ-35e | 7.7.1 (L1844) | The system must not fall back to matching on participant name (FR-SQ-31), even where an external handle is missing. | B-24 (unconfirmed) | SideQuest | Attempt; PROPOSED: ExternalHandleMapping (TB-20) | POST /api/staff/sidequest/attempts; POST /api/staff/sidequest/results/import | PROCTOR, SQ Mgr | AT-SQ-41 | Pending |
 | FR-SQ-34 | 7.7.2 (L1850) | The system must record, and the Admin Portal must display, the following known limitation: because results are produced by external software and arrive as a file, the… | B-16 (unconfirmed) | SideQuest | ResultFile | Admin Portal display (limitation notice) | Staff | No SRS AT | Pending |
@@ -757,7 +757,7 @@
 | FR-API-26 | 15.4.3 (L3232) | `POST /api/topups/initiate` must return the terms required by FR-TOP-22 and must require their acknowledgement in the request. | — | Top-ups | PROPOSED: TopUp (TB-14) | POST /api/topups/initiate | Participant (own) | No SRS AT | Tested |
 | FR-API-27 | 15.4.4 (L3245) | `POST /api/redemptions` must be refused where available balance is insufficient, stock is zero, the vendor is suspended, or the configured coin expiry has passed — each… | — | Redemption | Redemption, Hold, InventoryItem, Vendor | POST /api/redemptions | Participant (own) | No SRS AT | Partial |
 | FR-API-31a | 15.4a (L3280) | Staff endpoints used on the day — check-in scanning, lab check-in, attempt start, redemption confirmation — must be usable from a mobile web browser on a volunteer's own… | B-28 (unconfirmed) | API (cross-cutting) | — | Staff endpoints (§15.4a) | Staff (role-checked) | AT-API-02 | Pending |
-| FR-API-31b | 15.4a (L3282) | Every staff endpoint that scans or looks up a participant must degrade to manual key entry (SAP ID or Unique User ID), so a failed camera or an unreadable code never… | B-28 (unconfirmed) | API (cross-cutting) | — | Staff endpoints (§15.4a) | Staff (role-checked) | AT-API-01 | Pending |
+| FR-API-31b | 15.4a (L3282) | Every staff endpoint that scans or looks up a participant must degrade to manual key entry (SAP ID or Unique User ID), so a failed camera or an unreadable code never… | B-28 (unconfirmed) | API (cross-cutting) | — | Staff endpoints (§15.4a) | Staff (role-checked) | AT-API-01 | Partial |
 | FR-API-28 | 15.5 (L3288) | The system must distinguish at least these failure kinds by `code`: | B-20 (unconfirmed) | API (cross-cutting) | — | All endpoints (error code catalogue) | — | No SRS AT | Partial |
 | FR-API-29 | 15.6 (L3338) | Every rule Team A's form enforces must be independently enforced server-side. | — | API (cross-cutting) | — | POST /api/registrations; POST /api/registrations/validate; POST /api/auth/signup/*; PATCH /api/auth/profile | System | AT-SEC-02 | Partial |
 | FR-API-30 | 15.6 (L3356) | The server must additionally enforce what the frontend cannot: duplicate registration, capacity, eligibility from configuration, account activation state, team type… | — | API (cross-cutting) | — | POST /api/registrations; POST /api/registrations/validate; POST /api/auth/signup/*; PATCH /api/auth/profile | System | No SRS AT | Tested |
@@ -886,7 +886,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 |---|---|---|---|---|
 | AT-RBAC-01 | L3865 | Participant calls an Admin configuration endpoint directly | FR-RBAC-3 | Tested |
 | AT-RBAC-02 | L3866 | Event Coordinator edits an event outside their assigned scope | FR-RBAC-6 | Tested |
-| AT-RBAC-03 | L3867 | Event Coordinator attempts SideQuest configuration without SideQuest Manager permission | §2.2.4 | Pending |
+| AT-RBAC-03 | L3867 | Event Coordinator attempts SideQuest configuration without SideQuest Manager permission | §2.2.4 | Tested |
 | AT-RBAC-04 | L3868 | Coin Manager attempts to change a coin rule | §2.2.2 | Partial |
 | AT-RBAC-05 | L3869 | Coin Manager attempts to change an expiry date | FR-TOP-20 | Tested |
 | AT-RBAC-06 | L3870 | SideQuest Manager attempts to credit coins directly | FR-SQ-53 | Pending |
@@ -1008,19 +1008,19 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 
 | AT ID | Line | Test (abridged) | Req (as cited) | Status |
 |---|---|---|---|---|
-| AT-SQ-01 | L3989 | Participant with a 1-attempt limit starts a second attempt the same day | FR-SQ-7, FR-SQ-15 | Pending |
-| AT-SQ-02 | L3990 | Admin changes the daily attempt limit | FR-SQ-7 | Pending |
-| AT-SQ-03 | L3991 | Participant with attempts remaining checks in | FR-SQ-14 | Pending |
-| AT-SQ-04 | L3992 | Participant without a `CONFIRMED` SideQuest registration checks in | FR-SQ-16 | Pending |
+| AT-SQ-01 | L3989 | Participant with a 1-attempt limit starts a second attempt the same day | FR-SQ-7, FR-SQ-15 | Tested |
+| AT-SQ-02 | L3990 | Admin changes the daily attempt limit | FR-SQ-7 | Tested |
+| AT-SQ-03 | L3991 | Participant with attempts remaining checks in | FR-SQ-14 | Tested |
+| AT-SQ-04 | L3992 | Participant without a `CONFIRMED` SideQuest registration checks in | FR-SQ-16 | Tested |
 | AT-SQ-05 | L3993 | Ineligible participant checks in | FR-SQ-16 | Pending |
-| AT-SQ-06 | L3994 | Limits set by day, event and campaign all apply | FR-SQ-9 | Pending |
-| AT-SQ-07 | L3995 | Participant-specific limit override applied | FR-SQ-10 | Pending |
-| AT-SQ-08 | L3996 | Attempt started outside the configured operating window | FR-SQ-6 | Pending |
-| AT-SQ-09 | L3997 | Window closes mid-attempt | FR-SQ-6 | Pending |
-| AT-SQ-10 | L3998 | Operating window configured differently per day | FR-SQ-5 | Pending |
-| AT-SQ-11 | L3999 | Attempt start recorded | FR-SQ-20 | Pending |
+| AT-SQ-06 | L3994 | Limits set by day, event and campaign all apply | FR-SQ-9 | Tested |
+| AT-SQ-07 | L3995 | Participant-specific limit override applied | FR-SQ-10 | Tested |
+| AT-SQ-08 | L3996 | Attempt started outside the configured operating window | FR-SQ-6 | Tested |
+| AT-SQ-09 | L3997 | Window closes mid-attempt | FR-SQ-6 | Tested |
+| AT-SQ-10 | L3998 | Operating window configured differently per day | FR-SQ-5 | Tested |
+| AT-SQ-11 | L3999 | Attempt start recorded | FR-SQ-20 | Tested |
 | AT-SQ-12 | L4000 | Result reports a terminal other than the assigned one | FR-SQ-21, FR-SQ-38 | Pending |
-| AT-SQ-13 | L4001 | Two concurrent attempts on one terminal | FR-SQ-22 | Pending |
+| AT-SQ-13 | L4001 | Two concurrent attempts on one terminal | FR-SQ-22 | Tested |
 | AT-SQ-14 | L4002 | Participant attempts to upload their own result file | FR-SQ-29 | Pending |
 | AT-SQ-15 | L4003 | Result file with an invalid SAP ID | FR-SQ-31 | Pending |
 | AT-SQ-16 | L4004 | Result file matched on name alone | FR-SQ-31 | Pending |
@@ -1048,7 +1048,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-SQ-35c | L4026 | `STAFF_VERIFIED` Mystery Quest with a proctor flag raised | FR-SQ-55d | Pending |
 | AT-SQ-35d | L4027 | Mystery Quest configuration edited after an attempt was made | FR-SQ-56b | Pending |
 | AT-SQ-35e | L4028 | Each of the seven activity kinds exercised | FR-SQ-55a, FR-SQ-55b | Pending |
-| AT-SQ-36 | L4029 | Attempt counted at 23:50 IST vs 00:10 IST | FR-SQ-12 | Pending |
+| AT-SQ-36 | L4029 | Attempt counted at 23:50 IST vs 00:10 IST | FR-SQ-12 | Tested |
 
 ### §17.8 Challenges
 
@@ -1216,7 +1216,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 
 | AT ID | Line | Test (abridged) | Req (as cited) | Status |
 |---|---|---|---|---|
-| AT-RBAC-18 | L4197 | Event Coordinator granted `SIDEQUEST_MANAGE` only | FR-RBAC-3b | Pending |
+| AT-RBAC-18 | L4197 | Event Coordinator granted `SIDEQUEST_MANAGE` only | FR-RBAC-3b | Tested |
 | AT-RBAC-19 | L4198 | Event Coordinator granted `SIDEQUEST_REVIEW` only | FR-RBAC-3b | Pending |
 | AT-RBAC-20 | L4199 | Admin views an account's grants | FR-RBAC-3d | Partial |
 | AT-SQ-37 | L4200 | No pass threshold configured; attempt approved | FR-SQ-51a | Pending |
@@ -1225,7 +1225,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-SQ-39a | L4203 | First approved completion with a 50-coin tier reward and a 25-coin first-completion reward | FR-SQ-51, FR-SQ-51d | Pending |
 | AT-SQ-40 | L4204 | Result row whose external handle matches no attempt | FR-SQ-35d | Pending |
 | AT-SQ-41 | L4205 | Result file matched after the external handle is removed | FR-SQ-35e | Pending |
-| AT-SQ-42 | L4206 | Returning participant checked in | FR-SQ-35c | Pending |
+| AT-SQ-42 | L4206 | Returning participant checked in | FR-SQ-35c | Tested |
 | AT-SQ-43 | L4207 | Board with prizes disabled settled | FR-SQ-63a, FR-SQ-63b | Pending |
 | AT-SQ-44 | L4208 | Tie for a paying rank, `SHARE` configured | FR-SQ-63a | Pending |
 | AT-SQ-45 | L4209 | Tier with fewer approved attempts than the minimum-participation setting | FR-SQ-63a | Pending |
@@ -1234,7 +1234,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-SQ-45c | L4212 | Settlement attempted with a flagged attempt unresolved for that day | FR-SQ-64c | Pending |
 | AT-SQ-45d | L4213 | Settlement re-run for an already-settled board | FR-SQ-64b | Pending |
 | AT-SQ-45e | L4214 | Circulation report inspected | FR-SQ-64a, FR-ANL-12 | Pending |
-| AT-SQ-46 | L4215 | Attempt entered retrospectively after a connectivity failure | FR-SYS-11 | Pending |
+| AT-SQ-46 | L4215 | Attempt entered retrospectively after a connectivity failure | FR-SYS-11 | Tested |
 | AT-CHL-19 | L4216 | Clean import with no flag, review not yet done | FR-CHL-11a | Pending |
 | AT-CHL-20 | L4217 | Attempt approved at 19:00 | FR-CHL-11c, FR-CHL-11d | Pending |
 | AT-CHL-21 | L4218 | Attempt approved so late that the configured window would be clamped below the usable minimum | FR-CHL-11e | Pending |
@@ -1261,7 +1261,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-PAY-26 | L4239 | Missed webhook on a paid order resolved by Admin | FR-ANL-17 | Pending |
 | AT-API-01 | L4240 | Staff QR scan attempted with the camera unavailable | FR-API-31b | Pending |
 | AT-API-02 | L4241 | Staff endpoints opened on a mobile browser | FR-API-31a | Pending |
-| AT-SYS-01 | L4242 | Offline queueing sought for any staff action | FR-SYS-9 | Pending |
+| AT-SYS-01 | L4242 | Offline queueing sought for any staff action | FR-SYS-9 | Tested |
 
 ### §17.16 Scale, platform neutrality and approval gates
 

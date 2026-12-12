@@ -31,7 +31,7 @@ from apps.events.models import RegisterableEvent
 from apps.events.scope import lock_actor
 from apps.festival.models import FestivalDay
 
-from . import errors, locks, refs, scope
+from . import clock, errors, locks, refs, scope
 from .models import (
     Attempt,
     AttemptLimitRule,
@@ -121,7 +121,9 @@ def _begin(actor: Account, *, also=()) -> Account:
 # --- settings ---------------------------------------------------------------------------------------------
 
 
-def update_settings(*, actor: Account, changes: dict, version: int, correlation_id: uuid.UUID, source_address=None):
+def update_settings(
+    *, actor: Account, changes: dict, version: int, correlation_id: uuid.UUID, source_address=None
+):
     if not changes:
         raise errors.invalid("body", "The request changes nothing.")
     with transaction.atomic():
@@ -208,7 +210,9 @@ def update_activity(*, actor, activity_id, changes, version, correlation_id, sou
         if pre is None:
             raise errors.not_found("There is no such activity.")
         event_id = changes.get("event_id", pre)
-        event = _event_for_binding(event_id) if "event_id" in changes else RegisterableEvent.objects.get(pk=pre)
+        event = (
+            _event_for_binding(event_id) if "event_id" in changes else RegisterableEvent.objects.get(pk=pre)
+        )
         locks.lock_counter(locks.UPDATE)
         event_locks.lock_rows(QuestActivity, [activity_id], locks.NO_KEY_UPDATE)
         activity = QuestActivity.objects.get(pk=activity_id)
@@ -393,7 +397,9 @@ def update_terminal(*, actor, terminal_id, changes: dict, version, correlation_i
                 raise errors.conflict("code", "A terminal with this code exists.") from exc
             raise
         config_version = _bump(
-            me, "TERMINAL", {"terminal": {"id": terminal.pk, "code": terminal.code, "status": terminal.status}}
+            me,
+            "TERMINAL",
+            {"terminal": {"id": terminal.pk, "code": terminal.code, "status": terminal.status}},
         )
         _record(
             AuditAction.SIDEQUEST_TERMINAL_SAVED,
@@ -454,7 +460,8 @@ def set_window(*, actor, day_number, opens: time, closes: time, version, correla
 
 
 def _apply_rule(rule: AttemptLimitRule, me: Account, now) -> int:
-    """Supersede the rule the new one replaces, approve it, and bump the version. Counter held `FOR UPDATE`."""
+    """Supersede the rule the new one replaces, approve it, and bump the version. Counter held `FOR
+    UPDATE`."""
     clash = (
         AttemptLimitRule.objects.select_for_update()
         .filter(
@@ -557,7 +564,8 @@ def propose_limit(
 
 
 def decide_limit(*, actor, rule_id, approve: bool, reason, correlation_id, source_address=None):
-    """Approve or reject a proposed rule. `APPROVE_SIDEQUEST_LIMITS` admits Admin only; the service re-checks."""
+    """Approve or reject a proposed rule. `APPROVE_SIDEQUEST_LIMITS` admits Admin only; the service
+    re-checks."""
     with transaction.atomic():
         me = lock_actor(actor.pk, roles={Role.ADMIN})
         if approve:
@@ -803,7 +811,7 @@ def close_session(*, actor, ref, correlation_id, source_address=None):
             raise errors.conflict(
                 "session", "Attempts are still in progress in this session.", reason="ATTEMPTS_IN_PROGRESS"
             )
-        session.closed_by, session.closed_at = me, timezone.now()
+        session.closed_by, session.closed_at = me, clock.instant()
         session.save(update_fields=["closed_by", "closed_at"])
         event_ref = session.activity.event.ref
         _record(

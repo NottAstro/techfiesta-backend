@@ -582,9 +582,9 @@ _SEC5_HOLD = (
 HELD_PARTIAL: dict[str, str] = {
     "NFR-SEC-5": _SEC5_HOLD,
     "FR-RBAC-3d": (
-        "Task 11 review, updated after slice 4.3: grants now carry an event scope (4.3), but the lab-session "
-        "scope arrives in 4.8, and no production route yet confers a denied matrix cell through a named "
-        "permission."
+        "Task 11 review, updated after slice 4.8a: grants carry an event scope (4.3) and a lab-session scope "
+        "(4.8a, SQB-15), and no production route yet confers a denied matrix cell through a named "
+        "permission (the named permissions gate result upload and review, which 4.8b and 4.8c build)."
     ),
     # FR-TEAM-50's hold ended 2026-12-09: the owner decided OD-38 P-2/P-3 and the FR-TEAM-11 freeze (SD-101).
     "NFR-SEC-8": (

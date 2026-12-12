@@ -143,7 +143,12 @@ def scope_payload(grant: PermissionGrant) -> dict | None:
     """The `scope` of a grant as the API shows it (plan 6.4): null, or the event it is limited to."""
     if grant.scope_lab_session_id is not None:
         session = grant.scope_lab_session
-        return {"type": "LAB_SESSION", "session_id": session.pk, "session_ref": session.ref, "label": session.label}
+        return {
+            "type": "LAB_SESSION",
+            "session_id": session.pk,
+            "session_ref": session.ref,
+            "label": session.label,
+        }
     if grant.scope_event_id is None:
         return None
     event = grant.scope_event

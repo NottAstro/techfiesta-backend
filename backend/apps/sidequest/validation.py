@@ -96,7 +96,9 @@ def choice(path: str, raw: Any, allowed: tuple[str, ...]) -> str:
 
 def code(path: str, raw: Any) -> str:
     if not isinstance(raw, str) or not CODE_PATTERN.fullmatch(raw):
-        raise invalid(path, "Must be a code of capital letters, digits and underscores, starting with a letter.")
+        raise invalid(
+            path, "Must be a code of capital letters, digits and underscores, starting with a letter."
+        )
     return raw
 
 

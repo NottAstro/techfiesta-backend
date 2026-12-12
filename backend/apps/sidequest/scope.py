@@ -58,6 +58,13 @@ def grant_context(
     )
 
 
+def session_claim(session_id: int) -> LabSessionContext:
+    """A CLAIM of a session id for `lookup.find(context=...)`: it carries no authority. The desk reads the
+    session
+    row under lock and rebuilds the real context from it (E-29); nothing is judged from this one."""
+    return LabSessionContext(session_id=session_id, event_id=0, event_archived=False, session_open=False)
+
+
 def require_operator(
     actor: Account,
     session: LabSession,
@@ -70,9 +77,7 @@ def require_operator(
     context = grant_context(session, event=event, window_minutes=window_minutes, now=now)
     if actor.role in DIRECT_ROLES:
         return context
-    if actor.role in OPERATOR_ROLES and selectors.has_permission(
-        actor, "PROCTOR", context=context, now=now
-    ):
+    if actor.role in OPERATOR_ROLES and selectors.has_permission(actor, "PROCTOR", context=context, now=now):
         return context
     raise forbidden(NOT_OPERATOR)
 

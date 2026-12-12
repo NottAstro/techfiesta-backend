@@ -31,7 +31,22 @@ METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 SHARED_BY_EVERY_SIGNED_IN_ROLE = frozenset(
     {"auth-profile", "auth-logout", "auth-password-change", "audit-mine"}
 )
-VOLUNTEER_REACHABLE = PUBLIC_VIEWS | SHARED_BY_EVERY_SIGNED_IN_ROLE
+# Deliberate change (4.8a plan A.3, SQB-1): OPERATE_LAB admits a Volunteer at the role gate. Each of these
+# answers
+# 403 until the Volunteer holds a live PROCTOR that counts for the session (proved in tests/sidequest);
+# opening
+# and closing a session and the retrospective entry are not here: they stay 403 for every Volunteer.
+LAB_DESK_ROUTES = frozenset(
+    {
+        "staff-sidequest-sessions",
+        "staff-sidequest-board",
+        "staff-sidequest-lookup",
+        "staff-sidequest-checkin",
+        "staff-sidequest-attempts",
+        "staff-sidequest-attempt-finish",
+    }
+)
+VOLUNTEER_REACHABLE = PUBLIC_VIEWS | SHARED_BY_EVERY_SIGNED_IN_ROLE | LAB_DESK_ROUTES
 COIN_AND_CONFIGURATION_NAMES = frozenset(
     {
         "admin-config",

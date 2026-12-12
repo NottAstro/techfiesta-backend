@@ -1,14 +1,15 @@
 """Who may take part, and the FR-SQ-14 card (plan A.3, A.9 SQ-8).
 
-Eligibility (FR-SQ-2, 16): a `CONFIRMED` (or `CHECKED_IN`) registration for the activity's SideQuest event, and
-an `ACTIVE` account with no security restriction. The registration is judged FIRST, so an identifier that names
+Eligibility (FR-SQ-2, 16): a `CONFIRMED` (or `CHECKED_IN`) registration for the activity's SideQuest
+event, and
+an `ACTIVE` account with no security restriction. The registration is judged FIRST, so an identifier that
+names
 no registration, a staff account or an unregistered or suspended participant all answer the same
 `NOT_REGISTERED` with no name or identifier: the lab desk cannot be used to turn SAP IDs into names (SQ-8).
 """
 
 from __future__ import annotations
 
-from dataclasses import replace
 from datetime import datetime
 
 from apps.accounts.models import Account, AccountState, Role, SecurityState
@@ -35,13 +36,17 @@ class Refuse(Exception):
 def participant_id_by_key(key_type: str, value: str) -> int | None:
     """A plain read, before any lock: the participant account's id (immutable) for one identifier."""
     return (
-        Account.objects.filter(**{key_type: value}, role=Role.PARTICIPANT).values_list("pk", flat=True).first()
+        Account.objects.filter(**{key_type: value}, role=Role.PARTICIPANT)
+        .values_list("pk", flat=True)
+        .first()
     )
 
 
 def registration_for(event_id: int, participant_id: int) -> Registration | None:
     return (
-        Registration.objects.filter(event_id=event_id, participant_id=participant_id, state__in=CONFIRMED_STATES)
+        Registration.objects.filter(
+            event_id=event_id, participant_id=participant_id, state__in=CONFIRMED_STATES
+        )
         .order_by("-id")
         .first()
     )
@@ -60,7 +65,7 @@ def evaluate_tiers(
 ) -> list[tuple[DifficultyTier, limits.Evaluation]]:
     """Informational limit state per tier (no lock; the start re-checks under the participant lock)."""
     base = limits.build_context(participant_id=participant_id, activity=activity, tier=None, day=day)
-    return [(tier, limits.evaluate(replace(base, tier=tier))) for tier in tiers]
+    return [(tier, limits.evaluate(base.for_tier(tier))) for tier in tiers]
 
 
 def card(
@@ -111,7 +116,9 @@ def card(
             for t in tiers
         ]
     states = Attempt.objects.filter(participant_id=participant.pk, activity_id=activity.pk)
-    handle = ExternalHandle.objects.filter(participant_id=participant.pk).values_list("handle", flat=True).first()
+    handle = (
+        ExternalHandle.objects.filter(participant_id=participant.pk).values_list("handle", flat=True).first()
+    )
     return {
         "name": participant.full_name,
         "unique_user_id": participant.unique_user_id,

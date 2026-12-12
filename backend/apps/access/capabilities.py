@@ -73,7 +73,7 @@ class Capability(StrEnum):
     # preference. No named permission confers either (FR-RBAC-3a).
     MANAGE_ANNOUNCEMENTS = "MANAGE_ANNOUNCEMENTS"
     MANAGE_OWN_NOTIFICATIONS = "MANAGE_OWN_NOTIFICATIONS"
-    # Slice 4.8a (plan A.3; SRS ง2.4 "Configure SideQuest activities", "Configure attempt limits", "Start an
+    # Slice 4.8a (plan A.3; SRS ยง2.4 "Configure SideQuest activities", "Configure attempt limits", "Start an
     # attempt"; FR-RBAC-3b; ED-C16, ED-C17). A capability only admits a role: the service then decides the
     # named permission, the scope and the state under lock. An Event Coordinator configures only while holding
     # `SIDEQUEST_MANAGE`, and operates the lab only while holding `PROCTOR` (SQB-1). A Coin Manager has none

@@ -1,7 +1,9 @@
-"""The SideQuest side of the merged lock order (plan A.3 SQ-L, A.9 SQ-12, IC-4; `events.locks` is the 4.3 side).
+"""The SideQuest side of the merged lock order (plan A.3 SQ-L, A.9 SQ-12, IC-4; `events.locks` is the 4.3
+side).
 
     G0 the shared day lock (IC-4: the last advisory family) | G1 accounts, actor and participant together,
-    ascending (`events.scope.lock_actor(..., also=[...])`) | G8g the SideQuest event's gate | G12 in this order:
+    ascending (`events.scope.lock_actor(..., also=[...])`) | G8g the SideQuest event's gate | G12 in this
+    order:
     the `ConfigCounter` row, the session row, the registration row, the participant's `ParticipantLimitLock`
     row, the terminal row.
 

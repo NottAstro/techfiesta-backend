@@ -166,7 +166,8 @@ class AuditAction(StrEnum):
     ANNOUNCEMENT_EMAIL_CANCELLED = "content.announcement_email_cancelled"
     NOTIFICATION_PREFERENCE_CHANGED = "notifications.preference_changed"  # a participant's own (AN-15)
 
-    # SideQuest lab operations (FR-AUD-1 "SideQuest"; 4.8a plan A.4, SD-88, FR-RBAC-10). Metadata is refs, ids,
+    # SideQuest lab operations (FR-AUD-1 "SideQuest"; 4.8a plan A.4, SD-88, FR-RBAC-10). Metadata is refs,
+    # ids,
     # enums and counts only: never a name, a SAP ID, a Unique User ID or a handle. `lookup` and
     # `checkin_refused` carry the refusal code and the key TYPE, never its value.
     SIDEQUEST_SETTINGS_CHANGED = "sidequest.settings_changed"
@@ -233,7 +234,8 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.PAYMENT_RECONCILIATION_APPLIED,
         AuditAction.PREDICTIONS_MARKET_VOIDED,  # 4.10 FR-PRD-7: the reason a market was voided
         AuditAction.ANNOUNCEMENT_UNPUBLISHED,  # 4.7b1 FR-CNT-10: the reason an announcement was withdrawn
-        # 4.8a (plan A.4): a limit decision, an override and its decision, and a retrospective entry state why.
+        # 4.8a (plan A.4): a limit decision, an override and its decision, and a retrospective entry state
+        # why.
         AuditAction.SIDEQUEST_LIMIT_DECIDED,
         AuditAction.SIDEQUEST_OVERRIDE_REQUESTED,
         AuditAction.SIDEQUEST_OVERRIDE_DECIDED,

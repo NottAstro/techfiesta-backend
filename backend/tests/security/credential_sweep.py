@@ -419,6 +419,25 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "audience": FIXED,
         "state": FIXED,
     },
+    # 4.8a (deliberate addition, plan A.12, TD-38 pattern): the SideQuest tables. References, states and
+    # codes are format-checked or fixed vocabulary; titles, labels, reasons and the external platform handle
+    # are staff-typed free text (a handle is a platform username, never a credential); the snapshot is JSON
+    # of changed settings.
+    "sidequest.ConfigVersion": {"area": FIXED, "snapshot": FREE},
+    "sidequest.QuestActivity": {"quest_type": FIXED, "title": FREE},
+    "sidequest.DifficultyTier": {"code": FIXED, "label": FREE},
+    "sidequest.Terminal": {"code": FREE, "label": FREE, "status": FIXED},
+    "sidequest.LabSession": {"ref": FIXED, "label": FREE},
+    "sidequest.AttemptLimitRule": {
+        "dimension": FIXED,
+        "state": FIXED,
+        "proposal_reason": FREE,
+        "decision_reason": FREE,
+    },
+    "sidequest.AttemptOverride": {"state": FIXED, "reason": FREE, "decision_reason": FREE},
+    "sidequest.ExternalHandle": {"handle": FREE},
+    "sidequest.LabCheckIn": {"ref": FIXED},
+    "sidequest.Attempt": {"ref": FIXED, "state": FIXED, "external_handle": FREE, "retro_reason": FREE},
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".
 # 4.4a (plan §12.2): so does "ledger".
@@ -434,6 +453,7 @@ PROJECT_APP_LABELS = (
     "ledger",
     "registrations",
     "redemption",  # 4.12a (plan section 13.2)
+    "sidequest",  # 4.8a (plan A.12)
     "payments",
     "idempotency",
     "predictions",

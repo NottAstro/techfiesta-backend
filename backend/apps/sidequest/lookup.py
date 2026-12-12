@@ -17,7 +17,8 @@ from dataclasses import dataclass
 
 from django.db import transaction
 
-from apps.access.selectors import EventContext, LabSessionContext
+from apps.access import selectors as access_selectors
+from apps.access.selectors import LabSessionContext
 from apps.accounts.models import Account
 from apps.accounts.passwords import participant_of
 from apps.audit import service as audit
@@ -40,7 +41,11 @@ class LookupResult:
 
 
 def resolve_key(sap_id=None, unique_user_id=None, qr=None) -> tuple[str, str]:
-    given = [(name, value) for name, value in (("sap_id", sap_id), ("unique_user_id", unique_user_id), ("qr", qr)) if value is not None]
+    given = [
+        (name, value)
+        for name, value in (("sap_id", sap_id), ("unique_user_id", unique_user_id), ("qr", qr))
+        if value is not None
+    ]
     if len(given) != 1:
         raise errors.invalid("sap_id", "Send exactly one of sap_id or unique_user_id.")
     name, value = given[0]
@@ -65,7 +70,7 @@ def inspect(d: desk.Desk, participant_id: int | None):
 def find(
     operator_id: int,
     *,
-    context: LabSessionContext | EventContext,
+    context: LabSessionContext | access_selectors.EventContext,
     sap_id: str | None = None,
     unique_user_id: str | None = None,
     qr: str | None = None,
@@ -76,42 +81,32 @@ def find(
     enforce_lookup(operator_id)  # SD-40: 429 past the limit, 503 when the store is unavailable
     participant_id = eligibility.participant_id_by_key(key_type, value)
     correlation_id = correlation_id or audit.new_correlation_id()
-    result: LookupResult
     with transaction.atomic():
-        refusal: Refuse | None = None
-        d = desk.begin(operator_id, context, also=[participant_id] if participant_id else None, require_open_session=True) if False else None
+        d = desk.begin(operator_id, context, also=[participant_id] if participant_id else None)
         try:
-            d = desk.begin(operator_id, context, also=[participant_id] if participant_id else None)
+            d.require_open()
             participant, registration, card = inspect(d, participant_id)
             result = LookupResult(True, None, None, card, participant.pk, registration.pk)
         except Refuse as refused:
-            refusal = refused
             result = LookupResult(False, refused.code, refused.error, None, None, None)
-        if d is None:
-            # The session was refused before the desk existed (closed): rebuild just enough to audit.
-            d = None
-        _audit(operator_id, context, key_type, result, participant_id, correlation_id, source_address, d)
-    del refusal
+        _audit(d, key_type, result, participant_id, correlation_id, source_address)
     return result
 
 
-def _audit(operator_id, context, key_type, result, participant_id, correlation_id, source_address, d) -> None:
-    from apps.accounts.models import Account as A
-
-    me = A.objects.get(pk=operator_id)
-    participant = A.objects.filter(pk=participant_id).first() if participant_id else None
+def _audit(d, key_type, result, participant_id, correlation_id, source_address) -> None:
+    participant = Account.objects.filter(pk=participant_id).first() if participant_id else None
     audit.record(
         AuditAction.SIDEQUEST_LOOKUP,
-        actor=me,
+        actor=d.me,
         correlation_id=correlation_id,
         source_address=source_address,
         participant=participant_of(participant) if participant else None,
-        event_ref=d.event.ref if d else "",
-        actor_permission=d.permission if d else "",
-        target=("lab_session", d.session_ref) if d and d.session_ref else None,
+        event_ref=d.event.ref,
+        actor_permission=d.permission,
+        target=("lab_session", d.session_ref) if d.session_ref else None,
         metadata={
-            "session_ref": d.session_ref if d else "",
-            "event_ref": d.event.ref if d else "",
+            "session_ref": d.session_ref,
+            "event_ref": d.event.ref,
             "key_type": key_type,
             "outcome": "FOUND" if result.ok else "REFUSED",
             "refusal": result.refusal,

@@ -39,9 +39,13 @@ class ScopeSerializer(serializers.Serializer):
     def validate(self, attrs):
         if attrs["type"] == "EVENT":
             if "event_id" not in attrs or "session_ref" in attrs:
-                raise serializers.ValidationError({"event_id": ["Name the event (event_id) and nothing else."]})
+                raise serializers.ValidationError(
+                    {"event_id": ["Name the event (event_id) and nothing else."]}
+                )
         elif "session_ref" not in attrs or "event_id" in attrs:
-            raise serializers.ValidationError({"session_ref": ["Name the lab session (session_ref) and nothing else."]})
+            raise serializers.ValidationError(
+                {"session_ref": ["Name the lab session (session_ref) and nothing else."]}
+            )
         return attrs
 
     def to_internal_value(self, data):

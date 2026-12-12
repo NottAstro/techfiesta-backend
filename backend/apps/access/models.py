@@ -2,7 +2,8 @@
 
 The catalogue (FR-RBAC-3a) has four permissions. `EVENT_MANAGE` is implicit in the Event Coordinator role and
 is never granted, so the table stores only the three grantable ones (SD-15). Scope columns (event, lab
-session) arrive with those entities: `scope_event` in Phase 4.3 (access.0002), the lab session in 4.8a (access.0003, SQB-15). The scope is read only through the two selectors of `selectors.py`
+session) arrive with those entities: `scope_event` in Phase 4.3 (access.0002), the lab session in 4.8a
+(access.0003, SQB-15). The scope is read only through the two selectors of `selectors.py`
 (E-29).
 """
 
@@ -80,7 +81,8 @@ class PermissionGrant(models.Model):
             ),
         ]
         # The exclusion constraint `access_grant_one_live_per_scope` (E-30) is created by `RunSQL` in
-        # access.0002 and rebuilt with the lab-session column in access.0003: Django cannot declare its time-range expression, so it is not in this list.
+        # access.0002 and rebuilt with the lab-session column in access.0003: Django cannot declare its
+        # time-range expression, so it is not in this list.
         constraints = [
             models.CheckConstraint(
                 condition=Q(permission__in=GrantablePermission.values),

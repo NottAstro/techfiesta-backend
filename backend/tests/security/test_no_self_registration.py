@@ -771,6 +771,27 @@ KNOWN_CREATION_CALLS = {
     "notifications/preferences.py": {"NotificationPreference.objects.create"},
     # The Admin list views call that one service to create a content row (4.2a CS-17); no Account is made.
     "content/views.py": {"services.create"},
+    # Slice 4.8a (deliberate addition, plan A.12, TD-38 pattern): `configuration.py` is the one writer of the
+    # SideQuest catalogue (activities, tiers, terminals, windows, rules, overrides, handles, sessions and the
+    # configuration snapshots), `lab.py` the one writer of check-ins and attempts (and of a handle typed
+    # at the
+    # desk). No Account is made.
+    "sidequest/configuration.py": {
+        "AttemptLimitRule.objects.create",
+        "AttemptOverride.objects.create",
+        "ConfigVersion.objects.create",
+        "DifficultyTier.objects.create",
+        "ExternalHandle.objects.create",
+        "LabDayWindow.objects.create",
+        "LabSession.objects.create",
+        "QuestActivity.objects.create",
+        "Terminal.objects.create",
+    },
+    "sidequest/lab.py": {
+        "Attempt.objects.create",
+        "ExternalHandle.objects.create",
+        "LabCheckIn.objects.create",
+    },
 }
 
 

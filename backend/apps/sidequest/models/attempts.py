@@ -39,10 +39,16 @@ class Attempt(models.Model):
     event = models.ForeignKey(
         "events.RegisterableEvent", on_delete=models.PROTECT, related_name="+", db_index=False
     )
-    session = models.ForeignKey(LabSession, null=True, on_delete=models.PROTECT, related_name="+", db_index=False)
-    checkin = models.ForeignKey(LabCheckIn, null=True, on_delete=models.PROTECT, related_name="+", db_index=False)
+    session = models.ForeignKey(
+        LabSession, null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    checkin = models.ForeignKey(
+        LabCheckIn, null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
     tier = models.ForeignKey(DifficultyTier, on_delete=models.PROTECT, related_name="+", db_index=False)
-    terminal_assigned = models.ForeignKey(Terminal, on_delete=models.PROTECT, related_name="+", db_index=False)
+    terminal_assigned = models.ForeignKey(
+        Terminal, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
     external_handle = models.CharField(max_length=64, blank=True, default="")  # copied at start (FR-SQ-35a)
     operator = models.ForeignKey(ACCOUNT, on_delete=models.PROTECT, related_name="+")
     attempt_number_for_day = models.IntegerField()
@@ -66,17 +72,25 @@ class Attempt(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["ref"], name="sidequest_attempt_ref_key"),
             models.UniqueConstraint(
-                fields=["terminal_assigned"], condition=Q(state="STARTED"), name="sidequest_attempt_terminal_live"
+                fields=["terminal_assigned"],
+                condition=Q(state="STARTED"),
+                name="sidequest_attempt_terminal_live",
             ),  # FR-SQ-22
             models.UniqueConstraint(
-                fields=["participant"], condition=Q(state="STARTED"), name="sidequest_attempt_participant_live"
+                fields=["participant"],
+                condition=Q(state="STARTED"),
+                name="sidequest_attempt_participant_live",
             ),  # SQ-5
             models.UniqueConstraint(
                 fields=["participant", "activity", "festival_day", "attempt_number_for_day"],
                 name="sidequest_attempt_number_key",
             ),
-            models.CheckConstraint(condition=Q(state__in=AttemptState.values), name="sidequest_attempt_state"),
-            models.CheckConstraint(condition=Q(attempt_number_for_day__gte=1), name="sidequest_attempt_number"),
+            models.CheckConstraint(
+                condition=Q(state__in=AttemptState.values), name="sidequest_attempt_state"
+            ),
+            models.CheckConstraint(
+                condition=Q(attempt_number_for_day__gte=1), name="sidequest_attempt_number"
+            ),
             models.CheckConstraint(condition=Q(festival_day__gte=1), name="sidequest_attempt_day"),
             # A lab attempt has a session and a check-in; only a retrospective one may lack both.
             models.CheckConstraint(
@@ -97,7 +111,9 @@ class Attempt(models.Model):
             ),
         ]
         indexes = [
-            models.Index(fields=["participant", "activity", "festival_day"], name="sidequest_attempt_pad_idx"),
+            models.Index(
+                fields=["participant", "activity", "festival_day"], name="sidequest_attempt_pad_idx"
+            ),
             models.Index(fields=["session", "state"], name="sidequest_attempt_session_idx"),
             models.Index(fields=["festival_day", "state"], name="sidequest_attempt_day_idx"),
             models.Index(fields=["terminal_assigned"], name="sidequest_attempt_terminal_idx"),

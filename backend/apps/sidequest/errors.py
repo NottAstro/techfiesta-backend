@@ -1,4 +1,5 @@
-"""SideQuest refusals as `ApiError`s. The error catalogue is pinned to SRS section 15.5 (CONVENTIONS 3.2), so a
+"""SideQuest refusals as `ApiError`s. The error catalogue is pinned to SRS section 15.5 (CONVENTIONS 3.2),
+so a
 refusal with no catalogue code uses the nearest one and names the plan's own code in `reason` (a top-level
 key of the body, `ApiError.extra`), for example `{"code": "VALIDATION_FAILED", "reason": "TERMINAL_IN_USE"}`.
 A refusal never carries a name, a SAP ID, a Unique User ID or a handle (SQ-8, SD-88)."""
@@ -37,7 +38,9 @@ def conflict(field: str, message: str, *, reason: str = "") -> ApiError:
     return ApiError(ErrorCode.VALIDATION_FAILED, message, status=409, errors={field: message}, extra=extra)
 
 
-def coded(code: ErrorCode, message: str, *, reason: str = "", status: int = 409, details: dict | None = None) -> ApiError:
+def coded(
+    code: ErrorCode, message: str, *, reason: str = "", status: int = 409, details: dict | None = None
+) -> ApiError:
     """A catalogue code with the plan's own name in `reason` and, for a limit, `details.limit` (FR-SQ-15)."""
     extra: dict = {}
     if reason:
@@ -49,7 +52,11 @@ def coded(code: ErrorCode, message: str, *, reason: str = "", status: int = 409,
 
 # The refusals of the lab desk. Each maps the plan's name (A.3 "Error codes") to a catalogue code.
 def outside_window() -> ApiError:
-    return coded(ErrorCode.OUTSIDE_OPERATING_WINDOW, "The lab is not open at this time.", reason="OUTSIDE_OPERATING_WINDOW")
+    return coded(
+        ErrorCode.OUTSIDE_OPERATING_WINDOW,
+        "The lab is not open at this time.",
+        reason="OUTSIDE_OPERATING_WINDOW",
+    )
 
 
 def not_registered() -> ApiError:
@@ -61,7 +68,11 @@ def not_registered() -> ApiError:
 
 
 def not_active() -> ApiError:
-    return coded(ErrorCode.ACCOUNT_NOT_ACTIVE, "This participant's account cannot take part now.", reason="ACCOUNT_NOT_ACTIVE")
+    return coded(
+        ErrorCode.ACCOUNT_NOT_ACTIVE,
+        "This participant's account cannot take part now.",
+        reason="ACCOUNT_NOT_ACTIVE",
+    )
 
 
 def limit_reached(label: str) -> ApiError:
@@ -74,7 +85,9 @@ def limit_reached(label: str) -> ApiError:
 
 
 def terminal_in_use() -> ApiError:
-    return conflict("terminal", "That terminal already hosts an attempt in progress.", reason="TERMINAL_IN_USE")
+    return conflict(
+        "terminal", "That terminal already hosts an attempt in progress.", reason="TERMINAL_IN_USE"
+    )
 
 
 def terminal_out_of_service() -> ApiError:
@@ -92,7 +105,9 @@ def attempt_in_progress() -> ApiError:
 
 
 def event_settled() -> ApiError:
-    return conflict("event", "The SideQuest event is settled; no attempt can be created.", reason="EVENT_SETTLED")
+    return conflict(
+        "event", "The SideQuest event is settled; no attempt can be created.", reason="EVENT_SETTLED"
+    )
 
 
 def day_settled() -> ApiError:

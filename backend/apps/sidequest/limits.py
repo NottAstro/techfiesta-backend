@@ -1,4 +1,5 @@
-"""The limit-dimension registry (IC-5) and the evaluation of an attempt limit (FR-SQ-7 to 11; SQ-6, SQ-7, SQB-4).
+"""The limit-dimension registry (IC-5) and the evaluation of an attempt limit (FR-SQ-7 to 11; SQ-6, SQ-7,
+SQB-4).
 
 `register_dimension(name, fn, *, per_day)` adds a dimension. `fn(ctx) -> LimitResult(limit | None, used,
 label)`. Every dimension runs inside the participant limit lock, over rows read under it, and the minimum
@@ -14,6 +15,7 @@ separately" (FR-SQ-8). A rule with no activity applies to every activity.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -56,6 +58,12 @@ class LimitContext:
     attempts: list[tuple[int, int]] = field(default_factory=list)  # (tier_id, festival_day) of every attempt
     extra: int = 0  # approved override attempts for (participant, activity, day)
 
+    def for_tier(self, tier: DifficultyTier | None) -> LimitContext:
+        """The same rows read for another tier (the card shows every tier)."""
+        other = copy.copy(self)
+        other.tier = tier
+        return other
+
     def used_on_day(self) -> int:
         return sum(1 for _, day in self.attempts if day == self.day)
 
@@ -65,7 +73,8 @@ class LimitContext:
         return sum(1 for tier_id, day in self.attempts if day == self.day and tier_id == self.tier.pk)
 
     def rule_for(self, dimension: str, *, tier: bool = False) -> AttemptLimitRule | None:
-        """The applicable APPROVED rule: the activity-specific and the day-specific one beat the general one."""
+        """The applicable APPROVED rule: the activity-specific and the day-specific one beat the general
+        one."""
         best: tuple[int, AttemptLimitRule] | None = None
         for rule in self.rules:
             if rule.dimension != dimension:

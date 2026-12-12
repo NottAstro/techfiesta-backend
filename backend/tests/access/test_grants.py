@@ -137,9 +137,10 @@ def test_a_malformed_scope_or_any_unknown_field_is_refused_and_nothing_is_writte
     holder = staff(Role.VOLUNTEER)
     # Plan 4.3 section 12.1: `scope` is now accepted; this body is refused for its own shape.
     body = refused(do_grant(api, holder, scope={"event": 1}), 400, "VALIDATION_FAILED")
+    # Deliberate change (4.8a): `event_id` is required only for an EVENT scope (a LAB_SESSION names
+    # `session_ref`).
     assert body["errors"] == {
         "scope.type": "This field is required.",
-        "scope.event_id": "This field is required.",
         "scope.event": "This field is not accepted.",
     }
     body = refused(do_grant(api, holder, granted_by=1, role="ADMIN"), 400, "VALIDATION_FAILED")
