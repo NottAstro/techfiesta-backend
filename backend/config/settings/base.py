@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "apps.idempotency",  # 4.5 PY-13 (TB-17): the general Idempotency-Key record
     "apps.payments",  # 4.5: the payments core
     "apps.topups",  # 4.11a: coin top-ups (a payable on the 4.5 seam)
+    "apps.reconciliation",  # 4.14b1: reconciliation, close-out and exports
 ]
 # django.contrib.admin is deliberately not installed (Phase 1 assumption A5): §16.2 Account defines no
 # is_staff / is_superuser fields, and the Admin Portal is the only administrative UI (FR-SYS-2).
@@ -236,7 +237,12 @@ CELERY_BEAT_SCHEDULE = {
     # 4.7b1 AN-8, AN-9 (FR-CNT-8, FR-CNT-11): start the email dispatch of each live, email-marked announcement
     # and queue its recipients in batches; never waits (SKIP LOCKED)
     "announcements-fan-out": {"task": "content.announcements_fan_out", "schedule": 60.0},
+    # 4.14b1 RC-2: fail a gateway reconciliation run that stopped (RUNNING or QUEUED for 15 minutes)
+    "reconciliation-fail-stale-runs": {"task": "reconciliation.fail_stale_runs", "schedule": 300.0},
 }
+
+# 4.14b1 B.4 RC-6: the most rows any reconciliation export may hold; one more is refused (400 TOO_MANY_ROWS).
+RECONCILIATION_EXPORT_MAX_ROWS = 100_000  # a code setting, not an environment value (B.4)
 
 # --- Payments (4.5; FR-PAY-4 to FR-PAY-6; OD-01: the fake gateway only, no live key anywhere) ---------------
 # `fake` is the only adapter built, and it may be selected only when DEBUG is true or the test settings

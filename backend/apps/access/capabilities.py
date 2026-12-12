@@ -73,6 +73,11 @@ class Capability(StrEnum):
     # preference. No named permission confers either (FR-RBAC-3a).
     MANAGE_ANNOUNCEMENTS = "MANAGE_ANNOUNCEMENTS"
     MANAGE_OWN_NOTIFICATIONS = "MANAGE_OWN_NOTIFICATIONS"
+    # Slice 4.14b1 (plan 4.14b RC-5; ED-35, ED-C16): reconciliation and the close-out are Admin only. Exports
+    # move personal data out of the system (FR-ANL-22), so they have a capability of their own and the walk
+    # and the security review can see the boundary. No named permission confers either (FR-RBAC-3a).
+    MANAGE_RECONCILIATION = "MANAGE_RECONCILIATION"
+    EXPORT_FESTIVAL_DATA = "EXPORT_FESTIVAL_DATA"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -115,6 +120,9 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     # Slice 4.7b1 (AN-17).
     Capability.MANAGE_ANNOUNCEMENTS: _ADMIN,
     Capability.MANAGE_OWN_NOTIFICATIONS: frozenset({Role.PARTICIPANT}),
+    # Slice 4.14b1 (RC-5).
+    Capability.MANAGE_RECONCILIATION: _ADMIN,
+    Capability.EXPORT_FESTIVAL_DATA: _ADMIN,
 }
 
 

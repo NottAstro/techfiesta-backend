@@ -166,6 +166,16 @@ class AuditAction(StrEnum):
     ANNOUNCEMENT_EMAIL_CANCELLED = "content.announcement_email_cancelled"
     NOTIFICATION_PREFERENCE_CHANGED = "notifications.preference_changed"  # a participant's own (AN-15)
 
+    # Reconciliation, close-out and exports (FR-AUD-1 "Payment", FR-ANL-20, FR-ANL-22; 4.14b1 B.5.9). Metadata
+    # is refs, codes and counts only (SD-88): never a name, an email or a value from an exported file. A
+    # run's own audit row is `payments.reconciliation_run` (4.5's code, now with an Admin actor).
+    RECONCILIATION_RUN_REQUESTED = "reconciliation.run_requested"
+    RECONCILIATION_ACKNOWLEDGED = "reconciliation.acknowledged"  # a reason is required
+    RECONCILIATION_CLOSEOUT_PREVIEWED = "reconciliation.closeout_previewed"
+    RECONCILIATION_CLOSED = "reconciliation.closed"  # a reason is required
+    RECONCILIATION_REOPENED = "reconciliation.reopened"  # a reason is required
+    RECONCILIATION_EXPORTED = "reconciliation.exported"
+
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
     CORRECTION = "audit.correction"
@@ -211,5 +221,9 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.PAYMENT_RECONCILIATION_APPLIED,
         AuditAction.PREDICTIONS_MARKET_VOIDED,  # 4.10 FR-PRD-7: the reason a market was voided
         AuditAction.ANNOUNCEMENT_UNPUBLISHED,  # 4.7b1 FR-CNT-10: the reason an announcement was withdrawn
+        # 4.14b1 (B-7, RC-8): a discrepancy explained, a close and a reopen each state a reason.
+        AuditAction.RECONCILIATION_ACKNOWLEDGED,
+        AuditAction.RECONCILIATION_CLOSED,
+        AuditAction.RECONCILIATION_REOPENED,
     }
 )
