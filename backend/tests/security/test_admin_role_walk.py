@@ -73,6 +73,9 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-event-blockers": {"GET": ADMIN_EC},
     "admin-event-staff": {"GET": ADMIN_EC, "POST": ADMIN_EC},
     "admin-event-staff-remove": {"POST": ADMIN_EC},
+    # Slice 4.6d1 (ED-10, ED-35, ED-C16; plan RL-3): cancelling an event is Admin only (MANAGE_EVENTS).
+    "admin-event-cancel": {"POST": ADMIN_ONLY},
+    "admin-event-cancellation": {"GET": ADMIN_ONLY},
     "admin-predictions-markets": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-predictions-market": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-predictions-market-open": {"POST": ADMIN_ONLY},

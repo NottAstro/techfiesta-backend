@@ -561,3 +561,7 @@ button:disabled { background: var(--color-surface-2); border-color: var(--color-
 .stay-detail dt { color: var(--color-muted); }
 .stay-detail dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 40rem) { .stay-detail > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); } }
+
+/* Slice 4.6d1: the destructive action (cancel an event) and the cancellation progress banner. */
+.button-danger { background: var(--color-danger); border-color: var(--color-danger); color: #fff; }
+.notice { border: 1px solid var(--color-danger); border-radius: 6px; padding: 0.75rem 1rem; margin: 1rem 0; }

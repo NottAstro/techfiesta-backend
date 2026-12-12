@@ -5,6 +5,8 @@ import { archiveEvent, EVENT_STATES, getBlockers, getEvent, restoreEvent, transi
 import type { Blocker, EventRecord, EventState } from '../../api/events'
 import { ApiError } from '../../api/errors'
 import { Dialog } from '../../components/Dialog'
+import { CancelEventDialog, CancellationBanner } from './CancelEventDialog'
+import type { CancellationProgress } from '../../api/events'
 import { FormError } from '../../components/FormError'
 import { ReasonField } from '../../components/ReasonField'
 import { RetryAfter } from '../../components/RetryAfter'
@@ -64,11 +66,16 @@ function LifecycleBody({ ctx }: { ctx: EventContext }) {
   const [problems, setProblems] = useState<Array<[string, string]>>([])
   const [notice, setNotice] = useState('')
   const [toast, setToast] = useState('')
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [started, setStarted] = useState<CancellationProgress | null>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
 
-  const moves = event.archived_at === null ? (MOVES[event.state] ?? []) : []
+  const moves = event.archived_at === null && event.cancelled_at === null ? (MOVES[event.state] ?? []) : []
   const canArchive = event.archived_at === null && (event.state === 'DRAFT' || event.state === 'PUBLISHED')
   const canRestore = event.archived_at !== null
+  const cancelled = event.cancelled_at !== null || started !== null
+  // Slice 4.6d1 (ED-10): an event can be cancelled from Published up to Live, never once it is cancelled.
+  const canCancel = !cancelled && event.archived_at === null && ['PUBLISHED', 'REGISTRATION_OPEN', 'REGISTRATION_CLOSED', 'LIVE'].includes(event.state)
 
   useEffect(() => {
     if (problems.length > 0 || notice !== '') noticeRef.current?.focus()
@@ -110,6 +117,7 @@ function LifecycleBody({ ctx }: { ctx: EventContext }) {
           </li>
         ))}
       </ol>
+      {cancelled && <CancellationBanner event={event} initial={started} />}
       {event.archived_at !== null && <p role="note">This event is archived. Restore it to move it or edit it.</p>}
       {(problems.length > 0 || notice !== '') && (
         <div role="alert" className="form-error" ref={noticeRef} tabIndex={-1}>
@@ -150,14 +158,29 @@ function LifecycleBody({ ctx }: { ctx: EventContext }) {
             Archive event
           </button>
         )}
+        {canCancel && (
+          <button type="button" className="button-danger" onClick={() => setCancelOpen(true)}>
+            Cancel event
+          </button>
+        )}
         {canRestore && (
           <button type="button" className="button-secondary" onClick={() => setAction({ kind: 'restore' })}>
             Restore event
           </button>
         )}
       </p>
-      {moves.length === 0 && event.archived_at === null && <p>No further moves are available here. Results, finalisation and settlement arrive with a later release.</p>}
+      {moves.length === 0 && event.archived_at === null && !cancelled && <p>No further moves are available here. Results, finalisation and settlement arrive with a later release.</p>}
       <Toast message={toast} />
+      <CancelEventDialog
+        event={event}
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        onCancelled={(progress) => {
+          setCancelOpen(false)
+          setStarted(progress)
+          void getEvent(event.id).then(setEvent).catch(() => undefined)
+        }}
+      />
       <Dialog open={action !== null} title={action === null ? '' : actionTitle(action, event)} onClose={() => setAction(null)}>
         {action !== null && <ReasonForm key={action.kind === 'move' ? action.move.to : action.kind} action={action} event={event} onCancel={() => setAction(null)} onDone={done} onFailed={failed} />}
       </Dialog>

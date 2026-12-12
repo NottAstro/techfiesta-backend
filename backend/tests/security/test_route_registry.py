@@ -58,6 +58,10 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-event-blockers": frozenset({"GET"}),
     "admin-event-staff": frozenset({"GET", "POST"}),
     "admin-event-staff-remove": frozenset({"POST"}),
+    # Deliberate change (4.6d1 plan RL-3, section 8): +2 admin routes, the event cancellation (with its dry
+    # run) and its progress read; Admin only, non-public.
+    "admin-event-cancel": frozenset({"POST"}),
+    "admin-event-cancellation": frozenset({"GET"}),
     # Deliberate change (4.7a plan §12.1, §6): +6 admin routes (5 template, 1 email log), all non-public.
     "admin-email-templates": frozenset({"GET"}),
     "admin-email-template": frozenset({"GET", "PUT"}),
