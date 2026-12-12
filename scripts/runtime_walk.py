@@ -347,11 +347,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the sixteen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.6b1 two registration emails), password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 16 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the seventeen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 17 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 16 templates, password_changed SECURITY",
+        "200, 17 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -971,33 +971,34 @@ def main() -> int:
     cancel_slug = f"walk-cancel-{run}"
     cancel_event = open_event(cancel_slug, 15000, 10)
     cancel_id = cancel_event.get("id")
-    status, made, _ = coin_user.call_full("POST", "/registrations", {"events": [{"event": cancel_slug}], "expected_total_amount": 15000}, headers={"Idempotency-Key": f"walk-key-{run}-0005"})
-    confirmed_order = made.get("order", {}).get("order_id", "")
-    status, started, _ = coin_user.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": confirmed_order}, headers={"Idempotency-Key": f"walk-pay-{run}-0005"})
-    check("the participant pays for the event that will be cancelled", settle(args.base, (started.get("payment") or {}).get("id", "PY-00000000"), "captured"), 200, started, "settled")
-    confirmed_ref = coin_user.call("GET", f"/orders/{confirmed_order}")[1]["order"]["line_items"][0]["registration_id"]
     participant.bootstrap()
-    expect("a second participant signs in: 200", participant.call("POST", "/auth/login", {"id": email, "password": password}), 200)
-    status, waiting, _ = participant.call_full("POST", "/registrations", {"events": [{"event": cancel_slug}], "expected_total_amount": 15000}, headers={"Idempotency-Key": f"walk-key-{run}-0006"})
+    expect("the second participant signs in: 200", participant.call("POST", "/auth/login", {"id": email, "password": new_password}), 200)
+    status, made, _ = participant.call_full("POST", "/registrations", {"events": [{"event": cancel_slug}], "expected_total_amount": 15000}, headers={"Idempotency-Key": f"walk-key-{run}-0005"})
+    confirmed_order = made.get("order", {}).get("order_id", "")
+    status, started, _ = participant.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": confirmed_order}, headers={"Idempotency-Key": f"walk-pay-{run}-0005"})
+    check("the second participant pays for the event that will be cancelled", settle(args.base, (started.get("payment") or {}).get("id", "PY-00000000"), "captured"), 200, started, "settled")
+    confirmed_ref = participant.call("GET", f"/orders/{confirmed_order}")[1]["order"]["line_items"][0]["registration_id"]
+    status, base_balance = participant.call("GET", "/coins/balance")
+    participant_coins = base_balance.get("confirmed_balance")
+    status, waiting, _ = coin_user.call_full("POST", "/registrations", {"events": [{"event": cancel_slug}], "expected_total_amount": 15000}, headers={"Idempotency-Key": f"walk-key-{run}-0006"})
     waiting_ref = waiting.get("order", {}).get("order_id", "")
-    status, waiting_pay, _ = participant.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": waiting_ref}, headers={"Idempotency-Key": f"walk-pay-{run}-0006"})
-    check("the second participant holds an unpaid order with a payment started", status == 201 and (waiting_pay.get("payment") or {}).get("id", "").startswith("PY-"), status, waiting_pay, "201")
+    check("the first participant holds an unpaid order for it", status == 201 and waiting.get("order", {}).get("state") == "AWAITING_PAYMENT", status, waiting, "201 AWAITING")
     status, preview = admin.call("POST", f"/admin/events/{cancel_id}/cancel", {"dry_run": True})
     counts = preview.get("counts") or {}
     check("the dry run counts one confirmed registration, one open order and 10 coins", status == 200 and counts.get("registrations", {}).get("CONFIRMED") == 1 and counts.get("open_orders") == 1 and counts.get("coins_to_reverse") == 10, status, preview, "counts")
     version = admin.call("GET", f"/admin/events/{cancel_id}")[1]["event"]["version"]
     expect("a wrong slug: 400 on confirm", admin.call("POST", f"/admin/events/{cancel_id}/cancel", {"reason": "Venue lost", "confirm": "wrong-slug", "expected_version": version}), 400, "VALIDATION_FAILED")
     status, marker = admin.call("POST", f"/admin/events/{cancel_id}/cancel", {"reason": "Venue lost", "confirm": cancel_slug, "expected_version": version})
-    check("the cancellation: 202 with its progress", status == 202 and marker["cancellation"]["remaining"]["registrations"] == 1 and marker["cancellation"]["completed_at"] is None, status, marker, "202")
-    ran = run_django("from apps.registrations import event_cancellation; print(event_cancellation.run())")
-    check("the cascade runs: one order closed, one registration cancelled, completed", "'orders_closed': 1" in ran and "'cancelled': 1" in ran and "'completed': 1" in ran, 200, {"run": ran}, "cascade")
+    check("the cancellation: 202 with its progress", status == 202 and marker["cancellation"]["blocked"] == [], status, marker, "202")
+    ran = run_django("from apps.registrations import event_cancellation; print(event_cancellation.run())")  # the worker's kick may have run it already
+    check("the cascade runs without an error", "'errors': 0" in ran, 200, {"run": ran}, "cascade")
     status, progress = admin.call("GET", f"/admin/events/{cancel_id}/cancellation")
-    check("the progress read is complete with nothing blocked", status == 200 and progress["cancellation"]["completed_at"] is not None and progress["cancellation"]["blocked"] == [], status, progress, "complete")
-    status, row = coin_user.call("GET", f"/registrations/{confirmed_ref}")
+    check("the progress read is complete with nothing blocked", status == 200 and progress["cancellation"]["completed_at"] is not None and progress["cancellation"]["blocked"] == [] and progress["cancellation"]["remaining"]["registrations"] == 0, status, progress, "complete")
+    status, row = participant.call("GET", f"/registrations/{confirmed_ref}")
     check("the paid registration is CANCELLED with no QR", status == 200 and row["registration"]["state"] == "CANCELLED" and row["registration"].get("qr") is None, status, row, "CANCELLED")
-    status, balance = coin_user.call("GET", "/coins/balance")
-    check("its 10 coins were taken back", status == 200 and balance.get("confirmed_balance") == coins_before - 40, status, balance, "10 back")
-    status, unpaid = participant.call("GET", f"/orders/{waiting_ref}")
+    status, balance = participant.call("GET", "/coins/balance")
+    check("its 10 coins were taken back", status == 200 and balance.get("confirmed_balance") == participant_coins - 10, status, balance, "10 back")
+    status, unpaid = coin_user.call("GET", f"/orders/{waiting_ref}")
     check("the unpaid order is FAILED and its registration CANCELLED", status == 200 and unpaid["order"]["state"] == "FAILED" and unpaid["order"]["line_items"][0]["registration_state"] == "CANCELLED", status, unpaid, "FAILED")
     status, blocked_checkout, _ = coin_user.call_full("POST", "/registrations", {"events": [{"event": cancel_slug}], "expected_total_amount": 15000}, headers={"Idempotency-Key": f"walk-key-{run}-0007"})
     check("a checkout of the cancelled event: 409 CHECKOUT_BLOCKED, REGISTRATION_CLOSED", status == 409 and blocked_checkout["blocking"][0]["code"] == "REGISTRATION_CLOSED", status, blocked_checkout, "409")
@@ -1256,8 +1257,8 @@ def main() -> int:
     check("POST /api/payments/initiate for the top-up: 201 with a PY- payment and a checkout (TU-9)", status == 201 and payment_ref.startswith("PY-") and paid.get("checkout") is not None, status, paid, "201 PY- + checkout")
     status, still = coin_user.call("GET", f"/topups/{topup_ref}")
     check("until the gateway confirms, the top-up is still AWAITING_PAYMENT and the payment is not confirmed", status == 200 and still.get("topup", {}).get("state") == "AWAITING_PAYMENT" and still.get("topup", {}).get("payment", {}).get("confirmed") is False, status, still, "200 AWAITING_PAYMENT")
-    settle = [sys.executable, "manage.py", "payments_fake_settle", payment_ref, "--outcome", "captured", "--url", f"{args.base}/api/webhooks/payment"]
-    settled = subprocess.run(settle, cwd=backend_dir, capture_output=True, text=True, check=False)  # noqa: S603  (fixed command)
+    settle_cmd = [sys.executable, "manage.py", "payments_fake_settle", payment_ref, "--outcome", "captured", "--url", f"{args.base}/api/webhooks/payment"]
+    settled = subprocess.run(settle_cmd, cwd=backend_dir, capture_output=True, text=True, check=False)  # noqa: S603  (fixed command)
     check("the development gateway posts the SIGNED capture webhook: accepted (FR-PAY-6)", settled.returncode == 0, 200 if settled.returncode == 0 else 500, {}, "exit 0")
     status, done = coin_user.call("GET", f"/topups/{topup_ref}")
     topup = done.get("topup", {})
@@ -1268,7 +1269,7 @@ def main() -> int:
     kinds = [row.get("type") for row in history.get("results", [])]
     check("the history shows the TOPUP_PENDING note and the TOPUP_CREDIT (FR-TOP-8, FR-TOP-24)", status == 200 and "TOPUP_PENDING" in kinds and "TOPUP_CREDIT" in kinds, status, history, "TOPUP_PENDING and TOPUP_CREDIT")
     check("the confirmation email with the terms is sent (FR-TOP-12, FR-TOP-22)", mail.has_text(email, "Coins cannot be converted back into money.", mail_mark), 200, {}, "email logged")
-    subprocess.run(settle, cwd=backend_dir, capture_output=True, text=True, check=False)  # noqa: S603  (the same capture again)
+    subprocess.run(settle_cmd, cwd=backend_dir, capture_output=True, text=True, check=False)  # noqa: S603  (the same capture again)
     status, twice = coin_user.call("GET", "/coins/balance")
     check("a second capture of the same payment credits nothing more (AT-TOP-04)", status == 200 and twice.get("confirmed_balance") == after.get("confirmed_balance"), status, twice, "balance unchanged")
     expect("a top-up over the participant maximum: 409 (AT-TOP-14)", coin_user.call_full("POST", "/topups/initiate", {**ack, "amount_paise": 500000, "expected_coins": 50000}, headers=topup_headers("cap"))[:2], 409, "VALIDATION_FAILED")
