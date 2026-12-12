@@ -44,6 +44,11 @@ export const SETTING_KEYS = [
   'redemption_limit_window_minutes',
   // Slice 4.5 (plan PY-18): how long a started payment may stay unconfirmed (23 -> 24).
   'payment_pending_timeout_minutes',
+  // Slice 4.11a (plan TU-15): the top-up initiation limit per participant and its window (28 -> 30).
+  'topup_initiations_per_participant',
+  'topup_initiation_window_minutes',
+  // Slice 4.7b1 (plan AN-9): announcement emails queued per minute, 1 to 100 (24 -> 25).
+  'announcement_emails_per_minute',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]
@@ -51,11 +56,23 @@ export type Settings = Record<SettingKey, number>
 
 /** Slice 4.4a (plan 4.4 LG-13, section 7): the one non-integer setting, in its own tuple on the backend
  *  (COIN_SETTING_FIELDS). ISO 8601 with an offset, or null for "no expiry". */
-export const COIN_SETTING_KEYS = ['coin_expiry_at', 'manual_adjustment_approval_threshold'] as const
+export const COIN_SETTING_KEYS = [
+  'coin_expiry_at',
+  'manual_adjustment_approval_threshold',
+  'topup_coins_per_rupee',
+  'topup_min_amount_paise',
+  'topup_max_total_paise',
+] as const
 export interface CoinSettings {
   coin_expiry_at: string | null
   /** Slice 4.4b (plan 3.4, AJ-15): whole coins 0 to 1,000,000,000, or null (every Coin Manager adjustment waits). */
   manual_adjustment_approval_threshold: number | null
+  /** Slice 4.11a (plan TU-4, FR-TOP-1 to 3): whole coins per rupee, 1 to 10,000, or null (top-ups are closed). */
+  topup_coins_per_rupee: number | null
+  /** Slice 4.11a (TU-6): whole rupees in paise (100 to 1,000,000,000, a multiple of 100), or null (no minimum). */
+  topup_min_amount_paise: number | null
+  /** Slice 4.11a (TU-6): the same, the most one participant may buy in total, or null (no limit). */
+  topup_max_total_paise: number | null
 }
 export type ConfigValues = Settings & CoinSettings
 

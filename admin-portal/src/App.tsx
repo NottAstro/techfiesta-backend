@@ -17,6 +17,9 @@ import { AuditLog } from './pages/audit/AuditLog'
 import { EmailLog } from './pages/audit/EmailLog'
 import { CoinRequests } from './pages/coins/CoinRequests'
 import { Coins } from './pages/coins/Coins'
+import { AnnouncementDetail } from './pages/announcements/AnnouncementDetail'
+import { CreateAnnouncement, EditAnnouncement } from './pages/announcements/AnnouncementForm'
+import { Announcements } from './pages/announcements/Announcements'
 import { MarketDetail } from './pages/predictions/MarketDetail'
 import { CreateMarket, EditMarket } from './pages/predictions/MarketForm'
 import { Predictions } from './pages/predictions/Predictions'
@@ -31,6 +34,7 @@ import { SponsorTiers } from './pages/content/SponsorTiers'
 import { EmailTemplateEditor } from './pages/settings/EmailTemplateEditor'
 import { EmailTemplates } from './pages/settings/EmailTemplates'
 import { ScanDemo } from './pages/dev/ScanDemo'
+import { EventRegistrations } from './pages/events/EventRegistrations'
 import { EventDetails } from './pages/events/EventDetails'
 import { EventLifecycle } from './pages/events/EventLifecycle'
 import { Events } from './pages/events/Events'
@@ -111,6 +115,7 @@ export function App() {
           <Route path="/events/:id/schedule" element={<EventSchedule />} />
           <Route path="/events/:id/lifecycle" element={<EventLifecycle />} />
           <Route path="/events/:id/staff" element={<EventStaff />} />
+          <Route path="/events/:id/registrations" element={<EventRegistrations />} />
           <Route path="/content" element={<Content />} />
           <Route path="/content/sponsor-tiers" element={<SponsorTiers />} />
           <Route path="/content/sponsors" element={<SponsorList />} />
@@ -130,6 +135,10 @@ export function App() {
           <Route path="/accommodation/welfare" element={<EmergencyLookup />} />
           <Route path="/coins" element={<Coins />} />
           <Route path="/coins/requests" element={<CoinRequests />} />
+          <Route path="/announcements" element={<Announcements />} />
+          <Route path="/announcements/new" element={<CreateAnnouncement />} />
+          <Route path="/announcements/:ref" element={<AnnouncementDetail />} />
+          <Route path="/announcements/:ref/edit" element={<EditAnnouncement />} />
           <Route path="/predictions" element={<Predictions />} />
           <Route path="/predictions/new" element={<CreateMarket />} />
           <Route path="/predictions/:ref" element={<MarketDetail />} />

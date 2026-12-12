@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { HostelRequests } from './HostelRequests'
 import { AccommodationNav, AccommodationShell } from './shared'
+import { WardenExport } from './WardenExport'
 import { NavGate } from '../../components/NavGate'
 
 // The Accommodation section: one navigation item, a landing page, and sub-pages (integration with PR #4).
@@ -26,6 +27,8 @@ export function AccommodationHome() {
           </li>
         ))}
       </ul>
+      {/* Slice 4.13b (integration): the warden export lists CONFIRMED booking applications, so it sits on the section landing page. */}
+      <WardenExport />
     </AccommodationShell>
   )
 }

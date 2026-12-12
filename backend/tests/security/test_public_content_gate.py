@@ -41,6 +41,8 @@ ROUTES = {
     "public-events": "/api/events",
     "public-event": "/api/events/gate-open-quiz",
     "public-schedule": "/api/schedule",
+    # 4.7b1 (plan 8): the active announcements. 8 -> 9 public-content names.
+    "public-announcements": "/api/announcements",
 }
 DRAFT_DETAIL = "/api/events/gate-draft-event"
 PATHS = list(ROUTES.values())
@@ -86,8 +88,8 @@ def _events():
     make_event("Gate Draft Event", "gate-draft-event", state="DRAFT")
 
 
-# 4.2b (plan §10.1): renamed from "..._five_routes_..."; the set now holds eight names.
-def test_the_public_content_set_is_exactly_the_eight_routes_and_the_sd_26_set_is_untouched():
+# 4.2b (plan §10.1): renamed from "..._five_routes_..."; the set held eight names; 4.7b1 adds the ninth.
+def test_the_public_content_set_is_exactly_the_nine_routes_and_the_sd_26_set_is_untouched():
     assert PUBLIC_CONTENT_VIEWS == set(ROUTES)
     for name in ROUTES:
         assert name not in ACCOUNT_STATE_ALLOWED_VIEWS  # SD-26 keeps exactly its eight names

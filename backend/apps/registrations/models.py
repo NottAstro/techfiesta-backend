@@ -111,6 +111,9 @@ class Registration(models.Model):
     state = models.CharField(max_length=25)
     is_paid = models.BooleanField()
     paid_at = models.DateTimeField(null=True)
+    confirmed_at = models.DateTimeField(null=True)
+    base_coins_awarded = models.IntegerField(null=True)  # FR-REG-15, FR-CFG-15: the effective value
+    qr_token = models.CharField(max_length=26, null=True)  # noqa: DJ001  (NULL = not confirmed, a CHECK)
     voided_at = models.DateTimeField(null=True)
     void_reason = models.CharField(max_length=16, null=True)  # noqa: DJ001  (NULL = not void, a CHECK)
     event_config_version = models.IntegerField()
@@ -145,6 +148,11 @@ class Registration(models.Model):
                 fields=["participant", "event"],
                 condition=~Q(state__in=["CANCELLED", "VOID"]),
                 name="registrations_registration_one_active",  # FR-DATA-2, AT-REG-13
+            ),
+            models.UniqueConstraint(
+                fields=["qr_token"],
+                condition=Q(qr_token__isnull=False),
+                name="registrations_registration_qr_key",  # partial: a non-key update (4.4b M-1)
             ),
         ]
         indexes = [

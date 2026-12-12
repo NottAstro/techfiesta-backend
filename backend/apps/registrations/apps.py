@@ -31,3 +31,11 @@ class RegistrationsConfig(AppConfig):
         # hook;
         # `accounts` never imports this app).
         binding.register()
+        # 4.6b1: the confirmation callbacks (S-6, S-7, S-8 SETTING) and the ledger source of the reward.
+        from apps.ledger import sources
+
+        from . import transitions
+
+        sources.register("registration", "An event registration's Base Coin reward (4.6b)")
+        transitions.install()
+        from . import emails  # noqa: F401  (registers the email templates, ET-1, ET-17)

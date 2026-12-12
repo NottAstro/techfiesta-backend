@@ -11,7 +11,7 @@
 # team's live slots fit the event's current `max_team_size`, and that no INVITED held key belongs to an ACTIVE
 # account. The reverse drops the constraints in the opposite order.
 #
-# NUMBERING: written as 0005 on `wip/4.6c1-teams`; the coordinator renumbers with 0004.
+# NUMBERING: renumbered 0005 -> 0006 at the merge of int/final.
 
 from django.db import migrations
 
@@ -40,7 +40,7 @@ REVERSE = [
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("registrations", "0004_teams"),
+        ("registrations", "0005_teams"),
     ]
 
     operations = [migrations.RunSQL(sql=FORWARD, reverse_sql=REVERSE)]

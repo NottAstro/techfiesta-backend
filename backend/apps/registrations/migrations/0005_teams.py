@@ -20,13 +20,18 @@
 #   guard also freezes `team_id`. Two DEFERRED constraint triggers (they fire at commit): a team has exactly one
 #   LEADER slot whose registration, line item and reservation are the leader's, and a member's registration (no
 #   reservation) has its slot.
-# * RECONCILE AT INTEGRATION: this migration replaces `registrations_registration_guard()` with 0001's text plus
-#   `team_id`. If another slice has replaced that function by then (4.6b1's confirmation rules), merge both
-#   texts; the reverse here restores 0001's text.
+# * THE GUARD IS THE MERGE of 0004_confirmation's text (the state edges and the set-once rules) and this slice's:
+#   `team_id` is frozen, and ED-C19 (c) adds the edges CONFIRMED -> PENDING_TEAM_CONFIRMATION (a confirmed team
+#   below its minimum; the row keeps `confirmed_at`, `qr_token` and `base_coins_awarded`: ED-37, the remaining
+#   members keep their coins) and CONFIRMED -> VOID (a removed member, reward reversed). So
+#   `registrations_registration_confirm_state` now lets PENDING_TEAM_CONFIRMATION and VOID carry `confirmed_at`.
+#   The reverse restores 0004_confirmation's text and constraint.
+# * `held_reason` is now REQUIRED exactly while PENDING_TEAM_CONFIRMATION (CP-3 tightened the one-directional
+#   CHECK of CP-2; 4.6b1's confirmation sets it, and the backfill sets it on any older row).
 # * The reverse refuses while any team, team registration, team line item or MEMBER_REMOVED void exists (TD-42),
 #   with the tables locked first.
 #
-# NUMBERING: written as 0004 on `wip/4.6c1-teams` (4.6b1 expects 0004_confirmation); the coordinator renumbers.
+# NUMBERING: renumbered 0004 -> 0005 at the merge of int/final (after 0004_confirmation, 4.6b1).
 
 import django.db.models.deletion
 import django.db.models.functions.datetime
@@ -87,17 +92,27 @@ ALTER_FORWARD = [
     f"ADD CONSTRAINT registrations_registration_held_reason_valid "
     f"CHECK (held_reason IS NULL OR held_reason IN ({HELD_REASONS})), "
     "ADD CONSTRAINT registrations_registration_held_shape "
-    "CHECK (held_reason IS NULL OR state = 'PENDING_TEAM_CONFIRMATION')",
+    "CHECK ((state = 'PENDING_TEAM_CONFIRMATION') = (held_reason IS NOT NULL))",
     f"ALTER TABLE {REGISTRATION} DROP CONSTRAINT registrations_registration_void_shape",
     f"ALTER TABLE {REGISTRATION} ADD CONSTRAINT registrations_registration_void_shape CHECK ("
     "(state = 'VOID' AND voided_at IS NOT NULL AND void_reason IS NOT NULL "
     "AND void_reason IN ('ORDER_EXPIRED', 'ORDER_FAILED', 'ROSTER_LOCK', 'MEMBER_REMOVED')) "
     "OR (state <> 'VOID' AND voided_at IS NULL AND void_reason IS NULL))",
+    f"ALTER TABLE {REGISTRATION} DROP CONSTRAINT registrations_registration_confirm_state",
+    f"ALTER TABLE {REGISTRATION} ADD CONSTRAINT registrations_registration_confirm_state CHECK ("
+    "(state IN ('CONFIRMED', 'CHECKED_IN') AND confirmed_at IS NOT NULL) "
+    "OR (state = 'PENDING_PAYMENT' AND confirmed_at IS NULL) "
+    "OR state IN ('PENDING_TEAM_CONFIRMATION', 'VOID', 'CANCELLED'))",
     f"ALTER TABLE {LINE_ITEM} ADD CONSTRAINT registrations_lineitem_team_shape "
     "CHECK ((participation_mode = 'TEAM') = (team_id IS NOT NULL))",
 ]
 ALTER_REVERSE = [
     f"ALTER TABLE {LINE_ITEM} DROP CONSTRAINT registrations_lineitem_team_shape",
+    f"ALTER TABLE {REGISTRATION} DROP CONSTRAINT registrations_registration_confirm_state",
+    f"ALTER TABLE {REGISTRATION} ADD CONSTRAINT registrations_registration_confirm_state CHECK ("
+    "(state IN ('CONFIRMED', 'CHECKED_IN') AND confirmed_at IS NOT NULL) "
+    "OR (state IN ('PENDING_PAYMENT', 'PENDING_TEAM_CONFIRMATION', 'VOID') AND confirmed_at IS NULL) "
+    "OR state = 'CANCELLED')",
     f"ALTER TABLE {REGISTRATION} DROP CONSTRAINT registrations_registration_void_shape",
     f"ALTER TABLE {REGISTRATION} ADD CONSTRAINT registrations_registration_void_shape CHECK ("
     "(state = 'VOID' AND voided_at IS NOT NULL AND void_reason IS NOT NULL "
@@ -118,8 +133,8 @@ REGISTRATION_INDEXES_REVERSE = [
     "DROP INDEX registrations_reg_team_idx",
 ]
 
-# 0001's registration guard, as it was (restored by the reverse).
-GUARD_0001 = """
+# 0004_confirmation's registration guard, as it was (restored by the reverse).
+GUARD_0004_CONFIRMATION = """
 CREATE OR REPLACE FUNCTION registrations_registration_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -135,11 +150,28 @@ BEGIN
         RAISE EXCEPTION 'a registration''s identity, event, participant, order and option never change'
             USING ERRCODE = 'restrict_violation';
     END IF;
+    IF NEW.state IS DISTINCT FROM OLD.state AND NOT (
+           (OLD.state = 'PENDING_PAYMENT' AND NEW.state IN ('PENDING_TEAM_CONFIRMATION', 'CONFIRMED', 'VOID'))
+        OR (OLD.state = 'PENDING_TEAM_CONFIRMATION' AND NEW.state IN ('CONFIRMED', 'VOID')))
+    THEN
+        RAISE EXCEPTION 'a registration may not move from % to %', OLD.state, NEW.state
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF (OLD.is_paid AND NOT NEW.is_paid)
+       OR (OLD.paid_at IS NOT NULL AND NEW.paid_at IS DISTINCT FROM OLD.paid_at)
+       OR (OLD.confirmed_at IS NOT NULL AND NEW.confirmed_at IS DISTINCT FROM OLD.confirmed_at)
+       OR (OLD.qr_token IS NOT NULL AND NEW.qr_token IS DISTINCT FROM OLD.qr_token)
+       OR (OLD.base_coins_awarded IS NOT NULL AND NEW.base_coins_awarded IS DISTINCT FROM OLD.base_coins_awarded)
+    THEN
+        RAISE EXCEPTION 'a registration''s payment, confirmation, coins and QR are set once'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
     RETURN NEW;
 END;
 $$
 """
-GUARD_0004 = """
+# THE MERGE: 0004_confirmation's edges and set-once rules, `team_id` frozen, and ED-C19 (c)'s two edges.
+GUARD_0005 = """
 CREATE OR REPLACE FUNCTION registrations_registration_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -153,6 +185,23 @@ BEGIN
            OLD.option_id, OLD.event_config_version, OLD.created_at, OLD.team_id)
     THEN
         RAISE EXCEPTION 'a registration''s identity, event, participant, order, option and team never change'
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF NEW.state IS DISTINCT FROM OLD.state AND NOT (
+           (OLD.state = 'PENDING_PAYMENT' AND NEW.state IN ('PENDING_TEAM_CONFIRMATION', 'CONFIRMED', 'VOID'))
+        OR (OLD.state = 'PENDING_TEAM_CONFIRMATION' AND NEW.state IN ('CONFIRMED', 'VOID'))
+        OR (OLD.state = 'CONFIRMED' AND NEW.state IN ('PENDING_TEAM_CONFIRMATION', 'VOID')))
+    THEN
+        RAISE EXCEPTION 'a registration may not move from % to %', OLD.state, NEW.state
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF (OLD.is_paid AND NOT NEW.is_paid)
+       OR (OLD.paid_at IS NOT NULL AND NEW.paid_at IS DISTINCT FROM OLD.paid_at)
+       OR (OLD.confirmed_at IS NOT NULL AND NEW.confirmed_at IS DISTINCT FROM OLD.confirmed_at)
+       OR (OLD.qr_token IS NOT NULL AND NEW.qr_token IS DISTINCT FROM OLD.qr_token)
+       OR (OLD.base_coins_awarded IS NOT NULL AND NEW.base_coins_awarded IS DISTINCT FROM OLD.base_coins_awarded)
+    THEN
+        RAISE EXCEPTION 'a registration''s payment, confirmation, coins and QR are set once'
             USING ERRCODE = 'restrict_violation';
     END IF;
     RETURN NEW;
@@ -276,7 +325,7 @@ $$
 """
 
 TRIGGERS = [
-    GUARD_0004,
+    GUARD_0005,
     TEAM_GUARD,
     MEMBERSHIP_GUARD,
     TEAM_CONSISTENCY,
@@ -307,7 +356,7 @@ DROP_TRIGGERS = [
     "DROP FUNCTION registrations_check_team()",
     "DROP FUNCTION registrations_membership_guard()",
     "DROP FUNCTION registrations_team_guard()",
-    GUARD_0001,
+    GUARD_0004_CONFIRMATION,
 ]
 
 # 4.6b's B-1 rows (a paid solo registration that waits for an ACTIVE account) carry their reason from now on.
@@ -336,7 +385,7 @@ def refuse_reverse_while_rows_exist(apps, schema_editor):
         ):
             cursor.execute(query)
             if cursor.fetchone()[0]:
-                raise RuntimeError(f"Refusing to unapply registrations.0004: {label} exists (TD-42).")
+                raise RuntimeError(f"Refusing to unapply registrations.0005: {label} exists (TD-42).")
 
 
 class Migration(migrations.Migration):
@@ -344,7 +393,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('events', '0003_option_owner_key'),
-        ('registrations', '0003_order_payment_link'),
+        ('registrations', '0004_confirmation'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
@@ -490,11 +539,11 @@ class Migration(migrations.Migration):
             constraint=models.UniqueConstraint(condition=models.Q(('registration__isnull', False)), fields=('registration',), name='registrations_membership_registration_key'),
         ),
 
+        migrations.RunSQL(sql=BACKFILL, reverse_sql=migrations.RunSQL.noop),  # before the CHECK that needs it
         migrations.RunSQL(sql=NEW_TABLE_CHECKS, reverse_sql=migrations.RunSQL.noop),  # dropped with the tables
         migrations.RunSQL(sql=ALTER_FORWARD, reverse_sql=ALTER_REVERSE),
         migrations.RunSQL(sql=REGISTRATION_INDEXES, reverse_sql=REGISTRATION_INDEXES_REVERSE),
         migrations.RunSQL(sql=TRIGGERS, reverse_sql=DROP_TRIGGERS),
-        migrations.RunSQL(sql=BACKFILL, reverse_sql=migrations.RunSQL.noop),
         # Last, so it runs first in reverse (TD-42): no team data may exist when this is unapplied.
         migrations.RunPython(migrations.RunPython.noop, refuse_reverse_while_rows_exist),
     ]

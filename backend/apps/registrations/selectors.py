@@ -125,3 +125,7 @@ def slot_for_invitation(slot_id: int) -> TeamMembership:
     return TeamMembership.objects.select_related("team", "team__event", "team__leader", "team__order").get(
         pk=slot_id
     )
+
+
+def line_item_of_registration(registration_id: int) -> OrderLineItem:
+    return OrderLineItem.objects.get(registration_id=registration_id)

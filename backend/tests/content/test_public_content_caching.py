@@ -63,6 +63,10 @@ class World:
         festival(days=1)
         self.event = make_event("World Event", "world-event")
         self.slot = add_slot(self.event, 1, "10:00", "11:00", "World Hall", None)
+        # 4.7b1 (plan 13.4): a live announcement for the new public route.
+        from tests.content.announcement_helpers import make_announcement
+
+        self.announcement = make_announcement(title="World notice")
         self.counter = 0
 
     @property
@@ -79,6 +83,7 @@ class World:
             "public-events": "/api/events",  # 4.2b (plan §10.1)
             "public-event": "/api/events/world-event",
             "public-schedule": "/api/schedule",
+            "public-announcements": "/api/announcements",  # 4.7b1
         }[name]
 
     def change(self, name: str) -> str:
@@ -110,6 +115,14 @@ class World:
             RegisterableEvent.objects.filter(pk=self.event.pk).update(title=f"Renamed event {n}")
         elif name == "public-schedule":  # 4.2b: a venue change reaches the schedule
             ScheduleSlot.objects.filter(pk=self.slot.pk).update(venue=f"Hall {n}")
+        elif (
+            name == "public-announcements"
+        ):  # 4.7b1: an edit reaches the list (each update raises the version)
+            from django.db.models import F
+
+            type(self.announcement).objects.filter(pk=self.announcement.pk).update(
+                title=f"Renamed notice {n}", version=F("version") + 1
+            )
         else:
             raise AssertionError(f"no mutation for {name}")
         return self.path(name)
@@ -124,7 +137,7 @@ def test_every_public_view_has_a_world_entry(world):
     """A route added to `PUBLIC_CONTENT_VIEWS` must join these tests: it needs a path and a mutation here."""
     for name in PUBLIC_CONTENT_VIEWS:
         assert world.path(name)
-    # 4.2b (plan §10.1, EF-13): the set pins eight names; the three event routes joined it.
+    # 4.2b (plan §10.1, EF-13): the set pinned eight names; 4.7b1 adds public-announcements (nine).
     assert PUBLIC_CONTENT_VIEWS == {
         "public-fest",
         "public-sponsors",
@@ -134,6 +147,7 @@ def test_every_public_view_has_a_world_entry(world):
         "public-events",
         "public-event",
         "public-schedule",
+        "public-announcements",
     }
 
 

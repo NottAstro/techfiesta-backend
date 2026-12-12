@@ -109,6 +109,8 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "registrations": frozenset({"GET", "POST"}),
     "registration": frozenset({"GET"}),
     "orders": frozenset({"GET"}),
+    "admin-event-registrations": frozenset({"GET"}),  # 4.6a2
+    "admin-registration": frozenset({"GET"}),  # 4.6a2
     "order": frozenset({"GET"}),
     # Deliberate change (4.6c1 plan 13.4, §8): +7 participant routes (the lookup, the team, its roster,
     # and the
@@ -140,11 +142,23 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-inventory-item-vendors": frozenset({"PUT"}),
     "admin-inventory-item-adjustments": frozenset({"GET", "POST"}),
     "admin-inventory-stock": frozenset({"GET"}),
+    # Deliberate change (4.12b1 plan section 4): +5 routes, all non-public: the stall's own settlement, the
+    # settlement and reconciliation reads, and the two Admin exports.
+    "vendor-settlement": frozenset({"GET"}),
+    "admin-redemption-settlement": frozenset({"GET"}),
+    "admin-redemption-reconciliation": frozenset({"GET"}),
+    "admin-redemption-export-settlement": frozenset({"GET"}),
+    "admin-redemption-export-inventory": frozenset({"GET"}),
     # Deliberate change (4.5 plan section 12.2, section 8): +3 routes (payment initiation and detail for a
     # participant, and the gateway webhook, which is public to the resolver). 88 -> 91 entries.
     "payments-initiate": frozenset({"POST"}),
     "payments-detail": frozenset({"GET"}),
     "payments-webhook": frozenset({"POST"}),
+    # Deliberate change (4.11a plan section 13.3, TU-9): +3 routes for a participant (the terms, initiation
+    # and detail of a top-up), all non-public.
+    "topups-terms": frozenset({"GET"}),
+    "topups-initiate": frozenset({"POST"}),
+    "topups-detail": frozenset({"GET"}),
     # Deliberate change (4.10 plan section 6, 11.3): +9 names (11 name-method pairs), all non-public: three
     # participant routes and six Admin routes. 88 -> 97 entries.
     "predictions-markets": frozenset({"GET"}),
@@ -156,6 +170,16 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-predictions-market-close": frozenset({"POST"}),
     "admin-predictions-market-settle": frozenset({"POST"}),
     "admin-predictions-market-void": frozenset({"POST"}),
+    # Deliberate change (4.7b1 plan 8, 13.4): +7 names (8 name-method pairs). One is public (GET only: the
+    # active announcements); the dashboard feed and the preferences are participant routes; four are Admin
+    # routes (MANAGE_ANNOUNCEMENTS). 97 -> 104 entries.
+    "public-announcements": frozenset({"GET"}),
+    "dashboard-announcements": frozenset({"GET"}),
+    "notification-preferences": frozenset({"GET", "PUT"}),
+    "admin-announcements": frozenset({"GET", "POST"}),
+    "admin-announcement": frozenset({"GET", "PATCH"}),
+    "admin-announcement-unpublish": frozenset({"POST"}),
+    "admin-announcement-deliveries": frozenset({"GET"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),
@@ -213,6 +237,8 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-accommodation-welfare-lookup": frozenset({"POST"}),
     "admin-accommodation-welfare-disclosures": frozenset({"POST"}),
     "admin-accommodation-participant-gender": frozenset({"POST"}),
+    # Deliberate change (4.13b WX-2): the warden export, one POST, Admin only (MANAGE_ACCOMMODATION).
+    "admin-accommodation-exports": frozenset({"POST"}),
     CATCH_ALL: frozenset({"ANY"}),
 }
 
@@ -240,6 +266,8 @@ PUBLIC_VIEWS = frozenset(
         "public-events",
         "public-event",
         "public-schedule",
+        # Deliberate change (4.7b1 plan 8): the active announcements (SRS 15.3), GET only.
+        "public-announcements",
         # Deliberate change (4.5 plan section 12.2): the gateway webhook (SRS 15.4.2) has no session and is
         # not
         # public content: it is verified by signature, so the resolver sees it as reachable and answers 400.

@@ -23,11 +23,11 @@ from collections.abc import Iterable
 
 from django.db import connection
 
-from apps.accounts.models import Account
+from apps.accounts.models import Account, Role
 from apps.events.locks import SHARE, lock_rows
 from apps.events.models import RegisterableEvent
 
-from .models import Registration, RegistrationOrder, TeamMembership
+from .models import OrderLineItem, Registration, RegistrationOrder, TeamMembership
 from .types import SlotState
 
 KEY_SHARE = "FOR KEY SHARE"
@@ -193,3 +193,70 @@ def lock_registrations_share(registration_ids: Iterable[int]) -> list[int]:
     found = lock_rows(Registration, registration_ids, SHARE)
     after_registrations_locked()
     return found
+
+
+# --- CONFIRM (plan 4.6b CF-3; adoption S-3, 4.6b H-2) -----------------------------------------------
+
+_SESSIONS = "_registrations_confirm_sessions"
+
+
+def acquire_confirm(order_id: int, *, actor_id: int | None, skip_locked: bool):
+    """S-3 for CONFIRM: a plain read of the payer and the order's event ids (immutable, append-only), then
+    `ledger.engine.lock()` as the block's G1 + G3 (SYSTEM, or the Admin for `apply_missed`), then G8
+    the events ascending, then G12 the order. The ledger `Session` is kept by lock path for `on_success`
+    (`take_session`). Returns the order, or None when absent or busy (`skip_locked`)."""
+    from apps.ledger import engine
+
+    payer_id = RegistrationOrder.objects.filter(pk=order_id).values_list("payer_id", flat=True).first()
+    if payer_id is None:
+        return None
+    event_ids = sorted(OrderLineItem.objects.filter(order_id=order_id).values_list("event_id", flat=True))
+    actor = engine.Actor.system() if actor_id is None else engine.Actor.staff(actor_id, roles={Role.ADMIN})
+    session = engine.lock(participants=[payer_id], actor=actor, skip_locked=skip_locked)
+    if session is None:
+        # H-2: a brand-new payer has no balance row, and SKIP LOCKED never creates one. If none exists, wait
+        # for it (Tx-P's 5 s lock_timeout bounds the wait); if one exists, it is busy: skip.
+        if not skip_locked or _balance_row_exists(payer_id):
+            return None
+        session = engine.lock(participants=[payer_id], actor=actor, skip_locked=False)
+    after_payer_locked()
+    if event_ids:
+        if skip_locked:  # review L-1: G8 honours SKIP LOCKED too; a busy event is a skip, not an error
+            for event_id in event_ids:
+                if not _lock_one(RegisterableEvent._meta.db_table, event_id, NO_KEY_UPDATE, skip_locked=True):
+                    return None
+            after_events_locked()
+        else:
+            lock_events(event_ids)
+    if not lock_order(order_id, skip_locked=skip_locked):
+        return None
+    after_order_locked()
+    remember_session(session)
+    return RegistrationOrder.objects.get(pk=order_id)
+
+
+def _balance_row_exists(participant_id: int) -> bool:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1 FROM ledger_balance WHERE participant_id = %s", [participant_id])
+        return cursor.fetchone() is not None
+
+
+def remember_session(session) -> None:
+    from apps.ledger import locks as ledger_locks
+
+    live = {
+        path: held for path, held in getattr(connection, _SESSIONS, {}).items() if ledger_locks.is_live(path)
+    }
+    live[session._path] = session  # noqa: SLF001  (the ledger's own block path, the key of the hand-over)
+    setattr(connection, _SESSIONS, live)
+
+
+def take_session(path: tuple):
+    """The session `acquire_confirm` kept for this lock path, or None (missing or no longer live)."""
+    from apps.ledger import locks as ledger_locks
+
+    held = getattr(connection, _SESSIONS, {})
+    session = held.get(path)
+    if session is None or not ledger_locks.is_live(path):
+        return None
+    return session

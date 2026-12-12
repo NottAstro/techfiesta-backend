@@ -71,6 +71,9 @@ def test_every_setting_has_a_bound_and_the_units_are_as_decided():
             assert bound == 1_000  # Deliberate change (4.6c1 TM-9): the CHECK says 5 to 1,000
         elif field == "team_lookup_window_minutes":
             assert bound == 1_440  # Deliberate change (4.6c1 TM-9): one day at most; the floor is 1
+        elif field == "announcement_emails_per_minute":
+            # Deliberate change (4.7b1 AN-9): at most 100 a minute (the sweep's ceiling; the CHECK says 1-100)
+            assert bound == 100
         elif field.endswith("_minutes"):
             assert bound == 525_600
         elif field.endswith("_hours"):

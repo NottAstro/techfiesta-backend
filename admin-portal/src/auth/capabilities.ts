@@ -21,6 +21,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'My activity', to: '/my-activity', capability: 'VIEW_OWN_HISTORY' },
   { label: 'Events', to: '/events', capability: 'VIEW_EVENTS' },
   { label: 'Content', to: '/content', capability: 'MANAGE_CONTENT' },
+  // Slice 4.7b1 (plan section 14): the Admin's announcements (MANAGE_ANNOUNCEMENTS, Admin only).
+  { label: 'Announcements', to: '/announcements', capability: 'MANAGE_ANNOUNCEMENTS' },
   { label: 'Staff accounts', to: '/accounts', capability: 'MANAGE_VOLUNTEERS' },
   { label: 'External approvals', to: '/approvals', capability: 'APPROVE_EXTERNAL' },
   // Slice 4.13a (plan section 9, integration with PR #4): ONE section item. /accommodation is its landing page, with

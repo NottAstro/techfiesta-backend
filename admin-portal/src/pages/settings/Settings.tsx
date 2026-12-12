@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { getConfig, patchConfig, SETTING_KEYS } from '../../api/config'
+import { COIN_SETTING_KEYS, getConfig, patchConfig, SETTING_KEYS } from '../../api/config'
 import type { ConfigValues, SettingKey } from '../../api/config'
 import { ApiError } from '../../api/errors'
 import { presentError } from '../../api/messages'
 import { formatInstant } from '../../auth/roleLabels'
+import { rupees, toPaise } from '../events/eventShared'
 import { Dialog } from '../../components/Dialog'
 import { Field } from '../../components/Field'
 import { ReasonField } from '../../components/ReasonField'
@@ -19,7 +20,7 @@ import { ConflictNotice, SettingsNav } from './festivalShared'
 
 // Owner-accepted contract (Task 4, SD-35..SD-46). Admin only (CONFIGURE_PLATFORM).
 
-const LABELS: Record<SettingKey | 'coin_expiry_at' | 'manual_adjustment_approval_threshold', string> = {
+const LABELS: Record<SettingKey | CoinKey, string> = {
   otp_validity_minutes: 'One-time code validity (minutes)',
   otp_max_failed_verifications: 'Failed code checks before a lock',
   otp_cooldown_minutes: 'Code lock cooling-off (minutes)',
@@ -53,9 +54,17 @@ const LABELS: Record<SettingKey | 'coin_expiry_at' | 'manual_adjustment_approval
   redemption_code_misses_per_stall: 'Unknown codes per stall',
   redemption_limit_window_minutes: 'Redemption limit window (minutes)',
   payment_pending_timeout_minutes: 'Payment pending timeout (minutes)',
+  announcement_emails_per_minute: 'Announcement emails per minute (1 to 100)',
   coin_expiry_at: 'Coin expiry',
   manual_adjustment_approval_threshold: 'Approval threshold (coins)',
+  topup_initiations_per_participant: 'Top-up starts per participant',
+  topup_initiation_window_minutes: 'Top-up start window (minutes)',
+  topup_coins_per_rupee: 'Coins per rupee',
+  topup_min_amount_paise: 'Minimum top-up (rupees)',
+  topup_max_total_paise: 'Maximum total per participant (rupees)',
 }
+
+type CoinKey = (typeof COIN_SETTING_KEYS)[number]
 
 // The "Coins" group (slice 4.4a, plan 4.4 section 13) is rendered by hand below: it also holds the coin expiry.
 const COIN_GROUP_KEYS: SettingKey[] = ['redemption_hold_expiry_minutes']
@@ -83,6 +92,8 @@ const GROUPS: Array<{ title: string; keys: SettingKey[]; hint?: string }> = [
   { title: 'Team lookups', keys: ['team_lookups_per_account', 'team_lookup_window_minutes'] },
   // Slice 4.5 (PY-18, FR-PAY-11): 5 to 1,440 minutes; the server refuses anything else.
   { title: 'Payments', keys: ['payment_pending_timeout_minutes'] },
+  // Slice 4.7b1 (AN-9, FR-CNT-11): the rate at which an announcement email is queued; 1 to 100 a minute.
+  { title: 'Email', keys: ['announcement_emails_per_minute'] },
 ]
 
 const WHOLE_NUMBER = /^-?\d+$/
@@ -112,6 +123,31 @@ interface ThresholdInput {
 }
 const toThreshold = (n: number | null | undefined): ThresholdInput => ({ none: n === null || n === undefined, value: n === null || n === undefined ? '' : String(n) })
 const NO_THRESHOLD_WARNING = 'No approval threshold is set: every Coin Manager adjustment waits for Admin approval.'
+// Slice 4.11a (plan TU-4, TU-6, section 14): the "Top-ups" group. An empty rate, minimum or maximum is null
+// (unset). The rate is a whole number of coins per rupee from 1 to 10,000; the minimum and the maximum are
+// entered in whole rupees and sent as paise. Nothing is seeded: while the rate is unset, top-ups are closed.
+interface TopupInput {
+  rate: string
+  min: string
+  max: string
+}
+const TOPUP_LIMIT_KEYS: SettingKey[] = ['topup_initiations_per_participant', 'topup_initiation_window_minutes']
+const toTopup = (v: ConfigValues): TopupInput => ({
+  rate: v.topup_coins_per_rupee === null || v.topup_coins_per_rupee === undefined ? '' : String(v.topup_coins_per_rupee),
+  min: v.topup_min_amount_paise === null || v.topup_min_amount_paise === undefined ? '' : rupees(v.topup_min_amount_paise),
+  max: v.topup_max_total_paise === null || v.topup_max_total_paise === undefined ? '' : rupees(v.topup_max_total_paise),
+})
+const TOPUP_RATE_ERROR = 'Enter a whole number from 1 to 10,000, or leave it empty.'
+const TOPUP_RUPEE_ERROR = 'Enter whole rupees from 1 to 10,000,000, or leave it empty.'
+const TOPUP_RATE_HELP = 'Top-ups are refused until this is set (FR-TOP-3). Changing it does not revalue coins already issued.'
+const TOPUP_CLOSED_WARNING = 'Top-ups are closed.'
+const TOPUP_CAP_HELP = 'A per-participant cap is worth setting: it limits fraud exposure and the coin float.'
+/** Whole rupees as paise (1 to 10,000,000 rupees), or null when the text is not that. */
+function wholeRupeesToPaise(text: string): number | null {
+  if (!/^\d{1,8}$/.test(text.trim())) return null
+  const paise = toPaise(text)
+  return paise !== null && paise >= 100 && paise <= 1_000_000_000 ? paise : null
+}
 const isPast = (iso: string | null) => iso !== null && Date.parse(iso) < Date.now()
 
 type Loaded = { values: ConfigValues; version: number }
@@ -162,12 +198,13 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
   const [text, setText] = useState(() => toText(initial.values))
   const [coin, setCoin] = useState(() => toCoinInput(initial.values.coin_expiry_at))
   const [thr, setThr] = useState(() => toThreshold(initial.values.manual_adjustment_approval_threshold))
+  const [topup, setTopup] = useState(() => toTopup(initial.values))
   const [reason, setReason] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<{ n: number; keys: string[] } | null>(null)
   const [confirming, setConfirming] = useState<Partial<ConfigValues> | null>(null)
   const [toast, setToast] = useState('')
-  const form = useApiForm([...SETTING_KEYS, 'coin_expiry_at', 'manual_adjustment_approval_threshold', 'reason', 'version'])
+  const form = useApiForm([...SETTING_KEYS, ...COIN_SETTING_KEYS, 'reason', 'version'])
   const sent = useRef(0)
 
   /** Parse the inputs and return only the keys that differ from what was loaded. */
@@ -190,6 +227,16 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
     const thrBase = toThreshold(loaded.values.manual_adjustment_approval_threshold)
     if (!thr.none && !(/^\d{1,10}$/.test(thr.value.trim()) && Number(thr.value) <= 1_000_000_000)) errors.manual_adjustment_approval_threshold = 'Enter a whole number from 0 to 1,000,000,000, or choose No threshold.'
     else if (thr.none !== thrBase.none || (!thr.none && Number(thr.value) !== Number(thrBase.value))) changes.manual_adjustment_approval_threshold = thr.none ? null : Number(thr.value)
+    const topupBase = toTopup(loaded.values)
+    const rate = topup.rate.trim()
+    if (rate !== '' && !(/^\d{1,5}$/.test(rate) && Number(rate) >= 1 && Number(rate) <= 10_000)) errors.topup_coins_per_rupee = TOPUP_RATE_ERROR
+    else if (rate !== topupBase.rate.trim()) changes.topup_coins_per_rupee = rate === '' ? null : Number(rate)
+    for (const [key, field] of [['topup_min_amount_paise', 'min'], ['topup_max_total_paise', 'max']] as const) {
+      const text = topup[field].trim()
+      const paise = wholeRupeesToPaise(text)
+      if (text !== '' && paise === null) errors[key] = TOPUP_RUPEE_ERROR
+      else if (text !== topupBase[field].trim()) changes[key] = text === '' ? null : paise
+    }
     return { changes, errors }
   }
 
@@ -210,6 +257,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
             // Fields the user did not edit adopt the fresh values; edited ones are kept.
             setText((cur) => rebaseText(cur, toText(loaded.values), toText(fresh.config)))
             setCoin((cur) => rebaseCoin(cur, toCoinInput(loaded.values.coin_expiry_at), toCoinInput(fresh.config.coin_expiry_at)))
+            setTopup((cur) => rebaseTopup(cur, toTopup(loaded.values), toTopup(fresh.config)))
             setThr((cur) => (cur.none === toThreshold(loaded.values.manual_adjustment_approval_threshold).none && cur.value === toThreshold(loaded.values.manual_adjustment_approval_threshold).value ? toThreshold(fresh.config.manual_adjustment_approval_threshold) : cur))
           } catch {
             /* the 409 message below still shows */
@@ -224,6 +272,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
       setText(toText(next.values))
       setCoin(toCoinInput(next.values.coin_expiry_at))
       setThr(toThreshold(next.values.manual_adjustment_approval_threshold))
+      setTopup(toTopup(next.values))
       setReason('')
       setToast('')
       window.setTimeout(() => setToast(`Settings saved. Now at version ${next.version}.`), 50)
@@ -315,6 +364,43 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
             <Field key={key} id={`setting-${key}`} label={LABELS[key]} value={text[key]} onChange={(v) => setText((t) => ({ ...t, [key]: v }))} error={errorOf(key)} autoComplete="off" inputMode="numeric" />
           ))}
         </fieldset>
+        <fieldset>
+          <legend>Top-ups</legend>
+          <Field
+            id="setting-topup_coins_per_rupee"
+            label={LABELS.topup_coins_per_rupee}
+            value={topup.rate}
+            onChange={(v) => setTopup((t) => ({ ...t, rate: v }))}
+            error={errorOf('topup_coins_per_rupee')}
+            autoComplete="off"
+            inputMode="numeric"
+            hint={`₹1 = this many coins. ${TOPUP_RATE_HELP}`}
+          />
+          <div role="status">{topup.rate.trim() === '' && <p className="form-error">{TOPUP_CLOSED_WARNING}</p>}</div>
+          <Field
+            id="setting-topup_min_amount_paise"
+            label={LABELS.topup_min_amount_paise}
+            value={topup.min}
+            onChange={(v) => setTopup((t) => ({ ...t, min: v }))}
+            error={errorOf('topup_min_amount_paise')}
+            autoComplete="off"
+            inputMode="numeric"
+            hint="Whole rupees. Empty means no minimum."
+          />
+          <Field
+            id="setting-topup_max_total_paise"
+            label={LABELS.topup_max_total_paise}
+            value={topup.max}
+            onChange={(v) => setTopup((t) => ({ ...t, max: v }))}
+            error={errorOf('topup_max_total_paise')}
+            autoComplete="off"
+            inputMode="numeric"
+            hint={`Whole rupees. Empty means no limit. ${TOPUP_CAP_HELP}`}
+          />
+          {TOPUP_LIMIT_KEYS.map((key) => (
+            <Field key={key} id={`setting-${key}`} label={LABELS[key]} value={text[key]} onChange={(v) => setText((t) => ({ ...t, [key]: v }))} error={errorOf(key)} autoComplete="off" inputMode="numeric" />
+          ))}
+        </fieldset>
         <ReasonField id="setting-reason" value={reason} onChange={setReason} error={errorOf('reason')} lead="Required. It is recorded in the audit log." />
         {conflict && <ConflictNotice key={conflict.n} keys={conflict.keys} labels={LABELS} />}
         {!conflict && <FormError message={form.formError ?? form.fieldErrors.version ?? null} />}
@@ -352,7 +438,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
 
 /** The settings whose values differ between two loads (shown after a 409). */
 function differingKeys(a: ConfigValues, b: ConfigValues): string[] {
-  return [...SETTING_KEYS, 'coin_expiry_at' as const, 'manual_adjustment_approval_threshold' as const].filter((k) => (a[k] ?? null) !== (b[k] ?? null))
+  return [...SETTING_KEYS, ...COIN_SETTING_KEYS].filter((k) => (a[k] ?? null) !== (b[k] ?? null))
 }
 
 function rebaseText(cur: Record<SettingKey, string>, old: Record<SettingKey, string>, fresh: Record<SettingKey, string>) {
@@ -360,4 +446,7 @@ function rebaseText(cur: Record<SettingKey, string>, old: Record<SettingKey, str
 }
 function rebaseCoin(cur: CoinInput, old: CoinInput, fresh: CoinInput): CoinInput {
   return cur.none === old.none && cur.at === old.at ? fresh : cur
+}
+function rebaseTopup(cur: TopupInput, old: TopupInput, fresh: TopupInput): TopupInput {
+  return { rate: cur.rate === old.rate ? fresh.rate : cur.rate, min: cur.min === old.min ? fresh.min : cur.min, max: cur.max === old.max ? fresh.max : cur.max }
 }

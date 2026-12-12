@@ -36,8 +36,9 @@ from apps.core.errors import ApiError, ErrorCode
 from apps.events.models import EventOption, EventPrerequisite, ParticipationMode, RegisterableEvent
 from apps.events.public import resolve_public_slug
 from apps.festival.stamp import config_stamp
+from apps.ledger import engine
 
-from . import capacity, clock, evaluate, expiry, features, keys, locks, lookup, refs, teams
+from . import capacity, clock, confirmation, evaluate, expiry, features, keys, locks, lookup, refs, teams
 from . import selection as payload
 from .models import (
     CapacityReservation,
@@ -58,9 +59,6 @@ from .types import (
 
 CHECKOUT_BLOCKED_MESSAGE = "Some of the events you selected are not available."
 NOT_ACTIVE_MESSAGE = "Your account may not register right now."
-ZERO_TOTAL_MESSAGE = (
-    "Choose at least one event that has a fee. Registration for free events arrives with a later release."
-)
 MAX_ORDER_TOTAL = 1_000_000_000  # paise: the ledger and payments amount bound
 TOTAL_TOO_LARGE_MESSAGE = "The total of these events is too large for one order. Register in smaller groups."
 KEY_REUSED_MESSAGE = "This Idempotency-Key was already used for a different request."
@@ -286,9 +284,8 @@ def _run(
     resolutions: dict[str, keys.Resolution],
 ) -> Outcome:
     with transaction.atomic():
-        # G1, one ascending pass: the payer, the bound invitees of a team line (and the `PENDING_OTP`
-        # account a
-        # held slot waits for), and the accepted members of the payer's own unpaid orders (CK-15 may expire
+        # G1, one ascending pass: the payer, the bound invitees of a team line (and the `PENDING_OTP` account
+        # a held slot waits for), and the accepted members of the payer's own unpaid orders (CK-15 may expire
         # them, review M-2).
         wanted = {payer_id}
         wanted.update(r.lock_account_id for r in resolutions.values() if r.lock_account_id is not None)
@@ -300,7 +297,16 @@ def _run(
                 account_id__isnull=False,
             ).values_list("account_id", flat=True)
         )
-        held = locks.lock_accounts(wanted) or set()
+        session = None
+        if entries.expected_total == 0:
+            # 4.6b CF-13 (FR-PAY-3f): the G1 step IS `ledger.lock()` (G1 + G3) over the same set, because an
+            # all-free order is confirmed in this same transaction and its rewards are posted; nothing is
+            # locked twice and nothing waits on G3 after G8. A locked total other than 0 is a 409.
+            session = engine.lock(participants=sorted(wanted), actor=engine.Actor.system())
+            locks.after_payer_locked()
+            held = set(wanted)
+        else:
+            held = locks.lock_accounts(wanted) or set()  # G1
         payer = _read_payer(payer_id)  # as stored now, after the lock (FR-REG-1; AT-REG-01)
         existing = _find_by_key(payer_id, request_key)
         if existing is not None:
@@ -330,14 +336,14 @@ def _run(
         total = evaluation.total
         if total > MAX_ORDER_TOTAL:  # review L-7: no payment can be initiated for an unpayable total
             raise payload.invalid({"events": TOTAL_TOO_LARGE_MESSAGE}, TOTAL_TOO_LARGE_MESSAGE)
-        if total == 0:
-            raise payload.invalid({"events": ZERO_TOTAL_MESSAGE}, ZERO_TOTAL_MESSAGE)  # CK-2 (until 4.6b)
         if entries.expected_total is not None and entries.expected_total != total:
             message = f"The total is now {total} paise."
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED, message, status=409, errors={"expected_total_amount": message}
             )
-        return _write(
+        if total == 0 and session is None:  # review L-5: unreachable, the mismatch above is a 409
+            raise RuntimeError("A zero total must take the ledger-lock branch (CF-13).")
+        outcome = _write(
             payer=payer,
             evaluation=evaluation,
             instant=instant,
@@ -350,6 +356,19 @@ def _run(
             source_address=source_address,
             members=current,
         )
+        if session is not None and not outcome.replayed:  # total 0 == expected 0 (CF-13)
+            confirmation.confirm_locked(
+                order=outcome.order,
+                session=session,
+                instant=instant,
+                cause=HistoryCause.ZERO_TOTAL,
+                history_actor=ActorType.PARTICIPANT,
+                audit_actor=payer,
+                correlation_id=correlation_id,
+                payment_ref=None,
+            )
+            return Outcome(RegistrationOrder.objects.get(pk=outcome.order.pk), replayed=False)
+        return outcome
 
 
 def _rebind(

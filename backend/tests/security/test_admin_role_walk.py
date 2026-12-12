@@ -60,6 +60,10 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-inventory-item-vendors": {"PUT": ADMIN_ONLY},
     "admin-inventory-item-adjustments": {"GET": ADMIN_COIN, "POST": ADMIN_COIN},
     "admin-inventory-stock": {"GET": ADMIN_COIN},
+    "admin-redemption-settlement": {"GET": ADMIN_COIN},  # 4.12b1
+    "admin-redemption-reconciliation": {"GET": ADMIN_COIN},
+    "admin-redemption-export-settlement": {"GET": ADMIN_ONLY},
+    "admin-redemption-export-inventory": {"GET": ADMIN_ONLY},
     "admin-exhibits": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-exhibit": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-exhibit-archive": {"POST": ADMIN_ONLY},
@@ -73,6 +77,10 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-event-blockers": {"GET": ADMIN_EC},
     "admin-event-staff": {"GET": ADMIN_EC, "POST": ADMIN_EC},
     "admin-event-staff-remove": {"POST": ADMIN_EC},
+    # 4.6a2 (plan 22; ED-35, ED-C16): staff registration reads are VIEW_EVENTS (Admin; a Coordinator scoped to
+    # its assigned events in the service). No other role.
+    "admin-event-registrations": {"GET": ADMIN_EC},
+    "admin-registration": {"GET": ADMIN_EC},
     "admin-predictions-markets": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-predictions-market": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-predictions-market-open": {"POST": ADMIN_ONLY},
@@ -90,6 +98,11 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-faq-entries": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-faq-entry": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY, "DELETE": ADMIN_ONLY},
     "admin-content-image": {"GET": ADMIN_ONLY},
+    # Slice 4.7b1 (ED-35, ED-C16; merged at integration): announcements are Admin only (MANAGE_ANNOUNCEMENTS).
+    "admin-announcements": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-announcement": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
+    "admin-announcement-unpublish": {"POST": ADMIN_ONLY},
+    "admin-announcement-deliveries": {"GET": ADMIN_ONLY},
     "admin-accounts": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-account-lookup": {"GET": ADMIN_ONLY},
     "admin-account-suspend": {"POST": ADMIN_ONLY},
@@ -128,6 +141,8 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-accommodation-welfare-lookup": {"POST": ADMIN_ONLY},
     "admin-accommodation-welfare-disclosures": {"POST": ADMIN_ONLY},
     "admin-accommodation-participant-gender": {"POST": ADMIN_ONLY},
+    # Slice 4.13b (ED-35; merged at integration): the warden export is Admin only (MANAGE_ACCOMMODATION).
+    "admin-accommodation-exports": {"POST": ADMIN_ONLY},
 }
 
 
