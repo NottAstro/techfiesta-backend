@@ -231,7 +231,9 @@ def _seed_children(order: RegistrationOrder, participant, event, *, state: str) 
         registration=registration,
         position=0,
         fee_amount=event.fee_amount,
-        participation_mode=event.participation_mode,
+        # Deliberate change (4.6c1): a TEAM line item names its team (`registrations_lineitem_team_shape`), and
+        # these seeds are registrations of one person: a SOLO line, whatever the event's mode.
+        participation_mode="SOLO",
         event_config_version=event.config_version,
     )
     OrderStateChange.objects.create(

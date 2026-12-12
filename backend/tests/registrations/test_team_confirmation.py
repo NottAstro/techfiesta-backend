@@ -266,11 +266,11 @@ def test_a_demoted_member_who_keeps_coins_is_removed_only_with_a_reversal_and_ne
     assert refused.status_code == 409 and "Base Coins" in refused.json()["errors"]["team"]
     assert Registration.objects.get(participant=second).state == "PENDING_TEAM_CONFIRMATION"
     # ... and refused when the coins have no entry to reverse (never a silent skip)
+    real_entry = reversals.reward_entry
     monkeypatch.setattr(reversals, "available", lambda: True)
     monkeypatch.setattr(reversals, "reward_entry", lambda ref: None)
     assert send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}").status_code == 409
-    monkeypatch.undo()
-    monkeypatch.setattr(reversals, "available", lambda: True)
+    monkeypatch.setattr(reversals, "reward_entry", real_entry)
     monkeypatch.setattr(reversals, "reverse_reward", lambda **kw: calls.append(kw["entry"].source_id))
     done = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}")
     assert done.status_code == 200, done.content
@@ -335,8 +335,15 @@ def test_a_solo_row_held_for_an_ended_event_leaves_the_candidates_and_is_never_c
     client = client_for(payer)
     created = checkout(client, [event], 10000)
     order_ref = created.json()["order"]["order_id"]
+    started = post(
+        client,
+        "/api/payments/initiate",
+        {"target_type": "REGISTRATION_ORDER", "target_id": order_ref},
+        HTTP_IDEMPOTENCY_KEY=new_key(),
+    )
+    payment = Payment.objects.get(ref=started.json()["payment"]["id"])
     Account.objects.filter(pk=payer.pk).update(state="SUSPENDED")  # held at capture: ACCOUNT_NOT_ACTIVE
-    pay(client, order_ref)
+    assert deliver(payment).status_code == 200
     row = Registration.objects.get(participant=payer)
     assert row.state == "PENDING_TEAM_CONFIRMATION" and row.held_reason == "ACCOUNT_NOT_ACTIVE"
     planted([("UPDATE events_registerableevent SET state = 'RESULTS_PENDING' WHERE id = %s", [event.pk])])
