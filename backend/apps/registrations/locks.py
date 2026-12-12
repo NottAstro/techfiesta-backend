@@ -151,7 +151,13 @@ def acquire_confirm(order_id: int, *, actor_id: int | None, skip_locked: bool):
         session = engine.lock(participants=[payer_id], actor=actor, skip_locked=False)
     after_payer_locked()
     if event_ids:
-        lock_events(event_ids)
+        if skip_locked:  # review L-1: G8 honours SKIP LOCKED too; a busy event is a skip, not an error
+            for event_id in event_ids:
+                if not _lock_one(RegisterableEvent._meta.db_table, event_id, NO_KEY_UPDATE, skip_locked=True):
+                    return None
+            after_events_locked()
+        else:
+            lock_events(event_ids)
     if not lock_order(order_id, skip_locked=skip_locked):
         return None
     after_order_locked()

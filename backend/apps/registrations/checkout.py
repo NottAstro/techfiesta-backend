@@ -276,6 +276,8 @@ def _run(
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED, message, status=409, errors={"expected_total_amount": message}
             )
+        if total == 0 and session is None:  # review L-5: unreachable, the mismatch above is a 409
+            raise RuntimeError("A zero total must take the ledger-lock branch (CF-13).")
         outcome = _write(
             payer=payer,
             evaluation=evaluation,

@@ -228,11 +228,13 @@ def notices(threshold: int = REPEATED_EXPIRY_THRESHOLD) -> list[str]:
         found = [f"payer #{payer}: {count} unpaid expiries" for payer, count in cursor.fetchall()]
         # B-1 (ED-21): paid registrations held back because the account was not ACTIVE when payment arrived.
         cursor.execute(
-            "SELECT g.ref FROM registrations_registration g "
+            "SELECT g.ref, a.state FROM registrations_registration g "
             "JOIN accounts_account a ON a.id = g.participant_id "
-            "WHERE g.state = 'PENDING_TEAM_CONFIRMATION' AND a.state <> 'ACTIVE' ORDER BY g.id"
+            "WHERE g.state = 'PENDING_TEAM_CONFIRMATION' ORDER BY g.id"
         )
+        # Review M-1: every such row is SOLO until 4.6c, so it is listed whatever the account's state is now
+        # (a reinstated payer's row stays held until the 4.6c re-evaluation).
         found.extend(
-            f"registration {row[0]}: paid but held (the account is not active)" for row in cursor.fetchall()
+            f"registration {row[0]}: paid but held (the account is {row[1]})" for row in cursor.fetchall()
         )
         return found
