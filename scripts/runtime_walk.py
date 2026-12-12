@@ -1288,7 +1288,7 @@ def main() -> int:
         check("  the tier carries its reward", made.get("tier", {}).get("reward_coins") == fixture_reward, 201, made, f"reward {fixture_reward}")
     sq_manager = staff_client("SIDEQUEST_MANAGER", "sqm")
     sq_volunteer = staff_client("VOLUNTEER", "proctor")
-    sq_coordinator = staff_client("EVENT_COORDINATOR", "coordinator")
+    sq_coordinator = staff_client("EVENT_COORDINATOR", "sqcoord")
     for terminal_code in ("LAB-A-01", "LAB-A-02"):
         expect(f"W-a2: SideQuest Manager adds terminal {terminal_code}: 201", sq_manager.call("POST", "/admin/sidequest/terminals", {"code": terminal_code}), 201)
     expect("W-a2: SideQuest Manager sets the Day 1 window: 200", sq_manager.call("PUT", "/admin/sidequest/windows/1", {"opens_local": "09:00", "closes_local": "17:00"}), 200)
