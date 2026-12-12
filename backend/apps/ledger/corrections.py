@@ -103,7 +103,7 @@ _ACTIONS = {
 OBSTACLE_MESSAGES = {
     "REVERSAL": "A reversal cannot be reversed.",
     "TOPUP_LATER": "A top-up is reversed through the top-up process, not here.",
-    "EXPIRY_LATER": "An expiry entry is handled by the expiry process, not here.",
+    "EXPIRY_LATER": "An expiry entry cannot be reversed; restore the coins with a manual credit.",
     "NO_BALANCE_EFFECT": "That transaction moved no coins.",
     "ALREADY_REVERSED": "That transaction was already reversed.",
     "REVERSAL_OPEN": "A reversal of that transaction is already waiting or applied.",

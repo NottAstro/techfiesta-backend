@@ -107,17 +107,40 @@ def assigned_event_ids(account_id: int) -> QuerySet:
     )
 
 
-def is_assigned_under_share_lock(account_id: int, event_id: int) -> bool:
-    """`is_assigned`, judged after the live assignment row is locked `FOR SHARE` (G9, after G1 and G8; plan
+def is_assigned_as(account_id: int, event_id: int, kind: str) -> bool:
+    """Whether the account is effectively assigned to the event with assignment `kind` (E-10: the account's
+    role equals the kind). `is_assigned` is this for the Coordinator kind. 4.6e CI-3 asks it for the Volunteer
+    kind too, so a Volunteer's check-in scope is judged by the same rule."""
+    return effective_assignments().filter(account_id=account_id, event_id=event_id, kind=kind).exists()
+
+
+def checkin_events(actor: Account) -> QuerySet[RegisterableEvent]:
+    """The events `actor` may check participants in at (4.6e CI-3): all for an Admin; for a Coordinator or a
+    Volunteer, the events they are effectively assigned to *as that kind*. `visible_events` is unchanged, so a
+    Volunteer still sees no Admin event page."""
+    if actor.role == Role.ADMIN:
+        return RegisterableEvent.objects.all()
+    if actor.role in (Role.EVENT_COORDINATOR, Role.VOLUNTEER):
+        return RegisterableEvent.objects.filter(
+            pk__in=effective_assignments().filter(account_id=actor.pk, kind=actor.role).values("event_id")
+        )
+    return RegisterableEvent.objects.none()
+
+
+def is_assigned_under_share_lock(
+    account_id: int, event_id: int, kind: str = StaffKind.EVENT_COORDINATOR
+) -> bool:
+    """`is_assigned_as`, judged after the live assignment row is locked `FOR SHARE` (G9, after G1 and G8; plan
     3.9, 10.1). A concurrent unassignment holds the row `FOR NO KEY UPDATE`, so this waits for it and then
-    sees its outcome. Used by a Coordinator's scoped grant and revoke, inside their transaction."""
+    sees its outcome. Used by a Coordinator's scoped grant and revoke, inside their transaction, and (with the
+    Volunteer kind) by 4.6e's check-in."""
     row_ids = list(
         EventStaffAssignment.objects.filter(
             account_id=account_id,
             event_id=event_id,
-            kind=StaffKind.EVENT_COORDINATOR,
+            kind=kind,
             removed_at__isnull=True,
         ).values_list("pk", flat=True)
     )
     locks.lock_rows(EventStaffAssignment, row_ids, locks.SHARE)
-    return is_assigned(account_id, event_id)
+    return is_assigned_as(account_id, event_id, kind)

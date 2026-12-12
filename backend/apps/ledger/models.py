@@ -23,15 +23,24 @@ from django.db.models.functions import Now
 
 from apps.accounts.models import Account
 
-from .types import RELEASE_TYPE, REVERSAL_TYPES, SETTLE_TYPE, linked_types
+from .types import LINK_OPTIONAL_TYPES, RELEASE_TYPE, REVERSAL_TYPES, SETTLE_TYPE, linked_types
 
 _RESOLUTION_TYPES = sorted(t.value for t in (*SETTLE_TYPE.values(), *RELEASE_TYPE.values()))
 _LINKED_TYPES = sorted(t.value for t in linked_types())
-# `ledger_entry_linked_shape` (ledger.0005, 4.10 review L-5: declared in Meta). The database text is written
-# in the migration as SQL and compared with `types.linked_shape_check_sql()` by a test.
+_OPTIONAL_TYPES = sorted(t.value for t in LINK_OPTIONAL_TYPES)
+# `ledger_entry_linked_shape` (ledger.0005, 4.10 review L-5: declared in Meta; ledger.0006, 4.11b: an EXPIRY
+# may link the release or bonus it follows, ED-12, and then only with the source type `after`). The database
+# text is written in the migration as SQL and compared with `types.linked_shape_check_sql()` by a test.
 LINKED_SHAPE = (
-    Q(type__in=_LINKED_TYPES, linked_entry__isnull=False)
-    | (~Q(type__in=_LINKED_TYPES) & Q(linked_entry__isnull=True))
+    (Q(type__in=_OPTIONAL_TYPES, linked_entry__isnull=True) & ~Q(source_type="after"))
+    | Q(type__in=_OPTIONAL_TYPES, linked_entry__isnull=False, source_type="after")
+    | (
+        ~Q(type__in=_OPTIONAL_TYPES)
+        & (
+            Q(type__in=_LINKED_TYPES, linked_entry__isnull=False)
+            | (~Q(type__in=_LINKED_TYPES) & Q(linked_entry__isnull=True))
+        )
+    )
 ) & (Q(linked_entry__isnull=True) | ~Q(linked_entry=F("id")))
 
 
@@ -100,6 +109,12 @@ class LedgerEntry(models.Model):
                 fields=["linked_entry"],
                 condition=Q(type="PREDICTION_BONUS"),
                 name="ledger_entry_one_bonus",
+            ),
+            # ledger.0006 (4.11b ED-12): at most one linked EXPIRY per release or bonus entry.
+            models.UniqueConstraint(
+                fields=["linked_entry"],
+                condition=Q(type="EXPIRY"),
+                name="ledger_entry_one_linked_expiry",
             ),
             models.CheckConstraint(condition=LINKED_SHAPE, name="ledger_entry_linked_shape"),
         ]
@@ -258,3 +273,95 @@ class Balance(models.Model):
 
     def __str__(self) -> str:
         return f"Balance of {self.participant_id}"
+
+
+class ExpiryCohort(models.Model):
+    """ED-C6: an Admin-defined cohort of participants by stored attributes (participant type, campus), never a
+    list of people (FR-TOP-20 "campaign or coin group"). Immutable once created (4.11b plan A-4)."""
+
+    ref = models.CharField(max_length=11)  # XC-XXXXXXXX
+    name = models.CharField(max_length=100)
+    participant_type = models.CharField(max_length=16, null=True)  # noqa: DJ001  (NULL = any type)
+    campus = models.ForeignKey("festival.Campus", null=True, on_delete=models.PROTECT, related_name="+")
+    created_by = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="ledger_expcohort_ref_key"),
+            models.UniqueConstraint(fields=["name"], name="ledger_expcohort_name_key"),
+        ]
+
+    def __str__(self) -> str:
+        return self.ref
+
+
+class ExpiryRun(models.Model):
+    """One application of an expiry: the scheduled GLOBAL sweep at the Admin-set timestamp (FR-TOP-18) or a
+    COHORT expiry an Admin applied (ED-C6). Processed in batches by a cursor over participant ids; every
+    entry is keyed by the run, so a rerun writes nothing twice."""
+
+    ref = models.CharField(max_length=11)  # XR-XXXXXXXX
+    kind = models.CharField(max_length=6)  # GLOBAL or COHORT
+    expiry_at = models.DateTimeField(null=True)  # GLOBAL: the settings timestamp this run applies
+    cohort = models.ForeignKey(ExpiryCohort, null=True, on_delete=models.PROTECT, related_name="+")
+    state = models.CharField(max_length=10)  # RUNNING, DONE or SUPERSEDED
+    last_participant_id = models.BigIntegerField(default=0)
+    reason = models.TextField()
+    requested_by = models.ForeignKey(Account, null=True, on_delete=models.PROTECT, related_name="+")
+    request_key = models.CharField(max_length=64, null=True)  # noqa: DJ001
+    request_hash = models.CharField(max_length=64, null=True)  # noqa: DJ001
+    preview_count = models.IntegerField(null=True)  # the confirmed dry run (COHORT)
+    preview_total = models.BigIntegerField(null=True)
+    affected_count = models.IntegerField(null=True)  # set at completion, from the entries
+    total_expired = models.BigIntegerField(null=True)
+    correlation_id = models.UUIDField()
+    created_at = models.DateTimeField(db_default=Now())
+    completed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="ledger_exprun_ref_key"),
+            # M-2: a SUPERSEDED run no longer holds its timestamp, so a reverted timestamp can run again.
+            models.UniqueConstraint(
+                fields=["expiry_at"],
+                condition=Q(kind="GLOBAL") & ~Q(state="SUPERSEDED"),
+                name="ledger_exprun_global_key",
+            ),
+            models.UniqueConstraint(
+                fields=["requested_by", "request_key"],
+                condition=Q(request_key__isnull=False),
+                name="ledger_exprun_request_key",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind="GLOBAL", expiry_at__isnull=False, cohort__isnull=True)
+                    | Q(kind="COHORT", expiry_at__isnull=True, cohort__isnull=False)
+                )
+                & Q(state__in=["DONE", "RUNNING", "SUPERSEDED"]),
+                name="ledger_exprun_shape",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["id"], condition=Q(state="RUNNING"), name="ledger_exprun_running_idx")
+        ]
+
+    def __str__(self) -> str:
+        return self.ref
+
+
+class HoldExpiryMark(models.Model):
+    """ED-12: the hold was ACTIVE when the run swept its participant, so a later release, stake return
+    or bonus
+    from it triggers one linked EXPIRY. Written in the sweep's transaction, under the participant lock."""
+
+    hold = models.ForeignKey(Hold, on_delete=models.PROTECT, related_name="+")
+    run = models.ForeignKey(ExpiryRun, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["hold", "run"], name="ledger_holdmark_key")]
+        indexes = [models.Index(fields=["hold"], name="ledger_holdmark_hold_idx")]
+
+    def __str__(self) -> str:
+        return f"Mark of hold {self.hold_id} by run {self.run_id}"

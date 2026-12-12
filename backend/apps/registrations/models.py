@@ -135,6 +135,10 @@ class Registration(models.Model):
                 fields=["id", "order", "event"], name="registrations_registration_owner_key"
             ),
             models.UniqueConstraint(
+                fields=["id", "event", "participant"],
+                name="registrations_registration_attendee_key",  # 4.6e: the composite FK target (4.6f too)
+            ),
+            models.UniqueConstraint(
                 fields=["participant", "event"],
                 condition=~Q(state__in=["CANCELLED", "VOID"]),
                 name="registrations_registration_one_active",  # FR-DATA-2, AT-REG-13

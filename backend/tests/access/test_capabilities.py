@@ -81,6 +81,15 @@ SRS_2_4 = {
     # Deliberate change (4.6d1 plan RL-16; §2.4 "Cancel a registration: Admin Y, everyone else -"; ED-35,
     # ED-C16): only an Admin cancels a registration. 32 -> 33.
     Capability.CANCEL_REGISTRATIONS: {ADMIN},
+    # Deliberate change (4.11b plan section 4; FR-TOP-20, FR-TOP-20a; ED-C6, ED-C1, ED-35): coin expiry
+    # cohorts, their dry run, apply and the run list are Admin only; a Coin Manager must not apply an expiry.
+    Capability.MANAGE_COIN_EXPIRY: {ADMIN},
+    # Deliberate change (4.6e plan CI-4; SRS §2.4 "Scan QR for check-in": Admin Y, Coordinator S, Volunteer S;
+    # FR-REG-32 and FR-REG-31 name Admin and Coordinators only for manual entry and the attendance read).
+    # +3 capabilities. No named permission confers any (FR-RBAC-3a).
+    Capability.CHECK_IN_PARTICIPANTS: {ADMIN, EC, VOL},
+    Capability.RECORD_MANUAL_CHECKIN: {ADMIN, EC},
+    Capability.VIEW_ATTENDANCE: {ADMIN, EC},
 }
 
 

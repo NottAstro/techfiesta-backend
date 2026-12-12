@@ -164,6 +164,8 @@ def void_held_at_end(event: RegisterableEvent) -> None:
         row = Registration.objects.get(pk=row.pk)
         if row.state != RegistrationState.PENDING_TEAM_CONFIRMATION.value:
             continue
+        if row.base_coins_awarded:  # re-checked under the locks: never void a row without its reversal
+            raise RuntimeError("A held registration carries an unreversed reward; cancel it first.")
         Registration.objects.filter(pk=row.pk).update(
             state=RegistrationState.VOID.value,
             voided_at=instant,

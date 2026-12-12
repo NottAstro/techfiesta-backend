@@ -139,8 +139,8 @@ CANCELLED_BODY = (
     "{{ greeting }}\n\n"
     "Your registration {{ registration_ref }} for {{ event_title }} has been cancelled by the organisers.\n\n"
     "Reason: {{ reason }}\n\n"
-    "Your entry QR code no longer works. If you were given Base Coins for this registration, they have been "
-    "taken back.\n"
+    "If you had an entry QR code for it, it no longer works. If you were given Base Coins for this "
+    "registration, they have been taken back.\n"
 )
 CANCELLED_PROVIDERS: dict[str, Provider] = {
     **COMMON,

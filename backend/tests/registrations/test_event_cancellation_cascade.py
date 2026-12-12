@@ -301,3 +301,118 @@ def test_the_dry_run_counts_the_coins_to_reverse_and_the_participants_who_may_no
     counts = marker.gather_counts(event)
     assert counts["coins_to_reverse"] == 100 and counts["expected_shortfall_participants"] == 1
     assert counts["registrations"]["CONFIRMED"] == 2 and counts["participants"] == 2
+
+
+# --- Review M1, M2 and the lows ----------------------------------------------------------------------------------
+
+
+@pytest.mark.srs("FR-REG-36", scope="infrastructure")
+def test_a_row_blocked_by_a_pending_request_does_not_spend_the_budget_of_the_rows_behind_it():
+    from tests.ledger.correction_helpers import manager, reverse
+
+    event = _event()
+    blocked_row, free_row = paid(event), paid(event)
+    reward = LedgerEntry.objects.get(type="REGISTRATION_REWARD", participant=blocked_row.participant)
+    reverse(manager(), reward.ref)
+    cancel_event(event)
+    result = event_cancellation.run(limit=1)  # one unit of work: the blocked row must not take it
+    assert result["cancelled"] == 1 and result["blocked"] == 1
+    assert Registration.objects.get(pk=free_row.pk).state == "CANCELLED"
+    assert Registration.objects.get(pk=blocked_row.pk).state == "CONFIRMED"
+
+
+def test_a_blocked_event_is_judged_once_before_any_lock_and_cannot_starve_the_next_event():
+    first, second = _event(), _event()
+    stuck = paid(first)
+    ok = paid(second)
+    who = cancel_event(first)
+    cancel_event(second)
+    Account.objects.filter(pk=who.pk).update(state=AccountState.SUSPENDED)  # the first event's Admin only
+    result = event_cancellation.run(limit=1)
+    assert result["blocked"] >= 1
+    assert Registration.objects.get(pk=stuck.pk).state == "CONFIRMED"
+    assert Registration.objects.get(pk=ok.pk).state == "CANCELLED"  # the blocked event did not take the unit
+
+
+def test_a_team_event_does_not_spend_the_budget_either():
+    team = make_event(fee=10000, participation_mode="TEAM", min_team_size=2, max_team_size=4)
+    set_confirmed(make_participant(), team)
+    cancel_event(team)
+    solo = _event()
+    row = paid(solo)
+    cancel_event(solo)
+    result = event_cancellation.run(limit=1)
+    assert result["cancelled"] == 1 and result["blocked"] == 1
+    assert Registration.objects.get(pk=row.pk).state == "CANCELLED"
+
+
+@pytest.mark.srs("FR-REG-35", scope="infrastructure")
+def test_the_direct_cancel_refuses_a_team_events_row():
+    from apps.core.errors import ApiError
+
+    team = make_event(fee=10000, participation_mode="TEAM", min_team_size=2, max_team_size=4)
+    row = set_confirmed(make_participant(), team)
+    with pytest.raises(ApiError) as refused:
+        cancellation.cancel_registration(
+            row.ref, {"reason": REASON}, actor=admin(), correlation_id=uuid.uuid4()
+        )
+    assert refused.value.status == 409 and "roster tools" in refused.value.errors["registration"]
+    assert Registration.objects.get(pk=row.pk).state == "CONFIRMED"
+
+
+def test_a_participant_with_no_balance_row_is_cancelled_not_skipped_forever():
+    event = make_event(fee=0, capacity=3)
+    row = set_confirmed(make_participant(), event)
+    RegisterableEvent.objects.filter(pk=event.pk).update(
+        places_taken=1
+    )  # the seeded row stands for a paid one
+    assert not LedgerEntry.objects.filter(participant=row.participant).exists()
+    cancel_event(event)
+    result = event_cancellation.run()
+    assert result["cancelled"] == 1 and result["skipped"] == 0 and result["completed"] == 1
+    assert Registration.objects.get(pk=row.pk).state == "CANCELLED"
+
+
+def test_a_cancel_helper_refuses_a_row_that_is_not_pending_payment_under_its_lock():
+    event = _event()
+    row = paid(event)  # CONFIRMED: the capture-after-marker helper must not touch it
+    event = RegisterableEvent.objects.get(pk=event.pk)
+    RegisterableEvent.objects.filter(pk=event.pk).update(state=event.state)
+    who = cancel_event(event)
+    event.refresh_from_db()
+    payer = Account.objects.get(pk=row.participant_id)
+    with pytest.raises(RuntimeError, match="PENDING_PAYMENT"):
+        cancellation.cancel_paid_after_marker(
+            registration=row,
+            event=event,
+            payer=payer,
+            audit_actor=who,
+            instant=event.cancelled_at,
+            correlation_id=uuid.uuid4(),
+        )
+    assert Registration.objects.get(pk=row.pk).state == "CONFIRMED"
+
+
+def test_the_completion_is_stamped_from_the_database_clock_never_before_the_marker():
+    event = _event()
+    paid(event)
+    cancel_event(event)
+    event_cancellation.run()
+    event.refresh_from_db()
+    assert event.cancellation_completed_at >= event.cancelled_at
+
+
+def test_the_completion_audit_counts_only_this_cancellations_own_reversals():
+    event = _event()
+    early = paid(event)
+    from tests.registrations.cancel_world import admin as make_admin
+
+    cancellation.cancel_registration(
+        early.ref, {"reason": "Earlier."}, actor=make_admin(), correlation_id=uuid.uuid4()
+    )
+    late = paid(event)
+    cancel_event(event)
+    event_cancellation.run()
+    done = AuditLog.objects.get(action="config.event_cancellation_completed")
+    assert done.metadata["cancelled"] == 1 and done.metadata["coins_reversed"] == 50
+    assert Registration.objects.get(pk=late.pk).state == "CANCELLED"

@@ -360,7 +360,7 @@ def test_r1_a_direct_cancel_waits_for_the_capture_of_the_same_order_and_then_can
         name="after_events_locked",
     )
     assert results["first"][1] == 200
-    # serial: the capture first (the cancel waited at G1), so the cancel found a CONFIRMED row and reversed it
+    # serial: the capture first (the cancel waited at G3, the payer's balance row), so it found a CONFIRMED row
     assert results["second"][1] == ("ok", False, "CANCELLED")
     assert (
         scalar(
@@ -596,4 +596,39 @@ def test_r8_two_cascade_workers_never_do_the_same_unit_twice(monkeypatch, observ
         )
         == 1
     )
+    _clean()
+
+
+def test_r7b_a_capture_waiting_behind_the_cascades_order_unit_is_a_late_capture_and_never_confirms(
+    monkeypatch, observer
+):
+    """The other order of R7: the cascade's order unit holds the order first (it closes the payment and fails
+    the order), so the capture that waits behind it finds a CANCELLED payment: a late capture, never applied."""
+    admin = active_admin()
+    payer, (event_pk,), slugs = _world(reward=25)
+    order = _order(payer, slugs, 10000)
+    payment = _initiate(payer, order.ref)
+    _cancel_marker(admin, event_pk)
+    results = pause_race(
+        monkeypatch,
+        observer,
+        lambda: event_cancellation.run()["orders_closed"],
+        _deliver(_capture(payment)),
+        owner=event_cancellation,
+        name="after_unit",
+    )
+    assert results["first"][1] == 1 and results["second"][1] == 200  # the delivery is answered, not applied
+    assert (
+        scalar(observer, "SELECT state FROM registrations_registrationorder WHERE id = %s", [order.pk])
+        == "FAILED"
+    )
+    assert (
+        scalar(
+            observer,
+            "SELECT count(*) FROM ledger_ledgerentry WHERE participant_id = %s AND type = 'REGISTRATION_REWARD'",
+            [payer],
+        )
+        == 0
+    )
+    assert committed(event_cancellation.run)["blocked"] == 0
     _clean()

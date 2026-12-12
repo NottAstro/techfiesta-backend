@@ -41,7 +41,7 @@ from apps.core.db.retry import retry_on_conflict
 from apps.core.errors import ApiError
 from apps.events import locks as event_locks
 from apps.events import validation
-from apps.events.models import EventState, RegisterableEvent
+from apps.events.models import EventState, ParticipationMode, RegisterableEvent
 from apps.ledger import corrections, engine
 from apps.ledger.models import LedgerEntry, ReversalRequest
 from apps.ledger.types import RequestState
@@ -286,13 +286,17 @@ def cancel_paid_after_marker(
     (FR-REG-34). The caller (`confirmation.confirm_locked`) holds G8 and the order."""
     if event.cancelled_at is None or event.cancelled_by_id is None or event.cancel_reason is None:
         raise RuntimeError("cancel_paid_after_marker needs a cancelled event.")
-    Registration.objects.filter(pk=registration.pk, state=RegistrationState.PENDING_PAYMENT.value).update(
+    changed = Registration.objects.filter(
+        pk=registration.pk, state=RegistrationState.PENDING_PAYMENT.value
+    ).update(
         state=RegistrationState.CANCELLED.value,
         cancelled_at=instant,
         cancelled_by_id=event.cancelled_by_id,
         cancellation_reason=event.cancel_reason,
         updated_at=instant,
     )
+    if changed != 1:
+        raise RuntimeError(f"registration {registration.ref} was not PENDING_PAYMENT under its order lock")
     audit.record(
         AuditAction.REGISTRATION_CANCELLED,
         actor=audit_actor,
@@ -329,13 +333,17 @@ def cancel_unpaid_of_cancelled_event(
     """RL-5: the cascade closes an open order. The cancelled event's own child (PENDING_PAYMENT, never paid)
     becomes CANCELLED, with the marker's Admin and reason; nothing to reverse, no QR. The order's other
     reservations and children are ended by `failure.fail_locked` afterwards."""
-    Registration.objects.filter(pk=registration.pk, state=RegistrationState.PENDING_PAYMENT.value).update(
+    changed = Registration.objects.filter(
+        pk=registration.pk, state=RegistrationState.PENDING_PAYMENT.value
+    ).update(
         state=RegistrationState.CANCELLED.value,
         cancelled_at=instant,
         cancelled_by_id=admin.pk,
         cancellation_reason=event.cancel_reason,
         updated_at=instant,
     )
+    if changed != 1:
+        raise RuntimeError(f"registration {registration.ref} was not PENDING_PAYMENT under its order lock")
     audit.record(
         AuditAction.REGISTRATION_CANCELLED,
         actor=admin,
@@ -441,6 +449,10 @@ def _cancel_once(
             raise _conflict(ENDED_MESSAGE)
         if event.state in FINAL_EVENT_STATES:
             raise _conflict(FINAL_MESSAGE)
+        if (
+            event.participation_mode == ParticipationMode.TEAM
+        ):  # RL-9: a team row is ended with the roster tools
+            raise _conflict(TEAM_MESSAGE)
         if event.cancelled_at is not None and blocked_reason(row, event) is None:
             raise _conflict(CASCADE_MESSAGE)
         try:

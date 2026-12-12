@@ -174,8 +174,8 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
                     "",
                     "Reason: The venue is unavailable.",
                     "",
-                    "Your entry QR code no longer works. If you were given Base Coins for this registration, "
-                    "they have been taken back.",
+                    "If you had an entry QR code for it, it no longer works. If you were given Base Coins "
+                    "for this registration, they have been taken back.",
                     "",
                 ]
             )

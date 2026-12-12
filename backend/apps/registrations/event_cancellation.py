@@ -35,8 +35,7 @@ import logging
 import uuid
 from typing import Any
 
-from django.db import transaction
-from django.utils import timezone
+from django.db import connection, transaction
 
 from apps.accounts.models import Account, AccountState, Role, SecurityState
 from apps.audit import service as audit
@@ -85,18 +84,32 @@ def _admin_state(admin_id: int | None) -> Account | None:
     return admin if ok else None
 
 
-def blocked_reason(row: Registration, event: RegisterableEvent) -> str | None:
+def blocked_reason(
+    row: Registration, event: RegisterableEvent, *, admin_ok: bool | None = None
+) -> str | None:
     """Why the cascade cannot end this live row now (None when it can): plain reads, used by the progress
-    read,
-    `verify` and the direct cancel (which may only take a row the cascade has listed as blocked)."""
+    read, `verify` and the direct cancel (which may only take a row the cascade has listed as blocked).
+    `admin_ok` lets a caller that judges many rows check the marker's Admin once."""
     if row.state not in LIVE:
         return None
     if event.participation_mode == ParticipationMode.TEAM:
         return TEAM_ROWS
-    if _admin_state(event.cancelled_by_id) is None:
+    if admin_ok is None:
+        admin_ok = _admin_state(event.cancelled_by_id) is not None
+    if not admin_ok:
         return AUTHORITY_INACTIVE
     if cancellation.pending_reversal_ref(row) is not None:
         return REVERSAL_PENDING
+    return None
+
+
+def event_block(event: RegisterableEvent) -> str | None:
+    """A reason that blocks EVERY unit of the event, judged once before any lock is taken (review M1): the
+    event is a TEAM event (4.6d2), or the marker's Admin is no longer an active Admin."""
+    if event.participation_mode == ParticipationMode.TEAM:
+        return TEAM_ROWS
+    if _admin_state(event.cancelled_by_id) is None:
+        return AUTHORITY_INACTIVE
     return None
 
 
@@ -104,8 +117,9 @@ def blocked_units(event: RegisterableEvent) -> list[dict[str, str]]:
     """The progress read's `blocked` list (refs and codes only), at most 50."""
     found: list[dict[str, str]] = []
     rows = Registration.objects.filter(event_id=event.pk, state__in=LIVE).order_by("id")
+    admin_ok = _admin_state(event.cancelled_by_id) is not None  # once, not once per row
     for row in rows.iterator():
-        code = blocked_reason(row, event)
+        code = blocked_reason(row, event, admin_ok=admin_ok)
         if code is not None:
             found.append({"ref": row.ref, "code": code, "message": BLOCK_MESSAGES[code]})
             if len(found) >= 50:
@@ -205,7 +219,15 @@ def _cancel_row(row_id: int, correlation_id: uuid.UUID) -> tuple[str, str]:
                 skip_locked=True,
             )  # G1 + G3; the marker's Admin is re-read as stored now
             if session is None:
-                return "skipped", ""
+                # A participant with no balance row (a free event with no reward) is not "busy": SKIP LOCKED
+                # never creates the row, so wait for it once, as `locks.acquire_confirm` does (4.6b H-2).
+                if locks._balance_row_exists(pre.participant_id):  # noqa: SLF001  (the same module family)
+                    return "skipped", ""
+                session = engine.lock(
+                    participants=[pre.participant_id],
+                    actor=engine.Actor.staff(event.cancelled_by_id, roles={Role.ADMIN}),
+                    skip_locked=False,
+                )
             if not locks.lock_event_skip_locked(event.pk):  # G8
                 transaction.set_rollback(True)
                 return "skipped", ""
@@ -261,11 +283,19 @@ def _complete(event_id: int) -> bool:
             return False
         if Registration.objects.filter(event_id=event_id, state__in=LIVE).exists() or _open_orders(event_id):
             return False  # the recount under the lock: something is still live
-        now = timezone.now()
-        RegisterableEvent.objects.filter(pk=event_id).update(cancellation_completed_at=now)
+        with connection.cursor() as cursor:  # the database clock, never before the marker (cancel_done)
+            cursor.execute(
+                "UPDATE events_registerableevent SET cancellation_completed_at = "
+                "GREATEST(statement_timestamp(), cancelled_at) WHERE id = %s "
+                "RETURNING cancellation_completed_at",
+                [event_id],
+            )
+            now = cursor.fetchone()[0]
         cancelled = list(
             Registration.objects.filter(
-                event_id=event_id, state=RegistrationState.CANCELLED.value
+                event_id=event_id,
+                state=RegistrationState.CANCELLED.value,
+                cancelled_at__gte=event.cancelled_at,  # this cancellation's own (not earlier direct ones)
             ).values_list("ref", flat=True)
         )
         reversals = ReversalRequest.objects.filter(
@@ -309,12 +339,23 @@ def candidates(limit: int = EVENTS_PER_RUN) -> list[int]:
 
 def run(limit: int = LIMIT) -> dict[str, int]:
     """One run: at most `limit` units over all pending events. Never raises for a unit: an error rolls that
-    unit
-    back, is logged by its reference, and the run goes on (the 4.15a pattern)."""
+    unit back, is logged by its reference, and the run goes on (the 4.15a pattern).
+
+    BLOCKED WORK NEVER SPENDS THE BUDGET (review M1). What blocks a whole event (a TEAM event, an inactive
+    marker Admin) is judged once per event before any lock; a row whose reward has a waiting Coin Manager
+    request is judged by a plain read before its unit starts. Both are counted as `blocked` and skipped, so
+    they cannot starve the rows behind them."""
     tally = {"orders_closed": 0, "cancelled": 0, "blocked": 0, "skipped": 0, "completed": 0, "errors": 0}
     budget = limit
     for event_id in candidates():
-        for order_id in _open_orders(event_id):
+        event = RegisterableEvent.objects.get(pk=event_id)
+        orders = _open_orders(event_id)
+        live = Registration.objects.filter(event_id=event_id, state__in=LIVE)
+        block = event_block(event)
+        if block is not None and (orders or live.exists()):
+            tally["blocked"] += len(orders) + live.count()
+            continue
+        for order_id in orders:
             if budget <= 0:
                 return tally
             budget -= 1
@@ -325,17 +366,19 @@ def run(limit: int = LIMIT) -> dict[str, int]:
                 tally["errors"] += 1
                 continue
             tally["orders_closed" if outcome == "closed" else outcome] += 1
-        rows = (
-            Registration.objects.filter(event_id=event_id, state__in=LIVE)
-            .order_by("id")
-            .values_list("pk", "ref")
-        )
-        for row_id, ref in rows[: max(budget, 0)]:
+        for row in live.order_by("id").iterator():
+            if cancellation.pending_reversal_ref(row) is not None:
+                tally["blocked"] += 1  # judged without a lock and without spending a unit
+                continue
+            if budget <= 0:
+                return tally
             budget -= 1
             try:
-                outcome, _ = retry_on_conflict(lambda r=row_id: _cancel_row(r, uuid.uuid4()))
+                outcome, _ = retry_on_conflict(lambda r=row.pk: _cancel_row(r, uuid.uuid4()))
             except Exception:
-                logger.exception("Cancelling registration %s of cancelled event %s failed.", ref, event_id)
+                logger.exception(
+                    "Cancelling registration %s of cancelled event %s failed.", row.ref, event_id
+                )
                 tally["errors"] += 1
                 continue
             tally["cancelled" if outcome == "cancelled" else outcome] += 1

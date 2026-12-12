@@ -713,6 +713,8 @@ KNOWN_CREATION_CALLS = {
     # Deliberate change (4.6b1a, plan 13.4): the history rows of PAID and FAILED.
     "registrations/confirmation.py": {"OrderStateChange.objects.create"},
     "registrations/failure.py": {"OrderStateChange.objects.create"},
+    # Deliberate addition (4.6e plan section 12): the one writer of an attendance record. No Account is made.
+    "attendance/service.py": {"AttendanceRecord.objects.create"},
     "registrations/payable.py": {"OrderPayment.objects.create"},  # S-5: the one link row of an initiation
     # Slice 4.4a (deliberate addition, plan §12.2, TD-38 pattern): the ledger engine is the only writer of
     # entries and holds (FR-LDG-1). No Account is made. The balance row's raw `INSERT ... ON CONFLICT` in
@@ -721,6 +723,13 @@ KNOWN_CREATION_CALLS = {
     # Slice 4.4b (deliberate addition, plan section 11.3, TD-38 pattern): the correction workflow's one writer
     # of the two request tables. No Account is made.
     "ledger/corrections.py": {"AdjustmentRequest.objects.create", "ReversalRequest.objects.create"},
+    # Slice 4.11b (deliberate addition, plan section 2, TD-38 pattern): the expiry service is the one writer
+    # of cohorts, runs and hold marks. No Account is made.
+    "ledger/expiry.py": {
+        "ExpiryCohort.objects.create",
+        "ExpiryRun.objects.create",
+        "HoldExpiryMark.objects.bulk_create",
+    },
     # Slice 4.12a (deliberate addition, plan section 13.2, TD-38 pattern): the redemption services are the
     # only writers of the five redemption tables (an AST guard proves it). No Account is made.
     "redemption/services/flow.py": {"Redemption.objects.create", "StockMovement.objects.create"},

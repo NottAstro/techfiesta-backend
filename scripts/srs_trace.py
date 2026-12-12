@@ -641,11 +641,6 @@ HELD_PARTIAL: dict[str, str] = {
         "other consumer slices (4.9 to 4.11) must each re-prove it (4.6b1a proves it for the registration "
         "confirmation: AT-PAY-09 with a real event), so the requirement is not yet fully evidenced."
     ),
-    "FR-TOP-17": (
-        "4.4a LG-23 (TD-24): the coin expiry setting and the spending cut-off are proven; the sweep that expires "
-        "unspent coins at the same timestamp is slice 4.11b (FR-TOP-18, FR-TOP-20c) and must use the same "
-        "instant."
-    ),
     "FR-TOP-19b": (
         "4.4a review M-7: unset means spendable and the configuration shows null (proven at the API), but the "
         "'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read."
@@ -700,13 +695,28 @@ HELD_PARTIAL: dict[str, str] = {
         "4.6b plan section 1 (TD-24): AT-REG-03b and AT-REG-21 pass for solo registrations, but step 4's "
         "'PENDING_TEAM_CONFIRMATION where invitations remain' needs teams (slice 4.6c)."
     ),
+    # Slice 4.6e (plan section 1, TD-24): held where a half of the requirement belongs to a later slice.
+    "FR-REG-29": (
+        "4.6e plan section 1 (TD-24): the card (name, Unique User ID, event, registration, the scanned "
+        "participant's own flag and state) is proven for solo registrations; the team name and members come "
+        "with 4.6c1, which registers `attendance.card.team_provider`."
+    ),
+    "FR-REG-31": (
+        "4.6e plan section 1 (TD-24): the per-event counts are proven; the section 14.2 funnel that reads them "
+        "is 4.14a."
+    ),
+    "FR-API-31a": (
+        "4.6e plan section 1 (TD-24): check-in is proven; lab check-in, attempt start and redemption are 4.8 "
+        "and 4.12."
+    ),
+    "FR-API-31b": (
+        "4.6e plan section 1 (TD-24): the check-in degraded mode (key lookup and key check-in) is proven; "
+        "the lab, attempt and redemption degraded modes are 4.8 and 4.12."
+    ),
+    "FR-ANL-23": "4.6e plan section 1 (TD-24): the attendance export for a Coordinator is 4.14b, which reads `attendance.selectors`.",
     "FR-LDG-9": (
         "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "
         "race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route."
-    ),
-    "FR-TOP-19": (
-        "4.12a plan section 1 (TD-24): AT-TOP-11 passes for the redemption start (SD-114 (2)); slice 4.11b's "
-        "expiry sweep must not use the end date either, and re-proves it."
     ),
     "NFR-PRIV-1": (
         "4.12a plan section 1 (TD-24): AT-RBAC-13 is its only acceptance test and passes for the redemption "

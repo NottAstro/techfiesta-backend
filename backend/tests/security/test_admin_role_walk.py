@@ -51,6 +51,13 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-coins-participant": {"GET": ADMIN_COIN},
     "admin-coins-participant-history": {"GET": ADMIN_COIN},
     "admin-coins-entry": {"GET": ADMIN_COIN},
+    # 4.11b (FR-TOP-20, FR-TOP-20a; ED-C6, ED-35): the coin expiry routes are Admin only; a Coin
+    # Manager is refused.
+    "admin-coin-expiry-cohorts": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-coin-expiry-dry-run": {"GET": ADMIN_ONLY},
+    "admin-coin-expiry-apply": {"POST": ADMIN_ONLY},
+    "admin-coin-expiry-runs": {"GET": ADMIN_ONLY},
+    "admin-coin-expiry-run": {"GET": ADMIN_ONLY},
     "admin-vendors": {"GET": ADMIN_COIN, "POST": ADMIN_ONLY},
     "admin-vendor": {"GET": ADMIN_COIN, "PATCH": ADMIN_ONLY},
     "admin-vendor-state": {"POST": ADMIN_ONLY},
@@ -86,6 +93,8 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     # its assigned events in the service). No other role.
     "admin-event-registrations": {"GET": ADMIN_EC},
     "admin-registration": {"GET": ADMIN_EC},
+    # Deliberate addition (4.6e plan section 6; VIEW_ATTENDANCE): Admin, and a Coordinator on own events.
+    "admin-event-attendance": {"GET": ADMIN_EC},
     "admin-predictions-markets": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-predictions-market": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-predictions-market-open": {"POST": ADMIN_ONLY},
