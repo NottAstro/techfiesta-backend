@@ -141,14 +141,15 @@ def test_an_unknown_archived_or_non_sidequest_event_is_refused_for_an_admin():
 
 @pytest.mark.srs("FR-RBAC-3c", scope="infrastructure")
 def test_a_lab_session_or_malformed_scope_is_refused_and_nothing_is_written():
-    """Mutation caught: accept `LAB_SESSION` before 4.8, or ignore an unknown scope key."""
+    """Mutation caught: accept a LAB_SESSION scope that names an event, or ignore an unknown scope key."""
     admin, holder = staff(Role.ADMIN), staff(Role.VOLUNTEER)
     api = signed_in(admin)
     event = sidequest_event(admin)
     body = refused(
         do_grant(api, holder, scope={"type": "LAB_SESSION", "event_id": event.pk}), 400, "VALIDATION_FAILED"
     )
-    assert body["errors"] == {"scope.type": "Lab-session scope arrives with SideQuest."}
+    # Deliberate change (4.8a, SQB-15): LAB_SESSION is a scope now; it names a session, not an event.
+    assert body["errors"] == {"scope.session_ref": "Name the lab session (session_ref) and nothing else."}
     for bad in (0, -1, "x", True, None, 1.5):
         body = refused(
             do_grant(api, holder, scope={"type": "EVENT", "event_id": bad}), 400, "VALIDATION_FAILED"

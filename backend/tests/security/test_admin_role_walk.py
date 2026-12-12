@@ -31,6 +31,10 @@ DRF_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 ADMIN_ONLY = frozenset({Role.ADMIN})
 ADMIN_COIN = frozenset({Role.ADMIN, Role.COIN_MANAGER})  # the coin ledger, vendor reads and inventory
 ADMIN_EC = frozenset({Role.ADMIN, Role.EVENT_COORDINATOR})  # the event reads, schedule and staff routes
+# Slice 4.8a (CONFIGURE_SIDEQUEST): an Event Coordinator is admitted by the role gate but refused 403 on every
+# method until it holds a live `SIDEQUEST_MANAGE` grant (the walk's Coordinator holds none), so it is barred
+# here and the grant is proven in tests/sidequest.
+ADMIN_SQM = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER})
 
 # URL name -> method -> the roles the route permission admits.
 EXPECTED: dict[str, dict[str, frozenset[str]]] = {
@@ -112,6 +116,24 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-announcement": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-announcement-unpublish": {"POST": ADMIN_ONLY},
     "admin-announcement-deliveries": {"GET": ADMIN_ONLY},
+    # Slice 4.8a (plan A.3): the SideQuest configuration routes. Approving a limit or an override is Admin
+    # only.
+    "admin-sidequest-settings": {"GET": ADMIN_SQM, "PATCH": ADMIN_SQM},
+    "admin-sidequest-activities": {"GET": ADMIN_SQM, "POST": ADMIN_SQM},
+    "admin-sidequest-activity": {"PATCH": ADMIN_SQM},
+    "admin-sidequest-tiers": {"GET": ADMIN_SQM, "POST": ADMIN_SQM},
+    "admin-sidequest-tier": {"PATCH": ADMIN_SQM},
+    "admin-sidequest-terminals": {"GET": ADMIN_SQM, "POST": ADMIN_SQM},
+    "admin-sidequest-terminal": {"PATCH": ADMIN_SQM},
+    "admin-sidequest-windows": {"GET": ADMIN_SQM},
+    "admin-sidequest-window": {"GET": ADMIN_SQM, "PUT": ADMIN_SQM},
+    "admin-sidequest-limits": {"GET": ADMIN_SQM, "POST": ADMIN_SQM},
+    "admin-sidequest-limit-approve": {"POST": ADMIN_ONLY},
+    "admin-sidequest-limit-reject": {"POST": ADMIN_ONLY},
+    "admin-sidequest-overrides": {"GET": ADMIN_SQM, "POST": ADMIN_SQM},
+    "admin-sidequest-override-approve": {"POST": ADMIN_ONLY},
+    "admin-sidequest-override-reject": {"POST": ADMIN_ONLY},
+    "admin-sidequest-handle": {"PUT": ADMIN_SQM},
     "admin-accounts": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-account-lookup": {"GET": ADMIN_ONLY},
     "admin-account-suspend": {"POST": ADMIN_ONLY},

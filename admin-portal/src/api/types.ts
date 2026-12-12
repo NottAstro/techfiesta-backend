@@ -18,12 +18,20 @@ export type SecurityState =
   | 'FORCE_PASSWORD_RESET'
 
 /** Slice 4.3 (plan 6.4): a grant's scope. `null` is the whole platform. */
-export interface GrantScope {
+export interface GrantEventScope {
   type: 'EVENT'
   event_id: number
   event_ref: string
   title: string
 }
+/** Slice 4.8a (SQB-15): a PROCTOR grant limited to one lab session. */
+export interface GrantSessionScope {
+  type: 'LAB_SESSION'
+  session_id: number
+  session_ref: string
+  label: string
+}
+export type GrantScope = GrantEventScope | GrantSessionScope
 
 export interface PermissionEntry {
   permission: string

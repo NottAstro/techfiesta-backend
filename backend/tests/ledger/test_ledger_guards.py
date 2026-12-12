@@ -86,6 +86,9 @@ def test_no_other_model_carries_a_coin_balance_column():
         # Deliberate change (4.6b1a, adoption M-3): the reward a registration was confirmed with (the event's
         # effective value, FR-CFG-15); the entry in the ledger is the holding.
         "registrations.Registration.base_coins_awarded",
+        # Deliberate change (4.8a plan A.2): a tier's configured reward (FR-SQ-25), set by an Admin; the
+        # reward itself is a ledger entry written by 4.8c, never a participant's holdings.
+        "sidequest.DifficultyTier.reward_coins",
     }
     found = []
     for model in apps.get_models():

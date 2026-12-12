@@ -1,0 +1,83 @@
+"""The SideQuest side of the merged lock order (plan A.3 SQ-L, A.9 SQ-12, IC-4; `events.locks` is the 4.3
+side).
+
+    G0 the shared day lock (IC-4: the last advisory family) | G1 accounts, actor and participant together,
+    ascending (`events.scope.lock_actor(..., also=[...])`) | G8g the SideQuest event's gate | G12 in this
+    order:
+    the `ConfigCounter` row, the session row, the registration row, the participant's `ParticipantLimitLock`
+    row, the terminal row.
+
+A business row is never locked before an account. The immutable columns (`participant`, `festival_day`,
+`event`) are read without a lock to know what to lock. Every function needs an open transaction.
+"""
+
+from __future__ import annotations
+
+from django.db import connection
+
+from apps.events import locks as event_locks
+from apps.events.locks import KEY_SHARE, NO_KEY_UPDATE, SHARE, UPDATE, advisory_key  # noqa: F401
+
+from .models import ConfigCounter, LabSession, ParticipantLimitLock, Terminal
+
+DAY_KEY_PREFIX = "techfiesta.sidequest.day:"
+
+
+def day_key(day: int) -> int:
+    return advisory_key(f"{DAY_KEY_PREFIX}{day}")
+
+
+def day_lock(day: int, *, shared: bool, wait: bool = True) -> bool:
+    """G0, the last advisory family (IC-4): transaction-scoped `pg_advisory_xact_lock_shared` (every service
+    that creates or changes an attempt of the day) or `pg_advisory_xact_lock` (settlement, 4.8d).
+    `wait=False` uses the `try` form and returns whether the lock was granted."""
+    if not connection.in_atomic_block:
+        raise RuntimeError("The day lock must be taken inside a transaction.")
+    with connection.cursor() as cursor:
+        if wait:
+            name = "pg_advisory_xact_lock_shared" if shared else "pg_advisory_xact_lock"
+            cursor.execute(f"SELECT {name}(%s)", [day_key(day)])
+            return True
+        name = "pg_try_advisory_xact_lock_shared" if shared else "pg_try_advisory_xact_lock"
+        cursor.execute(f"SELECT {name}(%s)", [day_key(day)])
+        return bool(cursor.fetchone()[0])
+
+
+def lock_counter(mode: str) -> ConfigCounter:
+    """G12, first: the one configuration version head. Read after the lock, in a new statement."""
+    event_locks.lock_rows(ConfigCounter, [1], mode)
+    return ConfigCounter.objects.get(pk=1)
+
+
+def lock_session(session_id: int, mode: str) -> LabSession | None:
+    if not event_locks.lock_rows(LabSession, [session_id], mode):
+        return None
+    return LabSession.objects.get(pk=session_id)
+
+
+def lock_registration(registration_id: int, mode: str = SHARE) -> bool:
+    from apps.registrations.models import Registration
+
+    return bool(event_locks.lock_rows(Registration, [registration_id], mode))
+
+
+def lock_participant_limit(participant_id: int) -> None:
+    """SQ-6: create the participant's mutex row if absent (`ON CONFLICT DO NOTHING`), then take it `FOR
+    UPDATE`. It serialises every limit check for the participant, across dimensions, activities and days."""
+    ensure_limit_row(participant_id)
+    event_locks.lock_rows(ParticipantLimitLock, [participant_id], UPDATE, column="participant_id")
+
+
+def ensure_limit_row(participant_id: int) -> None:
+    table = connection.ops.quote_name(ParticipantLimitLock._meta.db_table)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"INSERT INTO {table} (participant_id) VALUES (%s) ON CONFLICT DO NOTHING",  # noqa: S608
+            [participant_id],
+        )
+
+
+def lock_terminal(terminal_id: int, mode: str = NO_KEY_UPDATE) -> Terminal | None:
+    if not event_locks.lock_rows(Terminal, [terminal_id], mode):
+        return None
+    return Terminal.objects.get(pk=terminal_id)

@@ -23,6 +23,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // Slice 4.6e (plan section 11): the check-in desk, for Admin, Coordinator and Volunteer (ED-35: a Volunteer's
   // only work screen). The Attendance tab is an Events sub-page.
   { label: 'Check-in', to: '/checkin', capability: 'CHECK_IN_PARTICIPANTS' },
+  // Slice 4.8a (plan A.8): the SideQuest area, for every role that holds one of its four capabilities. OPERATE_LAB is
+  // the widest of them (Admin, SideQuest Manager, Event Coordinator, Volunteer); the page shows each role what it may open.
+  { label: 'SideQuest', to: '/sidequest', capability: 'OPERATE_LAB' },
   { label: 'Content', to: '/content', capability: 'MANAGE_CONTENT' },
   // Slice 4.7b1 (plan section 14): the Admin's announcements (MANAGE_ANNOUNCEMENTS, Admin only).
   { label: 'Announcements', to: '/announcements', capability: 'MANAGE_ANNOUNCEMENTS' },

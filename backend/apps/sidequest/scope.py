@@ -1,0 +1,100 @@
+"""Who may do what at the lab, decided on the account row as stored now and the session row read under lock
+(plan A.3; E-29, SQB-1, SQB-18). A capability only admits a role; this module decides the named permission and
+the scope.
+
+- **Configure** (`CONFIGURE_SIDEQUEST`): Admin and SideQuest Manager directly; an Event Coordinator only while
+  holding a live, unscoped `SIDEQUEST_MANAGE` (FR-RBAC-3b). `SIDEQUEST_REVIEW` confers nothing here.
+- **Operate the lab** (`OPERATE_LAB`): Admin and SideQuest Manager directly; an Event Coordinator or a
+  Volunteer only while holding a live `PROCTOR` that counts for the session's context (SQB-1, ED-C16).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from apps.access import selectors
+from apps.access.selectors import NO_CONTEXT, LabSessionContext
+from apps.accounts.models import Account, Role
+from apps.events.models import RegisterableEvent
+
+from . import clock
+from .errors import forbidden
+from .models import LabSession, SideQuestSettings
+
+DIRECT_ROLES = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER})
+OPERATOR_ROLES = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VOLUNTEER})
+CONFIGURE_ROLES = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR})
+LIMIT_ROLES = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER})
+NOT_CONFIGURER = "You may not configure SideQuest."
+NOT_OPERATOR = "You may not operate the lab for this session."
+
+
+def session_in_working_period(session: LabSession, *, window_minutes: int, now: datetime) -> bool:
+    """The session is open, or was closed less than `result_upload_window_minutes` ago (SQB-18)."""
+    if session.closed_at is None:
+        return True
+    return now < session.closed_at + timedelta(minutes=window_minutes)
+
+
+def grant_context(
+    session: LabSession,
+    *,
+    event: RegisterableEvent | None = None,
+    window_minutes: int | None = None,
+    now: datetime | None = None,
+) -> LabSessionContext:
+    """The only constructor of the `LabSessionContext` that `access.selectors.has_permission` takes (E-29).
+    `session` must be a row the calling service has read under its own lock."""
+    now = now or clock.instant()
+    if event is None:
+        event = RegisterableEvent.objects.get(pk=session.activity.event_id)
+    if window_minutes is None:
+        window_minutes = SideQuestSettings.objects.get(pk=1).result_upload_window_minutes
+    return LabSessionContext(
+        session_id=session.pk,
+        event_id=event.pk,
+        event_archived=event.archived_at is not None,
+        session_open=session_in_working_period(session, window_minutes=window_minutes, now=now),
+    )
+
+
+def session_claim(session_id: int) -> LabSessionContext:
+    """A CLAIM of a session id for `lookup.find(context=...)`: it carries no authority. The desk reads the
+    session
+    row under lock and rebuilds the real context from it (E-29); nothing is judged from this one."""
+    return LabSessionContext(session_id=session_id, event_id=0, event_archived=False, session_open=False)
+
+
+def require_operator(
+    actor: Account,
+    session: LabSession,
+    *,
+    event: RegisterableEvent | None = None,
+    now: datetime | None = None,
+    window_minutes: int | None = None,
+) -> LabSessionContext:
+    """403 unless `actor` (as stored now) may operate the lab for `session`. Returns the context used."""
+    context = grant_context(session, event=event, window_minutes=window_minutes, now=now)
+    if actor.role in DIRECT_ROLES:
+        return context
+    if actor.role in OPERATOR_ROLES and selectors.has_permission(actor, "PROCTOR", context=context, now=now):
+        return context
+    raise forbidden(NOT_OPERATOR)
+
+
+def require_configurer(actor: Account, *, now: datetime | None = None) -> None:
+    """403 unless `actor` may configure SideQuest (FR-RBAC-3b, AT-RBAC-03)."""
+    if actor.role in DIRECT_ROLES:
+        return
+    if actor.role == Role.EVENT_COORDINATOR and selectors.has_permission(
+        actor, "SIDEQUEST_MANAGE", context=NO_CONTEXT, now=now
+    ):
+        return
+    raise forbidden(NOT_CONFIGURER)
+
+
+def require_limit_proposer(actor: Account) -> None:
+    """A SideQuest Manager or an Admin proposes limits and overrides; an Event Coordinator's
+    `SIDEQUEST_MANAGE` does not cover them (§2.4 row, SQB-5)."""
+    if actor.role not in LIMIT_ROLES:
+        raise forbidden("Only a SideQuest Manager or an Admin may propose attempt limits.")

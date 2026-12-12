@@ -90,6 +90,15 @@ SRS_2_4 = {
     # Deliberate change (4.14a1 plan AN-5; §2.4 "View analytics dashboard": the `S` cells of the other roles
     # are the owner's, plan C-1; ED-35, ED-C16): the Admin only.
     Capability.VIEW_ANALYTICS: {ADMIN},
+    # Deliberate change (4.8a plan A.3, A.12; §2.4 "Configure SideQuest activities", "Configure attempt
+    # limits",
+    # "Start an attempt", FR-RBAC-3b; ED-C16, ED-C17): a capability only admits a role; the services decide
+    # the named permission (an Event Coordinator needs SIDEQUEST_MANAGE to configure and PROCTOR to operate).
+    # A Coin Manager has none (SQB-14). 32 -> 36 capabilities.
+    Capability.CONFIGURE_SIDEQUEST: {ADMIN, SQM, EC},
+    Capability.APPROVE_SIDEQUEST_LIMITS: {ADMIN},
+    Capability.OPERATE_LAB: {ADMIN, SQM, EC, VOL},
+    Capability.RECORD_RETROSPECTIVE_ATTEMPT: {ADMIN, SQM},
 }
 
 

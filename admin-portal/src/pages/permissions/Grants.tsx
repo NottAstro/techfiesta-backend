@@ -7,6 +7,7 @@ import type { EventRecord } from '../../api/events'
 import { grantPermission, listGrants, revokePermission } from '../../api/grants'
 import type { Grant, GrantablePermission } from '../../api/grants'
 import { presentError } from '../../api/messages'
+import { listSessions } from '../../api/sidequest'
 import type { Role } from '../../api/types'
 import { grantableBy, offeredPermissions, PERMISSION_LABELS } from '../../auth/grantRules'
 import { formatInstant, ROLE_LABELS } from '../../auth/roleLabels'
@@ -18,6 +19,7 @@ import { Pagination } from '../../components/Pagination'
 import { RetryAfter } from '../../components/RetryAfter'
 import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { useApiForm } from '../../hooks/useApiForm'
+import { useLoad } from '../../hooks/useLoad'
 
 // SUBJECT TO CP-Z: committee decisions C-1..C-8 and OD-33/OD-34 await owner ratification. If the contract
 // changes, this view and src/api/grants.ts change with it. Source: docs/api/CONVENTIONS.md 9a.
@@ -107,7 +109,7 @@ export function Grants({ actor, target, onClose, headingRef }: { actor: Role; ta
   const coordinator = actor === 'EVENT_COORDINATOR'
   const own = useEvents(coordinator)
   const ownIds = new Set(own.load.kind === 'ready' ? own.load.events.map((e) => e.id) : [])
-  const mayRevoke = (g: Grant) => g.status === 'ACTIVE' && canRevoke.includes(g.permission) && (!coordinator || (g.scope !== null && ownIds.has(g.scope.event_id)))
+  const mayRevoke = (g: Grant) => g.status === 'ACTIVE' && canRevoke.includes(g.permission) && (!coordinator || (g.scope !== null && g.scope.type === 'EVENT' && ownIds.has(g.scope.event_id)))
 
   useEffect(() => {
     let cancelled = false
@@ -189,7 +191,7 @@ export function Grants({ actor, target, onClose, headingRef }: { actor: Role; ta
             rows={state.rows}
             columns={[
               { header: 'Permission', cell: (g) => PERMISSION_LABELS[g.permission] ?? g.permission },
-              { header: 'Scope', cell: (g) => (g.scope === null ? '—' : `${g.scope.title} (${g.scope.event_ref})`) },
+              { header: 'Scope', cell: (g) => (g.scope === null ? '—' : g.scope.type === 'LAB_SESSION' ? `Lab session ${g.scope.label} (${g.scope.session_ref})` : `${g.scope.title} (${g.scope.event_ref})`) },
               { header: 'Status', cell: (g) => STATUS_LABELS[g.status] ?? g.status },
               { header: 'Granted', cell: (g) => (g.granted_at ? formatInstant(g.granted_at) : '—') },
               { header: 'Expires', cell: (g) => (g.expires_at ? formatInstant(g.expires_at) : 'Never') },
@@ -240,17 +242,20 @@ export function Grants({ actor, target, onClose, headingRef }: { actor: Role; ta
 
 function GrantForm({ actor, target, ownEvents, onGranted }: { actor: Role; target: GrantTarget; ownEvents: { load: EventsLoad; retry: () => void }; onGranted: () => void }) {
   const options = offeredPermissions(actor, target.role)
-  const form = useApiForm(['account_id', 'permission', 'reason', 'expires_at', 'scope', 'scope.type', 'scope.event_id'])
+  const form = useApiForm(['account_id', 'permission', 'reason', 'expires_at', 'scope', 'scope.type', 'scope.event_id', 'scope.session_ref'])
   // An Event Coordinator's scope is required and is one of their events (SD-106 (5)); an Admin chooses between
   // the whole platform and one event, and the events are loaded only when that is chosen. A SideQuest
   // Manager's grants are platform-wide (TD-39): no scope is offered.
   const coordinator = actor === 'EVENT_COORDINATOR'
-  const [scopeKind, setScopeKind] = useState<'' | 'event'>('')
+  const [scopeKind, setScopeKind] = useState<'' | 'event' | 'session'>('')
+  const [sessionRef, setSessionRef] = useState('')
+  const labSessions = useLoad(() => (actor === 'ADMIN' && scopeKind === 'session' ? listSessions() : Promise.resolve([])), [actor, scopeKind])
   const [eventId, setEventId] = useState('')
   const adminEvents = useEvents(!coordinator && scopeKind === 'event')
   const events = coordinator ? ownEvents : adminEvents
   const eventChoices = events.load.kind === 'ready' ? scopable(events.load.events) : []
   const scoped = coordinator || scopeKind === 'event'
+  const sessionScoped = !coordinator && scopeKind === 'session'
   const [permission, setPermission] = useState<string>(options.length === 1 ? (options[0] ?? '') : '')
   const [expires, setExpires] = useState('')
   const [reason, setReason] = useState('')
@@ -265,6 +270,7 @@ function GrantForm({ actor, target, ownEvents, onGranted }: { actor: Role; targe
     const errors: Record<string, string> = {}
     if (permission === '') errors.permission = 'Choose a permission.'
     if (reason.trim() === '') errors.reason = 'Enter a reason.' // ED-C17 (SD-123)
+    if (sessionScoped && sessionRef === '') errors.session_ref = 'Choose a lab session.'
     if (scoped && eventId === '') errors.event_id = coordinator ? 'Choose one of your events.' : 'Choose an event.'
     let expiresAt: string | undefined
     if (expires !== '') {
@@ -279,7 +285,7 @@ function GrantForm({ actor, target, ownEvents, onGranted }: { actor: Role; targe
       return
     }
     const ok = await form.run(async () => {
-      await grantPermission({ account_id: target.id, permission: permission as GrantablePermission, reason: reason.trim(), ...(expiresAt ? { expires_at: expiresAt } : {}), ...(scoped ? { scope: { type: 'EVENT' as const, event_id: Number(eventId) } } : {}) })
+      await grantPermission({ account_id: target.id, permission: permission as GrantablePermission, reason: reason.trim(), ...(expiresAt ? { expires_at: expiresAt } : {}), ...(scoped ? { scope: { type: 'EVENT' as const, event_id: Number(eventId) } } : sessionScoped ? { scope: { type: 'LAB_SESSION' as const, session_ref: sessionRef } } : {}) })
     })
     if (ok) {
       setExpires('')
@@ -306,14 +312,26 @@ function GrantForm({ actor, target, ownEvents, onGranted }: { actor: Role; targe
           label="Scope"
           value={scopeKind}
           onChange={(v) => {
-            setScopeKind(v as '' | 'event')
+            setScopeKind(v as '' | 'event' | 'session')
             setEventId('')
+            setSessionRef('')
           }}
           options={[
             { value: '', label: 'Whole platform' },
             { value: 'event', label: 'A single event' },
+            ...(permission === 'PROCTOR' ? [{ value: 'session', label: 'A lab session' }] : []),
           ]}
           error={scopeKind === '' ? form.fieldErrors.scope : undefined}
+        />
+      )}
+      {sessionScoped && (
+        <SelectField
+          id="grant-session"
+          label="Lab session"
+          value={sessionRef}
+          onChange={setSessionRef}
+          options={[{ value: '', label: 'Choose a lab session' }, ...(labSessions.state.kind === 'ready' ? labSessions.state.data.map((x) => ({ value: x.ref, label: `${x.label} (${x.ref})` })) : [])]}
+          error={local.session_ref ?? form.fieldErrors['scope.session_ref'] ?? form.fieldErrors.scope}
         />
       )}
       {scoped && events.load.kind === 'error' && <ErrorState message={events.load.message} onRetry={events.retry} />}

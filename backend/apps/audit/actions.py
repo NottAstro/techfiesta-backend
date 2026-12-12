@@ -185,6 +185,29 @@ class AuditAction(StrEnum):
     ANNOUNCEMENT_EMAIL_CANCELLED = "content.announcement_email_cancelled"
     NOTIFICATION_PREFERENCE_CHANGED = "notifications.preference_changed"  # a participant's own (AN-15)
 
+    # SideQuest lab operations (FR-AUD-1 "SideQuest"; 4.8a plan A.4, SD-88, FR-RBAC-10). Metadata is refs,
+    # ids,
+    # enums and counts only: never a name, a SAP ID, a Unique User ID or a handle. `lookup` and
+    # `checkin_refused` carry the refusal code and the key TYPE, never its value.
+    SIDEQUEST_SETTINGS_CHANGED = "sidequest.settings_changed"
+    SIDEQUEST_ACTIVITY_SAVED = "sidequest.activity_saved"
+    SIDEQUEST_TIER_SAVED = "sidequest.tier_saved"
+    SIDEQUEST_TERMINAL_SAVED = "sidequest.terminal_saved"
+    SIDEQUEST_WINDOW_SET = "sidequest.window_set"
+    SIDEQUEST_LIMIT_PROPOSED = "sidequest.limit_proposed"
+    SIDEQUEST_LIMIT_DECIDED = "sidequest.limit_decided"  # a reason is required
+    SIDEQUEST_OVERRIDE_REQUESTED = "sidequest.override_requested"  # a reason is required (FR-SQ-10)
+    SIDEQUEST_OVERRIDE_DECIDED = "sidequest.override_decided"  # a reason is required
+    SIDEQUEST_HANDLE_SET = "sidequest.handle_set"
+    SIDEQUEST_SESSION_OPENED = "sidequest.session_opened"
+    SIDEQUEST_SESSION_CLOSED = "sidequest.session_closed"
+    SIDEQUEST_LOOKUP = "sidequest.lookup"
+    SIDEQUEST_CHECKIN = "sidequest.checkin"
+    SIDEQUEST_CHECKIN_REFUSED = "sidequest.checkin_refused"  # a refused check-in or start (metadata `stage`)
+    SIDEQUEST_ATTEMPT_STARTED = "sidequest.attempt_started"
+    SIDEQUEST_ATTEMPT_FINISHED = "sidequest.attempt_finished"
+    SIDEQUEST_ATTEMPT_RETROSPECTIVE = "sidequest.attempt_retrospective"  # a reason is required (FR-SYS-11)
+
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
     CORRECTION = "audit.correction"
@@ -233,5 +256,11 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.PREDICTIONS_MARKET_VOIDED,  # 4.10 FR-PRD-7: the reason a market was voided
         AuditAction.ANNOUNCEMENT_UNPUBLISHED,  # 4.7b1 FR-CNT-10: the reason an announcement was withdrawn
         AuditAction.ATTENDANCE_MANUAL_CHECKIN,  # 4.6e FR-REG-32: a manual check-in states its reason
+        # 4.8a (plan A.4): a limit decision, an override and its decision, and a retrospective entry state
+        # why.
+        AuditAction.SIDEQUEST_LIMIT_DECIDED,
+        AuditAction.SIDEQUEST_OVERRIDE_REQUESTED,
+        AuditAction.SIDEQUEST_OVERRIDE_DECIDED,
+        AuditAction.SIDEQUEST_ATTEMPT_RETROSPECTIVE,
     }
 )

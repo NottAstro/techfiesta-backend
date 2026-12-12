@@ -171,7 +171,8 @@ describe('grant form per role', () => {
   it('Admin gets an optional scope: whole platform by default, SideQuest-linked events on request', async () => {
     const { user } = await open('ADMIN', [staff()], { [GRANTS(11)]: rows([]), [EVENTS]: rows([OWN_EVENT, OTHER_EVENT, ARCHIVED_EVENT]) })
     const dialog = await openGrants(user, 'Vera Volunteer')
-    expect(within(within(dialog).getByLabelText('Scope')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Whole platform', 'A single event'])
+    // Deliberate change (4.8a, SQB-15): a Proctor grant (the one permission a Volunteer can hold) may be limited to a lab session.
+    expect(within(within(dialog).getByLabelText('Scope')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Whole platform', 'A single event', 'A lab session'])
     expect(within(dialog).queryByLabelText('Event')).not.toBeInTheDocument()
     await user.selectOptions(within(dialog).getByLabelText('Scope'), 'event')
     const picker = await within(dialog).findByLabelText('Event')

@@ -187,6 +187,9 @@ def test_reversing_access_0002_is_refused_while_any_grant_is_scoped_and_allowed_
     try:
         with pytest.raises(DatabaseError, match="cannot be reversed while scoped grants exist"):
             _migrate([("access", "0001_initial")])
+        # Deliberate change (4.8a): access.0003 sits above 0002, so its reversal committed before 0002's guard
+        # refused; bring it forward again before anything reads the model.
+        _migrate_to_latest()
         assert _column_exists()  # the refusal left the column (and the row) alone
         assert PermissionGrant.objects.get(pk=grant.pk).scope_event_id == event.pk
         PermissionGrant.objects.filter(pk=grant.pk).delete()  # no scoped row left

@@ -40,7 +40,14 @@ class GrantView(APIView):
             data["permission"],
             reason=data["reason"],
             expires_at=data["expires_at"],
-            scope_event_id=data["scope"]["event_id"] if data["scope"] else None,
+            scope_event_id=data["scope"]["event_id"]
+            if data["scope"] and data["scope"]["type"] == "EVENT"
+            else None,
+            scope_lab_session_ref=(
+                data["scope"]["session_ref"]
+                if data["scope"] and data["scope"]["type"] == "LAB_SESSION"
+                else None
+            ),
             actor=request.user,
             source_address=client_address(request),
         )

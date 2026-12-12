@@ -1428,6 +1428,87 @@ def main() -> int:
     expect("an unknown dashboard group: 404", admin.call("GET", "/admin/analytics/dashboard/nonsense"), 404, "NOT_FOUND")
     expect("a period over 31 days: 400", admin.call("GET", "/admin/analytics/staff-activity?from=2026-01-01&to=2026-06-01"), 400, "VALIDATION_FAILED")
 
+    # Slice 4.8a (SideQuest lab operations; plan A.7, W-a1 to W-a6). Reward values here are WALK FIXTURES, not
+    # festival values. W-a7 to W-a13 (a participant confirms a free SideQuest registration, lookup, check-in, start,
+    # the second start on one terminal, the limit, the QR check-in) wait for 4.6b1a, the one writer of CONFIRMED.
+    print("== SideQuest lab operations (4.8a)")
+
+    def staff_client(role: str, label: str) -> Client:
+        address = f"walk-{label}-{run}@example.test"
+        made = expect(f"Admin creates a {role}: 201", admin.call("POST", "/admin/accounts", {"name": f"Walk {label}", "email": address, "role": role}), 201)
+        token, _ = mail.wait(address, "token")
+        password_for_staff = f"Walk-{secrets.token_urlsafe(9)}"
+        setup_client = Client(args.base, f"{label}-setup")
+        setup_client.bootstrap()
+        expect(f"{label} completes password setup: 200", setup_client.call("POST", "/auth/password/setup", {"setup_token": token, "new_password": password_for_staff, "new_password_confirm": password_for_staff}), 200)
+        client = Client(args.base, label)
+        client.bootstrap()
+        expect(f"{label} signs in: 200", client.call("POST", "/auth/login", {"id": address, "password": password_for_staff}), 200)
+        client.account_id = made.get("account", {}).get("id")  # type: ignore[attr-defined]
+        return client
+
+    sq_event = expect(
+        "W-a1: Admin creates a SideQuest event (requires_sidequest_linkage): 201",
+        admin.call("POST", "/admin/events", {"title": "Walk Typing Quest", "slug": f"walk-typing-{run}", "category_id": category_id, "requires_sidequest_linkage": True}),
+        201,
+    ).get("event", {})
+    sq_activity = expect(
+        "W-a1: Admin adds the Typing activity: 201",
+        admin.call("POST", "/admin/sidequest/activities", {"quest_type": "TYPING", "event_id": sq_event.get("id"), "title": "Walk Typing Quest"}),
+        201,
+    ).get("activity", {})
+    for tier_code, tier_label, fixture_reward in (("EASY", "Easy", 5), ("MEDIUM", "Medium", 10), ("PROGRAMMER", "Programmer", 20)):
+        made = expect(
+            f"W-a1: Admin adds the {tier_label} tier with a walk-fixture reward: 201",
+            admin.call("POST", "/admin/sidequest/tiers", {"activity_id": sq_activity.get("id"), "code": tier_code, "label": tier_label, "reward_coins": fixture_reward}),
+            201,
+        )
+        check("  the tier carries its reward", made.get("tier", {}).get("reward_coins") == fixture_reward, 201, made, f"reward {fixture_reward}")
+    sq_manager = staff_client("SIDEQUEST_MANAGER", "sqm")
+    sq_volunteer = staff_client("VOLUNTEER", "proctor")
+    sq_coordinator = staff_client("EVENT_COORDINATOR", "sqcoord")
+    for terminal_code in ("LAB-A-01", "LAB-A-02"):
+        expect(f"W-a2: SideQuest Manager adds terminal {terminal_code}: 201", sq_manager.call("POST", "/admin/sidequest/terminals", {"code": terminal_code}), 201)
+    expect("W-a2: SideQuest Manager sets the Day 1 window: 200", sq_manager.call("PUT", "/admin/sidequest/windows/1", {"opens_local": "09:00", "closes_local": "17:00"}), 200)
+    sq_session = expect(
+        "W-a2: SideQuest Manager opens a lab session: 201",
+        sq_manager.call("POST", "/staff/sidequest/sessions", {"activity_id": sq_activity.get("id"), "day_number": 1, "label": "Walk Day 1, Lab A"}),
+        201,
+    ).get("session", {})
+    status, tier_list = sq_manager.call("GET", "/admin/sidequest/tiers")
+    sq_tier_id = next((t.get("id") for t in tier_list.get("results", []) if t.get("code") == "EASY"), None)
+    expect("a SideQuest Manager cannot set a reward: 403", sq_manager.call("PATCH", f"/admin/sidequest/tiers/{sq_tier_id}", {"version": 1, "reward_coins": 99}), 403, "FORBIDDEN")
+    proposed = expect(
+        "W-a3: SideQuest Manager proposes a day limit: 201, pending",
+        sq_manager.call("POST", "/admin/sidequest/limits", {"dimension": "DAY", "day_number": 1, "limit": 2, "reason": "Runtime walk: a busier first day"}),
+        201,
+    ).get("limit", {})
+    check("  it has no effect until an Admin approves", proposed.get("state") == "PENDING_APPROVAL", 201, proposed, "PENDING_APPROVAL")
+    expect("a SideQuest Manager cannot approve it: 403", sq_manager.call("POST", f"/admin/sidequest/limits/{proposed.get('id')}/approve", {"reason": "self"}), 403, "FORBIDDEN")
+    expect("W-a3: Admin approves it: 200", admin.call("POST", f"/admin/sidequest/limits/{proposed.get('id')}/approve", {"reason": "Runtime walk: agreed"}), 200)
+    expect(
+        "W-a4: Admin grants PROCTOR to the Volunteer, scoped to the session: 201",
+        admin.call("POST", "/admin/permissions/grant", {"account_id": sq_volunteer.account_id, "permission": "PROCTOR", "reason": "Runtime walk: shift", "scope": {"type": "LAB_SESSION", "session_ref": sq_session.get("ref")}}),
+        201,
+    )
+    expect("the Volunteer lists the session through the grant: 200", sq_volunteer.call("GET", "/staff/sidequest/sessions"), 200)
+    expect("the Volunteer cannot grant a Proctor themselves: 403", sq_volunteer.call("POST", "/admin/permissions/grant", {"account_id": sq_volunteer.account_id, "permission": "PROCTOR", "reason": "x"}), 403, "FORBIDDEN")
+    expect("W-a5: an Event Coordinator without SIDEQUEST_MANAGE is refused configuration: 403", sq_coordinator.call("GET", "/admin/sidequest/tiers"), 403, "FORBIDDEN")
+    expect("an Event Coordinator without PROCTOR is refused the lab desk: 403", sq_coordinator.call("POST", "/staff/sidequest/lookup", {"session": sq_session.get("ref"), "sap_id": "12345678"}), 403, "FORBIDDEN")
+    refused_lookup = sq_volunteer.call("POST", "/staff/sidequest/lookup", {"session": sq_session.get("ref"), "sap_id": "99999999"})
+    check(
+        "an unregistered SAP ID is refused with no name or identifier in the answer",
+        refused_lookup[0] == 409 and refused_lookup[1].get("reason") == "NOT_REGISTERED" and "99999999" not in str(refused_lookup[1]),
+        refused_lookup[0],
+        refused_lookup[1],
+        "409 NOT_REGISTERED",
+    )
+    for method, path in (("GET", "/staff/sidequest/sessions"), ("POST", "/staff/sidequest/lookup"), ("POST", "/staff/sidequest/checkin"), ("POST", "/staff/sidequest/attempts"), ("GET", f"/staff/sidequest/sessions/{sq_session.get('ref')}/board"), ("GET", "/admin/sidequest/settings"), ("POST", "/staff/sidequest/attempts/retrospective")):
+        expect(f"W-a6: a participant on {method} {path}: 403", coin_user.call(method, path, {} if method == "POST" else None), 403, "FORBIDDEN")
+    status, sq_settings = admin.call("GET", "/admin/sidequest/settings")
+    check("the configuration version moved with every catalogue write", status == 200 and sq_settings.get("settings", {}).get("config_version", 0) >= 8, status, sq_settings, ">= 8")
+    run_django("from django.core.management import call_command; call_command('sidequest_verify')")
+
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
     return 1 if FAILURES else 0
 

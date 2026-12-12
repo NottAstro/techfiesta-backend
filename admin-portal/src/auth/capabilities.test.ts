@@ -12,7 +12,8 @@ const sources = import.meta.glob('../../../backend/apps/access/capabilities.py',
 const ALL_ROLES = ['ADMIN', 'COIN_MANAGER', 'SIDEQUEST_MANAGER', 'EVENT_COORDINATOR', 'VOLUNTEER', 'VENDOR', 'PARTICIPANT']
 
 function parseBackend(text: string): Record<string, string[]> {
-  const block = text.replace(/\r\n/g, '\n').split('CAPABILITY_ROLES')[1]?.split('\n}\n')[0] ?? ''
+  // A value the formatter wrapped over several lines (`frozenset(\n {...}\n)`) is read as one line.
+  const block = (text.replace(/\r\n/g, '\n').split('CAPABILITY_ROLES')[1]?.split('\n}\n')[0] ?? '').replace(/\(\s*\n\s*/g, '(').replace(/\n\s*\)/g, ')')
   const result: Record<string, string[]> = {}
   for (const line of block.split('\n')) {
     const match = /Capability\.(\w+):\s*(.*)$/.exec(line)
@@ -42,7 +43,9 @@ describe('capabilities mirror', () => {
     // Slice 4.11b (deliberate change, FR-TOP-20): + MANAGE_COIN_EXPIRY (Admin only), 32 -> 33.
     // Slice 4.6e (plan CI-4): + CHECK_IN_PARTICIPANTS, RECORD_MANUAL_CHECKIN, VIEW_ATTENDANCE, 30 -> 33.
     // Slice 4.14a1 (plan AN-5): + VIEW_ANALYTICS. Merged total after 4.11b, 4.6e and 4.14a1: 37.
-    expect(Object.keys(backend).length).toBe(37)
+    // Slice 4.8a (deliberate change, plan A.12): + CONFIGURE_SIDEQUEST, APPROVE_SIDEQUEST_LIMITS, OPERATE_LAB,
+    // RECORD_RETROSPECTIVE_ATTEMPT: 37 -> 41.
+    expect(Object.keys(backend).length).toBe(41)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )
@@ -59,15 +62,16 @@ describe('navItemsFor', () => {
     // Slice 4.10 (deliberate change, plan 4.10 section 12): Admin gains 'Predictions' after 'Coin requests'; the Coin Manager does not (AT-PRD-13).
     // Slice 4.6e (deliberate change, plan section 11): 'Check-in' follows 'Events' for Admin, Coordinator and Volunteer.
     // Slice 4.7b1 (deliberate change, plan section 14): Admin gains 'Announcements' after 'Content'; no other role does.
-    ['ADMIN', [...home, 'Events', 'Check-in', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Permissions', 'Reports', 'Audit log', 'Settings']],
+    // Slice 4.8a (deliberate change, plan A.8): 'SideQuest' follows 'Check-in' for every role holding OPERATE_LAB.
+    ['ADMIN', [...home, 'Events', 'Check-in', 'SideQuest', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Permissions', 'Reports', 'Audit log', 'Settings']],
     // Deliberate change, ED-C16 (SD-122): a Coordinator no longer sees Staff accounts.
     // Deliberate change, ED-C17 (SD-123): no Permissions link below Admin.
     // Slice 4.6e (deliberate change): the check-in desk for Admin, Coordinator and Volunteer.
-    ['EVENT_COORDINATOR', [...home, 'Events', 'Check-in']],
-    ['SIDEQUEST_MANAGER', [...home]],
+    ['EVENT_COORDINATOR', [...home, 'Events', 'Check-in', 'SideQuest']],
+    ['SIDEQUEST_MANAGER', [...home, 'SideQuest']],
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): the Coin Manager gains the two Coins links.
     ['COIN_MANAGER', [...home, 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Settlement']],
-    ['VOLUNTEER', [...home, 'Check-in']],
+    ['VOLUNTEER', [...home, 'Check-in', 'SideQuest']],
     ['VENDOR', [...home, 'Stall']], // slice 4.12a
   ]
   it.each(cases)('%s', (role, labels) => {

@@ -21,17 +21,18 @@ const me = (role: Role): Handler => ({ json: { ok: true, account: fakeAccount({ 
 // Slice 4.4b (deliberate change, plan 4.4b section 11.3): 'Coins' and 'Coin requests' follow 'External approvals'.
 // Slice 4.13a (deliberate change): PR #4's 'Hostel requests' item is the one 'Accommodation' section item.
 // Slice 4.10 (deliberate change, plan 4.10 section 12): 'Predictions' follows 'Coin requests', Admin only (AT-PRD-13).
-// Slice 4.6e (deliberate change, plan section 11): 'Check-in' follows 'Events' for Admin, Coordinator and Volunteer.
-const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Check-in', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Permissions', 'Reports', 'Audit log', 'Settings']
+// Slice 4.8a (deliberate change, plan A.8): 'SideQuest' follows 'Check-in' for Admin, SideQuest Manager, Coordinator and Volunteer.
+// Slice 4.6e (deliberate change, plan section 11): 'Check-in', 'SideQuest' follows 'Events' for Admin, Coordinator and Volunteer.
+const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Check-in', 'SideQuest', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Permissions', 'Reports', 'Audit log', 'Settings']
 const BASIC = ['Home', 'My activity']
 const cases: Array<[Role, string[]]> = [
   ['ADMIN', ADMIN_LINKS],
   // Deliberate change, ED-C16 (SD-122): no Staff accounts link for a Coordinator (MANAGE_VOLUNTEERS is Admin only).
   // Deliberate change, ED-C17 (SD-123): the Permissions link (GRANT_PROCTOR) is Admin only now.
-  ['EVENT_COORDINATOR', [...BASIC, 'Events', 'Check-in']],
-  ['SIDEQUEST_MANAGER', [...BASIC]],
+  ['EVENT_COORDINATOR', [...BASIC, 'Events', 'Check-in', 'SideQuest']],
+  ['SIDEQUEST_MANAGER', [...BASIC, 'SideQuest']],
   ['COIN_MANAGER', [...BASIC, 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Settlement']], // slice 4.4b plan section 11.3
-  ['VOLUNTEER', [...BASIC, 'Check-in']],
+  ['VOLUNTEER', [...BASIC, 'Check-in', 'SideQuest']],
   ['VENDOR', [...BASIC, 'Stall']], // slice 4.12a
 ]
 

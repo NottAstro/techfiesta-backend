@@ -1,0 +1,25 @@
+import { Link } from 'react-router'
+import { can } from '../../auth/capabilities'
+import { NavGate } from '../../components/NavGate'
+import { PageHeading } from '../../components/PageHeading'
+
+// Slice 4.8a: the SideQuest landing page, with the screens the signed-in role may open. The server decides every
+// request (FR-RBAC-3); a link is only a convenience.
+
+export function SideQuestHome() {
+  return (
+    <NavGate path="/sidequest">
+      {(role) => (
+        <>
+          <PageHeading>SideQuest</PageHeading>
+          <ul>
+            {can(role, 'OPERATE_LAB') && <li><Link to="/sidequest/desk">Lab desk</Link></li>}
+            {can(role, 'CONFIGURE_SIDEQUEST') && <li><Link to="/sidequest/setup">SideQuest setup</Link></li>}
+            {can(role, 'APPROVE_SIDEQUEST_LIMITS') && <li><Link to="/sidequest/approvals">Limit approvals</Link></li>}
+            {can(role, 'RECORD_RETROSPECTIVE_ATTEMPT') && <li><Link to="/sidequest/retrospective">Retrospective entry</Link></li>}
+          </ul>
+        </>
+      )}
+    </NavGate>
+  )
+}
