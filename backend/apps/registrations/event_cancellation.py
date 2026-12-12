@@ -36,6 +36,7 @@ import uuid
 from typing import Any
 
 from django.db import connection, transaction
+from django.utils import timezone
 
 from apps.accounts.models import Account, AccountState, Role, SecurityState
 from apps.audit import service as audit
@@ -247,7 +248,7 @@ def _cancel_row(row_id: int, correlation_id: uuid.UUID) -> tuple[str, str]:
                 session=session,
                 admin=admin,
                 reason=fresh.cancel_reason or "The event was cancelled.",
-                instant=session.instant,
+                instant=timezone.now(),  # after the locks: later than any scan that finished first
                 correlation_id=correlation_id,
                 cause=cancellation.CAUSE_EVENT,
                 release_place=True,

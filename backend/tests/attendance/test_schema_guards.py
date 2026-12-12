@@ -142,6 +142,11 @@ def test_the_edges_of_the_registration_state_machine(world):
         ("PENDING_TEAM_CONFIRMATION", "CONFIRMED"),
         ("PENDING_TEAM_CONFIRMATION", "VOID"),
         ("CONFIRMED", "CHECKED_IN"),
+        # Deliberate change (4.6d1, registrations.0009): the Admin's cancellation edges.
+        ("PENDING_PAYMENT", "CANCELLED"),
+        ("PENDING_TEAM_CONFIRMATION", "CANCELLED"),
+        ("CONFIRMED", "CANCELLED"),
+        ("CHECKED_IN", "CANCELLED"),
     }
     with connection.cursor() as cursor:
         cursor.execute("SELECT prosrc FROM pg_proc WHERE proname = 'registrations_registration_guard'")
@@ -149,7 +154,10 @@ def test_the_edges_of_the_registration_state_machine(world):
     for start, end in allowed:
         assert start in text and end in text
     assert "OLD.state = 'CONFIRMED' AND NEW.state = 'CHECKED_IN'" in text
-    assert "OLD.state = 'CHECKED_IN'" not in text  # no edge leaves CHECKED_IN in this slice (B-5)
+    # B-5: a check-in is never undone. The only edge leaving CHECKED_IN is the Admin's cancellation (4.6d1), and
+    # the attendance record is kept.
+    assert text.count("OLD.state = 'CHECKED_IN'") == 1
+    assert "OLD.state = 'CHECKED_IN' AND NEW.state = 'CANCELLED'" in text
     _, other = confirmed_in(event)
     Desk(staff, event).scan(other)
     assert (
@@ -250,6 +258,9 @@ def test_the_guard_migration_refuses_to_overwrite_a_function_text_it_did_not_exp
     class Editor:
         connection = conn
 
-    migration.refuse_unless_successor(None, Editor)  # the installed text is this migration's own
+    # Deliberate change (4.6d1): registrations.0009 edits the guard after 0006, so the installed text is no longer
+    # 0006's own and 0006's reverse refuses (the integrator reverses 0009 first); its forward refuses as before.
+    with pytest.raises(RuntimeError, match="changed after it"):
+        migration.refuse_unless_successor(None, Editor)
     with pytest.raises(RuntimeError, match="not the text 0004 installed"):
         migration.refuse_unless_predecessor(None, Editor)

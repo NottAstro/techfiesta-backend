@@ -83,6 +83,9 @@ def test_a_registration_cancelled_by_an_admin_is_refused_at_the_desk_and_a_kept_
     _, before = confirmed_in(event)
     _, after = confirmed_in(event)
     assert desk.scan(before).json()["outcome"] == "CHECKED_IN"
+    RegisterableEvent.objects.filter(pk=event.pk).update(
+        places_taken=2
+    )  # the seeded rows stand for paid ones
     for registration in (before, after):
         registration_cancellation.cancel_registration(
             registration.ref, {"reason": REASON}, actor=admin(), correlation_id=uuid.uuid4()

@@ -106,6 +106,9 @@ def _edge_clause_bounds(body: str) -> tuple[int, int]:
 def render_edges(edges: dict[str, list[str]]) -> str:
     parts = []
     for old, news in edges.items():
+        if len(news) == 1:  # the form 4.6e wrote for its one edge
+            parts.append(f"(OLD.state = '{old}' AND NEW.state = '{news[0]}')")
+            continue
         listed = ", ".join(f"'{state}'" for state in news)
         parts.append(f"(OLD.state = '{old}' AND NEW.state IN ({listed}))")
     return EDGE_CLAUSE_START + "\n           " + "\n        OR ".join(parts) + ")\n"

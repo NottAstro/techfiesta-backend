@@ -133,7 +133,15 @@ def test_a_cancelled_registrations_qr_is_refused_cancelled(desk):
     from tests.registrations.helpers import planted
 
     _, registration = confirmed_in(desk.event)
-    planted([("UPDATE registrations_registration SET state = 'CANCELLED' WHERE id = %s", [registration.pk])])
+    planted(
+        [
+            (
+                "UPDATE registrations_registration SET state = 'CANCELLED', cancelled_at = now(), "
+                "cancelled_by_id = participant_id, cancellation_reason = 'Test' WHERE id = %s",
+                [registration.pk],
+            )
+        ]
+    )
     body = desk.scan(registration).json()
     assert body["outcome"] == "REFUSED" and body["reason"] == "CANCELLED"
 

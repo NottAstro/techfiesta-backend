@@ -33,6 +33,7 @@ from datetime import datetime
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.models import Account, AccountState, Role
 from apps.audit import service as audit
@@ -461,7 +462,7 @@ def _cancel_once(
                 session=session,
                 admin=admin,
                 reason=reason,
-                instant=session.instant,
+                instant=timezone.now(),  # after the locks: later than any scan that finished first
                 correlation_id=correlation_id,
                 cause=CAUSE_DIRECT,
                 release_place=True,
