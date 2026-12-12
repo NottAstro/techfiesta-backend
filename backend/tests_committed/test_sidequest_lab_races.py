@@ -272,13 +272,27 @@ def test_r_a8_registration_cancelled_during_a_start(monkeypatch, observer, world
             pause.stop()
             Registration.objects.filter(participant_id=pid).update(state="CANCELLED")
 
-    results = _run(
-        pause,
-        cancel,
-        start(world, world.admin, cin, world.t1),
-        second_waits=lambda: blocked_by(observer, pause.pid),
-        what="the registration row lock",
-    )
+    # Merge fix: the CONFIRMED -> CANCELLED edge is 4.6d1's; until it lands, the guard is lifted for this test only.
+    guard = "ALTER TABLE registrations_registration {} TRIGGER registrations_registration_guard"
+
+    def alter(word):
+        def run():
+            with connection.cursor() as cursor:  # on its own connection, committed at once
+                cursor.execute(guard.format(word))
+
+        return run
+
+    committed(alter("DISABLE"))
+    try:
+        results = _run(
+            pause,
+            cancel,
+            start(world, world.admin, cin, world.t1),
+            second_waits=lambda: blocked_by(observer, pause.pid),
+            what="the registration row lock",
+        )
+    finally:
+        committed(alter("ENABLE"))
     assert results["first"][0] == "ok"
     assert results["second"][:2] == ("refused", 409)  # NOT_REGISTERED is answered 409 ELIGIBILITY_FAILED
 
