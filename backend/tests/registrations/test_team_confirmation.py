@@ -1,0 +1,241 @@
+# ruff: noqa: E501  (long lines in test data and SQL text)
+"""Team confirmation (4.6c1 CP-3; TM-12 to TM-14; ED-C19 (c); ED-37; AT-REG-03c/03d, 04, 05, 06, 15;
+FR-REG-6c, 6d, 7, 8, 16, 17, FR-TEAM-1, 27). Payments are real signed fake-adapter deliveries."""
+
+from __future__ import annotations
+
+import pytest
+
+from apps.accounts.models import Account
+from apps.ledger.models import LedgerEntry
+from apps.payments.models import Payment
+from apps.registrations import readiness, reevaluation, reversals, verify
+from apps.registrations.models import Registration, RegistrationOrder, TeamMembership
+from tests.payments.helpers import capture_event, deliver, new_key, post, webhook
+from tests.registrations.helpers import audit_rows, client_for, send
+from tests.registrations.team_world import new_sap, person, submit_team, team_event
+
+pytestmark = [
+    pytest.mark.django_db,
+    pytest.mark.urls("tests.security.probe_urls"),
+    pytest.mark.usefixtures("settled", "team_on"),
+]
+
+
+def build(
+    members: int = 3,
+    *,
+    reward: int = 50,
+    min_size: int = 2,
+    max_size: int = 6,
+    accept: bool = True,
+    year: str = "",
+    **event_kw,
+):
+    """A team checkout (unpaid) with `members` invitees, optionally all accepted."""
+    leader = person(year=year)
+    invitees = [person(year=year) for _ in range(members)]
+    event = team_event(base_coin_reward=reward, min_size=min_size, max_size=max_size, **event_kw)
+    client = client_for(leader)
+    response = submit_team(client, event, [m.sap_id for m in invitees])
+    assert response.status_code == 201, response.content
+    order = response.json()["order"]
+    team_ref = order["line_items"][0]["team_id"]
+    if accept:
+        for m in invitees:
+            r = send(client_for(m), "POST", f"/api/invitations/{slot_of_ref(team_ref, m).ref}/accept", {})
+            assert r.status_code == 200, r.content
+    return leader, invitees, event, client, order["order_id"], team_ref
+
+
+def slot_of_ref(team_ref, account):
+    return TeamMembership.objects.get(team__ref=team_ref, account=account)
+
+
+def pay(client, order_ref):
+    started = post(
+        client,
+        "/api/payments/initiate",
+        {"target_type": "REGISTRATION_ORDER", "target_id": order_ref},
+        HTTP_IDEMPOTENCY_KEY=new_key(),
+    )
+    assert started.status_code == 201, started.content
+    payment = Payment.objects.get(ref=started.json()["payment"]["id"])
+    assert deliver(payment).status_code == 200
+    return payment
+
+
+def rows_of_order(order_ref):
+    return list(Registration.objects.filter(order__ref=order_ref).order_by("id"))
+
+
+@pytest.mark.srs("AT-REG-06", "FR-REG-16", "FR-REG-17", "FR-REG-7", "AT-REG-03c", "AT-REG-03d", "FR-TEAM-27")
+def test_a_ready_team_confirms_at_payment_with_equal_rounded_up_shares_and_one_qr_each():
+    leader, invitees, event, client, order_ref, team_ref = build(3, reward=50)  # 4 rows: 50 / 4 -> 13 each
+    pay(client, order_ref)
+    rows = rows_of_order(order_ref)
+    assert len(rows) == 4 and {r.state for r in rows} == {"CONFIRMED"}
+    assert {r.base_coins_awarded for r in rows} == {13}
+    assert len({r.qr_token for r in rows}) == 4 and all(len(r.qr_token) == 26 for r in rows)
+    entries = LedgerEntry.objects.filter(type="REGISTRATION_REWARD", source_id__in=[r.ref for r in rows])
+    assert entries.count() == 4 and {e.amount for e in entries} == {13}
+    assert len({e.correlation_id for e in entries}) == 1  # one correlation id (FR-REG-17)
+    event.refresh_from_db()
+    assert (event.places_taken, event.places_reserved) == (1, 0)  # one place for the team
+    assert audit_rows("registration.team_confirmed").get().metadata["share"] == 13
+    assert verify.problems() == []
+
+
+def test_three_rows_and_a_reward_of_ten_give_four_each_and_a_reward_of_zero_posts_nothing():
+    leader, invitees, event, client, order_ref, _ = build(2, reward=10)
+    pay(client, order_ref)
+    assert {r.base_coins_awarded for r in rows_of_order(order_ref)} == {4}
+    leader2, _, event2, client2, order2, _ = build(2, reward=0)
+    pay(client2, order2)
+    assert {r.base_coins_awarded for r in rows_of_order(order2)} == {0}
+    assert not LedgerEntry.objects.filter(
+        type="REGISTRATION_REWARD", source_id__in=[r.ref for r in rows_of_order(order2)]
+    ).exists()
+
+
+@pytest.mark.srs("AT-REG-04", "AT-REG-05", "FR-REG-8", "FR-REG-18", "AT-TEAM-10")
+def test_paid_with_an_invitation_outstanding_waits_then_the_last_acceptance_confirms_and_a_decline_does_not():
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=50, accept=False)
+    pay(client, order_ref)
+    rows = rows_of_order(order_ref)
+    assert [r.state for r in rows] == ["PENDING_TEAM_CONFIRMATION"] and rows[
+        0
+    ].held_reason == "OUTSTANDING_INVITATIONS"
+    assert rows[0].qr_token is None and rows[0].base_coins_awarded is None
+    assert not LedgerEntry.objects.filter(type="REGISTRATION_REWARD").exists()
+    first, second = invitees
+    r = send(client_for(first), "POST", f"/api/invitations/{slot_of_ref(team_ref, first).ref}/accept", {})
+    assert r.status_code == 200 and r.json()["registration"]["state"] == "PENDING_TEAM_CONFIRMATION"
+    assert r.json()["registration"]["pending_reason"] == "OUTSTANDING_INVITATIONS"
+    # a decline never confirms (the slot stays fillable) ...
+    send(client_for(second), "POST", f"/api/invitations/{slot_of_ref(team_ref, second).ref}/decline", {})
+    assert {r.state for r in rows_of_order(order_ref)} == {"PENDING_TEAM_CONFIRMATION"}
+    # ... and the replacement's acceptance, the last one, confirms every row in the one transaction
+    third = person()
+    assert send(client, "POST", f"/api/teams/{team_ref}/members", {"key": third.sap_id}).status_code == 201
+    r = send(client_for(third), "POST", f"/api/invitations/{slot_of_ref(team_ref, third).ref}/accept", {})
+    assert r.status_code == 200 and r.json()["registration"]["state"] == "CONFIRMED"
+    rows = rows_of_order(order_ref)
+    assert {x.state for x in rows} == {"CONFIRMED"} and {x.base_coins_awarded for x in rows} == {13}
+    assert LedgerEntry.objects.filter(type="REGISTRATION_REWARD").count() == 3
+    assert verify.problems() == []
+
+
+@pytest.mark.srs("FR-TEAM-1", "FR-REG-7", "TM-18", scope="infrastructure")
+def test_a_suspended_member_holds_the_team_and_the_job_confirms_it_after_reinstatement():
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=30)
+    Account.objects.filter(pk=invitees[0].pk).update(state="SUSPENDED")
+    pay(client, order_ref)
+    rows = rows_of_order(order_ref)
+    assert {r.state for r in rows} == {"PENDING_TEAM_CONFIRMATION"} and {r.held_reason for r in rows} == {
+        "ACCOUNT_NOT_ACTIVE"
+    }
+    assert not LedgerEntry.objects.filter(type="REGISTRATION_REWARD").exists()
+    assert reevaluation.run()["confirmed"] == 0  # still suspended: nothing to do
+    Account.objects.filter(pk=invitees[0].pk).update(state="ACTIVE")
+    result = reevaluation.run()
+    assert result["confirmed"] == 1 and result["errors"] == 0
+    rows = rows_of_order(order_ref)
+    assert {r.state for r in rows} == {"CONFIRMED"} and {r.base_coins_awarded for r in rows} == {10}
+    assert reevaluation.run()["confirmed"] == 0  # idempotent
+    assert verify.problems() == []
+
+
+def test_an_ineligible_member_after_acceptance_holds_the_team_as_ineligible():
+    leader, invitees, event, client, order_ref, team_ref = build(1, reward=20, eligible_years=["3"], year="3")
+    invitees[0].year_of_study = "1"  # a profile change after acceptance
+    invitees[0].save()
+    pay(client, order_ref)
+    assert {r.held_reason for r in rows_of_order(order_ref)} == {"INELIGIBLE"}
+
+
+@pytest.mark.srs("ED-C19", scope="infrastructure")
+def test_a_confirmed_team_below_its_minimum_returns_to_pending_and_reconfirms_with_the_same_coins():
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=0, min_size=3)
+    pay(client, order_ref)
+    assert {r.state for r in rows_of_order(order_ref)} == {"CONFIRMED"}
+    tokens = {r.participant_id: r.qr_token for r in rows_of_order(order_ref)}
+    slot = slot_of_ref(team_ref, invitees[0])
+    r = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}")
+    assert r.status_code == 200, r.content
+    rows = {r.participant_id: r for r in rows_of_order(order_ref)}
+    assert rows[invitees[0].pk].state == "VOID" and rows[invitees[0].pk].void_reason == "MEMBER_REMOVED"
+    kept = [rows[leader.pk], rows[invitees[1].pk]]
+    assert {x.state for x in kept} == {"PENDING_TEAM_CONFIRMATION"} and {x.held_reason for x in kept} == {
+        "TEAM_SIZE"
+    }
+    assert {x.qr_token for x in kept} == {
+        tokens[leader.pk],
+        tokens[invitees[1].pk],
+    }  # ED-37: nothing taken back
+    assert all(x.confirmed_at is not None for x in kept)
+    # the replacement joins: back at the minimum, the team confirms again (same tokens, no second reward)
+    new = person()
+    assert send(client, "POST", f"/api/teams/{team_ref}/members", {"key": new.sap_id}).status_code == 201
+    r = send(client_for(new), "POST", f"/api/invitations/{slot_of_ref(team_ref, new).ref}/accept", {})
+    assert r.status_code == 200 and r.json()["registration"]["state"] == "CONFIRMED"
+    live = [x for x in rows_of_order(order_ref) if x.state != "VOID"]
+    assert {x.state for x in live} == {"CONFIRMED"} and len(live) == 3
+    assert verify.problems() == []
+
+
+@pytest.mark.srs("ED-C19", scope="infrastructure")
+def test_removing_a_member_who_holds_coins_waits_for_the_reversal_and_posts_it_when_the_adapter_exists(
+    monkeypatch,
+):
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=30, min_size=3)
+    pay(client, order_ref)
+    victim = invitees[0]
+    slot = slot_of_ref(team_ref, victim)
+    refused = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}")
+    assert refused.status_code == 409 and "Base Coins" in refused.json()["errors"]["team"]
+    assert Registration.objects.get(participant=victim).state == "CONFIRMED"  # nothing changed
+    calls = []
+    monkeypatch.setattr(reversals, "available", lambda: True)
+    monkeypatch.setattr(reversals, "reverse_reward", lambda **kw: calls.append(kw["entry"].source_id))
+    done = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}")
+    assert done.status_code == 200, done.content
+    assert calls == [
+        Registration.objects.get(participant=victim).ref
+    ]  # only the removed member's entry (ED-37)
+    others = Registration.objects.filter(order__ref=order_ref).exclude(participant=victim)
+    assert {r.state for r in others} == {"PENDING_TEAM_CONFIRMATION"} and {
+        r.base_coins_awarded for r in others
+    } == {10}
+
+
+def test_a_failed_payment_ends_the_team_and_voids_the_member_rows_with_the_member_as_participant():
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=30)
+    started = post(
+        client,
+        "/api/payments/initiate",
+        {"target_type": "REGISTRATION_ORDER", "target_id": order_ref},
+        HTTP_IDEMPOTENCY_KEY=new_key(),
+    )
+    payment = Payment.objects.get(ref=started.json()["payment"]["id"])
+    assert webhook(capture_event(payment, event="order.failed")).status_code == 200
+    assert RegistrationOrder.objects.get(ref=order_ref).state == "FAILED"
+    assert set(TeamMembership.objects.filter(team__ref=team_ref).values_list("state", "expire_reason")) == {
+        ("EXPIRED", "ORDER_FAILED")
+    }
+    voided = audit_rows("registration.voided")
+    assert {a.participant_id for a in voided} == {leader.pk, *[m.pk for m in invitees]}
+    assert audit_rows("registration.team_ended").count() == 1
+
+
+def test_readiness_precedence_is_pinned():
+    assert [reason for reason in readiness.PRECEDENCE] == [
+        "ROSTER_LOCKED",
+        "EVENT_CLOSED",
+        "OUTSTANDING_INVITATIONS",
+        "TEAM_SIZE",
+        "ACCOUNT_NOT_ACTIVE",
+        "INELIGIBLE",
+        "LOCK_SET_STALE",
+    ]
+    assert new_sap()

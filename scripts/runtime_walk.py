@@ -1318,6 +1318,28 @@ def main() -> int:
         "two audited exports",
     )
 
+    # Slice 4.6c1 (teams): the TEAM line of the checkout is off in code until 4.6d (review M-3), so the walk proves
+    # the reads, the minimal lookup, the refusals and the routes that need no team (the confirmation is proven by
+    # the suites against the real webhook).
+    print("== teams (4.6c1)")
+    status, body = coin_user.call("GET", "/teams/lookup?key=TF26-ZZZZZZZZ")
+    lookup = body.get("lookup", {}) if status == 200 else {}
+    check(
+        "lookup of an unknown Unique User ID: 200, found false, only name and account state",
+        status == 200 and lookup.get("found") is False and set(lookup) == {"key_type", "found", "name", "account_state", "can_hold"},
+        status,
+        body,
+        "200 found false",
+    )
+    expect("lookup with an event context: 400", coin_user.call("GET", "/teams/lookup?key=70012345&event=x"), 400, "VALIDATION_FAILED")
+    expect("lookup with a malformed key: 400", coin_user.call("GET", "/teams/lookup?key=abc"), 400, "VALIDATION_FAILED")
+    status, body = coin_user.call("GET", "/invitations")
+    check("the participant's invitations: 200, none", status == 200 and body.get("count") == 0, status, body, "200 empty")
+    expect("a team this participant is not on: 404", coin_user.call("GET", "/teams/TM-00000000"), 404, "NOT_FOUND")
+    expect("a decline of an unknown invitation: 404", coin_user.call("POST", "/invitations/IV-00000000/decline", {}), 404, "NOT_FOUND")
+    status, body = admin.call("GET", "/teams/lookup?key=70012345")
+    check("a staff caller may not look members up: 403", status == 403, status, body, "403 FORBIDDEN")
+
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
     return 1 if FAILURES else 0
 

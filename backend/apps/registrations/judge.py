@@ -118,3 +118,17 @@ def judge_account(
     if failures:
         return Problem(ErrorCode.ELIGIBILITY_FAILED, " ".join(f.message for f in failures))
     return None
+
+
+def eligibility_problem(account: Account, event: RegisterableEvent) -> Problem | None:
+    """FR-CFG-11 alone (the rule text), for a recipient who already holds their place on the team: no type or
+    "already on a team" rule, which `judge_account` applies to a candidate."""
+    from . import evaluate
+
+    confirmed = evaluate.confirmed_event_ids(account.pk, prerequisite_ids(event))
+    failures = eligibility.evaluate(
+        event, account, confirmed_event_ids=confirmed, describe_prior=evaluate.visible_only
+    )
+    if failures:
+        return Problem(ErrorCode.ELIGIBILITY_FAILED, " ".join(f.message for f in failures))
+    return None

@@ -20,9 +20,11 @@ from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.audit.service import SYSTEM
 
+from . import team_end
 from .models import CapacityReservation, OrderStateChange, Registration, RegistrationOrder
 from .types import (
     ActorType,
+    ExpireReason,
     HistoryCause,
     OrderState,
     RegistrationState,
@@ -49,7 +51,7 @@ def fail_locked(
     reason = FAIL_REASON if cause is HistoryCause.PAYMENT_FAILED else EXPIRE_REASON
     registrations = list(
         Registration.objects.filter(order_id=order.pk, state=RegistrationState.PENDING_PAYMENT.value)
-        .select_related("event")
+        .select_related("event", "participant")
         .order_by("id")
     )
     released = list(
@@ -81,6 +83,15 @@ def fail_locked(
         created_at=instant,
     )
     payer = Account.objects.get(pk=order.payer_id)
+    # 4.6c1 TM-19: the order's teams end with it (every live slot EXPIRED `ORDER_FAILED`, keys purged); the
+    # accepted members were locked at G1 by `acquire` (review M-2).
+    team_end.end_for_order(
+        order=order,
+        reason=ExpireReason.ORDER_FAILED,
+        instant=instant,
+        correlation_id=correlation_id,
+        leader=payer,
+    )
     audit.record(
         AuditAction.REGISTRATION_ORDER_FAILED,
         actor=SYSTEM,
@@ -103,7 +114,7 @@ def fail_locked(
             AuditAction.REGISTRATION_VOIDED,
             actor=SYSTEM,
             correlation_id=correlation_id,
-            participant=payer,
+            participant=registration.participant,  # a member's row names the member (review M-2)
             target=("registration", registration.ref),
             event_ref=registration.event.ref,
             reason=reason,

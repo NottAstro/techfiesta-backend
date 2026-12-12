@@ -33,9 +33,10 @@ from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.core.db.retry import retry_on_conflict
 from apps.core.errors import ApiError, ErrorCode
+from apps.ledger import engine
 
-from . import clock, judge, locks, readiness, refs, teams
-from .models import Registration, Team, TeamMembership
+from . import clock, confirmation, judge, locks, readiness, refs, teams
+from .models import Registration, RegistrationOrder, Team, TeamMembership
 from .roster import (
     ATTEMPTS,
     _busy,
@@ -134,14 +135,15 @@ def accept(
     plain = _own_slot(account_id, ref)
     if plain is None:
         raise not_found()
-    for _ in range(ATTEMPTS):
+    for attempt in range(ATTEMPTS):
         try:
             return retry_on_conflict(
-                lambda: _accept(
+                lambda final=attempt == ATTEMPTS - 1: _accept(
                     account_id=account_id,
                     plain=plain,
                     correlation_id=correlation_id,
                     source_address=source_address,
+                    final=final,
                 )
             )
         except locks.StaleLockSet:
@@ -149,14 +151,33 @@ def accept(
     raise _busy()
 
 
-def _accept(*, account_id: int, plain: TeamMembership, correlation_id, source_address) -> RespondOutcome:
+def _accept(
+    *, account_id: int, plain: TeamMembership, correlation_id, source_address, final: bool
+) -> RespondOutcome:
     team = Team.objects.get(pk=plain.team_id)
     with transaction.atomic():
-        locks.lock_accounts({account_id, team.leader_id})  # G1: the caller and the leader, ascending
+        # G1. While the order is unpaid no coin can move, so a plain `FOR KEY SHARE` pass of the caller
+        # and the
+        # leader is enough (review L-5). Once it is PAID an acceptance may confirm the team and post every
+        # member's share, so G1 and G3 are `ledger.lock()` over every recipient (R-b); a recipient set or an
+        # order state that changed under the lock restarts the transaction (R-g), and the last attempt defers
+        # the confirmation to the job with LOCK_SET_STALE.
+        paid = (
+            RegistrationOrder.objects.filter(pk=team.order_id).values_list("state", flat=True).get() == "PAID"
+        )
+        session = None
+        if paid:
+            recipients = {account_id, team.leader_id, *locks.accepted_member_ids(team.order_id)}
+            session = engine.lock(participants=sorted(recipients), actor=engine.Actor.system())
+            locks.after_payer_locked()
+        else:
+            locks.lock_accounts({account_id, team.leader_id})
         member = active_participant(account_id)
         event = lock_event_for_roster(team.event_id)  # G8
         instant = clock.checkout_instant()
         order = lock_order_for_roster(team.order_id)  # G12
+        if (order.state == "PAID") != paid:
+            raise locks.StaleLockSet
         slot = TeamMembership.objects.get(pk=plain.pk)
         if slot.account_id != account_id:  # cannot change for a bound slot; the guard of a restart
             raise locks.StaleLockSet
@@ -167,15 +188,22 @@ def _accept(*, account_id: int, plain: TeamMembership, correlation_id, source_ad
         if slot.state != SlotState.INVITED.value:
             raise _invitation_error(CLOSED_MESSAGE)
         leader_row = teams.leader_registration(team)
-        if leader_row.state in CONFIRMED_STATES:
-            raise _invitation_error(teams.CONFIRMED_PENDING_MESSAGE)  # CP-3
         teams.require_roster_open(
             event=event, order=order, leader_row=leader_row, instant=instant, check_hold=True
         )
         _judge_acceptance(member, team, event)
         row = _create_member_row(team, member, event, order, leader_row, instant)
         _mark_accepted(slot, row, event, instant)
-        reason = readiness.refresh_held(team, event, instant=instant)
+        reason = _after_acceptance(
+            team=team,
+            event=event,
+            order=order,
+            member=member,
+            session=session,
+            instant=instant,
+            correlation_id=correlation_id,
+            final=final,
+        )
         audit.record(
             AuditAction.REGISTRATION_INVITATION_ACCEPTED,
             actor=member,
@@ -211,6 +239,49 @@ def _accept(*, account_id: int, plain: TeamMembership, correlation_id, source_ad
             },
         )
         return RespondOutcome(TeamMembership.objects.get(pk=slot.pk), team, False, row)
+
+
+def _after_acceptance(
+    *, team, event, order, member, session, instant, correlation_id, final
+) -> HeldReason | None:
+    """AT-REG-05, TM-12: the last acceptance of a paid team confirms it, in this transaction. Before payment
+    nothing waits on the roster: the rows just keep their reasons. Returns the reason the team still
+    waits for."""
+    if session is None:
+        return readiness.refresh_held(team, event, instant=instant)
+    base = {"order": order.ref, "payment": None}
+    stale = not set(locks.accepted_member_ids(order.pk)) <= set(session.participants)
+    if stale and not final:  # R-g: a recipient joined between the plain read and the lock: restart
+        raise locks.StaleLockSet
+    reason = (
+        HeldReason.LOCK_SET_STALE
+        if stale
+        else readiness.evaluate(
+            team=team, event=event, order=order, instant=instant, session_accounts=session.participants
+        )
+    )
+    if reason is None:
+        confirmation.confirm_team_locked(
+            team=team,
+            event=event,
+            session=session,
+            instant=instant,
+            cause="ACCEPTANCE",
+            audit_actor=member,
+            correlation_id=correlation_id,
+            base=base,
+        )
+        return None
+    confirmation.hold_team_locked(
+        team=team,
+        event=event,
+        reason=reason,
+        instant=instant,
+        audit_actor=member,
+        correlation_id=correlation_id,
+        base=base,
+    )
+    return reason
 
 
 def _judge_acceptance(member, team: Team, event) -> None:

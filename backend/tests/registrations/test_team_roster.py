@@ -276,3 +276,22 @@ def test_lock_order_of_a_roster_operation_is_accounts_then_event_share_then_orde
     assert ids == sorted(ids) and set(ids) == {leader.pk, other.pk}
     assert max(accounts) < event_lock[0] < order_lock[0] < insert
     assert not any("FOR NO KEY UPDATE" in q and "events_registerableevent" in q for q in sql)
+
+
+@pytest.mark.srs("FR-TEAM-39", "AT-TEAM-15")
+def test_an_admin_may_not_lower_the_maximum_below_the_largest_live_team():
+    from tests.festival.fest_helpers import admin_client
+    from tests.festival.fest_helpers import send as staff_send
+
+    leader, invitee, event, team, lead, _ = _world(max_size=5)
+    assert invite(lead, team, new_sap()).status_code == 201  # leader + invitee + held = 3
+    admin = admin_client()
+    event.refresh_from_db()
+    url = f"/api/admin/events/{event.pk}"
+    refused_patch = staff_send(admin, "PATCH", url, {"version": event.version, "max_team_size": 2})
+    assert refused_patch.status_code == 400, refused_patch.content
+    assert "largest team" in refused_patch.json()["errors"]["max_team_size"]
+    event.refresh_from_db()
+    assert event.max_team_size == 5
+    ok = staff_send(admin, "PATCH", url, {"version": event.version, "max_team_size": 3})
+    assert ok.status_code == 200, ok.content

@@ -573,6 +573,10 @@ def update_event(
 
         values = _merged(event, parsed)
         errors = cross_problems(values, occupied=event.places_taken + event.places_reserved)
+        if values["participation_mode"] == "TEAM" and values["max_team_size"] is not None:
+            largest = guards.largest_team(event)  # 4.6c1 TM-11: never below a live team's size
+            if values["max_team_size"] < largest:
+                errors["max_team_size"] = f"Cannot go below {largest}, the largest team's size."
         if "category_id" in parsed.columns:
             errors.update(_category_problem(values["category_id"], event, event.state))
         if moving_in and new_exhibit_id != event.parent_exhibit_id:

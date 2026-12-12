@@ -21,6 +21,7 @@ class RegistrationsConfig(AppConfig):
         register_append_only("registrations_orderpayment")
         # CK-18 (E-14): structural fields freeze once an active registration exists.
         guards.register_registrations_check(selectors.event_has_registrations)
+        guards.register_team_size_check(selectors.largest_live_team)  # 4.6c1 TM-11
         # FR-PRD-14 (4.10 review L-3): a participant registered for an event may not stake on its markets.
         from apps.predictions import eligibility
 

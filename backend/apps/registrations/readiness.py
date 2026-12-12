@@ -15,6 +15,7 @@ applies; a pending team with none is ready, and CP-3's confirmation takes it fro
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import datetime
 from typing import Any
 
@@ -22,9 +23,18 @@ from apps.accounts.models import Account, AccountState
 from apps.events.models import RegisterableEvent
 
 from .models import Registration, Team, TeamMembership
-from .types import HeldReason, RegistrationState, SlotState
+from .types import CONFIRMED_STATES, HeldReason, RegistrationState, SlotState
 
 PENDING = RegistrationState.PENDING_TEAM_CONFIRMATION.value
+PRECEDENCE = (
+    "ROSTER_LOCKED",
+    "EVENT_CLOSED",
+    "OUTSTANDING_INVITATIONS",
+    "TEAM_SIZE",
+    "ACCOUNT_NOT_ACTIVE",
+    "INELIGIBLE",
+    "LOCK_SET_STALE",
+)  # TM-13 (+ review M-4): the first that fails is the held reason
 
 MESSAGES = {
     HeldReason.OUTSTANDING_INVITATIONS: "Waiting for an invited member to accept.",
@@ -75,6 +85,64 @@ def cheap_reason(team: Team, event: RegisterableEvent) -> HeldReason | None:
         return HeldReason.TEAM_SIZE
     if Account.objects.filter(pk__in=accepted).exclude(state=AccountState.ACTIVE).exists():
         return HeldReason.ACCOUNT_NOT_ACTIVE
+    return None
+
+
+class Busy(Exception):  # noqa: N818  (a control-flow signal: the job skips what it cannot lock)
+    """A lock the job takes `SKIP LOCKED` was busy."""
+
+
+def evaluate(
+    *,
+    team: Team,
+    event: RegisterableEvent,
+    order,
+    instant: datetime,
+    session_accounts: Collection[int] | None,
+    skip_locked: bool = False,
+) -> HeldReason | None:
+    """The full readiness of `team` (see the module text). The caller holds G1/G3, G8 and the order; the
+    recipients' confirmed prerequisites are locked `FOR SHARE` here (ED-20). A business condition is a reason,
+    never an exception (the webhook path repeats an exception on every gateway retry); `Busy` only for the
+    job's `skip_locked`."""
+    from apps.events.models import EventState
+
+    from . import judge, locks
+
+    if getattr(event, "cancelled_at", None) is not None or event.archived_at is not None:
+        return HeldReason.EVENT_CLOSED
+    if event.roster_lock_at is not None and instant >= event.roster_lock_at:
+        return HeldReason.ROSTER_LOCKED
+    if event.state not in (EventState.REGISTRATION_OPEN, EventState.REGISTRATION_CLOSED, EventState.LIVE):
+        return HeldReason.EVENT_CLOSED
+    reason = cheap_reason(team, event)
+    if reason is not None:
+        return reason
+    accepted = list(
+        TeamMembership.objects.filter(team_id=team.pk, state=SlotState.ACCEPTED.value)
+        .order_by("account_id")
+        .values_list("account_id", flat=True)
+    )
+    prerequisites = judge.prerequisite_ids(event)
+    if prerequisites:
+        rows = list(
+            Registration.objects.filter(
+                participant_id__in=accepted, event_id__in=prerequisites, state__in=CONFIRMED_STATES
+            )
+            .order_by("id")
+            .values_list("id", flat=True)
+        )
+        if skip_locked:
+            for pk in rows:
+                if not locks.lock_registration_share_skip(pk):
+                    raise Busy
+        else:
+            locks.lock_registrations_share(rows)
+    for account in Account.objects.filter(pk__in=accepted).order_by("pk"):
+        if judge.eligibility_problem(account, event) is not None:
+            return HeldReason.INELIGIBLE
+    if session_accounts is not None and not set(accepted) <= set(session_accounts):
+        return HeldReason.LOCK_SET_STALE
     return None
 
 

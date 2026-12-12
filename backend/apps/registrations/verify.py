@@ -187,7 +187,8 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "SELECT DISTINCT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) "
         "AND o.state IN ('PAID', 'COMPLETED') AND (EXISTS (SELECT 1 FROM registrations_capacityreservation r "
         "WHERE r.order_id = o.id AND (r.state <> 'CONVERTED' OR r.resolved_at IS DISTINCT FROM o.paid_at)) "
-        "OR EXISTS (SELECT 1 FROM registrations_registration g WHERE g.order_id = o.id AND ("
+        "OR EXISTS (SELECT 1 FROM registrations_registration g WHERE g.order_id = o.id "
+        "AND g.void_reason IS DISTINCT FROM 'MEMBER_REMOVED' AND ("
         "NOT g.is_paid OR g.paid_at IS DISTINCT FROM o.paid_at OR g.state NOT IN "
         "('CONFIRMED', 'PENDING_TEAM_CONFIRMATION', 'CHECKED_IN', 'CANCELLED'))))",
     ),

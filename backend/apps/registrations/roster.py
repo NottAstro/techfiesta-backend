@@ -32,10 +32,11 @@ from apps.audit.actions import AuditAction
 from apps.core.db.retry import retry_on_conflict
 from apps.core.errors import ApiError, ErrorCode
 from apps.events.models import RegisterableEvent
+from apps.ledger import engine
 
-from . import clock, judge, keys, locks, lookup, readiness, teams
+from . import clock, confirmation, judge, keys, locks, lookup, readiness, reversals, teams
 from .models import Registration, Team, TeamMembership
-from .types import CONFIRMED_STATES, RegistrationState, SlotState, TeamRole, VoidReason
+from .types import HeldReason, RegistrationState, SlotState, TeamRole, VoidReason
 
 ATTEMPTS = 3
 NOT_FOUND = "There is no such record."
@@ -292,7 +293,22 @@ def _remove(
         wanted = {leader_id}
         if plain.account_id is not None:
             wanted.add(plain.account_id)
-        locks.lock_accounts(wanted)  # G1
+        # ED-C19 (c): removing a CONFIRMED member may reverse their coins (a ledger session over the
+        # leader and
+        # the member: R-b) and take a confirmed team back to PENDING_TEAM_CONFIRMATION, which touches every
+        # accepted member's row (their accounts are locked in the same ascending pass, R-f).
+        plain_row = (
+            Registration.objects.filter(pk=plain.registration_id).first() if plain.registration_id else None
+        )
+        confirmed_plain = plain_row is not None and plain_row.state == RegistrationState.CONFIRMED.value
+        session = None
+        if confirmed_plain:
+            wanted.update(locks.accepted_member_ids(team.order_id))
+        if confirmed_plain and plain_row.base_coins_awarded:
+            session = engine.lock(participants=sorted(wanted), actor=engine.Actor.system())
+            locks.after_payer_locked()
+        else:
+            locks.lock_accounts(wanted)  # G1
         leader = active_participant(leader_id)
         event = lock_event_for_roster(team.event_id)  # G8
         instant = clock.checkout_instant()
@@ -300,6 +316,11 @@ def _remove(
         slot = TeamMembership.objects.get(pk=plain.pk)
         if slot.account_id != plain.account_id:  # R-g: a binding committed since the plain read
             raise locks.StaleLockSet
+        current_row = Registration.objects.get(pk=slot.registration_id) if slot.registration_id else None
+        if (
+            current_row is not None and current_row.state == RegistrationState.CONFIRMED.value
+        ) != confirmed_plain:
+            raise locks.StaleLockSet  # the member's row was confirmed or demoted since the plain read
         if slot.role == TeamRole.LEADER.value:
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED,
@@ -317,8 +338,22 @@ def _remove(
             message = "This invitation is no longer open."
             raise ApiError(ErrorCode.VALIDATION_FAILED, message, status=409, errors={"invitation": message})
         row = Registration.objects.get(pk=slot.registration_id) if slot.registration_id is not None else None
-        if row is not None and row.state in CONFIRMED_STATES:
-            raise teams.closed_error(teams.CONFIRMED_PENDING_MESSAGE)  # CP-3: reversal and re-pend
+        if row is not None and row.state == RegistrationState.CHECKED_IN.value:
+            raise teams.closed_error("A checked-in member can no longer be removed.")
+        reversed_reward = False
+        if row is not None and row.state == RegistrationState.CONFIRMED.value and row.base_coins_awarded:
+            entry = reversals.reward_entry(row.ref)
+            if entry is not None:
+                if session is None or not reversals.available():
+                    raise teams.closed_error(teams.REVERSAL_PENDING_MESSAGE)
+                reversals.reverse_reward(
+                    session=session,
+                    entry=entry,
+                    reason=REMOVED_REASON,
+                    request_key=f"reg-remove-{row.ref}",
+                    correlation_id=correlation_id,
+                )
+                reversed_reward = True
         TeamMembership.objects.filter(pk=slot.pk).update(
             state=SlotState.REMOVED.value,
             removed_at=instant,
@@ -354,7 +389,14 @@ def _remove(
                     "void_reason": VoidReason.MEMBER_REMOVED.value,
                 },
             )
-        readiness.refresh_held(team, event, instant=instant)
+        demoted = _after_removal(
+            team=team,
+            event=event,
+            order=order,
+            leader=leader,
+            instant=instant,
+            correlation_id=correlation_id,
+        )
         removed = TeamMembership.objects.get(pk=slot.pk)
         audit.record(
             AuditAction.REGISTRATION_TEAM_MEMBER_REMOVED,
@@ -366,6 +408,33 @@ def _remove(
             previous_status=slot.state,
             new_status=SlotState.REMOVED.value,
             source_address=source_address,
-            metadata={"team": team.ref, "registration_voided": voided},
+            metadata={
+                "team": team.ref,
+                "registration_voided": voided,
+                "reward_reversed": reversed_reward,
+                "team_demoted": demoted,
+            },
         )
         return RemoveOutcome(removed, team, False)
+
+
+def _after_removal(*, team, event, order, leader, instant, correlation_id) -> bool:
+    """ED-C19 (c): a CONFIRMED team that drops below its minimum returns to PENDING_TEAM_CONFIRMATION (reason
+    TEAM_SIZE) and is confirmed again when it is back at the minimum (the next acceptance). Anything else only
+    refreshes the pending rows' reasons. Remaining members keep their coins (ED-37)."""
+    accepted = TeamMembership.objects.filter(team_id=team.pk, state=SlotState.ACCEPTED.value).count()
+    leader_row = teams.leader_registration(team)
+    if leader_row.state == RegistrationState.CONFIRMED.value and accepted < event.min_team_size:
+        confirmation.hold_team_locked(
+            team=team,
+            event=event,
+            reason=HeldReason.TEAM_SIZE,
+            instant=instant,
+            audit_actor=leader,
+            correlation_id=correlation_id,
+            base={"order": order.ref, "payment": None},
+            demote=True,
+        )
+        return True
+    readiness.refresh_held(team, event, instant=instant)
+    return False

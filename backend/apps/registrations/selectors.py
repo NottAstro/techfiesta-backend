@@ -21,6 +21,19 @@ def event_has_registrations(event: RegisterableEvent) -> bool:
     )
 
 
+def largest_live_team(event: RegisterableEvent) -> int:
+    """TM-11 (the Admin guard): the most live slots (leader, INVITED, ACCEPTED) any team of the event has."""
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT COALESCE(max(n), 0) FROM (SELECT count(*) AS n FROM registrations_teammembership "
+            "WHERE event_id = %s AND state IN ('INVITED', 'ACCEPTED') GROUP BY team_id) t",
+            [event.pk],
+        )
+        return cursor.fetchone()[0]
+
+
 def participant_is_registered(event_id: int, participant_id: int) -> bool:
     """FR-PRD-14: the participant holds a live registration (any state but CANCELLED or VOID) in the event."""
     return (

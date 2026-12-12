@@ -195,6 +195,11 @@ def lock_registrations_share(registration_ids: Iterable[int]) -> list[int]:
     return found
 
 
+def lock_registration_share_skip(registration_id: int) -> bool:
+    """The job's ED-20: one prerequisite registration `FOR SHARE SKIP LOCKED` (False when busy)."""
+    return _lock_one(Registration._meta.db_table, registration_id, SHARE_MODE, skip_locked=True)
+
+
 # --- CONFIRM (plan 4.6b CF-3; adoption S-3, 4.6b H-2) -----------------------------------------------
 
 _SESSIONS = "_registrations_confirm_sessions"
@@ -212,13 +217,18 @@ def acquire_confirm(order_id: int, *, actor_id: int | None, skip_locked: bool):
         return None
     event_ids = sorted(OrderLineItem.objects.filter(order_id=order_id).values_list("event_id", flat=True))
     actor = engine.Actor.system() if actor_id is None else engine.Actor.staff(actor_id, roles={Role.ADMIN})
-    session = engine.lock(participants=[payer_id], actor=actor, skip_locked=skip_locked)
+    # 4.6c1 CP-3 (S-3 extension, review M-6): the recipients of a team's shares, the accepted members,
+    # join the
+    # payer in the ledger session (a plain read; a member who accepts before the order lock is caught by R-g:
+    # confirmation holds that team with LOCK_SET_STALE and the job finishes it).
+    participants = sorted({payer_id, *accepted_member_ids(order_id)})
+    session = engine.lock(participants=participants, actor=actor, skip_locked=skip_locked)
     if session is None:
-        # H-2: a brand-new payer has no balance row, and SKIP LOCKED never creates one. If none exists, wait
-        # for it (Tx-P's 5 s lock_timeout bounds the wait); if one exists, it is busy: skip.
-        if not skip_locked or _balance_row_exists(payer_id):
+        # H-2: a brand-new payer or member has no balance row, and SKIP LOCKED never creates one. If one has
+        # none, wait for it (Tx-P's 5 s lock_timeout bounds the wait); if all exist, one is busy: skip.
+        if not skip_locked or all(_balance_row_exists(pid) for pid in participants):
             return None
-        session = engine.lock(participants=[payer_id], actor=actor, skip_locked=False)
+        session = engine.lock(participants=participants, actor=actor, skip_locked=False)
     after_payer_locked()
     if event_ids:
         if skip_locked:  # review L-1: G8 honours SKIP LOCKED too; a busy event is a skip, not an error
