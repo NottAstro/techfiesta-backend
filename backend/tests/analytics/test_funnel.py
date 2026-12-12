@@ -15,7 +15,7 @@ def stage(body, key):
     return next(s for s in body["events"][0]["stages"] if s["key"] == key)["count"]
 
 
-@pytest.mark.srs("FR-ANL-5", "FR-ANL-6", "AT-ANL-01", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-5", "FR-ANL-6", "AT-ANL-01")
 def test_stage_counts_and_drop_off_with_void_counted_as_registered():
     event = make_event()
     for _ in range(4):

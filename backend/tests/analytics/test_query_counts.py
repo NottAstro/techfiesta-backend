@@ -28,7 +28,7 @@ def counts(api) -> dict[str, int]:
     return out
 
 
-@pytest.mark.srs("NFR-ANL-1", scope="infrastructure")
+@pytest.mark.srs("NFR-ANL-1")
 def test_the_statement_count_of_every_endpoint_is_the_same_with_one_and_with_many_rows():
     api = admin_api()
     seed_world(scale=1)

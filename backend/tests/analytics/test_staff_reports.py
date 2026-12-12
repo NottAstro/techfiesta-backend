@@ -33,7 +33,7 @@ def test_window_rules_asia_kolkata_inclusive_at_most_31_days_default_seven():
         assert api.client.get("/api/admin/analytics/staff-activity", query).status_code == 400
 
 
-@pytest.mark.srs("FR-ANL-8", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-8")
 def test_staff_activity_counts_actions_per_staff_member_and_excludes_participants():
     cm = manager()
     p = make_participant()
@@ -58,7 +58,7 @@ def test_staff_activity_counts_actions_per_staff_member_and_excludes_participant
     del make_staff
 
 
-@pytest.mark.srs("FR-ANL-11", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-11")
 def test_coin_manager_report_totals_match_the_seeded_requests():
     boss, cm = admin(), manager()
     set_threshold(boss, 100)
@@ -86,7 +86,7 @@ def test_coin_manager_report_totals_match_the_seeded_requests():
     assert body["admins"] == []
 
 
-@pytest.mark.srs("FR-ANL-15", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-15")
 def test_the_staff_history_has_every_field_fr_anl_15_names():
     from tests.access.helpers import signed_in
 

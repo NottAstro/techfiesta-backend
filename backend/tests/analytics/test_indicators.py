@@ -19,7 +19,7 @@ def result(body, kind):
     return next(r for r in body["results"] if r["kind"] == kind)
 
 
-@pytest.mark.srs("FR-SEC-2", "FR-SEC-3", "AT-SEC-09", scope="infrastructure")
+@pytest.mark.srs("FR-SEC-2", "FR-SEC-3", "AT-SEC-09")
 def test_refused_redemptions_and_stall_concentration_respect_the_threshold_and_write_nothing():
     scene = make_scene(price=70, funds=1000, stock=20)
     for _ in range(5):

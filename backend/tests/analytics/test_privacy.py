@@ -41,7 +41,7 @@ def walk_keys(node):
             yield from walk_keys(child)
 
 
-@pytest.mark.srs("NFR-PRIV-1", scope="infrastructure")
+@pytest.mark.srs("NFR-PRIV-1")
 def test_no_personal_value_or_key_appears_in_any_analytics_response():
     seed_world()
     api = admin_api()

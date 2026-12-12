@@ -13,7 +13,7 @@ from tests.redemption.world import make_world
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
 
 
-@pytest.mark.srs("FR-ANL-14", "AT-ANL-05", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-14", "AT-ANL-05", "AT-PRD-17", "FR-LDG-20", "FR-PRD-19")
 def test_every_active_hold_is_listed_with_kind_participant_amount_age_and_source():
     world = make_world(price=70)
     event = make_event()

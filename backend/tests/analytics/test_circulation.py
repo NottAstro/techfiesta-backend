@@ -28,7 +28,7 @@ def mixed_ledger():
     return a, b, world
 
 
-@pytest.mark.srs("FR-ANL-12", "FR-ANL-13", "FR-TOP-25", "AT-SQ-45e", "AT-ANL-03", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-12", "FR-ANL-13", "FR-TOP-25", "AT-SQ-45e", "AT-ANL-03")
 def test_a_mixed_ledger_balances_and_splits_purchased_from_earned():
     mixed_ledger()
     report = fetch(admin_api(), "circulation")
@@ -58,7 +58,7 @@ def test_every_entry_type_is_mapped_and_a_balance_moving_type_is_never_on_the_ze
         assert key in circulation.LINES
 
 
-@pytest.mark.srs("FR-ANL-13", "AT-ANL-04", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-13", "AT-ANL-04")
 def test_a_type_removed_from_the_mapping_is_surfaced_as_an_imbalance(monkeypatch):
     mixed_ledger()
     monkeypatch.delitem(circulation.LINE_OF, EntryType.LEADERBOARD_REWARD)
@@ -69,7 +69,7 @@ def test_a_type_removed_from_the_mapping_is_surfaced_as_an_imbalance(monkeypatch
     assert group(admin_api(), "coins")["balanced"] is False
 
 
-@pytest.mark.srs("FR-ANL-13", "AT-ANL-04", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-13", "AT-ANL-04")
 def test_an_altered_balance_row_is_surfaced_with_the_three_figures(monkeypatch):
     mixed_ledger()
     real = circulation.Balance.objects.aggregate
@@ -85,7 +85,7 @@ def test_an_altered_balance_row_is_surfaced_with_the_three_figures(monkeypatch):
     assert set(report["checks"]) == {"issued_minus_removed", "balances_sum", "entries_effect_sum"}
 
 
-@pytest.mark.srs("FR-TOP-6a", "AT-TOP-15", scope="infrastructure")
+@pytest.mark.srs("FR-TOP-6a", "AT-TOP-15")
 def test_circulation_above_the_inventory_value_is_reported_and_the_sum_matches_the_selector():
     p = make_participant()
     credit(p, 1000, EntryType.TOPUP_CREDIT)

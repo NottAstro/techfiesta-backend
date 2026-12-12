@@ -40,7 +40,7 @@ def blocked(client, event, total=0):
     return refused(checkout(client, [event], total), 409, "CHECKOUT_BLOCKED")
 
 
-@pytest.mark.srs("FR-ANL-2", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-2")
 def test_a_blocked_checkout_writes_one_row_after_the_rollback_with_refs_and_codes_only():
     shopper = make_participant()
     event = make_event(state="REGISTRATION_CLOSED")
@@ -131,7 +131,7 @@ def test_the_limiter_keys_hold_no_personal_value_and_the_row_no_other_key():
     assert all(shopper.unique_user_id not in str(k) and shopper.email not in str(k) for k in keys)
 
 
-@pytest.mark.srs("FR-ANL-2", "FR-ANL-3", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-2", "FR-ANL-3")
 def test_the_dashboard_counts_blocked_checkouts_per_event_and_code_de_duplicated():
     event = make_event(state="REGISTRATION_CLOSED")
     shopper_client = client_for(make_participant())

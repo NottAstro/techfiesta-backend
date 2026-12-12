@@ -21,7 +21,7 @@ ROUTES = [f"{BASE}/dashboard/{g}" for g in GROUPS] + [
 NON_ADMIN = [role for role in Role.values if role != Role.ADMIN]
 
 
-@pytest.mark.srs("FR-ANL-1", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-1")
 @pytest.mark.parametrize("url", ROUTES)
 def test_an_anonymous_caller_is_refused_401(url):
     response = Api().get(url)
@@ -29,7 +29,7 @@ def test_an_anonymous_caller_is_refused_401(url):
     assert response.json()["ok"] is False
 
 
-@pytest.mark.srs("FR-ANL-1", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-1")
 @pytest.mark.parametrize("role", NON_ADMIN)
 def test_every_other_role_is_refused_403_on_every_route(role):
     api = api_for(role)
@@ -39,7 +39,7 @@ def test_every_other_role_is_refused_403_on_every_route(role):
         assert response.json()["code"] == "FORBIDDEN"
 
 
-@pytest.mark.srs("FR-ANL-1", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-1")
 def test_an_admin_reads_every_route_and_nothing_is_cached():
     api = admin_api()
     for url in ROUTES:
@@ -50,7 +50,7 @@ def test_an_admin_reads_every_route_and_nothing_is_cached():
         assert body["ok"] is True and body["computed_at"]
 
 
-@pytest.mark.srs("FR-ANL-1", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-1")
 def test_the_routes_accept_get_only():
     api = admin_api()
     for url in ROUTES:

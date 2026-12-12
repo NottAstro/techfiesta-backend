@@ -28,7 +28,7 @@ def world():
     return seed_world()
 
 
-@pytest.mark.srs("FR-ANL-2", "FR-ANL-4", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-2", "FR-ANL-4")
 def test_every_group_states_when_it_was_computed_and_the_figure_shape_is_fixed(world):
     api = admin_api()
     for name in GROUPS:
@@ -40,7 +40,7 @@ def test_every_group_states_when_it_was_computed_and_the_figure_shape_is_fixed(w
         assert len({f["key"] for f in body["figures"]}) == len(body["figures"])
 
 
-@pytest.mark.srs("FR-ANL-2", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-2")
 def test_group_figures_against_the_seeded_world(world):
     api = admin_api()
     reg = group(api, "registrations")
@@ -66,7 +66,7 @@ def test_group_figures_against_the_seeded_world(world):
     assert by_key(health)["health.indicator.topup_velocity"]["available"] is True
 
 
-@pytest.mark.srs("AT-ANL-06", "FR-ANL-3", scope="infrastructure")
+@pytest.mark.srs("AT-ANL-06", "FR-ANL-3")
 def test_every_drill_names_an_existing_portal_route_and_no_figure_invents_a_filter(world):
     known = portal_routes()
     assert "/accommodation/applications" in known
