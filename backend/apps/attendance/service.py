@@ -55,6 +55,14 @@ MANUAL_WINDOW = timedelta(hours=72)  # B-2: at most this far back
 NOT_FOUND_EVENT = "There is no such event."
 
 
+def after_gate_locked() -> None:
+    """Called once G8g is granted (before the event is re-read). A no-op; race tests pause a holder here."""
+
+
+def after_registration_locked() -> None:
+    """Called once G12, the registration row, is granted. A no-op; race tests pause a holder here."""
+
+
 def hash_session(session_key: str | None) -> str | None:
     """The `AccountSession` key as a hash (CI-2): the row itself may be purged, the record must survive."""
     if not session_key:
@@ -104,6 +112,7 @@ def _enter(
     )
     if not locks.lock_gate(event_id, locks.SHARE):  # G8g: never the event row
         raise validation.not_found(NOT_FOUND_EVENT)
+    after_gate_locked()
     event = RegisterableEvent.objects.get(pk=event_id)  # a new statement: sees what the gate waited for
     if actor.role != Role.ADMIN and not scope.is_assigned_under_share_lock(  # G9
         actor.pk, event.pk, kind=actor.role
@@ -321,6 +330,7 @@ def scan(
         if pre_refusal is not None:
             return _refused(pre_refusal, actor=actor, event=event)
         locks.lock_rows(Registration, [registration_id], locks.NO_KEY_UPDATE)  # G12
+        after_registration_locked()
         registration = Registration.objects.filter(pk=registration_id).first()  # re-read under the lock
         if (
             registration is None
@@ -398,6 +408,7 @@ def manual(
                     "attended_at", "The time must be after the event went live and within the last 72 hours."
                 )
         locks.lock_rows(Registration, [registration_id], locks.NO_KEY_UPDATE)  # G12
+        after_registration_locked()
         registration = Registration.objects.filter(pk=registration_id).first()
         if registration is None or registration.event_id != event.pk:
             return _refused(Refusal.NOT_REGISTERED, actor=actor, event=event)
