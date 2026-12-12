@@ -971,14 +971,31 @@ def main() -> int:
     cancel_slug = f"walk-cancel-{run}"
     cancel_event = open_event(cancel_slug, 15000, 10)
     cancel_id = cancel_event.get("id")
-    participant.bootstrap()
-    expect("the second participant signs in: 200", participant.call("POST", "/auth/login", {"id": email, "password": new_password}), 200)
-    status, made, _ = participant.call_full("POST", "/registrations", {"events": [{"event": cancel_slug}], "expected_total_amount": 15000}, headers={"Idempotency-Key": f"walk-key-{run}-0005"})
+    second_email = f"walk-second-{run}@example.test"
+    second_password = f"Walk-{secrets.token_urlsafe(9)}"
+    second_signup = {
+        "name": "Walk Second",
+        "email": second_email,
+        "sap": "".join(secrets.choice("0123456789") for _ in range(11)),
+        "phone": "9" + "".join(secrets.choice("0123456789") for _ in range(9)),
+        "campus": args.campus,
+        "program": "B.Tech",
+        "year": "2",
+        "password": second_password,
+        "consent": True,
+    }
+    expect("a second participant signs up: 201", anon.call("POST", "/auth/signup/nmims", second_signup), 201)
+    second_code, _ = mail.wait(second_email, "code")
+    expect("the second participant verifies the code: 200", anon.call("POST", "/auth/otp/verify", {"email": second_email, "otp": second_code}), 200)
+    second = Client(args.base, "second")
+    second.bootstrap()
+    expect("the second participant signs in: 200", second.call("POST", "/auth/login", {"id": second_email, "password": second_password}), 200)
+    status, made, _ = second.call_full("POST", "/registrations", {"events": [{"event": cancel_slug}], "expected_total_amount": 15000}, headers={"Idempotency-Key": f"walk-key-{run}-0005"})
     confirmed_order = made.get("order", {}).get("order_id", "")
-    status, started, _ = participant.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": confirmed_order}, headers={"Idempotency-Key": f"walk-pay-{run}-0005"})
+    status, started, _ = second.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": confirmed_order}, headers={"Idempotency-Key": f"walk-pay-{run}-0005"})
     check("the second participant pays for the event that will be cancelled", settle(args.base, (started.get("payment") or {}).get("id", "PY-00000000"), "captured"), 200, started, "settled")
-    confirmed_ref = participant.call("GET", f"/orders/{confirmed_order}")[1]["order"]["line_items"][0]["registration_id"]
-    status, base_balance = participant.call("GET", "/coins/balance")
+    confirmed_ref = second.call("GET", f"/orders/{confirmed_order}")[1]["order"]["line_items"][0]["registration_id"]
+    status, base_balance = second.call("GET", "/coins/balance")
     participant_coins = base_balance.get("confirmed_balance")
     status, waiting, _ = coin_user.call_full("POST", "/registrations", {"events": [{"event": cancel_slug}], "expected_total_amount": 15000}, headers={"Idempotency-Key": f"walk-key-{run}-0006"})
     waiting_ref = waiting.get("order", {}).get("order_id", "")
@@ -994,9 +1011,9 @@ def main() -> int:
     check("the cascade runs without an error", "'errors': 0" in ran, 200, {"run": ran}, "cascade")
     status, progress = admin.call("GET", f"/admin/events/{cancel_id}/cancellation")
     check("the progress read is complete with nothing blocked", status == 200 and progress["cancellation"]["completed_at"] is not None and progress["cancellation"]["blocked"] == [] and progress["cancellation"]["remaining"]["registrations"] == 0, status, progress, "complete")
-    status, row = participant.call("GET", f"/registrations/{confirmed_ref}")
+    status, row = second.call("GET", f"/registrations/{confirmed_ref}")
     check("the paid registration is CANCELLED with no QR", status == 200 and row["registration"]["state"] == "CANCELLED" and row["registration"].get("qr") is None, status, row, "CANCELLED")
-    status, balance = participant.call("GET", "/coins/balance")
+    status, balance = second.call("GET", "/coins/balance")
     check("its 10 coins were taken back", status == 200 and balance.get("confirmed_balance") == participant_coins - 10, status, balance, "10 back")
     status, unpaid = coin_user.call("GET", f"/orders/{waiting_ref}")
     check("the unpaid order is FAILED and its registration CANCELLED", status == 200 and unpaid["order"]["state"] == "FAILED" and unpaid["order"]["line_items"][0]["registration_state"] == "CANCELLED", status, unpaid, "FAILED")
