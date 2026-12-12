@@ -40,7 +40,8 @@ def test_no_module_outside_the_ledger_names_the_bonus_type():
         for node in ast.walk(tree)
         if isinstance(node, ast.Attribute) and node.attr == "PREDICTION_BONUS"
     }
-    assert {p for p in named if not p.startswith("ledger/")} == set()
+    # 4.14a1: the read-only analytics reports name the type to sum it; they never post it.
+    assert {p for p in named if not p.startswith(("ledger/", "analytics/"))} == set()
 
 
 @pytest.mark.srs("FR-API-4", scope="infrastructure")

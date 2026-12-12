@@ -250,7 +250,10 @@ def counts() -> dict[str, int]:
         "registrations": Registration.objects.count(),
         "line_items": OrderLineItem.objects.count(),
         "history": OrderStateChange.objects.count(),
-        "audit": AuditLog.objects.filter(action__startswith="registration.").count(),
+        # 4.14a1 AN-7: the blocked-checkout row is written AFTER the rollback by design, so it is not "stored".
+        "audit": AuditLog.objects.filter(action__startswith="registration.")
+        .exclude(action="registration.checkout_blocked")
+        .count(),
     }
 
 
