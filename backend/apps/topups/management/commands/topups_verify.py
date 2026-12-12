@@ -21,7 +21,10 @@ class Command(BaseCommand):
                 cursor.execute("SELECT count(*) FROM topups_topup")
                 checked = cursor.fetchone()[0]
             found = verify.problems()
+            stale = verify.warnings()
         self.stdout.write(f"top-ups checked: {checked}")
+        for line in stale:  # check 6: job health, never a failure
+            self.stdout.write(line)
         for problem in found:
             self.stdout.write(problem)
         if found:

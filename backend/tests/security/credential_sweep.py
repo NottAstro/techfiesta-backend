@@ -232,7 +232,9 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "request_hash": FIXED,
     },
     "registrations.CapacityReservation": {"state": FIXED, "release_reason": FIXED},
-    "registrations.Registration": {"ref": FIXED, "state": FIXED, "void_reason": FIXED},
+    # Deliberate change (4.6b1a, plan 13.4): + qr_token (a 26-character Crockford token a CHECK fixes; the
+    # payload is signed and never stored).
+    "registrations.Registration": {"ref": FIXED, "state": FIXED, "void_reason": FIXED, "qr_token": FIXED},
     "registrations.OrderLineItem": {"participation_mode": FIXED},
     "registrations.OrderPayment": {"target_type": FIXED},  # the order-payment link (a CHECK fixes it)
     "registrations.OrderStateChange": {
@@ -255,6 +257,19 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "request_hash": FIXED,
         "reason": FREE,
         "decision_reason": FREE,
+    },
+    # 4.11b (deliberate addition, plan section 2): the expiry cohorts and runs. References, the participant
+    # type, kinds, states, the Idempotency-Key and its hash are fixed-vocabulary or format-checked
+    # values (CHECK
+    # constraints); a cohort name and the Admin's reason are free text.
+    "ledger.ExpiryCohort": {"ref": FIXED, "name": FREE, "participant_type": FIXED},
+    "ledger.ExpiryRun": {
+        "ref": FIXED,
+        "kind": FIXED,
+        "state": FIXED,
+        "reason": FREE,
+        "request_key": FIXED,
+        "request_hash": FIXED,
     },
     "ledger.ReversalRequest": {
         "ref": FIXED,
@@ -346,7 +361,8 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "response": JSON,
     },
     # 4.10 (deliberate addition, plan section 11.3): the prediction tables. References, states, the resolution
-    # kind, the Idempotency-Key and its hash are fixed-vocabulary or format-checked values (CHECK
+    # kind, the Idempotency-Key and its hash are fixed-vocabulary or format-checked
+    # values (CHECK
     # constraints);
     # the Admin's question, description, outcome labels and resolution reason are free text.
     "predictions.Market": {

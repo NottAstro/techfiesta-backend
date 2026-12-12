@@ -7,7 +7,6 @@ import pytest
 
 from apps.predictions import eligibility
 from apps.registrations import selectors
-from apps.registrations.models import Registration
 from tests.registrations.helpers import checkout, make_event
 
 pytestmark = [
@@ -27,5 +26,9 @@ def test_a_live_registration_is_registered_and_a_void_one_is_not(shopper):
     assert eligibility.is_registered(event.pk, account.pk) is False
     assert checkout(client, [event], 10000).status_code == 201
     assert eligibility.is_registered(event.pk, account.pk) is True  # PENDING_PAYMENT is a live registration
-    Registration.objects.update(state="CANCELLED")
+    # Deliberate change (4.6b1a, CF-16): the edge trigger forbids PENDING_PAYMENT -> CANCELLED (4.6d adds it),
+    # so the cancellation is planted with the triggers off.
+    from tests.registrations.helpers import planted
+
+    planted([("UPDATE registrations_registration SET state = 'CANCELLED'", [])])
     assert eligibility.is_registered(event.pk, account.pk) is False

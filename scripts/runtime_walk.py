@@ -236,6 +236,18 @@ def run_django(code: str) -> str:
     if done.returncode != 0:
         raise SystemExit("FAIL  could not run a snippet in the application (is the walk environment passed through?)")
     return (done.stdout.strip().splitlines() or [""])[-1]
+def settle(base: str, payment_ref: str, outcome: str) -> bool:
+    """Plays the fake gateway: posts a signed webhook through the application's own command (slice 4.5). Used with
+    the walk's database and webhook settings; nothing is printed."""
+    backend = Path(__file__).resolve().parents[1] / "backend"
+    done = subprocess.run(  # noqa: S603  (fixed command; the interpreter running this walk)
+        [sys.executable, "manage.py", "payments_fake_settle", payment_ref, "--outcome", outcome, "--url", f"{base.rstrip('/')}/api/webhooks/payment"],
+        cwd=backend,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.returncode == 0
 
 
 def main() -> int:
@@ -335,11 +347,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the fifteen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice), password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 15 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the seventeen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 17 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 15 templates, password_changed SECURITY",
+        "200, 17 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -578,6 +590,19 @@ def main() -> int:
     check("the stall's inventory shows 2 free units", status == 200 and [r.get("stock_remaining") for r in inventory.get("results", [])] == [2], status, inventory, "200, 2 free")
     status, stock, _ = admin.call_full("GET", "/admin/inventory/stock")
     check("the Admin's stock view shows the pool with its flags and a summary", status == 200 and "summary" in stock and any(r.get("item", {}).get("ref") == item.get("ref") for r in stock.get("results", [])), status, stock, "200 with summary")
+    status, settled, _ = vendor.call_full("GET", "/vendor/settlement")
+    own = settled.get("settlement", {})
+    check("the stall reads its own settlement: 1 handover, 70 coins, 1 item, no participant value (FR-RDM-26)", status == 200 and (own.get("redemptions_completed"), own.get("coins_redeemed"), own.get("items_dispensed", {}).get("total")) == (1, 70, 1) and email not in json.dumps(settled) and uid not in json.dumps(settled), status, settled, "200, 1 / 70 / 1")
+    status, recon, _ = coin_manager.call_full("GET", "/admin/redemption/reconciliation")
+    mine = [r for r in recon.get("results", []) if (r.get("stall") or {}).get("ref") == stall.get("ref")]
+    check("the Coin Manager reconciles: this stall's coins equal its stock at the price, no divergence (FR-RDM-27, FR-ANL-18)", status == 200 and len(mine) == 1 and mine[0].get("divergent") is False and mine[0].get("difference_coins") == 0 and mine[0].get("units_dispensed") == 1, status, recon, "200, not divergent")
+    expect("the Coin Manager reads settlement across stalls: 200", coin_manager.call("GET", "/admin/redemption/settlement"), 200)
+    expect("a participant cannot read the stall's settlement: 403", coin_user.call("GET", "/vendor/settlement"), 403, "FORBIDDEN")
+    expect("the Coin Manager may not export: 403", coin_manager.call("GET", "/admin/redemption/export/settlement"), 403, "FORBIDDEN")
+    status, sheet, headers = raw_get(admin, "/admin/redemption/export/settlement")
+    check("Admin exports the settlement as a CSV, never cached (FR-RDM-28)", status == 200 and headers.get("content-type", "").startswith("text/csv") and "no-store" in headers.get("cache-control", "") and stall.get("ref").encode() in sheet, status, {}, "200 text/csv with this stall")
+    status, sheet, headers = raw_get(admin, "/admin/redemption/export/inventory")
+    check("Admin exports the inventory as a CSV (FR-RDM-28)", status == 200 and headers.get("content-type", "").startswith("text/csv") and item.get("ref").encode() in sheet, status, {}, "200 text/csv with this item")
     expect("Admin rotates the QR with a reason: 200", admin.call("POST", f"/admin/vendors/{stall.get('ref')}/qr/rotate", {"reason": "Runtime walk: sticker replaced"}), 200)
     expect("the old payload no longer scans: 404", coin_user.call("POST", "/redemptions/scan", {"token": payload}), 404, "NOT_FOUND")
     vendor.call("POST", "/auth/logout")
@@ -847,6 +872,7 @@ def main() -> int:
                 "category_id": category_id,
                 "fee_type": "PAID",
                 "fee_amount": 25000,
+                "base_coin_reward": 40,
                 "capacity_limit": 5,
                 "registration_opens_at": later(-0.02),
                 "registration_closes_at": later(5),
@@ -882,6 +908,48 @@ def main() -> int:
     status, staff_view = admin.call("GET", f"/admin/events/{paid.get('id')}")
     check("the Admin event shows places_reserved = 1", status == 200 and staff_view["event"].get("places_reserved") == 1, status, staff_view, "reserved 1")
     expect("a staff account cannot submit: 403 FORBIDDEN", admin.call("POST", "/registrations/validate", selection), 403, "FORBIDDEN")
+
+    print("== registration confirmation: pay, the webhook, PAID, the QR, Base Coins, zero total, failure (slice 4.6b1)")
+    status, started, _ = coin_user.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": order.get("order_id")}, headers={"Idempotency-Key": f"walk-pay-{run}-0001"})
+    payment_ref = (started.get("payment") or {}).get("id", "")
+    check("the participant starts the payment for the order: 201 with a payment reference", status == 201 and payment_ref.startswith("PY-"), status, started, "201 PY-ref")
+    base_coins = coin_user.call("GET", "/coins/balance")[1].get("confirmed_balance")  # earlier sections moved it
+    check("the fake gateway captures: the signed webhook is accepted", settle(args.base, payment_ref, "captured"), 200, {}, "settle ok")
+    status, paid_order = coin_user.call("GET", f"/orders/{order.get('order_id')}")
+    child = (paid_order.get("order") or {}).get("line_items", [{}])[0]
+    check("polling the order: PAID, the registration CONFIRMED, paid_at set", status == 200 and paid_order["order"]["state"] == "PAID" and paid_order["order"].get("paid_at") and child.get("registration_state") == "CONFIRMED", status, paid_order, "PAID/CONFIRMED")
+    status, mine = coin_user.call("GET", f"/registrations/{child.get('registration_id')}")
+    registration = mine.get("registration", {})
+    check("the registration shows its QR payload, 40 Base Coins and is_paid", status == 200 and registration.get("state") == "CONFIRMED" and registration.get("is_paid") is True and registration.get("base_coins_awarded") == 40 and str((registration.get("qr") or {}).get("payload", "")).startswith("R1."), status, {"state": registration.get("state")}, "QR present")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the balance shows the 40 coin reward", status == 200 and balance.get("confirmed_balance") == base_coins + 40, status, balance, "40")
+    settle(args.base, payment_ref, "captured")  # a second delivery of the same capture
+    status, balance = coin_user.call("GET", "/coins/balance")
+    status2, again_order = coin_user.call("GET", f"/orders/{order.get('order_id')}")
+    check("a second capture changes nothing: still 40 coins, one history row for PAID", status == 200 and balance.get("confirmed_balance") == base_coins + 40 and [h["to"] for h in again_order["order"]["state_history"]].count("PAID") == 1, status2, again_order, "unchanged")
+    status, staff_view = admin.call("GET", f"/admin/events/{paid.get('id')}")
+    check("the Admin event shows places_taken 1 and places_reserved 0", status == 200 and staff_view["event"].get("places_taken") == 1 and staff_view["event"].get("places_reserved") == 0, status, staff_view, "taken 1 reserved 0")
+
+    def open_event(slug: str, fee: int, reward: int) -> dict:
+        made = expect(f"Admin creates {slug}: 201", admin.call("POST", "/admin/events", {"title": slug, "slug": slug, "category_id": category_id, "fee_type": "PAID" if fee else "FREE", "fee_amount": fee, "base_coin_reward": reward, "registration_opens_at": later(-0.02), "registration_closes_at": later(5)}), 201).get("event", {})
+        for target, was in (("PUBLISHED", "DRAFT"), ("REGISTRATION_OPEN", "PUBLISHED")):
+            expect(f"Admin moves {slug} to {target}: 200", admin.call("POST", f"/admin/events/{made.get('id')}/transition", {"to": target, "expected_state": was, "reason": "Runtime walk"}), 200)
+        return made
+
+    free_slug = f"walk-free-{run}"
+    open_event(free_slug, 0, 15)
+    status, free_order, _ = coin_user.call_full("POST", "/registrations", {"events": [{"event": free_slug}], "expected_total_amount": 0}, headers={"Idempotency-Key": f"walk-key-{run}-0003"})
+    check("an all-free selection is PAID in the 201: no payment, the registration CONFIRMED", status == 201 and free_order["order"]["state"] == "PAID" and free_order["order"]["payment"] is None and free_order["order"]["line_items"][0]["registration_state"] == "CONFIRMED", status, free_order, "201 PAID")
+    expect("initiating payment for the free order: 409 ORDER_ALREADY_PAID", coin_user.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": free_order["order"]["order_id"]}, headers={"Idempotency-Key": f"walk-pay-{run}-0002"})[:2], 409, "ORDER_ALREADY_PAID")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the free registration's 15 coins are credited: 55 above the start", status == 200 and balance.get("confirmed_balance") == base_coins + 55, status, balance, "55")
+    failing_slug = f"walk-fail-{run}"
+    open_event(failing_slug, 12000, 5)
+    status, failing, _ = coin_user.call_full("POST", "/registrations", {"events": [{"event": failing_slug}], "expected_total_amount": 12000}, headers={"Idempotency-Key": f"walk-key-{run}-0004"})
+    failing_ref = failing.get("order", {}).get("order_id", "")
+    status, failing_pay, _ = coin_user.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": failing_ref}, headers={"Idempotency-Key": f"walk-pay-{run}-0003"})
+    check("the gateway reports a failure: the order becomes FAILED and its place is released", settle(args.base, (failing_pay.get("payment") or {}).get("id", "PY-00000000"), "failed") and coin_user.call("GET", f"/orders/{failing_ref}")[1].get("order", {}).get("state") == "FAILED", 200, failing, "FAILED")
+    expect("initiating payment for the failed order: 409 RESERVATION_EXPIRED", coin_user.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": failing_ref}, headers={"Idempotency-Key": f"walk-pay-{run}-0004"})[:2], 409, "RESERVATION_EXPIRED")
 
     print("== content: sponsors, logo, FAQ and public caching (slice 4.2a)")
     anonymous = Client(args.base, "public")
@@ -1284,6 +1352,47 @@ def main() -> int:
     check("a close is refused while any check is not built or failing: 409 CHECKS_FAILED", status == 409 and closed.get("detail_code") == "CHECKS_FAILED", status, closed, "409 CHECKS_FAILED")
     expect("a close with no Idempotency-Key: 400", admin.call("POST", rec + "/closeout/close", {"reason": "Runtime walk: no key", "confirm": "CLOSE RECONCILIATION", "report_sha256": "0" * 64}), 400, "VALIDATION_FAILED")
     expect("a reopen while open: 409", admin.call_full("POST", rec + "/closeout/reopen", {"reason": "Runtime walk: reopen", "confirm": "REOPEN RECONCILIATION"}, headers={"Idempotency-Key": "walk-reopen-0001"})[:2], 409, "VALIDATION_FAILED")
+    print("== coin expiry: an Admin cohort, its dry run and apply; only Admin may (slice 4.11b; ED-12, ED-C6)")
+    cohort_name = f"Walk NMIMS {run}"
+    expect("the Coin Manager signs in again (an earlier step ended that session): 200", coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}), 200)
+    expect("a Coin Manager cannot create an expiry cohort: 403 FORBIDDEN (FR-TOP-20a)", coin_manager.call("POST", "/admin/coins/expiry/cohorts", {"name": cohort_name, "participant_type": "NMIMS"}), 403, "FORBIDDEN")
+    expect("a participant cannot list the expiry runs: 403 FORBIDDEN", coin_user.call("GET", "/admin/coins/expiry/runs"), 403, "FORBIDDEN")
+    expect("a cohort of a named list is refused: 400", admin.call("POST", "/admin/coins/expiry/cohorts", {"name": cohort_name, "participant_type": "NMIMS", "participants": [uid]}), 400, "VALIDATION_FAILED")
+    expect("a cohort with no attribute is refused: 400", admin.call("POST", "/admin/coins/expiry/cohorts", {"name": cohort_name}), 400, "VALIDATION_FAILED")
+    created = expect("Admin creates a cohort of every NMIMS participant: 201", admin.call("POST", "/admin/coins/expiry/cohorts", {"name": cohort_name, "participant_type": "NMIMS"}), 201).get("cohort", {})
+    cohort_ref = created.get("id", "")
+    expect("a Coin Manager cannot run the dry run: 403 FORBIDDEN", coin_manager.call("GET", f"/admin/coins/expiry/cohorts/{cohort_ref}/dry-run"), 403, "FORBIDDEN")
+    _, before = coin_user.call("GET", "/coins/balance")
+    status, dry = admin.call("GET", f"/admin/coins/expiry/cohorts/{cohort_ref}/dry-run")
+    figures = dry.get("dry_run", {})
+    check("the dry run answers a count and a total", status == 200 and figures.get("count", 0) >= 1 and figures.get("total", 0) >= 1, status, dry, "200 count and total")
+    _, after_dry = coin_user.call("GET", "/coins/balance")
+    check("the dry run changed nothing: the balance is the same", before.get("confirmed_balance") == after_dry.get("confirmed_balance"), 200, after_dry, "unchanged")
+    status, runs = admin.call("GET", "/admin/coins/expiry/runs")
+    check("the dry run created no run", status == 200 and runs.get("count") == 0, status, runs, "count 0")
+    apply_url = f"/admin/coins/expiry/cohorts/{cohort_ref}/apply"
+    good = {"reason": "Runtime walk: festival coins end for NMIMS", "confirm_count": figures.get("count"), "confirm_total": figures.get("total")}
+    expect("apply without an Idempotency-Key: 400", admin.call("POST", apply_url, good), 400, "VALIDATION_FAILED")
+    expect("apply without a reason: 400", admin.call_full("POST", apply_url, {**good, "reason": ""}, headers={"Idempotency-Key": f"walk-exp-{run}-0"})[:2], 400, "VALIDATION_FAILED")
+    stale = admin.call_full("POST", apply_url, {**good, "confirm_total": figures.get("total", 0) + 1}, headers={"Idempotency-Key": f"walk-exp-{run}-0"})
+    check("apply with stale dry-run figures: 409 with the current figures", stale[0] == 409 and stale[1].get("dry_run") == figures, stale[0], stale[1], "409 dry_run")
+    status, applied, _ = admin.call_full("POST", apply_url, good, headers={"Idempotency-Key": f"walk-exp-{run}-1"})
+    run_ref = applied.get("run", {}).get("id", "")
+    check("Admin applies the expiry with the dry run's figures: 202 RUNNING", status == 202 and applied["run"]["state"] in ("RUNNING", "DONE"), status, applied, "202")
+    status, again, _ = admin.call_full("POST", apply_url, good, headers={"Idempotency-Key": f"walk-exp-{run}-1"})
+    check("the same key and body replays: 200, the same run", status == 200 and again.get("run", {}).get("id") == run_ref, status, again, "200 same run")
+    final_state = ""
+    for _ in range(60):
+        _, found = admin.call("GET", f"/admin/coins/expiry/runs/{run_ref}")
+        final_state = found.get("run", {}).get("state", "")
+        if final_state == "DONE":
+            break
+        time.sleep(1)
+    check("the worker finishes the run: DONE with counts (ED-C6)", final_state == "DONE" and found["run"]["affected_count"] >= 1 and found["run"]["total_expired"] >= 1, 200, found, "DONE")
+    _, expired = coin_user.call("GET", "/coins/balance")
+    check("only balance minus holds expired: the confirmed balance equals the held coins (ED-12)", expired.get("confirmed_balance") == expired.get("active_holds") and expired.get("available_balance") == 0, 200, expired, "available 0")
+    _, history = coin_user.call("GET", "/coins/history")
+    check("the participant's history shows the EXPIRY entry with the fixed reason", any(row.get("type") == "EXPIRY" for row in history.get("results", [])), 200, history, "an EXPIRY row")
 
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
     return 1 if FAILURES else 0

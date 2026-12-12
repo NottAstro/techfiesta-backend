@@ -101,6 +101,12 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-coins-reversal-approve": frozenset({"POST"}),
     "admin-coins-reversal-reject": frozenset({"POST"}),
     "admin-coins-reversal-cancel": frozenset({"POST"}),
+    # 4.11b: the coin expiry routes (Admin only).
+    "admin-coin-expiry-cohorts": frozenset({"GET", "POST"}),
+    "admin-coin-expiry-dry-run": frozenset({"GET"}),
+    "admin-coin-expiry-apply": frozenset({"POST"}),
+    "admin-coin-expiry-runs": frozenset({"GET"}),
+    "admin-coin-expiry-run": frozenset({"GET"}),
     "admin-coins-participant": frozenset({"GET"}),
     "admin-coins-participant-history": frozenset({"GET"}),
     "admin-coins-entry": frozenset({"GET"}),
@@ -109,6 +115,8 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "registrations": frozenset({"GET", "POST"}),
     "registration": frozenset({"GET"}),
     "orders": frozenset({"GET"}),
+    "admin-event-registrations": frozenset({"GET"}),  # 4.6a2
+    "admin-registration": frozenset({"GET"}),  # 4.6a2
     "order": frozenset({"GET"}),
     # Deliberate change (4.12a plan section 13.2, 8.1): +18 routes (participant, stall and staff), all
     # non-public. 88 -> 106 entries.
@@ -130,6 +138,13 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-inventory-item-vendors": frozenset({"PUT"}),
     "admin-inventory-item-adjustments": frozenset({"GET", "POST"}),
     "admin-inventory-stock": frozenset({"GET"}),
+    # Deliberate change (4.12b1 plan section 4): +5 routes, all non-public: the stall's own settlement, the
+    # settlement and reconciliation reads, and the two Admin exports.
+    "vendor-settlement": frozenset({"GET"}),
+    "admin-redemption-settlement": frozenset({"GET"}),
+    "admin-redemption-reconciliation": frozenset({"GET"}),
+    "admin-redemption-export-settlement": frozenset({"GET"}),
+    "admin-redemption-export-inventory": frozenset({"GET"}),
     # Deliberate change (4.5 plan section 12.2, section 8): +3 routes (payment initiation and detail for a
     # participant, and the gateway webhook, which is public to the resolver). 88 -> 91 entries.
     "payments-initiate": frozenset({"POST"}),

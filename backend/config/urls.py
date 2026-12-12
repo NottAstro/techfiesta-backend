@@ -9,6 +9,7 @@ urlpatterns = [
     path("api/", include("apps.festival.urls")),  # GET/PATCH /api/admin/config (Task 4)
     path("api/", include("apps.ledger.urls")),  # participant balance and history (4.4a)
     path("api/", include("apps.ledger.staff_urls")),  # staff adjustments, approvals, reversals (4.4b)
+    path("api/", include("apps.ledger.expiry_urls")),  # Admin coin expiry cohorts and runs (4.11b)
     path("api/", include("apps.redemption.urls")),  # redemption, stalls and inventory (4.12a)
     path("api/", include("apps.payments.urls")),  # payment initiation, detail and the gateway webhook (4.5)
     path("api/", include("apps.topups.urls")),  # coin top-ups: terms, initiation, detail (4.11a)

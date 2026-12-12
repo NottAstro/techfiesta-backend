@@ -83,6 +83,9 @@ def test_no_other_model_carries_a_coin_balance_column():
         "festival.PlatformSettings.topup_coins_per_rupee",
         "topups.TopUp.coins",
         "topups.TopUp.rate_coins_per_rupee",  # the rate in force at initiation (FR-TOP-4), a quote too
+        # Deliberate change (4.6b1a, adoption M-3): the reward a registration was confirmed with (the event's
+        # effective value, FR-CFG-15); the entry in the ledger is the holding.
+        "registrations.Registration.base_coins_awarded",
     }
     found = []
     for model in apps.get_models():

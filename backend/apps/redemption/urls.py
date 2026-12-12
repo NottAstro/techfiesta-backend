@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import admin_views, views
+from . import admin_views, settlement_views, views
 
 urlpatterns = [
     path("redemptions/scan", views.ScanView.as_view(), name="redemptions-scan"),
@@ -14,6 +14,27 @@ urlpatterns = [
     path("vendor/redemptions/lookup", views.LookupView.as_view(), name="vendor-redemption-lookup"),
     path("vendor/redemptions/confirm", views.ConfirmView.as_view(), name="vendor-redemption-confirm"),
     path("vendor/inventory", views.InventoryView.as_view(), name="vendor-inventory"),
+    path("vendor/settlement", settlement_views.VendorSettlementView.as_view(), name="vendor-settlement"),
+    path(
+        "admin/redemption/settlement",
+        settlement_views.AdminSettlementView.as_view(),
+        name="admin-redemption-settlement",
+    ),
+    path(
+        "admin/redemption/reconciliation",
+        settlement_views.ReconciliationView.as_view(),
+        name="admin-redemption-reconciliation",
+    ),
+    path(
+        "admin/redemption/export/settlement",
+        settlement_views.SettlementExportView.as_view(),
+        name="admin-redemption-export-settlement",
+    ),
+    path(
+        "admin/redemption/export/inventory",
+        settlement_views.InventoryExportView.as_view(),
+        name="admin-redemption-export-inventory",
+    ),
     path("admin/vendors", admin_views.VendorsView.as_view(), name="admin-vendors"),
     path("admin/vendors/<str:ref>", admin_views.VendorView.as_view(), name="admin-vendor"),
     path("admin/vendors/<str:ref>/state", admin_views.VendorStateView.as_view(), name="admin-vendor-state"),

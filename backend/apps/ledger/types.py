@@ -156,6 +156,11 @@ def sql_list(types) -> str:
     return ", ".join(f"'{t.value if isinstance(t, EntryType) else t}'" for t in types)
 
 
+# 4.11b (ED-12): an EXPIRY is linked only when it follows a release, stock return or bonus of a hold that was
+# active at a sweep (source type `after`); the sweep's own EXPIRY has no link.
+LINK_OPTIONAL_TYPES = (T.EXPIRY,)
+
+
 def linked_types() -> list[EntryType]:
     return [t for t, spec in TYPE_TABLE.items() if spec.link_required]
 
@@ -197,7 +202,10 @@ def type_valid_check_sql() -> str:
 
 def linked_shape_check_sql() -> str:
     return (
-        f"(type IN ({sql_list(linked_types())})) = (linked_entry_id IS NOT NULL) "
+        f"(type IN ({sql_list(LINK_OPTIONAL_TYPES)}) "
+        "AND ((linked_entry_id IS NULL) = (source_type <> 'after')) "
+        f"OR type NOT IN ({sql_list(LINK_OPTIONAL_TYPES)}) "
+        f"AND (type IN ({sql_list(linked_types())})) = (linked_entry_id IS NOT NULL)) "
         "AND (linked_entry_id IS NULL OR linked_entry_id <> id)"
     )
 

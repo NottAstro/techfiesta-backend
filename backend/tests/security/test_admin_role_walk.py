@@ -51,6 +51,13 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-coins-participant": {"GET": ADMIN_COIN},
     "admin-coins-participant-history": {"GET": ADMIN_COIN},
     "admin-coins-entry": {"GET": ADMIN_COIN},
+    # 4.11b (FR-TOP-20, FR-TOP-20a; ED-C6, ED-35): the coin expiry routes are Admin only; a Coin
+    # Manager is refused.
+    "admin-coin-expiry-cohorts": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-coin-expiry-dry-run": {"GET": ADMIN_ONLY},
+    "admin-coin-expiry-apply": {"POST": ADMIN_ONLY},
+    "admin-coin-expiry-runs": {"GET": ADMIN_ONLY},
+    "admin-coin-expiry-run": {"GET": ADMIN_ONLY},
     "admin-vendors": {"GET": ADMIN_COIN, "POST": ADMIN_ONLY},
     "admin-vendor": {"GET": ADMIN_COIN, "PATCH": ADMIN_ONLY},
     "admin-vendor-state": {"POST": ADMIN_ONLY},
@@ -60,6 +67,10 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-inventory-item-vendors": {"PUT": ADMIN_ONLY},
     "admin-inventory-item-adjustments": {"GET": ADMIN_COIN, "POST": ADMIN_COIN},
     "admin-inventory-stock": {"GET": ADMIN_COIN},
+    "admin-redemption-settlement": {"GET": ADMIN_COIN},  # 4.12b1
+    "admin-redemption-reconciliation": {"GET": ADMIN_COIN},
+    "admin-redemption-export-settlement": {"GET": ADMIN_ONLY},
+    "admin-redemption-export-inventory": {"GET": ADMIN_ONLY},
     "admin-exhibits": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-exhibit": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-exhibit-archive": {"POST": ADMIN_ONLY},
@@ -73,6 +84,10 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-event-blockers": {"GET": ADMIN_EC},
     "admin-event-staff": {"GET": ADMIN_EC, "POST": ADMIN_EC},
     "admin-event-staff-remove": {"POST": ADMIN_EC},
+    # 4.6a2 (plan 22; ED-35, ED-C16): staff registration reads are VIEW_EVENTS (Admin; a Coordinator scoped to
+    # its assigned events in the service). No other role.
+    "admin-event-registrations": {"GET": ADMIN_EC},
+    "admin-registration": {"GET": ADMIN_EC},
     "admin-predictions-markets": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-predictions-market": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-predictions-market-open": {"POST": ADMIN_ONLY},
