@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from django.db import connection
+from django.db import connection, transaction
 
 from tests.ledger.helpers import all_immediate, sqlstate
 from tests.reconciliation.helpers import admin, insert_event, scalar
@@ -26,7 +26,21 @@ def _state() -> tuple[str, int | None, int]:
         return cursor.fetchone()
 
 
+def _deferred() -> None:
+    """`all_immediate()` leaves every constraint immediate; the event/state pair is written in two steps."""
+    with connection.cursor() as cursor:
+        cursor.execute("SET CONSTRAINTS reconciliation_closeoutevent_settled DEFERRED")
+
+
+def _deferred() -> None:
+    """`all_immediate()` leaves every constraint immediate; the event/state pair is written in two steps."""
+    with connection.cursor() as cursor:
+        cursor.execute("SET CONSTRAINTS reconciliation_closeoutevent_settled DEFERRED")
+
+
 def _close(account) -> int:
+    _deferred()
+    _deferred()
     event = insert_event(
         seq=(scalar("SELECT coalesce(max(seq), 0) FROM reconciliation_closeoutevent") + 1),
         kind="CLOSED",
@@ -41,6 +55,8 @@ def _close(account) -> int:
 
 
 def _reopen(account) -> int:
+    _deferred()
+    _deferred()
     event = insert_event(
         seq=(scalar("SELECT coalesce(max(seq), 0) FROM reconciliation_closeoutevent") + 1),
         kind="REOPENED",
@@ -195,6 +211,7 @@ def test_the_database_refuses_a_reopen_once_a_purged_account_exists_whichever_mi
         cursor.execute("ALTER TABLE accounts_account ADD COLUMN personal_data_purged_at timestamptz NULL")
     assert scalar("SELECT reconciliation_purge_begun()") is False  # the column exists, nobody is purged
     _close(who)
+    mark = transaction.savepoint()  # the unsettled REOPENED event is rolled back before the test ends
     insert_event(seq=2, kind="REOPENED", actor_id=who.pk)
     with connection.cursor() as cursor:
         cursor.execute("UPDATE accounts_account SET personal_data_purged_at = now() WHERE id = %s", [who.pk])
@@ -206,6 +223,7 @@ def test_the_database_refuses_a_reopen_once_a_purged_account_exists_whichever_mi
         == RESTRICT
     )
     assert _state()[0] == "CLOSED"
+    transaction.savepoint_rollback(mark)
 
 
 @pytest.mark.parametrize("run_state", ["COOLING_OFF", "PURGING", "HALTED", "COMPLETED", "CLOSED_INCOMPLETE"])
@@ -219,6 +237,7 @@ def test_the_database_refuses_a_reopen_while_a_purge_run_has_begun(run_state):
         cursor.execute("INSERT INTO privacy_purgerun VALUES (1, 'EXPORTED')")
     assert scalar("SELECT reconciliation_purge_begun()") is False  # an export alone is not a purge
     _close(who)
+    mark = transaction.savepoint()
     insert_event(seq=2, kind="REOPENED", actor_id=who.pk)
     with connection.cursor() as cursor:
         cursor.execute("UPDATE privacy_purgerun SET state = %s", [run_state])
@@ -228,6 +247,7 @@ def test_the_database_refuses_a_reopen_while_a_purge_run_has_begun(run_state):
         )
         == RESTRICT
     )
+    transaction.savepoint_rollback(mark)
 
 
 def test_a_run_moves_only_forward_keeps_its_identity_and_never_changes_once_finished():
@@ -283,6 +303,7 @@ def test_a_run_moves_only_forward_keeps_its_identity_and_never_changes_once_fini
 def test_h1_the_event_time_is_the_databases_never_the_callers():
     """Review H-1: `closed_at()` reads `created_at`, so an event cannot be inserted with a past time."""
     who = admin()
+    mark = transaction.savepoint()  # a CLOSED event that does not move the state is rolled back at the end
     with connection.cursor() as cursor:
         cursor.execute(
             "INSERT INTO reconciliation_closeoutevent (seq, kind, actor_id, reason, report, report_sha256, correlation_id, created_at) "
@@ -290,10 +311,13 @@ def test_h1_the_event_time_is_the_databases_never_the_callers():
             [who.pk, "a" * 64, str(uuid.uuid4())],
         )
         assert cursor.fetchone()[0] is True
+    transaction.savepoint_rollback(mark)
 
 
 def test_l2_a_reopened_event_without_the_state_row_moving_is_refused_at_commit():
     who = admin()
     _close(who)
+    mark = transaction.savepoint()
     insert_event(seq=2, kind="REOPENED", actor_id=who.pk)  # the state row still says CLOSED
     assert sqlstate("SET CONSTRAINTS ALL IMMEDIATE") == RESTRICT
+    transaction.savepoint_rollback(mark)

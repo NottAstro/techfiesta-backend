@@ -60,7 +60,7 @@ def test_row_2_an_order_paid_with_a_child_never_marked_paid(world):
     planted(
         [
             (
-                "UPDATE registrations_registration SET state = 'PENDING_PAYMENT', is_paid = false, paid_at = NULL WHERE order_id = %s",
+                "UPDATE registrations_registration SET state = 'PENDING_PAYMENT', is_paid = false, paid_at = NULL, confirmed_at = NULL, base_coins_awarded = NULL, qr_token = NULL WHERE order_id = %s",
                 [order_id],
             )
         ]

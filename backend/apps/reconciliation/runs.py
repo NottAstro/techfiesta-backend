@@ -83,8 +83,12 @@ def latest_done_run(flow: str) -> Run | None:
 
 
 def subject_key(klass: str, payment_ref: str | None, gateway_payment_id: str | None, fallback: str) -> str:
-    """RC-3: `PAYMENT:<klass>:<payment ref or gateway payment id>`: stable across runs."""
-    return f"PAYMENT:{klass}:{payment_ref or gateway_payment_id or fallback}"
+    """RC-3: `PAYMENT:<klass>:<PY ref or gateway payment id>[:<gateway payment id>]`, stable across runs. The
+    gateway payment id is part of the key (review M-2), so a note about one capture can never cover a later
+    duplicate or late capture of the same payment."""
+    subject = payment_ref or gateway_payment_id or fallback
+    suffix = f":{gateway_payment_id}" if payment_ref and gateway_payment_id else ""
+    return f"PAYMENT:{klass}:{subject}{suffix}"
 
 
 # --- requesting a run ---------------------------------------------------------------------------------------

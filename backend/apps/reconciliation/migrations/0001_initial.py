@@ -191,7 +191,7 @@ DECLARE
     current_state text;
 BEGIN
     NEW.txid := pg_current_xact_id()::text::bigint;
-    NEW.created_at := now();  -- never a caller's past time: closed_at() reads it (review H-1)
+    NEW.created_at := statement_timestamp();  -- never a caller's past time: closed_at() reads it (review H-1)
     SELECT coalesce(max(seq), 0) INTO last_seq FROM reconciliation_closeoutevent;
     IF NEW.seq <> last_seq + 1 THEN
         RAISE EXCEPTION 'a close-out event takes the next sequence number' USING ERRCODE = 'restrict_violation';
