@@ -73,7 +73,7 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-event-blockers": {"GET": ADMIN_EC},
     "admin-event-staff": {"GET": ADMIN_EC, "POST": ADMIN_EC},
     "admin-event-staff-remove": {"POST": ADMIN_EC},
-    # Deliberate addition (4.6e plan section 6; capability VIEW_ATTENDANCE): Admin, and a Coordinator on own events.
+    # Deliberate addition (4.6e plan section 6; VIEW_ATTENDANCE): Admin, and a Coordinator on own events.
     "admin-event-attendance": {"GET": ADMIN_EC},
     "admin-predictions-markets": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-predictions-market": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},

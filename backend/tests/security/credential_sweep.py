@@ -236,9 +236,9 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     # payload is signed and never stored).
     "registrations.Registration": {"ref": FIXED, "state": FIXED, "void_reason": FIXED, "qr_token": FIXED},
     "registrations.OrderLineItem": {"participation_mode": FIXED},
-    # 4.6e (deliberate addition, plan section 12): the attendance record. The reference, method, key reason and
-    # session hash are CHECK-bound fixed values; `reason` is the staff member's own free text (ED-C1), `device_label`
-    # the desk's own label.
+    # 4.6e (deliberate addition, plan section 12): the attendance record. The reference, method, key reason
+    # and session hash are CHECK-bound fixed values; `reason` is the staff member's own free text (ED-C1),
+    # `device_label` the desk's own label.
     "attendance.AttendanceRecord": {
         "ref": FIXED,
         "method": FIXED,
