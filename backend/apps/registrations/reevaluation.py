@@ -94,11 +94,15 @@ def _one(registration_id: int) -> str:
         plain = Registration.objects.filter(pk=registration_id).first()
         if plain is None or plain.state != RegistrationState.PENDING_TEAM_CONFIRMATION.value:
             return "skipped"
-        session = engine.lock(
-            participants=sorted(_recipients(plain)), actor=engine.Actor.system(), skip_locked=True
-        )
+        recipients = sorted(_recipients(plain))
+        session = engine.lock(participants=recipients, actor=engine.Actor.system(), skip_locked=True)
         if session is None:
-            return "skipped"
+            # 4.6b H-2: `SKIP LOCKED` never creates a balance row, so a member who has none yet (a new
+            # participant) would be skipped for ever. If one has none, create it by waiting once (the balance
+            # row is the one thing the job may wait for, and only the first time); otherwise it is busy: skip.
+            if all(locks._balance_row_exists(pid) for pid in recipients):  # noqa: SLF001
+                return "skipped"
+            session = engine.lock(participants=recipients, actor=engine.Actor.system(), skip_locked=False)
         locks.after_payer_locked()
         if not locks._lock_one(
             "events_registerableevent", plain.event_id, locks.SHARE_MODE, skip_locked=True

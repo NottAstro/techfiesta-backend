@@ -28,7 +28,9 @@ from apps.registrations import verify as registration_verify
 from tests.registrations import payable_world as pw
 from tests_committed.race import committed, pause_race
 from tests_committed.test_registration_races import run_pair, scalar
-from tests_committed.test_team_races import (  # noqa: F401  (the autouse flag fixture is re-used)
+from tests_committed.test_team_races import (  # noqa: F401  (the autouse fixtures are re-used)
+    _BASELINE,
+    _baseline,
     _team_on,
     person,
     respond,
@@ -64,12 +66,13 @@ def _world():
 
 
 def clean() -> None:
-    assert committed(registration_verify.problems) == []
+    found = set(committed(registration_verify.problems)) - _BASELINE
+    assert found == set(), found
 
 
 def team_order(members: int, *, accepted: int, reward: int = 30, **event_kw):
     """(event pk, leader, [members], order ref): a team checkout with `accepted` of the members accepted."""
-    pk, slug = team_event(base_coin_reward=reward, max_team_size=8, **event_kw)
+    pk, slug = team_event(base_coin_reward=reward, **{"max_team_size": 8, **event_kw})
     leader = person()
     invitees = [person() for _ in range(members)]
     outcome = committed(team_checkout(leader, slug, [sap_of(m) for m in invitees]))
@@ -152,10 +155,11 @@ def test_t7_a_capture_against_the_last_acceptance_confirms_once_with_coins_once_
     assert out["first"] == ("ok", 200), out
     assert out["second"][0] == "ok", out
     result = out["second"][1]
-    if (
-        result[0] == "refused"
-    ):  # the accept ran on the unpaid order and lost the place to the capture's lock order
+    if result[0] == "refused":
         pytest.fail(f"the acceptance was refused: {result}")
+    # A capture whose plain read missed the acceptance holds the team with LOCK_SET_STALE (R-g: never an
+    # exception on the webhook path); the job finishes it. Either way: one confirmation, coins once each.
+    committed(reevaluation.run)
     assert states(observer, order_ref) == {"CONFIRMED"}
     assert [r[1] for r in rewards(observer, order_ref)] == [10, 10, 10]
     clean()

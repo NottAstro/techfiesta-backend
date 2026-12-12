@@ -14,6 +14,7 @@ MUTATIONS. Every mutation named below is "expected" until it is run; the slice r
 
 from __future__ import annotations
 
+import secrets
 import uuid
 
 import pytest
@@ -41,7 +42,6 @@ pytestmark = [
     pytest.mark.django_db,
     pytest.mark.srs("FR-TEAM-32", "FR-DATA-3", "FR-REG-9", scope="infrastructure"),
 ]
-_sap = iter(range(30_000_001, 40_000_000))
 
 
 @pytest.fixture(autouse=True)
@@ -50,7 +50,9 @@ def _team_on(monkeypatch):
 
 
 def sap() -> str:
-    return str(next(_sap))
+    # random, not a counter: this module is imported under two names (pytest's and `tests_committed.`), each
+    # with its own state, and every race commits its accounts
+    return str(10_000_000 + secrets.randbelow(89_000_000))
 
 
 def person(**kw) -> int:
@@ -63,14 +65,15 @@ def team_event(**kw) -> tuple[int, str]:
     from django.utils import timezone
 
     def make():
+        columns = {
+            "participation_mode": "TEAM",
+            "min_team_size": 2,
+            "max_team_size": 4,
+            "roster_lock_at": timezone.now() + timedelta(days=3),
+            **kw,
+        }
         with transaction.atomic():
-            e = make_event(
-                participation_mode="TEAM",
-                min_team_size=2,
-                max_team_size=4,
-                roster_lock_at=timezone.now() + timedelta(days=3),
-                **kw,
-            )
+            e = make_event(**columns)
         return e.pk, e.slug
 
     return committed(make)
@@ -126,8 +129,20 @@ def respond(service, account: int, ref: str):
     return run
 
 
+_BASELINE: set[str] = set()
+
+
+@pytest.fixture(autouse=True)
+def _baseline():
+    """Other committed race modules leave seeded rows that the global verify lists (for example a PAID order
+    planted without counters): a team race is clean when it adds no problem of its own."""
+    _BASELINE.clear()
+    _BASELINE.update(committed(verify.problems))
+
+
 def clean() -> None:
-    assert committed(verify.problems) == []
+    found = set(committed(verify.problems)) - _BASELINE
+    assert found == set(), found
 
 
 # --- T1: join two teams at once ----------------------------------------------------------------------------
