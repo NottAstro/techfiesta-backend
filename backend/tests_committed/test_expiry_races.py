@@ -193,7 +193,8 @@ def test_l4_two_applies_with_the_same_key_give_one_run_and_a_replay(monkeypatch,
     assert sorted([results["first"][1], results["second"][1]]) == [False, True]
     assert _scalar(observer, "SELECT count(*) FROM ledger_expiryrun WHERE request_key = %s", [key]) == 1
     observer.execute(
-        "UPDATE ledger_expiryrun SET state = 'DONE', completed_at = now() WHERE request_key = %s AND state = 'RUNNING'",
+        "UPDATE ledger_expiryrun SET state = 'DONE', completed_at = now() "
+        "WHERE request_key = %s AND state = 'RUNNING'",
         [key],
     )
     assert pk
