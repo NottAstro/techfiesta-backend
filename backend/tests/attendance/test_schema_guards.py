@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ast
 import io
+import re
 import uuid
 from pathlib import Path
 
@@ -153,7 +154,8 @@ def test_the_edges_of_the_registration_state_machine(world):
         text = cursor.fetchone()[0]
     for start, end in allowed:
         assert start in text and end in text
-    assert "OLD.state = 'CONFIRMED' AND NEW.state = 'CHECKED_IN'" in text
+    # (4.6d1: CONFIRMED now has two edges, so they share one IN list; the edge itself is what is pinned.)
+    assert re.search(r"OLD\.state = 'CONFIRMED' AND NEW\.state IN \('CHECKED_IN', 'CANCELLED'\)", text)
     # B-5: a check-in is never undone. The only edge leaving CHECKED_IN is the Admin's cancellation (4.6d1), and
     # the attendance record is kept.
     assert text.count("OLD.state = 'CHECKED_IN'") == 1

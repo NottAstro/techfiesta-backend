@@ -6,7 +6,6 @@ edges into the guard function changes `EXPECTED_EDGES` on purpose, in this one p
 
 from __future__ import annotations
 
-import re
 import uuid
 
 import pytest
@@ -71,10 +70,7 @@ def _guard_source() -> str:
 
 def test_the_guard_allows_exactly_the_pinned_edges():
     source = _guard_source()
-    found = {
-        old: set(re.findall(r"'([A-Z_]+)'", news))
-        for old, news in re.findall(r"OLD\.state = '([A-Z_]+)' AND NEW\.state IN \(([^)]*)\)", source)
-    }
+    found = {k: set(v) for k, v in _migration().parse_edges(source).items()}  # the `=` and `IN` forms
     assert found == EXPECTED_EDGES
 
 
