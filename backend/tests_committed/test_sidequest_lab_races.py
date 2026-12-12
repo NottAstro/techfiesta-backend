@@ -77,15 +77,17 @@ def checkin(world, uid: str, operator=None) -> str:
 
 
 def start(world, operator, cin: str, terminal, *, tier="EASY"):
-    return lambda: lab.start_attempt(
-        operator_id=operator.pk,
-        checkin_ref=cin,
-        terminal_code=terminal.code,
-        tier_code=tier,
-        external_handle=f"h{uuid.uuid4().hex[:8]}",
-        idempotency_key=f"key-{uuid.uuid4().hex[:16]}",
-        request_digest=records.request_hash({"k": uuid.uuid4().hex}),
-        correlation_id=uuid.uuid4(),
+    return (
+        lambda: lab.start_attempt(
+            operator_id=operator.pk,
+            checkin_ref=cin,
+            terminal_code=terminal.code,
+            tier_code=tier,
+            external_handle=f"h-{cin}",  # the same handle per participant: a differing one is refused
+            idempotency_key=f"key-{uuid.uuid4().hex[:16]}",
+            request_digest=records.request_hash({"k": uuid.uuid4().hex}),
+            correlation_id=uuid.uuid4(),
+        )
     )
 
 
