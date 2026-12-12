@@ -20,6 +20,7 @@ from .config import (
     Terminal,
     TerminalStatus,
 )
+from .imports import ResultFile, ResultRow, RowOutcome, SourceKind
 
 __all__ = [
     "Attempt",
@@ -38,7 +39,11 @@ __all__ = [
     "ProposalState",
     "QuestActivity",
     "QuestType",
+    "ResultFile",
+    "ResultRow",
+    "RowOutcome",
     "SideQuestSettings",
+    "SourceKind",
     "Terminal",
     "TerminalStatus",
 ]

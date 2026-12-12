@@ -115,3 +115,83 @@ def event_settled() -> ApiError:
 
 def day_settled() -> ApiError:
     return conflict("day", "This festival day is settled.", reason="DAY_SETTLED")
+
+
+# --- result import (4.8b) ---------------------------------------------------------------------------------
+def file_refused(refusal: str) -> ApiError:
+    """400: the file is not a clean `.xlsx` (plan B.5). `details.refusal` is one constant reason code; the
+    message never repeats anything from the file."""
+    return ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        "This file cannot be imported. Upload a plain .xlsx workbook.",
+        status=400,
+        errors={"file": "This is not an accepted .xlsx workbook."},
+        extra={"reason": "FILE_TYPE_REFUSED", "details": {"refusal": refusal}},
+    )
+
+
+def file_too_large(limit_bytes: int) -> ApiError:
+    return ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        "This file is larger than the limit.",
+        status=413,
+        errors={"file": f"The file may be at most {limit_bytes} bytes."},
+        extra={"reason": "FILE_TOO_LARGE", "details": {"limit_bytes": limit_bytes}},
+    )
+
+
+def sheet_too_large(refusal: str) -> ApiError:
+    return ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        "This workbook has more rows, columns or text than the limit.",
+        status=400,
+        errors={"file": "The workbook is over the row, column or text limit."},
+        extra={"reason": "FILE_TOO_LARGE", "details": {"refusal": refusal}},
+    )
+
+
+def missing_columns(names: list[str]) -> ApiError:
+    """FR-SQ-30b: a file missing a minimum field is rejected with that field named."""
+    return ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        "The file is missing required columns: " + ", ".join(names) + ".",
+        status=400,
+        errors={f"columns[{name}]": "This column is required." for name in names},
+        extra={"reason": "MISSING_COLUMNS", "details": {"columns": list(names)}},
+    )
+
+
+def ambiguous_column(name: str) -> ApiError:
+    return ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        f"Two columns of the file both mean {name}. Keep one.",
+        status=400,
+        errors={f"columns[{name}]": "More than one column has this meaning."},
+        extra={"reason": "AMBIGUOUS_COLUMN"},
+    )
+
+
+def upload_shape() -> ApiError:
+    return ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        "Send one file part named file and one session field, and nothing else.",
+        status=400,
+        errors={"file": "Send exactly one file and the session."},
+        extra={"reason": "UPLOAD_SHAPE"},
+    )
+
+
+def row_not_unmatched() -> ApiError:
+    return conflict("row", "This row is not waiting to be matched.", reason="ROW_NOT_UNMATCHED")
+
+
+def attempt_not_bindable(reason: str = "ATTEMPT_NOT_BINDABLE") -> ApiError:
+    return conflict("attempt", "This attempt cannot take this result.", reason=reason)
+
+
+def duplicate_submission() -> ApiError:
+    return coded(
+        ErrorCode.DUPLICATE_SUBMISSION,
+        "This attempt already has a result.",
+        reason="ATTEMPT_HAS_RESULT",
+    )

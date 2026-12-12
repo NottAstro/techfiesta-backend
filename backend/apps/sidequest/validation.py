@@ -60,6 +60,12 @@ def attempt_ref_or_404(raw: str) -> str:
     return raw
 
 
+def result_file_ref_or_404(raw: str) -> str:
+    if not isinstance(raw, str) or not refs.RESULT_FILE_PATTERN.fullmatch(raw):
+        raise not_found("There is no such result file.")
+    return raw
+
+
 def checkin_ref(raw: Any, *, field: str = "checkin") -> str:
     if not isinstance(raw, str) or not refs.CHECKIN_PATTERN.fullmatch(raw):
         raise invalid(field, "Send a check-in reference, for example LC-ABCD1234.")

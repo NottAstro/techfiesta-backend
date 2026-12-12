@@ -94,6 +94,13 @@ class Capability(StrEnum):
     APPROVE_SIDEQUEST_LIMITS = "APPROVE_SIDEQUEST_LIMITS"
     OPERATE_LAB = "OPERATE_LAB"
     RECORD_RETROSPECTIVE_ATTEMPT = "RECORD_RETROSPECTIVE_ATTEMPT"
+    # Slice 4.8b (plan B.3; FR-SQ-28, 29, 33, 35d). Again a role gate only: a Volunteer or Event Coordinator
+    # uploads only while a live `PROCTOR` counts for the session (an Event Coordinator also with an effective
+    # assignment to the event), and an Event Coordinator sees result files only with `SIDEQUEST_REVIEW` or an
+    # assignment. A participant is refused every one of these before the body is read (AT-SQ-14).
+    UPLOAD_RESULTS = "UPLOAD_RESULTS"
+    BIND_RESULT_ROWS = "BIND_RESULT_ROWS"
+    VIEW_RESULT_FILES = "VIEW_RESULT_FILES"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -150,6 +157,12 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
         {Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VOLUNTEER}
     ),
     Capability.RECORD_RETROSPECTIVE_ATTEMPT: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER}),
+    # Slice 4.8b.
+    Capability.UPLOAD_RESULTS: frozenset(
+        {Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VOLUNTEER}
+    ),
+    Capability.BIND_RESULT_ROWS: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER}),
+    Capability.VIEW_RESULT_FILES: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR}),
 }
 
 
