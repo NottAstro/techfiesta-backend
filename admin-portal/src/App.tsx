@@ -23,6 +23,12 @@ import { Announcements } from './pages/announcements/Announcements'
 import { MarketDetail } from './pages/predictions/MarketDetail'
 import { CreateMarket, EditMarket } from './pages/predictions/MarketForm'
 import { Predictions } from './pages/predictions/Predictions'
+import { SessionBoard } from './pages/sidequest/Board'
+import { LabDesk } from './pages/sidequest/LabDesk'
+import { LimitApprovals } from './pages/sidequest/LimitApprovals'
+import { Retrospective } from './pages/sidequest/Retrospective'
+import { Setup } from './pages/sidequest/Setup'
+import { SideQuestHome } from './pages/sidequest/SideQuestHome'
 import { Inventory } from './pages/inventory/Inventory'
 import { Stall } from './pages/stall/Stall'
 import { Vendors } from './pages/vendors/Vendors'
@@ -141,6 +147,12 @@ export function App() {
           <Route path="/predictions/new" element={<CreateMarket />} />
           <Route path="/predictions/:ref" element={<MarketDetail />} />
           <Route path="/predictions/:ref/edit" element={<EditMarket />} />
+          <Route path="/sidequest" element={<SideQuestHome />} />
+          <Route path="/sidequest/desk" element={<LabDesk />} />
+          <Route path="/sidequest/board/:ref" element={<SessionBoard />} />
+          <Route path="/sidequest/setup" element={<Setup />} />
+          <Route path="/sidequest/approvals" element={<LimitApprovals />} />
+          <Route path="/sidequest/retrospective" element={<Retrospective />} />
           <Route path="/stall" element={<Stall />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/vendors" element={<Vendors />} />

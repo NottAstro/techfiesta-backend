@@ -12,7 +12,7 @@ export interface Grant {
   id: number
   account_id: number
   permission: GrantablePermission
-  /** Slice 4.3 (plan 6.4): null, or an event scope. Lab-session scope arrives with 4.8. */
+  /** Slice 4.3 (plan 6.4): null, or an event scope. A lab-session scope (4.8a) names the session. */
   scope: GrantScope | null
   granted_by: number | null
   granted_at: string | null
@@ -37,14 +37,16 @@ export interface GrantBody {
   reason: string
   expires_at?: string
   /** Plan 6.4: omit for the whole platform (Admin only); an Event Coordinator must always send one. */
-  scope?: { type: 'EVENT'; event_id: number }
+  scope?: { type: 'EVENT'; event_id: number } | { type: 'LAB_SESSION'; session_ref: string }
 }
 
 export const grantPermission = (body: GrantBody) =>
   api.post<{ ok: true; grant: Grant }>('/admin/permissions/grant', {
     ...body,
     account_id: pathId(body.account_id),
-    ...(body.scope ? { scope: { type: 'EVENT', event_id: pathId(body.scope.event_id) } } : {}),
+    ...(body.scope
+      ? { scope: body.scope.type === 'EVENT' ? { type: 'EVENT', event_id: pathId(body.scope.event_id) } : { type: 'LAB_SESSION', session_ref: body.scope.session_ref } }
+      : {}),
   })
 
 export const revokePermission = (grantId: number, reason: string) =>

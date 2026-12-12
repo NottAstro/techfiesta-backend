@@ -20,6 +20,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Home', to: '/', capability: null },
   { label: 'My activity', to: '/my-activity', capability: 'VIEW_OWN_HISTORY' },
   { label: 'Events', to: '/events', capability: 'VIEW_EVENTS' },
+  // Slice 4.8a (plan A.8): the SideQuest area, for every role that holds one of its four capabilities. OPERATE_LAB is
+  // the widest of them (Admin, SideQuest Manager, Event Coordinator, Volunteer); the page shows each role what it may open.
+  { label: 'SideQuest', to: '/sidequest', capability: 'OPERATE_LAB' },
   { label: 'Content', to: '/content', capability: 'MANAGE_CONTENT' },
   // Slice 4.7b1 (plan section 14): the Admin's announcements (MANAGE_ANNOUNCEMENTS, Admin only).
   { label: 'Announcements', to: '/announcements', capability: 'MANAGE_ANNOUNCEMENTS' },
