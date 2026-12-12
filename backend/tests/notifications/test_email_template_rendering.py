@@ -94,6 +94,14 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             f"Export Person on {when}.\n\n"
             "If you were not expecting it, contact the other Admin straight away.\n"
         )
+    if key == "reconciliation_closeout_notice":  # 4.14b1 RC-8: `ready_row` names "Close Person", a reopen
+        when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
+        return "Techfiesta: reconciliation was closed or reopened", (
+            f"{greeting}\n\n"
+            f"Reconciliation was reopened by Close Person on {when}.\n\n"
+            "Reconciliation is open again. Closing it again starts a new retention period.\n\n"
+            "If you were not expecting this, contact the other Admin straight away.\n"
+        )
     if key.startswith("accommodation_"):  # 4.13a: new texts, written out here line by line
         member = name if name else "A named person"
         ref = row.purpose

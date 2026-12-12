@@ -1,0 +1,260 @@
+# ruff: noqa: S101, S608, E501  (test assertions; fixed SQL text)
+"""The close-out under concurrency, on real worker connections that commit (4.14b1 plan B.7: R-1, R-2, R-3,
+T-14 and T-15 in their committed forms). Run as its own session: `pytest tests_committed`.
+
+The close-out state is a singleton, so every test leaves it OPEN (a close is followed by a reopen) and the
+checks are replaced by one passing check: these tests prove the engine's locking, not the sources.
+
+MUTATIONS, expected and NOT run: taking the singleton lock after the checks instead of first would let the two
+closes of R-1 both pass the "already closed" test; opening the close in READ COMMITTED would make the waiting
+close in T-15 see the first close's row and answer `ALREADY_CLOSED` without the 40001 retry (the test asserts
+the retry happened)."""
+
+from __future__ import annotations
+
+import threading
+import uuid
+
+import pytest
+from django.db import OperationalError, connection, connections
+
+from apps.accounts.models import Account
+from apps.audit.models import AuditLog
+from apps.core.db import retry
+from apps.core.errors import ApiError
+from apps.ledger.types import EntryType
+from apps.reconciliation import acknowledgements, checks, closeout
+from apps.reconciliation.checks import CheckResult
+from apps.reconciliation.models import Acknowledgement, CloseoutEvent
+from apps.reconciliation.types import CheckStatus
+from tests.ledger.helpers import Actor, cid, credit, make_participant, make_staff, posting, src
+from tests_committed.race import active_admin, committed
+
+pytestmark = [pytest.mark.django_db, pytest.mark.srs("FR-ANL-20", scope="infrastructure")]
+REASON = "Closing for the race test"
+
+
+@pytest.fixture(autouse=True)
+def _one_passing_check(monkeypatch, observer):
+    monkeypatch.setattr(
+        checks, "REGISTRY", (("T-0", "A test check", lambda: CheckResult("", "", CheckStatus.PASS), False, "b1"),)
+    )
+    yield
+    state = observer.execute("SELECT state FROM reconciliation_closeoutstate").fetchone()[0]
+    if state == "CLOSED":  # leave it OPEN for the next test (a reopen is the only way back)
+        admin = active_admin()
+        committed(lambda: closeout.reopen(actor_id=admin, reason=REASON, confirm="REOPEN RECONCILIATION", key=_key(), correlation_id=uuid.uuid4()))
+
+
+def _key() -> str:
+    return "race-" + uuid.uuid4().hex[:16]
+
+
+def _digest(admin_pk: int) -> str:
+    def preview():
+        return closeout.preview(actor=Account.objects.get(pk=admin_pk), correlation_id=uuid.uuid4())["report_sha256"]
+
+    return committed(preview)
+
+
+def _close(admin_pk: int, sha: str):
+    return closeout.close(actor_id=admin_pk, reason=REASON, confirm="CLOSE RECONCILIATION", report_sha256=sha, key=_key(), correlation_id=uuid.uuid4())
+
+
+def _events(observer) -> int:
+    return observer.execute("SELECT count(*) FROM reconciliation_closeoutevent WHERE kind = 'CLOSED'").fetchone()[0]
+
+
+def _in_thread(results: dict, name: str, fn, start: threading.Barrier | None = None):
+    def run():
+        try:
+            if start:
+                start.wait(10)
+            results[name] = fn()
+        except BaseException as exc:  # noqa: BLE001  (reported to the test)
+            results[name] = exc
+        finally:
+            connections.close_all()
+
+    thread = threading.Thread(target=run, name=name)
+    thread.start()
+    return thread
+
+
+def test_r1_two_closes_at_once_write_exactly_one_event_and_one_audit_row(observer):
+    admin = active_admin()
+    sha = _digest(admin)
+    before, audits = _events(observer), AuditLog.objects.filter(action="reconciliation.closed").count()
+    start, results = threading.Barrier(2), {}
+    threads = [_in_thread(results, f"c{n}", lambda: _close(admin, sha), start) for n in range(2)]
+    for thread in threads:
+        thread.join(40)
+    outcomes = sorted(
+        (value[0] if isinstance(value, tuple) else getattr(value, "status", type(value).__name__)) for value in results.values()
+    )
+    assert outcomes == [201, 409], results  # one close, one ALREADY_CLOSED (never a second event)
+    loser = next(v for v in results.values() if isinstance(v, ApiError))
+    assert loser.extra["detail_code"] == "ALREADY_CLOSED"
+    assert _events(observer) == before + 1
+    assert committed(lambda: AuditLog.objects.filter(action="reconciliation.closed").count()) == audits + 1
+
+
+def test_t15_a_close_that_waited_behind_another_gets_40001_is_retried_and_answers_already_closed(observer, monkeypatch):
+    admin = active_admin()
+    sha = _digest(admin)
+    before = _events(observer)
+    held, release = threading.Event(), threading.Event()
+    original, attempts = closeout._lock_state, []
+
+    def slow_lock():
+        value = original()
+        attempts.append(threading.current_thread().name)
+        if threading.current_thread().name == "first" and len(attempts) == 1:
+            held.set()
+            assert release.wait(20)
+        return value
+
+    monkeypatch.setattr(closeout, "_lock_state", slow_lock)
+    seen: list[str | None] = []
+    real_sqlstate = retry.sqlstate_of
+    monkeypatch.setattr(retry, "sqlstate_of", lambda exc: seen.append(real_sqlstate(exc)) or seen[-1])
+    results: dict = {}
+    first = _in_thread(results, "first", lambda: _close(admin, sha))
+    assert held.wait(15)
+    second = _in_thread(results, "second", lambda: _close(admin, sha))
+    for _ in range(100):  # the second is waiting on the singleton row
+        waiting = observer.execute("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()").fetchone()[0]
+        if waiting:
+            break
+        threading.Event().wait(0.1)
+    release.set()
+    first.join(40)
+    second.join(40)
+    assert results["first"][0] == 201
+    assert isinstance(results["second"], ApiError) and results["second"].extra["detail_code"] == "ALREADY_CLOSED"
+    assert "40001" in seen  # it waited, got a serialization failure and ran again as a fresh transaction
+    assert _events(observer) == before + 1
+
+
+def test_t15_with_the_retries_exhausted_the_serialization_failure_surfaces_and_nothing_is_written(observer, monkeypatch):
+    admin = active_admin()
+    sha = _digest(admin)
+    before = _events(observer)
+    held, release = threading.Event(), threading.Event()
+    original, count = closeout._lock_state, []
+
+    def slow_lock():
+        value = original()
+        count.append(1)
+        if threading.current_thread().name == "first" and len(count) == 1:
+            held.set()
+            assert release.wait(20)
+        return value
+
+    monkeypatch.setattr(closeout, "_lock_state", slow_lock)
+    monkeypatch.setattr(closeout, "retry_on_conflict", lambda fn: retry.retry_on_conflict(fn, attempts=1))
+    results: dict = {}
+    first = _in_thread(results, "first", lambda: _close(admin, sha))
+    assert held.wait(15)
+    second = _in_thread(results, "second", lambda: _close(admin, sha))
+    for _ in range(100):
+        waiting = observer.execute("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()").fetchone()[0]
+        if waiting:
+            break
+        threading.Event().wait(0.1)
+    release.set()
+    first.join(40)
+    second.join(40)
+    assert results["first"][0] == 201
+    assert isinstance(results["second"], OperationalError) and retry.sqlstate_of(results["second"]) == "40001"  # the busy answer, 503 with Retry-After
+    assert _events(observer) == before + 1
+
+
+def test_r2_a_reopen_waits_for_a_transaction_holding_closed_at_with_the_lock_and_then_wins(observer):
+    admin = active_admin()
+    committed(lambda: _close(admin, _digest(admin)))
+    held, release = threading.Event(), threading.Event()
+    results: dict = {}
+
+    def purge_side():  # what 4.15b does at start, resume and each batch: read the marker FOR SHARE and work
+        from django.db import transaction
+
+        with transaction.atomic():
+            results["seen"] = closeout.closed_at(lock=True)
+            held.set()
+            assert release.wait(20)
+
+    first = _in_thread(results, "purge", purge_side)
+    assert held.wait(15)
+    reopening = _in_thread(
+        results, "reopen", lambda: closeout.reopen(actor_id=admin, reason=REASON, confirm="REOPEN RECONCILIATION", key=_key(), correlation_id=uuid.uuid4())
+    )
+    for _ in range(100):
+        waiting = observer.execute("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()").fetchone()[0]
+        if waiting:
+            break
+        threading.Event().wait(0.1)
+    assert waiting and "reopen" not in results  # the reopen waits for the purge side's transaction
+    release.set()
+    first.join(30)
+    reopening.join(40)
+    assert results["seen"] is not None and results["reopen"][0] == 201
+    assert committed(closeout.closed_at) is None  # the other order: once reopened, the gate fails
+
+
+def test_r3_the_same_discrepancy_acknowledged_twice_at_once_gives_one_row_and_one_409(observer):
+    def make():
+        manager = Actor.staff(make_staff().pk, roles={"COIN_MANAGER"})
+        who = make_participant()
+        original = credit(who, 100)
+        with posting([who]) as session:
+            session.debit(participant=who.pk, type=EntryType.CHALLENGE_ACCEPT_FEE, amount=70, source=src(), correlation_id=cid())
+        with posting([who], manager) as session:
+            return session.reverse(entry_id=original.id, correlation_id=cid(), reason="Refunded", type=EntryType.REVERSAL).ref
+
+    from apps.ledger import releasers, sources
+
+    sources.register("probe", "A test-only business event")
+    releasers.register("probe", releasers.default_releaser)
+    try:
+        ref = committed(make)
+    finally:
+        releasers.unregister("probe")
+    admin = active_admin()
+    start, results = threading.Barrier(2), {}
+
+    def acknowledge():
+        from django.db import transaction
+
+        with transaction.atomic():
+            return acknowledgements.acknowledge(
+                actor_id=admin, subject_key=f"SHORTFALL:{ref}", disposition="EXPLAINED", reason="Explained in the race", correlation_id=uuid.uuid4()
+            )
+
+    threads = [_in_thread(results, f"a{n}", acknowledge, start) for n in range(2)]
+    for thread in threads:
+        thread.join(30)
+    errors = [v for v in results.values() if isinstance(v, ApiError)]
+    assert len(errors) == 1 and errors[0].extra["detail_code"] == "ALREADY_ACKNOWLEDGED", results
+    assert committed(lambda: Acknowledgement.objects.filter(subject_key=f"SHORTFALL:{ref}").count()) == 1
+
+
+def test_t14_an_event_written_in_an_earlier_transaction_cannot_close_the_state(observer):
+    """RC-11: the guard names the transaction. A CLOSED event committed earlier cannot be used by a later
+    transaction to flip the row, even as the table owner."""
+    admin = active_admin()
+    committed(lambda: _close(admin, _digest(admin)))
+    committed(lambda: closeout.reopen(actor_id=admin, reason=REASON, confirm="REOPEN RECONCILIATION", key=_key(), correlation_id=uuid.uuid4()))
+    event = observer.execute("SELECT id FROM reconciliation_closeoutevent WHERE kind = 'CLOSED' ORDER BY seq DESC LIMIT 1").fetchone()[0]
+
+    def forge():
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "UPDATE reconciliation_closeoutstate SET state = 'CLOSED', current_event_id = %s, version = version + 1 WHERE id = 1", [event]
+            )
+
+    with pytest.raises(Exception) as refused:  # noqa: PT011
+        committed(forge)
+    assert "23001" in str(getattr(refused.value.__cause__, "sqlstate", "")) or "CLOSED" in str(refused.value)
+    assert observer.execute("SELECT state FROM reconciliation_closeoutstate").fetchone()[0] == "OPEN"
+    assert CloseoutEvent is not None

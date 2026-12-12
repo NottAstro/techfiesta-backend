@@ -649,10 +649,6 @@ HELD_PARTIAL: dict[str, str] = {
         "4.4a review M-7: unset means spendable and the configuration shows null (proven at the API), but the "
         "'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read."
     ),
-    "FR-LDG-18": (
-        "4.4b plan section 1 (TD-24): the shortfall of a clamped reversal is recorded on the entry and shown to "
-        "staff; 'surfaced in reconciliation (section 14.5)' is FR-ANL-19, slice 4.14."
-    ),
     "FR-RBAC-4": (
         "4.4b plan section 1 (TD-24): every 4.4b Coin Manager action is audited with the five facts; 4.12a "
         "audits every stock adjustment with its actor, reason, counters and time; the pool (4.9) and top-up "
@@ -743,9 +739,26 @@ HELD_PARTIAL: dict[str, str] = {
         "4.13a plan section 1: the config route carries the 'not pro-rated' statement verbatim; the form that "
         "states it is the participant website's (Team A)."
     ),
-    "FR-ACM-14": (
-        "4.13a plan section 1: its own flow, payment records and reconciliation data are proved; the per-flow "
-        "reconciliation report is slice 4.14b's."
+    # 4.14b1 (plan 4.14b B.1): the per-flow reconciliation report is built, so FR-LDG-18 and FR-ACM-14 are
+    # released; the requirements below are built in part and held until 4.14b2 or the owner.
+    "FR-ANL-16a": (
+        "4.14b1 plan B.1: the six order checks are built and proven; rows 2 and 5 can only arise through 4.6b1's "
+        "PAID path (AT-PAY-24, AT-REG-22, 4.14b2)."
+    ),
+    "FR-ANL-17": (
+        "4.14b1 plan B.1: the Admin apply route is proven on the ACCOMMODATION flow; the REGISTRATION effect "
+        "needs 4.6b1's payable (AT-PAY-26)."
+    ),
+    "FR-ANL-20": (
+        "4.14b1 plan B.1: the close-out engine, the marker and every check whose source exists are built; the "
+        "SETTLED, flag, vendor-reconciliation and expiry checks are 4.14b2 and answer NOT_BUILT, which blocks."
+    ),
+    "FR-ANL-21": (
+        "4.14b1 plan B.1: registrations, participants, payments, the ledger and predictions are exported; "
+        "attendance (4.6e), SideQuest attempts (4.8) and challenge assignments (4.9) are later."
+    ),
+    "FR-ANL-23": (
+        "4.14b1 plan C-2: the Event Coordinator export is the owner's question; every 4.14 export is Admin only."
     ),
 }
 
@@ -790,9 +803,11 @@ HELD_PARTIAL_ATS: dict[str, str] = {
         "4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the "
         "participant website's screen (Team A)."
     ),
-    "AT-ACM-08": (
-        "4.13a plan section 1: the payment is its own flow with its own records; the per-flow reconciliation "
-        "report the AT also expects is slice 4.14b's."
+    "AT-ANL-09": (
+        "4.14b1 plan B.1: the close-out engine is proven with stood-in checks; the full report needs 4.14b2."
+    ),
+    "AT-ANL-07": (
+        "4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23)."
     ),
     "AT-TOP-12": (
         "4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the "
