@@ -304,7 +304,10 @@ def test_a_demoted_member_who_keeps_coins_is_removed_only_with_a_reversal_and_ne
             send(client, "POST", f"/api/teams/{team_ref}/members", {"key": person_.sap_id}).status_code == 201
         )
         accepted = send(
-            client_for(person_), "POST", f"/api/invitations/{slot_of_ref(team_ref, person_).ref}/accept", {}
+            client_for(person_),
+            "POST",
+            f"/api/invitations/{TeamMembership.objects.get(team__ref=team_ref, account=person_, state='INVITED').ref}/accept",
+            {},
         )
         assert accepted.status_code == 200, accepted.content
     live = [r for r in rows_of_order(order_ref) if r.state != "VOID"]
