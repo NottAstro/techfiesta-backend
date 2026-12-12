@@ -71,7 +71,7 @@ KNOWN_IDENTITY = {
 EDGE_CLAUSE_START = "IF NEW.state IS DISTINCT FROM OLD.state AND NOT ("
 EDGE_RE = re.compile(r"\(OLD\.state = '([A-Z_]+)' AND NEW\.state (?:IN \(([^)]*)\)|= '([A-Z_]+)')\)")
 IDENTITY_RE = re.compile(r"ROW\(NEW\.(.*?)\)\s*IS DISTINCT FROM", re.S)
-CANCELLATION_MARK = "a registration's cancellation and QR invalidation are set once"
+CANCELLATION_MARK = "cancellation and QR invalidation are set once"
 GUARD_CANCELLATION_ONCE = """    IF (OLD.cancelled_at IS NOT NULL AND NEW.cancelled_at IS DISTINCT FROM
 OLD.cancelled_at)
        OR (OLD.cancelled_by_id IS NOT NULL AND NEW.cancelled_by_id IS DISTINCT FROM OLD.cancelled_by_id)

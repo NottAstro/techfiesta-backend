@@ -1068,6 +1068,19 @@ def main() -> int:
     status, attendance = admin.call("GET", f"/admin/events/{ci_event.get('id')}/attendance")
     check("the Admin's attendance counts: one checked in, by QR", status == 200 and attendance["counts"]["checked_in"] == 1 and attendance["counts"]["checked_in_by_method"]["QR"] == 1, status, attendance, "1 by QR")
     expect("a participant on the check-in route: 403", coin_user.call("POST", "/staff/checkin/scan", scan), 403, "FORBIDDEN")
+    # Step 11 (plan 4.6e, slice 4.6d1): the event is cancelled; the desk refuses it, the record is kept.
+    status, preview = admin.call("POST", f"/admin/events/{ci_event.get('id')}/cancel", {"dry_run": True})
+    check("the check-in event's dry run counts one checked-in registration", status == 200 and preview["counts"]["registrations"]["CHECKED_IN"] == 1, status, preview, "1 checked in")
+    ci_version = admin.call("GET", f"/admin/events/{ci_event.get('id')}")[1]["event"]["version"]
+    status, ci_marker = admin.call("POST", f"/admin/events/{ci_event.get('id')}/cancel", {"reason": "Venue lost", "confirm": ci_slug, "expected_version": ci_version})
+    check("the Admin cancels the check-in event: 202", status == 202, status, ci_marker, "202")
+    status, refused_scan = ci_vol.call("POST", "/staff/checkin/scan", scan)
+    check("the desk now refuses the event: 409 This event has been cancelled.", status == 409 and refused_scan.get("errors", {}).get("event") == "This event has been cancelled.", status, refused_scan, "409 cancelled")
+    status, listed = ci_vol.call("GET", "/staff/checkin/events")
+    check("a cancelled event drops out of the Volunteer's check-in list", status == 200 and listed.get("results") == [], status, listed, "empty")
+    run_django("from apps.registrations import event_cancellation; print(event_cancellation.run())")
+    status, kept = admin.call("GET", f"/admin/events/{ci_event.get('id')}/attendance")
+    check("the cascade cancels the registration and the attendance record is kept", status == 200 and kept["counts"]["checked_in"] == 1 and coin_user.call("GET", f"/registrations/{ci_registration}")[1]["registration"]["state"] == "CANCELLED", status, kept, "record kept")
 
     print("== content: sponsors, logo, FAQ and public caching (slice 4.2a)")
     anonymous = Client(args.base, "public")
