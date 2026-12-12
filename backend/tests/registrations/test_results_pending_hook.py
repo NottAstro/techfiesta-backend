@@ -16,7 +16,11 @@ from apps.registrations import hooks, verify
 from apps.registrations.models import Registration
 from tests.registrations.cancel_world import held, ledger_sources, paid, rewarded_event
 
-pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("settled")]
+pytestmark = [
+    pytest.mark.django_db,
+    pytest.mark.urls("tests.security.probe_urls"),
+    pytest.mark.usefixtures("settled"),
+]
 
 
 @pytest.fixture(autouse=True)
@@ -73,10 +77,19 @@ def test_a_held_row_that_carries_a_reward_is_listed_and_the_hook_raises_without_
     event = _event()
     clean = held(event)
     rewarded = held(event)
-    # plant the unreversed reward the lock job could leave behind (B-7): a PENDING row with coins
+    # plant the unreversed reward 4.6c1b's demotion can leave behind (B-7): a PENDING row with coins. Today's
+    # `confirm_shape` CHECK forbids it, so the CHECK is dropped inside this rolled-back test transaction.
     from tests.registrations.helpers import planted
 
-    planted([("UPDATE registrations_registration SET base_coins_awarded = 50 WHERE id = %s", [rewarded.pk])])
+    planted(
+        [
+            (
+                "ALTER TABLE registrations_registration DROP CONSTRAINT registrations_registration_confirm_shape",
+                [],
+            ),
+            ("UPDATE registrations_registration SET base_coins_awarded = 50 WHERE id = %s", [rewarded.pk]),
+        ]
+    )
     listed = hooks.held_rows_with_rewards(event)
     assert [(b.kind, b.count, b.refs) for b in listed] == [
         ("registrations.held_rows_with_rewards", 1, (rewarded.ref,))

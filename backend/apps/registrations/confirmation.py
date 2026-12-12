@@ -129,7 +129,9 @@ def confirm_locked(
     if converted + released != len(items):
         raise ConfirmationMisuse("Every line item needs its live reservation.")
     for event_id in event_ids:
-        if event_id not in cancelled_events:
+        if event_id in cancelled_events:
+            capacity.recount(event_id)  # the released reservation no longer counts as reserved
+        else:
             capacity.convert(event_id=event_id, instant=instant)
     advanced = Registration.objects.filter(
         order_id=order.pk, state=RegistrationState.PENDING_PAYMENT.value

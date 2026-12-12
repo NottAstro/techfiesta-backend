@@ -49,7 +49,7 @@ def paid(event: RegisterableEvent, participant: Account | None = None, *, extra=
     events = [event, *extra]
     payment, _ = start(client_for(participant), events, sum(e.fee_amount for e in events))
     assert deliver(payment).status_code == 200
-    return Registration.objects.get(participant=participant, event=event)
+    return Registration.objects.filter(participant=participant, event=event).order_by("-id").first()
 
 
 def unpaid(event: RegisterableEvent, participant: Account | None = None, *, extra=()):

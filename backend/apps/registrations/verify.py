@@ -177,8 +177,9 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "WHERE r.order_id = o.id AND ((r.state <> 'CONVERTED' AND NOT (r.state = 'RELEASED' "  # 4.6d1 H-h: a
         "AND r.release_reason = 'EVENT_CANCELLED')) OR r.resolved_at IS DISTINCT FROM o.paid_at)) "
         "OR EXISTS (SELECT 1 FROM registrations_registration g WHERE g.order_id = o.id AND ("
-        "NOT g.is_paid OR g.paid_at IS DISTINCT FROM o.paid_at OR g.state NOT IN "
-        "('CONFIRMED', 'PENDING_TEAM_CONFIRMATION', 'CHECKED_IN', 'CANCELLED'))))",
+        "NOT g.is_paid OR g.paid_at IS DISTINCT FROM o.paid_at OR (g.state NOT IN "
+        "('CONFIRMED', 'PENDING_TEAM_CONFIRMATION', 'CHECKED_IN', 'CANCELLED') AND NOT "
+        "(g.state = 'VOID' AND g.void_reason = 'EVENT_ENDED')))))",  # 4.6d1 RL-23: a held row at the end
     ),
     (
         "PAID with a total above 0 but not exactly one SUCCESS payment for the total",
@@ -199,7 +200,8 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "AND o.state = 'FAILED' AND (EXISTS (SELECT 1 FROM registrations_capacityreservation r "
         "WHERE r.order_id = o.id AND (r.state <> 'RELEASED' OR r.release_reason IS DISTINCT FROM "
         "'ORDER_FAILED')) OR EXISTS (SELECT 1 FROM registrations_registration g WHERE g.order_id = o.id "
-        "AND (g.state <> 'VOID' OR g.void_reason IS DISTINCT FROM 'ORDER_FAILED')))",
+        "AND NOT ((g.state = 'VOID' AND g.void_reason = 'ORDER_FAILED') "
+        "OR g.state = 'CANCELLED')))",  # 4.6d1: the cancelled event's own row is CANCELLED, never VOID
     ),
     (
         "a registration is marked paid on an order that is not PAID or COMPLETED",

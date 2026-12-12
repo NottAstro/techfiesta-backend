@@ -15,7 +15,11 @@ from django.db import DatabaseError, IntegrityError, connection, transaction
 from apps.registrations.models import CapacityReservation, OrderStateChange
 from tests.registrations.helpers import make_event, make_participant, set_confirmed
 
-pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("settled")]
+pytestmark = [
+    pytest.mark.django_db,
+    pytest.mark.urls("tests.security.probe_urls"),
+    pytest.mark.usefixtures("settled"),
+]
 
 CHECK_VIOLATION = "23514"
 RESTRICT_VIOLATION = "23001"
