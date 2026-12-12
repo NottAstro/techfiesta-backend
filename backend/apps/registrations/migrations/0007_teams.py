@@ -31,7 +31,7 @@
 # * The reverse refuses while any team, team registration, team line item or MEMBER_REMOVED void exists (TD-42),
 #   with the tables locked first.
 #
-# NUMBERING: renumbered 0004 -> 0005 at the merge of int/final (after 0004_confirmation, 4.6b1).
+# NUMBERING: 0007, after 0006_checked_in (4.6e); 4.6d1's 0009_cancellation is re-parented on 0008_team_keys.
 
 import django.db.models.deletion
 import django.db.models.functions.datetime
@@ -93,11 +93,6 @@ ALTER_FORWARD = [
     f"CHECK (held_reason IS NULL OR held_reason IN ({HELD_REASONS})), "
     "ADD CONSTRAINT registrations_registration_held_shape "
     "CHECK ((state = 'PENDING_TEAM_CONFIRMATION') = (held_reason IS NOT NULL))",
-    f"ALTER TABLE {REGISTRATION} DROP CONSTRAINT registrations_registration_void_shape",
-    f"ALTER TABLE {REGISTRATION} ADD CONSTRAINT registrations_registration_void_shape CHECK ("
-    "(state = 'VOID' AND voided_at IS NOT NULL AND void_reason IS NOT NULL "
-    "AND void_reason IN ('ORDER_EXPIRED', 'ORDER_FAILED', 'ROSTER_LOCK', 'MEMBER_REMOVED')) "
-    "OR (state <> 'VOID' AND voided_at IS NULL AND void_reason IS NULL))",
     f"ALTER TABLE {REGISTRATION} DROP CONSTRAINT registrations_registration_confirm_state",
     f"ALTER TABLE {REGISTRATION} ADD CONSTRAINT registrations_registration_confirm_state CHECK ("
     "(state IN ('CONFIRMED', 'CHECKED_IN') AND confirmed_at IS NOT NULL) "
@@ -113,11 +108,6 @@ ALTER_REVERSE = [
     "(state IN ('CONFIRMED', 'CHECKED_IN') AND confirmed_at IS NOT NULL) "
     "OR (state IN ('PENDING_PAYMENT', 'PENDING_TEAM_CONFIRMATION', 'VOID') AND confirmed_at IS NULL) "
     "OR state = 'CANCELLED')",
-    f"ALTER TABLE {REGISTRATION} DROP CONSTRAINT registrations_registration_void_shape",
-    f"ALTER TABLE {REGISTRATION} ADD CONSTRAINT registrations_registration_void_shape CHECK ("
-    "(state = 'VOID' AND voided_at IS NOT NULL AND void_reason IS NOT NULL "
-    "AND void_reason IN ('ORDER_EXPIRED', 'ORDER_FAILED', 'ROSTER_LOCK')) "
-    "OR (state <> 'VOID' AND voided_at IS NULL AND void_reason IS NULL))",
     f"ALTER TABLE {REGISTRATION} DROP CONSTRAINT registrations_registration_held_shape, "
     "DROP CONSTRAINT registrations_registration_held_reason_valid, "
     "DROP CONSTRAINT registrations_registration_place_shape",
@@ -133,8 +123,8 @@ REGISTRATION_INDEXES_REVERSE = [
     "DROP INDEX registrations_reg_team_idx",
 ]
 
-# 0004_confirmation's registration guard, as it was (restored by the reverse).
-GUARD_0004_CONFIRMATION = """
+# 0006_checked_in's registration guard, as it is when this migration runs (and as the reverse restores it).
+GUARD_0006 = """
 CREATE OR REPLACE FUNCTION registrations_registration_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -152,7 +142,8 @@ BEGIN
     END IF;
     IF NEW.state IS DISTINCT FROM OLD.state AND NOT (
            (OLD.state = 'PENDING_PAYMENT' AND NEW.state IN ('PENDING_TEAM_CONFIRMATION', 'CONFIRMED', 'VOID'))
-        OR (OLD.state = 'PENDING_TEAM_CONFIRMATION' AND NEW.state IN ('CONFIRMED', 'VOID')))
+        OR (OLD.state = 'PENDING_TEAM_CONFIRMATION' AND NEW.state IN ('CONFIRMED', 'VOID'))
+        OR (OLD.state = 'CONFIRMED' AND NEW.state = 'CHECKED_IN'))
     THEN
         RAISE EXCEPTION 'a registration may not move from % to %', OLD.state, NEW.state
             USING ERRCODE = 'restrict_violation';
@@ -170,8 +161,9 @@ BEGIN
 END;
 $$
 """
+
 # THE MERGE: 0004_confirmation's edges and set-once rules, `team_id` frozen, and ED-C19 (c)'s two edges.
-GUARD_0005 = """
+GUARD_0007 = """
 CREATE OR REPLACE FUNCTION registrations_registration_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -190,9 +182,14 @@ BEGIN
     IF NEW.state IS DISTINCT FROM OLD.state AND NOT (
            (OLD.state = 'PENDING_PAYMENT' AND NEW.state IN ('PENDING_TEAM_CONFIRMATION', 'CONFIRMED', 'VOID'))
         OR (OLD.state = 'PENDING_TEAM_CONFIRMATION' AND NEW.state IN ('CONFIRMED', 'VOID'))
-        OR (OLD.state = 'CONFIRMED' AND NEW.state IN ('PENDING_TEAM_CONFIRMATION', 'VOID')))
+        OR (OLD.state = 'CONFIRMED' AND NEW.state IN ('CHECKED_IN', 'PENDING_TEAM_CONFIRMATION', 'VOID')))
     THEN
         RAISE EXCEPTION 'a registration may not move from % to %', OLD.state, NEW.state
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF OLD.state = 'CONFIRMED' AND NEW.state IN ('PENDING_TEAM_CONFIRMATION', 'VOID') AND OLD.team_id IS NULL
+    THEN
+        RAISE EXCEPTION 'only a team registration may leave CONFIRMED for PENDING_TEAM_CONFIRMATION or VOID'
             USING ERRCODE = 'restrict_violation';
     END IF;
     IF (OLD.is_paid AND NOT NEW.is_paid)
@@ -325,7 +322,7 @@ $$
 """
 
 TRIGGERS = [
-    GUARD_0005,
+    GUARD_0007,
     TEAM_GUARD,
     MEMBERSHIP_GUARD,
     TEAM_CONSISTENCY,
@@ -356,7 +353,7 @@ DROP_TRIGGERS = [
     "DROP FUNCTION registrations_check_team()",
     "DROP FUNCTION registrations_membership_guard()",
     "DROP FUNCTION registrations_team_guard()",
-    GUARD_0004_CONFIRMATION,
+    GUARD_0006,
 ]
 
 # 4.6b's B-1 rows (a paid solo registration that waits for an ACTIVE account) carry their reason from now on.
@@ -364,6 +361,83 @@ BACKFILL = [
     f"UPDATE {REGISTRATION} SET held_reason = 'ACCOUNT_NOT_ACTIVE' "
     "WHERE state = 'PENDING_TEAM_CONFIRMATION' AND held_reason IS NULL AND team_id IS NULL"
 ]
+
+
+def _body(sql_text: str) -> str:
+    """The function body between the `$$` delimiters, whitespace-normalised."""
+    return " ".join(sql_text.split("$$")[1].split())
+
+
+def _installed_body(schema_editor) -> str | None:
+    with schema_editor.connection.cursor() as cursor:
+        cursor.execute("SELECT prosrc FROM pg_proc WHERE proname = 'registrations_registration_guard'")
+        row = cursor.fetchone()
+    return None if row is None else " ".join(row[0].split())
+
+
+def refuse_unless_predecessor(apps, schema_editor):
+    """Never overwrite a guard text this migration did not expect: refuse unless the installed body is exactly
+    `0006_checked_in`'s (4.6d1's `0009` is re-parented on top of this migration, so nothing else is possible)."""
+    if schema_editor.connection.vendor == "postgresql" and _installed_body(schema_editor) != _body(GUARD_0006):
+        raise RuntimeError(
+            "Refusing registrations.0007: registrations_registration_guard is not the text 0006 installed; "
+            "re-base this migration's edges onto the text in force."
+        )
+
+
+def refuse_unless_successor(apps, schema_editor):
+    """The reverse restores 0006's text only over this migration's own text."""
+    if schema_editor.connection.vendor == "postgresql" and _installed_body(schema_editor) != _body(GUARD_0007):
+        raise RuntimeError(
+            "Refusing to unapply registrations.0007: the guard function was changed after it; "
+            "re-base before reversing."
+        )
+
+
+# The void vocabulary is DATA read from the installed constraint (a later slice may have widened it): this
+# migration adds MEMBER_REMOVED to what is in force, and its reverse takes only that value out. A token it does
+# not know makes it refuse.
+VOID_UNIVERSE = frozenset({"ORDER_EXPIRED", "ORDER_FAILED", "ROSTER_LOCK", "MEMBER_REMOVED", "EVENT_ENDED"})
+
+
+def _void_values(cursor) -> list[str]:
+    import re
+
+    cursor.execute(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'registrations_registration_void_shape'"
+    )
+    found = set(re.findall(r"'([A-Z][A-Z_]+)'", cursor.fetchone()[0])) - {"VOID"}
+    if found - VOID_UNIVERSE:
+        raise RuntimeError(f"registrations.0007: an unknown void reason in force: {sorted(found - VOID_UNIVERSE)}")
+    return sorted(found)
+
+
+def _set_void_values(schema_editor, values: list[str]) -> None:
+    listed = ", ".join(f"'{value}'" for value in values)
+    with schema_editor.connection.cursor() as cursor:
+        cursor.execute(f"ALTER TABLE {REGISTRATION} DROP CONSTRAINT registrations_registration_void_shape")
+        cursor.execute(
+            f"ALTER TABLE {REGISTRATION} ADD CONSTRAINT registrations_registration_void_shape CHECK ("
+            "(state = 'VOID' AND voided_at IS NOT NULL AND void_reason IS NOT NULL "
+            f"AND void_reason IN ({listed})) "
+            "OR (state <> 'VOID' AND voided_at IS NULL AND void_reason IS NULL))"
+        )
+
+
+def widen_void_shape(apps, schema_editor):
+    if schema_editor.connection.vendor != "postgresql":
+        return
+    with schema_editor.connection.cursor() as cursor:
+        values = _void_values(cursor)
+    _set_void_values(schema_editor, sorted({*values, "MEMBER_REMOVED"}))
+
+
+def narrow_void_shape(apps, schema_editor):
+    if schema_editor.connection.vendor != "postgresql":
+        return
+    with schema_editor.connection.cursor() as cursor:
+        values = _void_values(cursor)
+    _set_void_values(schema_editor, sorted(set(values) - {"MEMBER_REMOVED"}))
 
 
 def refuse_reverse_while_rows_exist(apps, schema_editor):
@@ -393,7 +467,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('events', '0003_option_owner_key'),
-        ('registrations', '0004_confirmation'),
+        ('registrations', '0006_checked_in'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
@@ -543,7 +617,10 @@ class Migration(migrations.Migration):
         migrations.RunSQL(sql=NEW_TABLE_CHECKS, reverse_sql=migrations.RunSQL.noop),  # dropped with the tables
         migrations.RunSQL(sql=ALTER_FORWARD, reverse_sql=ALTER_REVERSE),
         migrations.RunSQL(sql=REGISTRATION_INDEXES, reverse_sql=REGISTRATION_INDEXES_REVERSE),
+        migrations.RunPython(widen_void_shape, narrow_void_shape),
+        migrations.RunPython(refuse_unless_predecessor, migrations.RunPython.noop),
         migrations.RunSQL(sql=TRIGGERS, reverse_sql=DROP_TRIGGERS),
+        migrations.RunPython(migrations.RunPython.noop, refuse_unless_successor),
         # Last, so it runs first in reverse (TD-42): no team data may exist when this is unapplied.
         migrations.RunPython(migrations.RunPython.noop, refuse_reverse_while_rows_exist),
     ]

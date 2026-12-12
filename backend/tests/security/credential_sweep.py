@@ -253,6 +253,17 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "expire_reason": FIXED,
     },
     "registrations.OrderLineItem": {"participation_mode": FIXED},
+    # 4.6e (deliberate addition, plan section 12): the attendance record. The reference, method, key reason
+    # and session hash are CHECK-bound fixed values; `reason` is the staff member's own free text (ED-C1),
+    # `device_label` the desk's own label.
+    "attendance.AttendanceRecord": {
+        "ref": FIXED,
+        "method": FIXED,
+        "key_reason": FIXED,
+        "reason": FREE,
+        "staff_session_id": FIXED,
+        "device_label": FREE,
+    },
     "registrations.OrderPayment": {"target_type": FIXED},  # the order-payment link (a CHECK fixes it)
     "registrations.OrderStateChange": {
         "from_state": FIXED,
@@ -274,6 +285,19 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "request_hash": FIXED,
         "reason": FREE,
         "decision_reason": FREE,
+    },
+    # 4.11b (deliberate addition, plan section 2): the expiry cohorts and runs. References, the participant
+    # type, kinds, states, the Idempotency-Key and its hash are fixed-vocabulary or format-checked
+    # values (CHECK
+    # constraints); a cohort name and the Admin's reason are free text.
+    "ledger.ExpiryCohort": {"ref": FIXED, "name": FREE, "participant_type": FIXED},
+    "ledger.ExpiryRun": {
+        "ref": FIXED,
+        "kind": FIXED,
+        "state": FIXED,
+        "reason": FREE,
+        "request_key": FIXED,
+        "request_hash": FIXED,
     },
     "ledger.ReversalRequest": {
         "ref": FIXED,
@@ -365,7 +389,8 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "response": JSON,
     },
     # 4.10 (deliberate addition, plan section 11.3): the prediction tables. References, states, the resolution
-    # kind, the Idempotency-Key and its hash are fixed-vocabulary or format-checked values (CHECK
+    # kind, the Idempotency-Key and its hash are fixed-vocabulary or format-checked
+    # values (CHECK
     # constraints);
     # the Admin's question, description, outcome labels and resolution reason are free text.
     "predictions.Market": {
@@ -452,6 +477,7 @@ PROJECT_APP_LABELS = (
     "notifications",
     "ledger",
     "registrations",
+    "attendance",  # 4.6e (plan section 12)
     "redemption",  # 4.12a (plan section 13.2)
     "payments",
     "idempotency",

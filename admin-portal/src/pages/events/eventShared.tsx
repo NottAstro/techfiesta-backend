@@ -159,6 +159,7 @@ function EventNav({ id, role }: { id: number; role: Role }) {
     ...(can(role, 'MANAGE_EVENTS') ? [{ to: `/events/${id}/lifecycle`, label: 'Lifecycle' }] : []),
     { to: `/events/${id}/staff`, label: 'Staff' },
     { to: `/events/${id}/registrations`, label: 'Registrations' },
+    ...(can(role, 'VIEW_ATTENDANCE') ? [{ to: `/events/${id}/attendance`, label: 'Attendance' }] : []),
   ]
   return (
     <nav aria-label="Event sections">

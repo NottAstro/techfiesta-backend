@@ -85,7 +85,10 @@ def _bind_locked(slot: TeamMembership, account: Account, *, correlation_id: uuid
         TeamMembership.objects.filter(pk=slot.pk).update(
             state=SlotState.REMOVED.value, removed_at=instant, removed_by_id=team.leader_id, held_sap_id=None
         )
-        _audit(slot, team, account, correlation_id, cause, extra={"duplicate": True})
+        # `removed_by` is the leader because the schema needs a person; no person acted, so the audit says so.
+        _audit(
+            slot, team, account, correlation_id, cause, extra={"duplicate": True, "removed_by_system": True}
+        )
         return 0
     TeamMembership.objects.filter(pk=slot.pk).update(
         account_id=account.pk, held_sap_id=None, bound_at=instant

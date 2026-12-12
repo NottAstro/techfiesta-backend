@@ -17,7 +17,7 @@ from apps.core.db.snapshot import read_snapshot
 from apps.core.errors import ApiError, ErrorCode
 from apps.core.pagination import EnvelopePageNumberPagination
 
-from . import checkout, invitations, lookup, roster, selectors, serializers, staff
+from . import checkout, features, invitations, lookup, roster, selectors, serializers, staff
 from . import selection as payload
 
 CanRegister = requires(Capability.REGISTER_FOR_EVENTS, "Only a participant may register for events.")
@@ -125,6 +125,15 @@ class OrderView(APIView):
 INVITATION_STATES = ("INVITED", "ACCEPTED", "DECLINED", "REMOVED", "EXPIRED")
 
 
+def _teams_enabled() -> None:
+    """Review L5: until 4.6d adds the roster-lock job the team routes that start or change a roster answer as
+    if they did not exist (fail closed), like the TEAM line of the checkout
+    (`features.TEAM_CHECKOUT_ENABLED`).
+    The reads stay open: they only show what exists."""
+    if not features.TEAM_CHECKOUT_ENABLED:
+        raise _not_found()
+
+
 def _no_store(response: Response) -> Response:
     """The roster and the lookup carry other people's names: never cached (review L-4)."""
     response["Cache-Control"] = "private, no-store"
@@ -153,6 +162,7 @@ class TeamLookupView(APIView):
     permission_classes = [IsAuthenticated, CanRegister]
 
     def get(self, request):
+        _teams_enabled()
         extra = {name: payload.NOT_ACCEPTED for name in sorted(set(request.query_params) - {"key"})}
         if extra:
             raise payload.invalid(extra)
@@ -181,6 +191,7 @@ class TeamMembersView(APIView):
     permission_classes = [IsAuthenticated, CanRegister]
 
     def post(self, request, ref: str):
+        _teams_enabled()
         _only(request.data, frozenset({"key"}))
         outcome = roster.invite(
             leader_id=request.user.pk,
@@ -205,6 +216,7 @@ class TeamMemberView(APIView):
     permission_classes = [IsAuthenticated, CanRegister]
 
     def delete(self, request, ref: str, member: str):
+        _teams_enabled()
         outcome = roster.remove(
             leader_id=request.user.pk,
             team_ref=ref,
@@ -258,6 +270,7 @@ class _RespondView(APIView):
     service = None
 
     def post(self, request, ref: str):
+        _teams_enabled()
         outcome = self.service(
             account_id=request.user.pk,
             ref=ref,

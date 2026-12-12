@@ -3,6 +3,7 @@ const PATHS: Record<string, string> = {
   '/': 'M3 11.5 12 4l9 7.5M5.5 9.5V20h5v-5.5h3V20h5V9.5',
   '/my-activity': 'M3 12h4l3-7 4 14 3-7h4',
   '/events': 'M4 6.5h16V20H4zM4 10.5h16M8.5 3.5v5M15.5 3.5v5',
+  '/checkin': 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2M14 18v2h2M18 18h2v2',
   '/content': 'M5 4h10l4 4v12H5zM14.5 4v4.5H19M8.5 12.5h7M8.5 16h7',
   '/announcements': 'M4 10v4h3l6 4V6L7 10zM16.5 9a4 4 0 0 1 0 6M18.8 6.5a7.5 7.5 0 0 1 0 11',
   '/accounts': 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 4.5a3.2 3.2 0 0 1 0 6.2M18.5 14.8c1.6.8 2.7 2.6 3 5.2',
@@ -42,7 +43,7 @@ export function BrandMark() {
 /** Sidebar groups, by route. A route not listed here lands in "More", so a new screen is never lost. */
 export const NAV_GROUPS: { title: string; routes: string[] }[] = [
   { title: 'Overview', routes: ['/', '/my-activity'] },
-  { title: 'Festival', routes: ['/events', '/content', '/announcements'] },
+  { title: 'Festival', routes: ['/events', '/checkin', '/content', '/announcements'] },
   { title: 'People', routes: ['/accounts', '/approvals', '/accommodation'] },
   { title: 'Coins', routes: ['/coins', '/coins/requests', '/predictions', '/stall', '/inventory', '/vendors', '/settlement'] },
   { title: 'Admin', routes: ['/permissions', '/audit', '/settings'] },

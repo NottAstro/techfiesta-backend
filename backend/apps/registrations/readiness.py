@@ -1,16 +1,15 @@
-"""What keeps a team from confirming, in the part 4.6c1 CP-2 needs (TM-13; ED-C19 (c)).
+"""What keeps a team from confirming (TM-13; ED-C19 (c)).
 
-CP-3 adds the full evaluator (`evaluate`: the order is PAID, every recipient ACTIVE and eligible, the instant
-before the roster lock, the event open, the recipients in the ledger session) and the confirmation
-itself. This
-module holds the cheap, lock-free part that every roster operation needs, so that the pending rows of a team
-always say why they wait (`held_reason`):
-
-    OUTSTANDING_INVITATIONS -> TEAM_SIZE -> ACCOUNT_NOT_ACTIVE      (the plan's precedence, TM-13)
-
-SLOT_OPEN no longer exists: under ED-C19 (c) a ready team confirms at payment, and a team that drops below its
-minimum returns to PENDING_TEAM_CONFIRMATION with TEAM_SIZE. `refresh_held` only rewrites a reason that
-applies; a pending team with none is ready, and CP-3's confirmation takes it from there.
+`evaluate` is the one evaluator, used under the locks by confirmation (payment, the last acceptance, the job).
+A team is READY (None) when all hold, and otherwise the FIRST that does not, in the order of `PRECEDENCE`, is
+its `held_reason`: the instant is before the roster lock; the event is open (not cancelled, not past LIVE); no
+slot is INVITED; `min <= leader + accepted <= max`; every recipient (the leader and the accepted
+members) is an
+ACTIVE account, eligible for the event (their confirmed prerequisites held `FOR SHARE`, ED-20) and in the
+ledger session that will post their share. `cheap_reason` is the lock-free part every roster operation uses so
+that pending rows always say why they wait; `refresh_held` rewrites it and returns None when the team is
+ready.
+SLOT_OPEN no longer exists: under ED-C19 (c) a ready team confirms at payment.
 """
 
 from __future__ import annotations
@@ -109,10 +108,10 @@ def evaluate(
 
     from . import judge, locks
 
-    if getattr(event, "cancelled_at", None) is not None or event.archived_at is not None:
-        return HeldReason.EVENT_CLOSED
     if event.roster_lock_at is not None and instant >= event.roster_lock_at:
         return HeldReason.ROSTER_LOCKED
+    if getattr(event, "cancelled_at", None) is not None or event.archived_at is not None:
+        return HeldReason.EVENT_CLOSED
     if event.state not in (EventState.REGISTRATION_OPEN, EventState.REGISTRATION_CLOSED, EventState.LIVE):
         return HeldReason.EVENT_CLOSED
     reason = cheap_reason(team, event)

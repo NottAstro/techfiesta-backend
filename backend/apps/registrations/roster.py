@@ -6,10 +6,11 @@ already live on the team, or removing a REMOVED slot, replays; any other conflic
 leader writes the roster (403 `NOT_TEAM_LEADER` for a member or an invitee, 404 for anyone else, FR-TEAM-35).
 There is no leave route (FR-TEAM-36), and the leader's own slot cannot be removed (FR-TEAM-38).
 
-ED-C19 (c): until the roster lock the leader may add, remove and replace members, whether or not the team has
-been paid for. Confirming a team and returning a confirmed team that drops below its minimum to
-PENDING_TEAM_CONFIRMATION are CP-3's (they need 4.6b1's confirmation); until then a confirmed roster refuses
-a removal and an acceptance with a clear 409 (`teams.CONFIRMED_PENDING_MESSAGE`) rather than half doing it.
+ED-C19 (c), ED-37: until the roster lock the leader may add, remove and replace members, paid or not.
+Removing a
+member who holds coins (CONFIRMED, or demoted and keeping their reward) reverses that reward (`reversals.py`;
+refused 409 while the reversal is unavailable), and a removal that takes a CONFIRMED team below its minimum
+returns it to PENDING_TEAM_CONFIRMATION; the remaining members keep their coins.
 
 Lock order (plan 6.2, R-f, R-g, R-h): G1 the leader and the bound invitee, `FOR KEY SHARE`, ascending ->
 G8 the
@@ -113,6 +114,18 @@ def lock_order_for_roster(order_id: int):
     locks.lock_order(order_id)
     locks.after_order_locked()
     return RegistrationOrder.objects.get(pk=order_id)
+
+
+def holds_coins(row: Registration | None) -> bool:
+    """A live row that was paid its share: CONFIRMED, or demoted back to PENDING_TEAM_CONFIRMATION (ED-37: a
+    demoted row keeps its reward). Removing such a row needs the reversal; a VOID or CANCELLED row does
+    not."""
+    return (
+        row is not None
+        and row.state
+        in (RegistrationState.CONFIRMED.value, RegistrationState.PENDING_TEAM_CONFIRMATION.value)
+        and bool(row.base_coins_awarded)
+    )
 
 
 def _busy() -> ApiError:
@@ -293,18 +306,20 @@ def _remove(
         wanted = {leader_id}
         if plain.account_id is not None:
             wanted.add(plain.account_id)
-        # ED-C19 (c): removing a CONFIRMED member may reverse their coins (a ledger session over the
-        # leader and
-        # the member: R-b) and take a confirmed team back to PENDING_TEAM_CONFIRMATION, which touches every
-        # accepted member's row (their accounts are locked in the same ascending pass, R-f).
+        # ED-C19 (c), ED-37: a row that holds coins (CONFIRMED, or demoted back to PENDING_TEAM_CONFIRMATION,
+        # which keeps its reward) is removed only with its reward reversed, inside a ledger session over the
+        # leader and the member (R-b); and a CONFIRMED team may drop below its minimum, which takes it back to
+        # PENDING_TEAM_CONFIRMATION and touches every accepted member's row, so their accounts join the same
+        # ascending G1 pass (R-f).
         plain_row = (
             Registration.objects.filter(pk=plain.registration_id).first() if plain.registration_id else None
         )
-        confirmed_plain = plain_row is not None and plain_row.state == RegistrationState.CONFIRMED.value
+        coins_plain = holds_coins(plain_row)
+        confirmed_team_plain = teams.leader_registration(team).state == RegistrationState.CONFIRMED.value
         session = None
-        if confirmed_plain:
+        if confirmed_team_plain or coins_plain:
             wanted.update(locks.accepted_member_ids(team.order_id))
-        if confirmed_plain and plain_row.base_coins_awarded:
+        if coins_plain:
             session = engine.lock(participants=sorted(wanted), actor=engine.Actor.system())
             locks.after_payer_locked()
         else:
@@ -317,10 +332,8 @@ def _remove(
         if slot.account_id != plain.account_id:  # R-g: a binding committed since the plain read
             raise locks.StaleLockSet
         current_row = Registration.objects.get(pk=slot.registration_id) if slot.registration_id else None
-        if (
-            current_row is not None and current_row.state == RegistrationState.CONFIRMED.value
-        ) != confirmed_plain:
-            raise locks.StaleLockSet  # the member's row was confirmed or demoted since the plain read
+        if holds_coins(current_row) != coins_plain:
+            raise locks.StaleLockSet  # the member's row was paid or reversed since the plain read
         if slot.role == TeamRole.LEADER.value:
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED,
@@ -329,6 +342,8 @@ def _remove(
                 errors={"member": LEADER_SLOT_MESSAGE},
             )
         leader_row = teams.leader_registration(team)
+        if (leader_row.state == RegistrationState.CONFIRMED.value) != confirmed_team_plain:
+            raise locks.StaleLockSet  # the team was confirmed or taken back since the plain read
         teams.require_roster_open(
             event=event, order=order, leader_row=leader_row, instant=instant, check_hold=False
         )
@@ -341,19 +356,20 @@ def _remove(
         if row is not None and row.state == RegistrationState.CHECKED_IN.value:
             raise teams.closed_error("A checked-in member can no longer be removed.")
         reversed_reward = False
-        if row is not None and row.state == RegistrationState.CONFIRMED.value and row.base_coins_awarded:
+        if holds_coins(row):
             entry = reversals.reward_entry(row.ref)
-            if entry is not None:
-                if session is None or not reversals.available():
-                    raise teams.closed_error(teams.REVERSAL_PENDING_MESSAGE)
-                reversals.reverse_reward(
-                    session=session,
-                    entry=entry,
-                    reason=REMOVED_REASON,
-                    request_key=f"reg-remove-{row.ref}",
-                    correlation_id=correlation_id,
-                )
-                reversed_reward = True
+            if entry is None:  # coins recorded but no entry to reverse: fail closed, never skip silently
+                raise teams.closed_error(teams.REVERSAL_PENDING_MESSAGE)
+            if session is None or not reversals.available():
+                raise teams.closed_error(teams.REVERSAL_PENDING_MESSAGE)
+            reversals.reverse_reward(
+                session=session,
+                entry=entry,
+                reason=REMOVED_REASON,
+                request_key=f"reg-remove-{row.ref}",
+                correlation_id=correlation_id,
+            )
+            reversed_reward = True
         TeamMembership.objects.filter(pk=slot.pk).update(
             state=SlotState.REMOVED.value,
             removed_at=instant,
@@ -389,14 +405,18 @@ def _remove(
                     "void_reason": VoidReason.MEMBER_REMOVED.value,
                 },
             )
-        demoted = _after_removal(
-            team=team,
-            event=event,
-            order=order,
-            leader=leader,
-            instant=instant,
-            correlation_id=correlation_id,
-        )
+        if row is not None:  # an ACCEPTED member left: only this can take a confirmed team below its minimum
+            demoted = _after_removal(
+                team=team,
+                event=event,
+                order=order,
+                leader=leader,
+                instant=instant,
+                correlation_id=correlation_id,
+            )
+        else:  # an invitation was withdrawn: no accepted member changed, so the team's state does not
+            readiness.refresh_held(team, event, instant=instant)
+            demoted = False
         removed = TeamMembership.objects.get(pk=slot.pk)
         audit.record(
             AuditAction.REGISTRATION_TEAM_MEMBER_REMOVED,
@@ -421,7 +441,10 @@ def _remove(
 def _after_removal(*, team, event, order, leader, instant, correlation_id) -> bool:
     """ED-C19 (c): a CONFIRMED team that drops below its minimum returns to PENDING_TEAM_CONFIRMATION (reason
     TEAM_SIZE) and is confirmed again when it is back at the minimum (the next acceptance). Anything else only
-    refreshes the pending rows' reasons. Remaining members keep their coins (ED-37)."""
+    refreshes the pending rows' reasons. Remaining members keep their coins (ED-37). Decision (review L2): an
+    Admin raising `min_team_size` above a confirmed team's size does not take the team back by itself;
+    only the
+    removal of an accepted member does."""
     accepted = TeamMembership.objects.filter(team_id=team.pk, state=SlotState.ACCEPTED.value).count()
     leader_row = teams.leader_registration(team)
     if leader_row.state == RegistrationState.CONFIRMED.value and accepted < event.min_team_size:

@@ -148,3 +148,18 @@ def test_the_lookup_key_reaches_no_log_line(caplog):
     lookup(asker, target.sap_id)
     lookup(asker, new_sap())
     assert target.sap_id not in caplog.text and target.unique_user_id not in caplog.text
+
+
+def test_the_lookup_and_the_roster_writes_fail_closed_while_the_team_checkout_is_off(monkeypatch):
+    """Review L5: until the roster-lock job exists the team routes that change a roster answer 404; reads stay."""
+    from apps.registrations import features
+
+    leader = person()
+    from tests.registrations.team_world import make_team
+
+    team, lead = make_team(leader, team_event(), [new_sap()])
+    monkeypatch.setattr(features, "TEAM_CHECKOUT_ENABLED", False)
+    assert lookup(client_for(person()), new_sap()).status_code == 404
+    assert send(lead, "POST", f"/api/teams/{team.ref}/members", {"key": new_sap()}).status_code == 404
+    assert send(lead, "GET", f"/api/teams/{team.ref}").status_code == 200
+    assert send(lead, "GET", "/api/invitations").status_code == 200

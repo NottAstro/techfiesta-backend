@@ -12,10 +12,9 @@ locks: the roster lock (B-3 (ii) is the eligibility refusal, so the invitation s
 leader sees why), the order and its hold, the person's other registrations (FR-TEAM-32), the team type
 (FR-TEAM-33) and eligibility with the prerequisites held `FOR SHARE` (ED-20).
 
-CP-3 (4.6b1) adds the confirmation that an acceptance can trigger (AT-REG-05) and the ledger session that
-needs (review L-5: the plain G1 pass is right while the order is unpaid; `ledger.lock()` over the recipients
-when it is PAID). Until then an acceptance into a team whose leader is already CONFIRMED is refused with a
-clear 409, and into a PAID team it only refreshes the reasons.
+On a PAID order the acceptance takes `ledger.lock()` over every recipient (R-b) and confirms the team when it
+is ready (AT-REG-05), or holds it with the reason; while the order is unpaid the plain G1 pass is enough
+(review L-5). A newcomer to an already-confirmed team confirms at once with the team's share.
 
 Lock order: G1 the caller and the leader, `FOR KEY SHARE`, ascending -> G8 the event `FOR SHARE` -> G12 the
 order `FOR NO KEY UPDATE`.

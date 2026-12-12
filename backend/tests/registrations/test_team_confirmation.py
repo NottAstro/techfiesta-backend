@@ -239,3 +239,132 @@ def test_readiness_precedence_is_pinned():
         "LOCK_SET_STALE",
     ]
     assert new_sap()
+
+
+@pytest.mark.srs("ED-C19", scope="infrastructure")
+def test_a_demoted_member_who_keeps_coins_is_removed_only_with_a_reversal_and_never_silently(monkeypatch):
+    """Review HIGH-1: a PENDING_TEAM_CONFIRMATION row that kept its reward (ED-37) is voided only with its
+    reward reversed; coins with no entry to reverse refuse (fail closed); re-inviting cannot mint a share."""
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=30, min_size=3)
+    pay(client, order_ref)
+    calls: list[str] = []
+    monkeypatch.setattr(reversals, "available", lambda: True)
+    monkeypatch.setattr(reversals, "reverse_reward", lambda **kw: calls.append(kw["entry"].source_id))
+    first, second = invitees
+    assert (
+        send(
+            client, "DELETE", f"/api/teams/{team_ref}/members/{slot_of_ref(team_ref, first).ref}"
+        ).status_code
+        == 200
+    )
+    demoted = Registration.objects.get(participant=second)
+    assert demoted.state == "PENDING_TEAM_CONFIRMATION" and demoted.base_coins_awarded == 10
+    # removing the demoted member needs the reversal: refused while the adapter is unavailable ...
+    monkeypatch.setattr(reversals, "available", lambda: False)
+    slot = slot_of_ref(team_ref, second)
+    refused = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}")
+    assert refused.status_code == 409 and "Base Coins" in refused.json()["errors"]["team"]
+    assert Registration.objects.get(participant=second).state == "PENDING_TEAM_CONFIRMATION"
+    # ... and refused when the coins have no entry to reverse (never a silent skip)
+    monkeypatch.setattr(reversals, "available", lambda: True)
+    monkeypatch.setattr(reversals, "reward_entry", lambda ref: None)
+    assert send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}").status_code == 409
+    monkeypatch.undo()
+    monkeypatch.setattr(reversals, "available", lambda: True)
+    monkeypatch.setattr(reversals, "reverse_reward", lambda **kw: calls.append(kw["entry"].source_id))
+    done = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}")
+    assert done.status_code == 200, done.content
+    row = Registration.objects.get(participant=second)
+    assert (row.state, row.void_reason) == ("VOID", "MEMBER_REMOVED") and calls == [row.ref]
+
+
+@pytest.mark.srs("FR-ANL-16a", scope="infrastructure")
+def test_verify_finds_a_removed_member_whose_coins_were_never_reversed():
+    from tests.registrations.helpers import planted
+
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=30, min_size=3)
+    pay(client, order_ref)
+    victim = Registration.objects.get(participant=invitees[0])
+    planted(
+        [
+            (
+                "UPDATE registrations_registration SET state = 'VOID', voided_at = statement_timestamp(), "
+                "void_reason = 'MEMBER_REMOVED', held_reason = NULL WHERE id = %s",
+                [victim.pk],
+            )
+        ]
+    )
+    assert any("holding Base Coins has not exactly one reversal" in p for p in verify.problems())
+
+
+def test_the_job_finds_a_late_member_whose_team_leader_is_already_confirmed():
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=0, min_size=2, max_size=6)
+    pay(client, order_ref)
+    assert {r.state for r in rows_of_order(order_ref)} == {"CONFIRMED"}
+    Account.objects.filter(pk=invitees[0].pk).update(state="SUSPENDED")
+    newcomer = person()
+    assert send(client, "POST", f"/api/teams/{team_ref}/members", {"key": newcomer.sap_id}).status_code == 201
+    r = send(
+        client_for(newcomer), "POST", f"/api/invitations/{slot_of_ref(team_ref, newcomer).ref}/accept", {}
+    )
+    assert r.status_code == 200 and r.json()["registration"]["state"] == "PENDING_TEAM_CONFIRMATION"
+    assert Registration.objects.get(participant=leader).state == "CONFIRMED"  # nothing but the size demotes
+    Account.objects.filter(pk=invitees[0].pk).update(state="ACTIVE")
+    assert reevaluation.run()["confirmed"] == 1  # the newcomer's row, not the leader's, is the candidate
+    assert Registration.objects.get(participant=newcomer).state == "CONFIRMED"
+
+
+def test_removing_an_invitation_never_takes_a_confirmed_team_back_and_a_raised_minimum_does_not_either():
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=0, min_size=2, max_size=6)
+    pay(client, order_ref)
+    extra = person()
+    assert send(client, "POST", f"/api/teams/{team_ref}/members", {"key": extra.sap_id}).status_code == 201
+    from apps.events.models import RegisterableEvent
+
+    RegisterableEvent.objects.filter(pk=event.pk).update(min_team_size=4)  # raised above the team's size
+    done = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot_of_ref(team_ref, extra).ref}")
+    assert done.status_code == 200
+    assert {r.state for r in rows_of_order(order_ref)} == {"CONFIRMED"}  # decision L2
+
+
+def test_a_solo_row_held_for_an_ended_event_leaves_the_candidates_and_is_never_confirmed():
+    from tests.registrations.helpers import checkout, make_event, make_participant, planted
+
+    payer = make_participant()
+    event = make_event(fee=10000, base_coin_reward=20)
+    client = client_for(payer)
+    created = checkout(client, [event], 10000)
+    order_ref = created.json()["order"]["order_id"]
+    Account.objects.filter(pk=payer.pk).update(state="SUSPENDED")  # held at capture: ACCOUNT_NOT_ACTIVE
+    pay(client, order_ref)
+    row = Registration.objects.get(participant=payer)
+    assert row.state == "PENDING_TEAM_CONFIRMATION" and row.held_reason == "ACCOUNT_NOT_ACTIVE"
+    planted([("UPDATE events_registerableevent SET state = 'RESULTS_PENDING' WHERE id = %s", [event.pk])])
+    Account.objects.filter(pk=payer.pk).update(state="ACTIVE")
+    assert reevaluation.run()["confirmed"] == 0
+    row.refresh_from_db()
+    assert (row.state, row.held_reason) == ("PENDING_TEAM_CONFIRMATION", "EVENT_CLOSED")
+    assert reevaluation.candidates() == []
+    assert not LedgerEntry.objects.filter(type="REGISTRATION_REWARD", source_id=row.ref).exists()
+
+
+def test_readiness_answers_the_roster_lock_before_a_closed_event():
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    leader, invitees, event, client, order_ref, team_ref = build(1, reward=0)
+    team = Registration.objects.get(participant=leader).team
+    order = RegistrationOrder.objects.get(ref=order_ref)
+    now = timezone.now()
+    event.roster_lock_at = now - timedelta(seconds=1)
+    event.archived_at = now
+    assert (
+        readiness.evaluate(team=team, event=event, order=order, instant=now, session_accounts=None).value
+        == "ROSTER_LOCKED"
+    )
+    event.roster_lock_at = now + timedelta(days=1)
+    assert (
+        readiness.evaluate(team=team, event=event, order=order, instant=now, session_accounts=None).value
+        == "EVENT_CLOSED"
+    )

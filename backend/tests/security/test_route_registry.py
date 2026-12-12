@@ -101,6 +101,12 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-coins-reversal-approve": frozenset({"POST"}),
     "admin-coins-reversal-reject": frozenset({"POST"}),
     "admin-coins-reversal-cancel": frozenset({"POST"}),
+    # 4.11b: the coin expiry routes (Admin only).
+    "admin-coin-expiry-cohorts": frozenset({"GET", "POST"}),
+    "admin-coin-expiry-dry-run": frozenset({"GET"}),
+    "admin-coin-expiry-apply": frozenset({"POST"}),
+    "admin-coin-expiry-runs": frozenset({"GET"}),
+    "admin-coin-expiry-run": frozenset({"GET"}),
     "admin-coins-participant": frozenset({"GET"}),
     "admin-coins-participant-history": frozenset({"GET"}),
     "admin-coins-entry": frozenset({"GET"}),
@@ -122,6 +128,13 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "invitations": frozenset({"GET"}),
     "invitation-accept": frozenset({"POST"}),
     "invitation-decline": frozenset({"POST"}),
+    # Deliberate change (4.6e plan section 6, CI-5): +5 routes (the desk's four under /api/staff/checkin and
+    # the attendance read), all non-public.
+    "staff-checkin-events": frozenset({"GET"}),
+    "staff-checkin-lookup": frozenset({"POST"}),
+    "staff-checkin-scan": frozenset({"POST"}),
+    "staff-checkin-manual": frozenset({"POST"}),
+    "admin-event-attendance": frozenset({"GET"}),
     # Deliberate change (4.12a plan section 13.2, 8.1): +18 routes (participant, stall and staff), all
     # non-public. 88 -> 106 entries.
     "redemptions-scan": frozenset({"POST"}),

@@ -34,15 +34,15 @@ from .types import RegistrationState
 logger = logging.getLogger(__name__)
 BATCH = 200
 CANDIDATES = """
-SELECT r.id, r.ref FROM registrations_registration r
+SELECT DISTINCT ON (COALESCE(r.team_id, -r.id)) r.id, r.ref FROM registrations_registration r
 JOIN registrations_registrationorder o ON o.id = r.order_id
 WHERE r.state = 'PENDING_TEAM_CONFIRMATION' AND r.held_reason IN ('ACCOUNT_NOT_ACTIVE', 'LOCK_SET_STALE')
-  AND r.capacity_reservation_id IS NOT NULL AND o.state = 'PAID'
+  AND o.state = 'PAID'
   AND NOT EXISTS (
     SELECT 1 FROM registrations_registration x JOIN accounts_account a ON a.id = x.participant_id
     WHERE (x.id = r.id OR (r.team_id IS NOT NULL AND x.team_id = r.team_id))
       AND x.state IN ('PENDING_TEAM_CONFIRMATION', 'CONFIRMED') AND a.state <> 'ACTIVE')
-ORDER BY r.id LIMIT %s
+ORDER BY COALESCE(r.team_id, -r.id), r.id LIMIT %s
 """
 
 
@@ -124,6 +124,10 @@ def _one(registration_id: int) -> str:
         base = {"order": order.ref, "payment": None}
         if row.team_id is None:
             if not _solo_open(event):
+                # The event is over or cancelled: the row leaves the candidates (no starvation of the batch)
+                Registration.objects.filter(pk=row.pk).update(
+                    held_reason="EVENT_CLOSED", held_at=instant, updated_at=instant
+                )
                 return "held"
             ok = confirmation.confirm_held_solo_locked(
                 registration=row,

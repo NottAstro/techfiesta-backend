@@ -75,9 +75,11 @@ def test_AT_RBAC_14_even_the_owner_role_cannot_update_delete_or_truncate_an_entr
         # triggers are disabled too.
         cursor.execute("ALTER TABLE topups_topup DISABLE TRIGGER topups_topup_no_truncate")
         cursor.execute("ALTER TABLE topups_topuppayment DISABLE TRIGGER topups_topuppayment_no_truncate")
+        # Deliberate change (4.11b, ED-12): `ledger_holdexpirymark` references holds, so it joins the group.
+        cursor.execute("ALTER TABLE ledger_holdexpirymark DISABLE TRIGGER ledger_holdmark_no_truncate")
         group = (
             "TRUNCATE ledger_ledgerentry, ledger_hold, ledger_balance,"
-            " ledger_adjustmentrequest, ledger_reversalrequest,"
+            " ledger_adjustmentrequest, ledger_reversalrequest, ledger_holdexpirymark,"
             " redemption_redemption, redemption_stockmovement, predictions_stake,"
             " topups_topup, topups_topuppayment"
         )
@@ -95,7 +97,10 @@ def test_AT_RBAC_14_holds_and_balances_are_never_deleted_or_truncated_even_by_th
     # Deliberate change (4.12a): a redemption references holds, so PostgreSQL refuses a lone TRUNCATE of
     # `ledger_hold` (0A000) before any trigger; the referencing group reaches the statement triggers.
     assert (
-        sqlstate("TRUNCATE ledger_hold, redemption_redemption, redemption_stockmovement, predictions_stake")
+        sqlstate(
+            "TRUNCATE ledger_hold, ledger_holdexpirymark, redemption_redemption, redemption_stockmovement,"
+            " predictions_stake"
+        )
         == RESTRICT_VIOLATION
     )
     assert sqlstate("TRUNCATE ledger_balance") == RESTRICT_VIOLATION

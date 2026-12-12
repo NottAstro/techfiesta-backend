@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "apps.redemption",
     "apps.events",
     "apps.registrations",
+    "apps.attendance",  # 4.6e: check-in and attendance
     "apps.predictions",
     "apps.content",
     "apps.access",
@@ -221,6 +222,7 @@ CELERY_BEAT_SCHEDULE = {
     "accommodation-expire-holds": {"task": "accommodation.expire_holds", "schedule": 60.0},  # 4.13a
     "accommodation-purge-welfare": {"task": "accommodation.purge_welfare", "schedule": 3600.0},  # ED-33
     "release-expired-holds": {"task": "ledger.release_expired_holds", "schedule": 60.0},
+    "run-coin-expiry": {"task": "ledger.run_coin_expiry", "schedule": 60.0},
     # 4.6a1 CK-14 (FR-REG-5c, 13): expire the unpaid orders whose hold has lapsed; never waits (SKIP LOCKED)
     "expire-registration-orders": {"task": "registrations.expire_orders", "schedule": 60.0},
     # 4.6c1 TM-18: finish held confirmations (a reinstated recipient, a late member) and bind held team slots

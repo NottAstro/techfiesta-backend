@@ -76,6 +76,12 @@ class AuditAction(StrEnum):
     COINS_REVERSAL_APPROVED = "coins.reversal_approved"
     COINS_REVERSAL_REJECTED = "coins.reversal_rejected"
     COINS_REVERSAL_CANCELLED = "coins.reversal_cancelled"
+    # 4.11b (FR-TOP-20b, ED-C6): an Admin cohort is created, an expiry run starts (a cohort apply with
+    # its reason
+    # and dry run, or the scheduled global sweep) and ends. Metadata is refs, criteria, counts and totals.
+    COINS_EXPIRY_COHORT_CREATED = "coins.expiry_cohort_created"
+    COINS_EXPIRY_RUN_STARTED = "coins.expiry_run_started"
+    COINS_EXPIRY_RUN_COMPLETED = "coins.expiry_run_completed"
 
     # Registration (FR-AUD-1 "Registration: Creation"; 4.6a1 CK-21, SD-88): an order, its registrations
     # and the
@@ -100,6 +106,9 @@ class AuditAction(StrEnum):
     REGISTRATION_CONFIRMED = "registration.confirmed"
     REGISTRATION_CONFIRMATION_HELD = "registration.confirmation_held"
     REGISTRATION_ORDER_FAILED = "registration.order_failed"
+    # 4.6e CI-8, section 8: a check-in. Never the payload, the token, the typed key or a name.
+    ATTENDANCE_CHECKED_IN = "attendance.checked_in"
+    ATTENDANCE_MANUAL_CHECKIN = "attendance.manual_checkin"
     # Accommodation (FR-AUD-1 "Accommodation"; 4.13a plan section 10). Metadata is refs and counts only:
     # never a
     # person's gender, identity, name, email, mobile, college or stay dates (SD-88, FR-ACM-9).
@@ -221,6 +230,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.COINS_REVERSAL_REQUESTED,
         AuditAction.COINS_REVERSAL_REJECTED,
         AuditAction.COINS_REVERSAL_CANCELLED,
+        AuditAction.COINS_EXPIRY_RUN_STARTED,  # 4.11b: an expiry states its reason (FR-TOP-20b)
         # 4.12a (RD-19): a stall's suspension, reinstatement and QR rotation, and every stock adjustment.
         AuditAction.REDEMPTION_VENDOR_SUSPENDED,
         AuditAction.REDEMPTION_VENDOR_REINSTATED,
@@ -230,5 +240,6 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.PAYMENT_RECONCILIATION_APPLIED,
         AuditAction.PREDICTIONS_MARKET_VOIDED,  # 4.10 FR-PRD-7: the reason a market was voided
         AuditAction.ANNOUNCEMENT_UNPUBLISHED,  # 4.7b1 FR-CNT-10: the reason an announcement was withdrawn
+        AuditAction.ATTENDANCE_MANUAL_CHECKIN,  # 4.6e FR-REG-32: a manual check-in states its reason
     }
 )

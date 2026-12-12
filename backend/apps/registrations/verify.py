@@ -238,6 +238,15 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "WHERE e.type = 'REGISTRATION_REWARD' AND e.source_type = 'registration' AND e.source_id = g.ref)",
     ),
     (
+        "a member removed while holding Base Coins has not exactly one reversal of that reward (ED-37)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_registration g ON g.order_id = o.id "
+        "WHERE o.id = ANY(%s) AND g.state = 'VOID' AND g.void_reason = 'MEMBER_REMOVED' "
+        "AND g.base_coins_awarded > 0 AND (SELECT count(*) FROM ledger_ledgerentry r "
+        "JOIN ledger_ledgerentry e ON e.id = r.reverses_id WHERE r.type = 'REVERSAL' "
+        "AND e.source_type = 'registration' AND e.source_id = g.ref) <> 1",
+    ),
+    (
         "no history row for the current state",
         "SELECT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) AND NOT EXISTS ("
         "SELECT 1 FROM registrations_orderstatechange h WHERE h.order_id = o.id AND h.to_state = o.state)",

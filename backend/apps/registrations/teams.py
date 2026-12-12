@@ -146,13 +146,9 @@ LAPSED_MESSAGE = "The hold on this team's order has lapsed."
 EVENT_CLOSED_MESSAGE = "Team changes are closed for this event."
 CANCELLED_MESSAGE = "This event has been cancelled."
 REVERSAL_PENDING_MESSAGE = (
-    "This member already holds Base Coins, and reversing them arrives with the cancellation slice (4.6d). "
-    "Ask an Admin."
+    "This member already holds Base Coins, and taking them back is not available yet. Ask an Admin."
 )
-CONFIRMED_PENDING_MESSAGE = (
-    "This team is already confirmed. Changing a confirmed team arrives with team confirmation (slice 4.6c1, "
-    "CP-3)."
-)
+CONFIRMED_PENDING_MESSAGE = "This team is already confirmed and cannot be changed this way."
 
 
 def roster_locked(event, instant: datetime) -> bool:
