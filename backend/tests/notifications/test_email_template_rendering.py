@@ -165,6 +165,20 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
         )
     if key.startswith("registration_"):  # 4.6b: new texts, written out here line by line
         nl = chr(10)
+        if key == "registration_cancelled":  # 4.6d1: the Admin's reason is shown (B-5)
+            return "Techfiesta: your registration was cancelled", nl.join(
+                [
+                    greeting,
+                    "",
+                    f"Your registration {row.purpose} for Walk Event has been cancelled by the organisers.",
+                    "",
+                    "Reason: The venue is unavailable.",
+                    "",
+                    "Your entry QR code no longer works. If you were given Base Coins for this registration, they "
+                    "have been taken back.",
+                    "",
+                ]
+            )
         if key == "registration_confirmed":
             return "Techfiesta: your registration is confirmed", nl.join(
                 [

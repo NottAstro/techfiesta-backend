@@ -114,6 +114,13 @@ class Registration(models.Model):
     qr_token = models.CharField(max_length=26, null=True)  # noqa: DJ001  (NULL = not confirmed, a CHECK)
     voided_at = models.DateTimeField(null=True)
     void_reason = models.CharField(max_length=16, null=True)  # noqa: DJ001  (NULL = not void, a CHECK)
+    # 4.6d1 (SRS 16.2): an Admin's cancellation (FR-REG-35). Set together once, only by `cancellation`.
+    cancelled_at = models.DateTimeField(null=True)
+    cancelled_by = models.ForeignKey(
+        Account, null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    cancellation_reason = models.TextField(null=True)  # noqa: DJ001  (NULL = not cancelled, a CHECK)
+    qr_invalidated_at = models.DateTimeField(null=True)  # FR-REG-23: the token is kept, the scan refuses it
     event_config_version = models.IntegerField()
     created_at = models.DateTimeField(db_default=Now())
     updated_at = models.DateTimeField(db_default=Now())
@@ -142,6 +149,11 @@ class Registration(models.Model):
             models.Index(fields=["participant", "created_at", "id"], name="registrations_reg_partic_idx"),
             models.Index(fields=["order"], name="registrations_reg_order_idx"),
             models.Index(fields=["event", "state"], name="registrations_reg_event_idx"),
+            models.Index(  # 4.6d1: counts and verify of cancellations
+                fields=["event", "cancelled_at"],
+                condition=Q(state="CANCELLED"),
+                name="registrations_reg_cancel_idx",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -166,6 +178,7 @@ class OrderLineItem(models.Model):  # noqa: DJ008
             models.UniqueConstraint(fields=["registration"], name="registrations_lineitem_registration_key"),
             models.UniqueConstraint(fields=["order", "position"], name="registrations_lineitem_position_key"),
         ]
+        indexes = [models.Index(fields=["event", "order"], name="registrations_lineitem_ev_idx")]  # 4.6d1
 
 
 class OrderStateChange(models.Model):  # noqa: DJ008

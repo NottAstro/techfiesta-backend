@@ -86,6 +86,10 @@ class AuditAction(StrEnum):
     REGISTRATION_CREATED = "registration.created"
     REGISTRATION_ORDER_EXPIRED = "registration.order_expired"
     REGISTRATION_VOIDED = "registration.voided"
+    # 4.6d1 (RL-17; FR-AUD-1 "Registration ... cancellation"): an Admin's cancellation of one registration, by
+    # a direct cancel or by the event-cancellation cascade; and the cascade's end.
+    REGISTRATION_CANCELLED = "registration.cancelled"
+    EVENT_CANCELLATION_COMPLETED = "config.event_cancellation_completed"
     # 4.6b1 CF-19: payment confirmation. Never a name, e-mail, SAP ID, QR token or payload.
     REGISTRATION_ORDER_PAID = "registration.order_paid"
     REGISTRATION_CONFIRMED = "registration.confirmed"
@@ -198,6 +202,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.CORRECTION,
         AuditAction.REGISTRATION_ORDER_EXPIRED,  # 4.6a1 CK-21: "The unpaid registration hold lapsed."
         AuditAction.REGISTRATION_VOIDED,
+        AuditAction.REGISTRATION_CANCELLED,  # 4.6d1 FR-REG-35: the Admin's reason
         AuditAction.REGISTRATION_ORDER_FAILED,  # 4.6b1 CF-19
         # 4.13a: a settings change, a rejection and an Admin's gender correction each state a reason.
         AuditAction.ACCOMMODATION_SETTINGS_CHANGED,

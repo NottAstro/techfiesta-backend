@@ -1,7 +1,8 @@
 """The registration email templates (slice 4.6b, plan section 21; 4.7a ET-1, ET-17; FR-CNT-13 rows
 "Registration confirmed" and "Payment confirmed" for the registration flow; FR-REG-20 email half).
 
-Two templates, both NOTICE. The text is read from the registration or the order at SEND time (the
+Two templates, both NOTICE (4.6d1 adds a third, `registration_cancelled`, below). The text is read from the
+registration or the order at SEND time (the
 email row carries only the `RG-` or `OR-` ref as its purpose), so no body is stored. Each provider
 checks the row is still what the email announces (the `not-current` pattern of 4.7a): an email about
 a registration that is no longer CONFIRMED, or an order no longer PAID, is marked not-current and
@@ -56,6 +57,20 @@ def _registration(ctx: RenderContext) -> Registration:
     return registration  # type: ignore[return-value]
 
 
+def _cancelled(ctx: RenderContext) -> Registration:
+    registration = ctx.once(
+        "cancelled",
+        lambda: (
+            Registration.objects.select_related("event")
+            .filter(ref=ctx.row.purpose, participant_id=ctx.row.account_id, state="CANCELLED")
+            .first()
+        ),
+    )
+    if registration is None:
+        raise CredentialNotCurrent  # no longer a cancelled registration of this account: not sent
+    return registration  # type: ignore[return-value]
+
+
 def _order(ctx: RenderContext) -> RegistrationOrder:
     order = ctx.once(
         "order",
@@ -102,6 +117,38 @@ PAYMENT_PROVIDERS: dict[str, Provider] = {
     "events": lambda ctx: _titles(_order(ctx)),
 }
 
+REASON = Placeholder(
+    "reason",
+    "The reason the Admin gave for the cancellation.",
+    "The venue is unavailable.",
+    required=True,
+    numeric=True,  # a reason may show a date or a count
+)
+
+
+def _reason(registration: Registration) -> str:
+    """The Admin's one-line reason, cleaned; a reason with a link in it is not forwarded (a staff typo
+    must not put a link in a genuine email)."""
+    cleaned = rendering.clean_value(registration.cancellation_reason or "")
+    if not cleaned.strip() or rendering.link_finding(cleaned):
+        return "Please contact the organisers for details."
+    return cleaned
+
+
+CANCELLED_BODY = (
+    "{{ greeting }}\n\n"
+    "Your registration {{ registration_ref }} for {{ event_title }} has been cancelled by the organisers.\n\n"
+    "Reason: {{ reason }}\n\n"
+    "Your entry QR code no longer works. If you were given Base Coins for this registration, they have been "
+    "taken back.\n"
+)
+CANCELLED_PROVIDERS: dict[str, Provider] = {
+    **COMMON,
+    "registration_ref": lambda ctx: _cancelled(ctx).ref,
+    "event_title": lambda ctx: rendering.safe_name(_cancelled(ctx).event.title) or "your event",
+    "reason": lambda ctx: _reason(_cancelled(ctx)),
+}
+
 CONFIRMED = register(
     TemplateSpec(
         key=str(Template.REGISTRATION_CONFIRMED),
@@ -124,5 +171,19 @@ PAYMENT = register(
         subject="Techfiesta: payment received",
         body=PAYMENT_BODY,
         providers=PAYMENT_PROVIDERS,
+    )
+)
+
+
+CANCELLED = register(
+    TemplateSpec(
+        key=str(Template.REGISTRATION_CANCELLED),
+        label="Registration cancelled by Admin",
+        trigger="Registration cancelled by an Admin or by the cancellation of its event (FR-REG-35, B-5)",
+        kind=Kind.NOTICE,
+        placeholders=(GREETING, NAME, REGISTRATION_REF, EVENT_TITLE, REASON),
+        subject="Techfiesta: your registration was cancelled",
+        body=CANCELLED_BODY,
+        providers=CANCELLED_PROVIDERS,
     )
 )

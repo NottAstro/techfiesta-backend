@@ -57,7 +57,13 @@ def _cancel_registration(target):
     from tests.registrations.helpers import planted
 
     planted(
-        [("UPDATE registrations_registration SET state = 'CANCELLED' WHERE participant_id = %s", [target.pk])]
+        [
+            (
+                "UPDATE registrations_registration SET state = 'CANCELLED', cancelled_at = now(), "
+                "cancelled_by_id = participant_id, cancellation_reason = 'Test' WHERE participant_id = %s",
+                [target.pk],
+            )
+        ]
     )
 
 
@@ -84,6 +90,7 @@ STALE = {
     # notice stays true for a PAID order in every later state.
     "registration_confirmed": lambda target: _cancel_registration(target),
     "registration_payment_confirmed": None,
+    "registration_cancelled": None,  # 4.6d1: CANCELLED is terminal, so the notice can never go stale
     "email_changed": None,  # OD-42: never stale (not a credential or decision template)
     "topup_confirmed": None,  # 4.11a: a notice about a credited top-up; it never goes stale
     # 4.7b1 AN-14: stale once the recipient is no longer ACTIVE (also: unpublished, expired, opted out).

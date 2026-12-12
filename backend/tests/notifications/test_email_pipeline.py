@@ -310,6 +310,9 @@ def test_the_retry_sweep_and_session_purge_are_scheduled():
         "ledger.release_expired_holds",
         # Deliberate change (4.6a1 plan §14.3, CK-14): the unpaid-order expiry job (FR-REG-5c, 13), 6 -> 7.
         "registrations.expire_orders",
+        # Deliberate change (4.6d1 RL-4): the event-cancellation cascade, ending an Admin-cancelled event's
+        # registrations and unpaid orders; never waits (SKIP LOCKED).
+        "registrations.cancel_event_registrations",
         # Deliberate change (4.5 plan section 12.2, PY-11, review M-4): the payment expiry job (FR-PAY-11) and
         # the reprocessing job for receipts left RECEIVED, 6 -> 8 tasks.
         "payments.expire_due",

@@ -235,7 +235,13 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     "registrations.CapacityReservation": {"state": FIXED, "release_reason": FIXED},
     # Deliberate change (4.6b1a, plan 13.4): + qr_token (a 26-character Crockford token a CHECK fixes; the
     # payload is signed and never stored).
-    "registrations.Registration": {"ref": FIXED, "state": FIXED, "void_reason": FIXED, "qr_token": FIXED},
+    "registrations.Registration": {
+        "ref": FIXED,
+        "state": FIXED,
+        "void_reason": FIXED,
+        "qr_token": FIXED,
+        "cancellation_reason": FREE,  # 4.6d1: the Admin's reason (staff text, 500 characters)
+    },
     "registrations.OrderLineItem": {"participation_mode": FIXED},
     "registrations.OrderPayment": {"target_type": FIXED},  # the order-payment link (a CHECK fixes it)
     "registrations.OrderStateChange": {

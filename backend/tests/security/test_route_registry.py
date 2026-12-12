@@ -62,6 +62,8 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     # run) and its progress read; Admin only, non-public.
     "admin-event-cancel": frozenset({"POST"}),
     "admin-event-cancellation": frozenset({"GET"}),
+    # 4.6d1 (RL-9): +1 admin route, one registration's cancellation; Admin only, non-public.
+    "admin-registration-cancel": frozenset({"POST"}),
     # Deliberate change (4.7a plan §12.1, §6): +6 admin routes (5 template, 1 email log), all non-public.
     "admin-email-templates": frozenset({"GET"}),
     "admin-email-template": frozenset({"GET", "PUT"}),

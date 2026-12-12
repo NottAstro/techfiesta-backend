@@ -560,20 +560,25 @@ def test_ed_04_a_concurrent_cancellation_waits_for_the_checkout_that_relies_on_t
             dependent = make_event(prerequisites=(prior,))
             who = make_participant()
             row = set_confirmed(who, prior)
-        return who.pk, dependent.slug, row.pk
+            # the seeded row stands for a paid one: its place is counted, so the Admin's cancellation returns it
+            RegisterableEvent.objects.filter(pk=prior.pk).update(places_taken=1)
+        return who.pk, dependent.slug, row.pk, row.ref
 
-    who, dependent_slug, registration_pk = committed(build)
+    who, dependent_slug, registration_pk, registration_ref = committed(build)
+    admin_pk = active_admin()
 
     def cancel():
-        # An Admin cancellation updates the registration row; it must wait for the SHARE lock. Deliberate change
-        # (4.6b1a, CF-16): the edge trigger does not yet allow CONFIRMED -> CANCELLED (4.6d adds it), so the
-        # update is the row-lock-equivalent touch of `updated_at`; any UPDATE conflicts with FOR SHARE.
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "UPDATE registrations_registration SET updated_at = statement_timestamp() WHERE id = %s",
-                [registration_pk],
-            )
-        return "CANCELLED"
+        # 4.6d1: the REAL Admin cancellation (`cancel_registration`; it replaces 4.6b1a's row-lock "touch").
+        # It updates the registration row, so it must wait for the checkout's SHARE lock on it (ED-04).
+        from apps.registrations import cancellation
+
+        outcome = cancellation.cancel_registration(
+            registration_ref,
+            {"reason": "Disqualified."},
+            actor=Account.objects.get(pk=admin_pk),
+            correlation_id=uuid.uuid4(),
+        )
+        return outcome.registration.state
 
     results = pause_race(
         monkeypatch,
@@ -595,7 +600,17 @@ def test_ed_04_a_concurrent_cancellation_waits_for_the_checkout_that_relies_on_t
     )
     assert (
         scalar(observer, "SELECT state FROM registrations_registration WHERE id = %s", [registration_pk])
-        == "CONFIRMED"  # unchanged by the touch; the cancellation edge arrives with 4.6d
+        == "CANCELLED"  # the real cancellation (4.6d1): it waited for the checkout, then committed
+    )
+    # the place came back once, and no automatic cascade touched the order made while the prerequisite stood
+    assert (
+        scalar(
+            observer,
+            "SELECT e.places_taken FROM events_registerableevent e "
+            "JOIN registrations_registration g ON g.event_id = e.id WHERE g.id = %s",
+            [registration_pk],
+        )
+        == 0
     )
 
 

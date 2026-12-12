@@ -39,7 +39,8 @@ describe('capabilities mirror', () => {
     // Slice 4.6a1 (plan section 10): + REGISTER_FOR_EVENTS, VIEW_OWN_REGISTRATIONS (27 -> 29).
     // Slice 4.13a (plan section 9): + APPLY_ACCOMMODATION (the participant booking), 29 -> 30.
     // Slice 4.7b1 (deliberate change, plan AN-17): + MANAGE_ANNOUNCEMENTS, MANAGE_OWN_NOTIFICATIONS, 30 -> 32.
-    expect(Object.keys(backend).length).toBe(32)
+    // Slice 4.6d1 (plan RL-16): + CANCEL_REGISTRATIONS (Admin only), 32 -> 33.
+    expect(Object.keys(backend).length).toBe(33)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )

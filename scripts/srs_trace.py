@@ -621,8 +621,9 @@ HELD_PARTIAL: dict[str, str] = {
     "FR-CNT-13": (
         "4.7a ET-19, 4.11a TU-17: the templates and registry for six of the 18 trigger rows exist (OTP for "
         "signup, OTP for password reset, password changed, staff initial credentials, external approval or "
-        "rejection, top-up confirmed with terms); the other 12 triggers arrive with their slices (AT-CNT-05 is "
-        "4.6b's). Released when every row of FR_CNT_13_TRIGGERS names a registered template."
+        "rejection, top-up confirmed with terms), and 4.6d1 adds 'Registration cancelled by Admin'; the other "
+        "triggers arrive with their slices (AT-CNT-05 is 4.6b's). Released when every row of "
+        "FR_CNT_13_TRIGGERS names a registered template."
     ),
     "FR-CNT-8": (
         "4.7b1 (plan section 1): the public list, the dashboard feed and the platform-wide email to every "

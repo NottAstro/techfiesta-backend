@@ -257,8 +257,10 @@ def test_an_option_must_belong_to_the_registrations_event(world):
     assert (
         state_of(
             "INSERT INTO registrations_registration (ref, event_id, participant_id, order_id, option_id, state, "
-            "is_paid, event_config_version, updated_at) SELECT 'RG-AAAAAAAA', event_id, participant_id, order_id, %s, "
-            "'CANCELLED', false, event_config_version, statement_timestamp() FROM registrations_registration WHERE id = %s",
+            "is_paid, event_config_version, updated_at, cancelled_at, cancelled_by_id, cancellation_reason) "
+            "SELECT 'RG-AAAAAAAA', event_id, participant_id, order_id, %s, 'CANCELLED', false, "
+            "event_config_version, statement_timestamp(), statement_timestamp(), participant_id, 'Test' "  # 4.6d1
+            "FROM registrations_registration WHERE id = %s",
             [option.pk, registration.pk],
         )
         == FK

@@ -29,6 +29,17 @@ class RegistrationsConfig(AppConfig):
         payable.register()
         # 4.6d1 (ED-10, RL-3): the event-cancellation dry run and progress read count the registrations.
         cancellation.register_counter(hooks.cancellation_counts)
+        from apps.events import blockers, transition_hooks
+
+        from . import event_cancellation
+
+        # 4.6d1 RL-23 (B-3; FR-CFG-17): the held rows at the end of an event. 4.6f's edges call these.
+        transition_hooks.register("RESULTS_PENDING", hooks.void_held_at_end)
+        blockers.register("RESULTS_PENDING", hooks.held_rows_with_rewards)
+        blockers.register("ADMIN_FINALIZED", hooks.pending_team_confirmations)
+
+        cancellation.register_blocked(event_cancellation.blocked_provider)
+        cancellation.register_after_commit(event_cancellation.kick)
         # 4.6b1: the confirmation callbacks (S-6, S-7, S-8 SETTING) and the ledger source of the reward.
         from apps.ledger import sources
 

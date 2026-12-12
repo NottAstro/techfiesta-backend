@@ -69,7 +69,12 @@ def order_json(
 
 def qr_json(registration: Registration) -> dict[str, Any] | None:
     """The check-in payload, only while CONFIRMED or CHECKED_IN (FR-REG-19, 20); computed, never stored."""
-    if registration.state not in ("CONFIRMED", "CHECKED_IN") or not registration.qr_token:
+    if (
+        registration.state not in ("CONFIRMED", "CHECKED_IN")
+        or not registration.qr_token
+        or registration.qr_invalidated_at
+        is not None  # 4.6d1 RL-8: the token is kept, the payload is not shown
+    ):
         return None
     return {"payload": qr.payload(event_ref=registration.event.ref, token=registration.qr_token)}
 
@@ -84,6 +89,8 @@ def registration_json(registration: Registration) -> dict[str, Any]:
         "option": registration.option.title if registration.option_id is not None else None,
         "is_paid": registration.is_paid,
         "void_reason": registration.void_reason,
+        "cancelled_at": local_iso(registration.cancelled_at),  # 4.6d1 (B-5: the reason is shown to its owner)
+        "cancellation_reason": registration.cancellation_reason,
         "paid_at": local_iso(registration.paid_at),  # 4.6b CF-17
         "confirmed_at": local_iso(registration.confirmed_at),
         "base_coins_awarded": registration.base_coins_awarded,
@@ -166,6 +173,9 @@ def staff_detail_json(registration: Registration, item, history: list[OrderState
         "created_at": local_iso(registration.created_at),
         "paid_at": local_iso(registration.paid_at),
         "voided_at": local_iso(registration.voided_at),
+        "cancelled_at": local_iso(registration.cancelled_at),  # 4.6d1
+        "cancellation_reason": registration.cancellation_reason,
+        "qr_invalidated_at": local_iso(registration.qr_invalidated_at),
         "order": {
             "order_id": order.ref,
             "state": order.state,

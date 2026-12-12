@@ -74,6 +74,37 @@ def _event_problems(cursor) -> list[str]:
     return found
 
 
+def _cancellation_problems(cursor, found: list[str]) -> None:
+    """4.6d1 (plan 5.9): what the database cannot join. Refs and counts only."""
+    cursor.execute(
+        "SELECT e.ref FROM events_registerableevent e WHERE e.cancellation_completed_at IS NOT NULL AND ("
+        "EXISTS (SELECT 1 FROM registrations_registration g WHERE g.event_id = e.id AND g.state IN "
+        "('PENDING_TEAM_CONFIRMATION', 'CONFIRMED', 'CHECKED_IN')) OR EXISTS (SELECT 1 FROM "
+        "registrations_orderlineitem li JOIN registrations_registrationorder o ON o.id = li.order_id "
+        "WHERE li.event_id = e.id AND o.state = 'AWAITING_PAYMENT')) ORDER BY e.id"
+    )
+    found.extend(
+        f"event {ref}: its cancellation is complete but a live registration or an unpaid order remains"
+        for (ref,) in cursor.fetchall()
+    )
+    cursor.execute(
+        "SELECT e.ref, count(*) FROM events_registerableevent e "
+        "JOIN predictions_market m ON m.event_id = e.id "
+        "WHERE e.cancelled_at IS NOT NULL AND m.state = 'OPEN' GROUP BY e.ref ORDER BY e.ref"
+    )
+    found.extend(
+        f"event {ref}: cancelled but {n} prediction market(s) are OPEN" for ref, n in cursor.fetchall()
+    )
+    cursor.execute(
+        "SELECT a.target_id FROM audit_auditlog a WHERE a.action = 'registration.cancelled' AND NOT EXISTS ("
+        "SELECT 1 FROM registrations_registration g WHERE g.ref = a.target_id AND g.state = 'CANCELLED') "
+        "ORDER BY a.target_id LIMIT 50"
+    )
+    found.extend(
+        f"registration {ref}: audited as cancelled but not CANCELLED" for (ref,) in cursor.fetchall()
+    )
+
+
 # Each query returns (order ref, detail) rows for a batch of order ids.
 _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
     (
@@ -143,7 +174,8 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "PAID but a reservation is not CONVERTED at paid_at, or a child is not paid at paid_at",
         "SELECT DISTINCT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) "
         "AND o.state IN ('PAID', 'COMPLETED') AND (EXISTS (SELECT 1 FROM registrations_capacityreservation r "
-        "WHERE r.order_id = o.id AND (r.state <> 'CONVERTED' OR r.resolved_at IS DISTINCT FROM o.paid_at)) "
+        "WHERE r.order_id = o.id AND ((r.state <> 'CONVERTED' AND NOT (r.state = 'RELEASED' "  # 4.6d1 H-h: a
+        "AND r.release_reason = 'EVENT_CANCELLED')) OR r.resolved_at IS DISTINCT FROM o.paid_at)) "
         "OR EXISTS (SELECT 1 FROM registrations_registration g WHERE g.order_id = o.id AND ("
         "NOT g.is_paid OR g.paid_at IS DISTINCT FROM o.paid_at OR g.state NOT IN "
         "('CONFIRMED', 'PENDING_TEAM_CONFIRMATION', 'CHECKED_IN', 'CANCELLED'))))",
@@ -194,6 +226,22 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "WHERE e.type = 'REGISTRATION_REWARD' AND e.source_type = 'registration' AND e.source_id = g.ref)",
     ),
     (
+        "a CANCELLED registration's reward was not reversed exactly once (FR-REG-36, H-a)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_registration g ON g.order_id = o.id "
+        "WHERE o.id = ANY(%s) AND g.state = 'CANCELLED' AND g.base_coins_awarded > 0 AND ("
+        "SELECT count(*) FROM ledger_reversalrequest q JOIN ledger_ledgerentry e ON e.id = q.target_entry_id "
+        "WHERE e.type = 'REGISTRATION_REWARD' AND e.source_type = 'registration' AND e.source_id = g.ref "
+        "AND q.state = 'APPLIED') <> 1",
+    ),
+    (
+        "a CANCELLED or VOID registration with a QR token has no qr_invalidated_at (RL-8)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_registration g ON g.order_id = o.id "
+        "WHERE o.id = ANY(%s) AND g.state IN ('CANCELLED', 'VOID') AND g.qr_token IS NOT NULL "
+        "AND g.qr_invalidated_at IS NULL",
+    ),
+    (
         "no history row for the current state",
         "SELECT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) AND NOT EXISTS ("
         "SELECT 1 FROM registrations_orderstatechange h WHERE h.order_id = o.id AND h.to_state = o.state)",
@@ -206,6 +254,7 @@ def problems() -> list[str]:
     found: list[str] = []
     with read_snapshot(), connection.cursor() as cursor:
         found.extend(_event_problems(cursor))
+        _cancellation_problems(cursor, found)
         cursor.execute("SELECT id FROM registrations_registrationorder ORDER BY id")
         ids = [row[0] for row in cursor.fetchall()]
         for batch in _batches(ids):

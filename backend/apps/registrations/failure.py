@@ -5,6 +5,12 @@
 `resolved_at`), every PENDING_PAYMENT child VOID `ORDER_FAILED`, audit. No retry: the order cannot be paid
 again, the participant submits a new registration (capacity is checked again).
 
+4.6d1 RL-5: the same function closes the unpaid order of a cancelled event (`cause = EVENT_CANCELLED`, the
+cancelling Admin as `actor`, history actor STAFF, `failed` audit actor the Admin). The caller has already
+cancelled the cancelled event's own child (CANCELLED, so it is no longer PENDING_PAYMENT here); the SIBLING
+children are voided `ORDER_FAILED` (B-8: an order's total and line items are immutable, so it cannot shed a
+line).
+
 No `close_open`: the failing payment is already terminal when the callback runs, and no other payment of the
 order can be open (one open payment per target, by 4.5). No event lock: like expiry (CK-7 (a), CK-14),
 `places_reserved` lags until a recount, safe because a lapsed or released reservation is live nowhere.
@@ -33,6 +39,7 @@ from .types import (
 
 FAIL_REASON = "The payment failed."
 EXPIRE_REASON = "The payment expired before it was confirmed."
+EVENT_CANCELLED_REASON = "An event in the order was cancelled."
 
 
 def fail_locked(
@@ -43,10 +50,18 @@ def fail_locked(
     correlation_id: uuid.UUID,
     payment_ref: str,
     payment_reason: str,
+    actor: Account | None = None,
 ) -> None:
-    if cause not in (HistoryCause.PAYMENT_FAILED, HistoryCause.PAYMENT_EXPIRED):
-        raise ValueError("fail_locked takes PAYMENT_FAILED or PAYMENT_EXPIRED.")
-    reason = FAIL_REASON if cause is HistoryCause.PAYMENT_FAILED else EXPIRE_REASON
+    if cause not in (HistoryCause.PAYMENT_FAILED, HistoryCause.PAYMENT_EXPIRED, HistoryCause.EVENT_CANCELLED):
+        raise ValueError("fail_locked takes PAYMENT_FAILED, PAYMENT_EXPIRED or EVENT_CANCELLED.")
+    if (cause is HistoryCause.EVENT_CANCELLED) != (actor is not None):
+        raise ValueError("fail_locked takes an actor exactly for EVENT_CANCELLED.")
+    reason = {
+        HistoryCause.PAYMENT_FAILED: FAIL_REASON,
+        HistoryCause.PAYMENT_EXPIRED: EXPIRE_REASON,
+        HistoryCause.EVENT_CANCELLED: EVENT_CANCELLED_REASON,
+    }[cause]
+    audit_actor = SYSTEM if actor is None else actor
     registrations = list(
         Registration.objects.filter(order_id=order.pk, state=RegistrationState.PENDING_PAYMENT.value)
         .select_related("event")
@@ -76,14 +91,14 @@ def fail_locked(
         from_state=OrderState.AWAITING_PAYMENT.value,
         to_state=OrderState.FAILED.value,
         cause=cause.value,
-        actor_type=ActorType.SYSTEM.value,
+        actor_type=(ActorType.SYSTEM if actor is None else ActorType.STAFF).value,
         correlation_id=correlation_id,
         created_at=instant,
     )
     payer = Account.objects.get(pk=order.payer_id)
     audit.record(
         AuditAction.REGISTRATION_ORDER_FAILED,
-        actor=SYSTEM,
+        actor=audit_actor,
         correlation_id=correlation_id,
         participant=payer,
         target=("registration_order", order.ref),
@@ -101,7 +116,7 @@ def fail_locked(
     for registration in registrations:
         audit.record(
             AuditAction.REGISTRATION_VOIDED,
-            actor=SYSTEM,
+            actor=audit_actor,
             correlation_id=correlation_id,
             participant=payer,
             target=("registration", registration.ref),

@@ -13,6 +13,12 @@ one) and by the zero-total checkout (CF-13). The caller holds, in order: G1 and 
      PENDING_TEAM_CONFIRMATION, paid, no reward and no token (B-1, SD-115);
   6. audit.
 
+4.6d1 (handover H-h, FR-REG-34): an event cancelled before the capture landed is read under G8. For its
+line the
+reservation is RELEASED `EVENT_CANCELLED` (not converted, no place), the child is CANCELLED with the marker's
+Admin and reason (`cancellation.cancel_paid_after_marker`), no reward, no QR; the payment stays SUCCESS and
+nothing is refunded. The order is still PAID and its other lines confirm as usual.
+
 Eligibility, fee, window, capacity are NOT re-judged (FR-REG-7 (6); CK-17). A business condition is never an
 exception here: the callers decide `NotApplied` first, so no gateway retry can repeat a failure.
 """
@@ -36,9 +42,9 @@ from apps.ledger.types import EntryType
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 
-from . import capacity, qr
+from . import cancellation, capacity, qr
 from .models import CapacityReservation, OrderLineItem, OrderStateChange, Registration, RegistrationOrder
-from .types import ActorType, HistoryCause, OrderState, RegistrationState, ReservationState
+from .types import ActorType, HistoryCause, OrderState, RegistrationState, ReleaseReason, ReservationState
 
 PURPOSE_NOTE = "registration"
 TOKEN_ATTEMPTS = 3
@@ -89,7 +95,7 @@ def confirm_locked(
     correlation_id: uuid.UUID,
     payment_ref: str | None,
 ) -> dict[str, int]:
-    """Advance a locked AWAITING_PAYMENT order. Returns `{"confirmed": n, "held": m}`."""
+    """Advance a locked AWAITING_PAYMENT order. Returns `{"confirmed": n, "held": m, "cancelled": c}`."""
     items = list(OrderLineItem.objects.filter(order_id=order.pk).order_by("position"))
     event_ids = sorted(item.event_id for item in items)
     paid = RegistrationOrder.objects.filter(pk=order.pk, state=OrderState.AWAITING_PAYMENT.value).update(
@@ -106,13 +112,25 @@ def confirm_locked(
         correlation_id=correlation_id,
         created_at=instant,
     )
-    converted = CapacityReservation.objects.filter(
-        order_id=order.pk, state=ReservationState.ACTIVE.value
-    ).update(state=ReservationState.CONVERTED.value, resolved_at=instant)
-    if converted != len(items):
+    cancelled_events = set(  # H-h: read under G8, which every caller holds on all of the order's events
+        RegisterableEvent.objects.filter(pk__in=event_ids, cancelled_at__isnull=False).values_list(
+            "pk", flat=True
+        )
+    )
+    active = CapacityReservation.objects.filter(order_id=order.pk, state=ReservationState.ACTIVE.value)
+    released = active.filter(event_id__in=cancelled_events).update(
+        state=ReservationState.RELEASED.value,
+        resolved_at=instant,
+        release_reason=ReleaseReason.EVENT_CANCELLED.value,
+    )
+    converted = active.exclude(event_id__in=cancelled_events).update(
+        state=ReservationState.CONVERTED.value, resolved_at=instant
+    )
+    if converted + released != len(items):
         raise ConfirmationMisuse("Every line item needs its live reservation.")
     for event_id in event_ids:
-        capacity.convert(event_id=event_id, instant=instant)
+        if event_id not in cancelled_events:
+            capacity.convert(event_id=event_id, instant=instant)
     advanced = Registration.objects.filter(
         order_id=order.pk, state=RegistrationState.PENDING_PAYMENT.value
     ).update(is_paid=True, paid_at=instant, updated_at=instant)
@@ -121,12 +139,23 @@ def confirm_locked(
     before_postings()
 
     payer = Account.objects.get(pk=order.payer_id)
-    confirmed = held = 0
+    confirmed = held = cancelled = 0
     events = {event.pk: event for event in RegisterableEvent.objects.filter(pk__in=event_ids)}
     base = {"order": order.ref, "payment": payment_ref}
     for item in items:
         registration = Registration.objects.get(pk=item.registration_id)
         event = events[item.event_id]
+        if event.pk in cancelled_events:
+            cancellation.cancel_paid_after_marker(
+                registration=registration,
+                event=event,
+                payer=payer,
+                audit_actor=audit_actor,
+                instant=instant,
+                correlation_id=correlation_id,
+            )
+            cancelled += 1
+            continue
         stored = session.accounts.get(registration.participant_id)
         if stored is not None and stored.state == AccountState.ACTIVE:
             reward = int(event.base_coin_reward)
@@ -192,6 +221,7 @@ def confirm_locked(
             "events": [events[event_id].ref for event_id in event_ids],
             "confirmed": confirmed,
             "held": held,
+            "cancelled": cancelled,
         },
     )
     if order.total_amount > 0:  # a free order has no payment to confirm
@@ -202,4 +232,4 @@ def confirm_locked(
             correlation_id=correlation_id,
             purpose=order.ref,
         )
-    return {"confirmed": confirmed, "held": held}
+    return {"confirmed": confirmed, "held": held, "cancelled": cancelled}

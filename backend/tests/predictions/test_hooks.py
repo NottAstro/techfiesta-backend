@@ -32,10 +32,12 @@ pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls
 def test_the_provider_and_the_hook_are_registered_by_the_app():
     assert hooks.unresolved_markets_blocker in blockers._PROVIDERS["SETTLED"]
     assert hooks.close_open_markets in transition_hooks.registered("RESULTS_PENDING")
-    assert not blockers.has_providers(
-        "ADMIN_FINALIZED"
-    )  # 4.3's `predictions.active_holds` is withdrawn (F-2)
-    assert not blockers.has_providers("RESULTS_PENDING")
+    # 4.3's `predictions.active_holds` is withdrawn (F-2): no PREDICTIONS provider for these targets. Deliberate
+    # change (4.6d1 RL-23): the REGISTRATIONS app registers its two held-row providers there (FR-CFG-17).
+    for target in ("ADMIN_FINALIZED", "RESULTS_PENDING"):
+        assert not [
+            p for p in blockers._PROVIDERS.get(target, []) if p.__module__.startswith("apps.predictions")
+        ]
 
 
 @pytest.mark.srs("FR-CFG-17", "AT-PRD-17", scope="infrastructure")

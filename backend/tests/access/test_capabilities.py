@@ -78,6 +78,9 @@ SRS_2_4 = {
     # preference.
     Capability.MANAGE_ANNOUNCEMENTS: {ADMIN},
     Capability.MANAGE_OWN_NOTIFICATIONS: {PART},
+    # Deliberate change (4.6d1 plan RL-16; §2.4 "Cancel a registration: Admin Y, everyone else -"; ED-35,
+    # ED-C16): only an Admin cancels a registration. 32 -> 33.
+    Capability.CANCEL_REGISTRATIONS: {ADMIN},
 }
 
 
