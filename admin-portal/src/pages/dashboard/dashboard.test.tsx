@@ -1,4 +1,5 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Role } from '../../api/types'
 import { EVENT_STATES } from '../../api/events'
@@ -17,20 +18,31 @@ const EVENTS: Record<string, Handler> = {
   'GET /api/admin/events?page=1&page_size=1': page(7),
   ...Object.fromEntries(EVENT_STATES.map((s, i) => [`GET /api/admin/events?state=${s}&page=1&page_size=1`, page(i === 0 ? 3 : i === 1 ? 4 : 0)])),
 }
-const CONTENT: Record<string, Handler> = {
-  'GET /api/admin/sponsors?page=1&page_size=1': page(12),
-  'GET /api/admin/speakers?page=1&page_size=1': page(5),
-  'GET /api/admin/faq?page=1&page_size=1': page(9),
-}
-const PEOPLE: Record<string, Handler> = {
-  'GET /api/admin/accounts?page=1&page_size=1': page(6),
-  'GET /api/admin/accounts?role=PARTICIPANT&page=1&page_size=1': page(1),
-  'GET /api/admin/accounts/external?page=1&page_size=1': page(2),
-}
 const COINS: Record<string, Handler> = {
   'GET /api/admin/coins/adjustments?state=PENDING_APPROVAL&page=1&page_size=1': page(3),
   'GET /api/admin/coins/reversals?state=PENDING_APPROVAL&page=1&page_size=1': page(1),
 }
+// Slice 4.14a1 (plan A.8): the Admin's Home shows one card per analytics group, each loaded on its own.
+const figure = (key: string, label: string, value: number | string, extra: Record<string, unknown> = {}) => ({
+  key, label, value, unit: 'count', available: true, drill: null, ...extra,
+})
+const GROUP_FIGURES: Record<string, unknown[]> = {
+  registrations: [figure('registrations.total', 'Total registrations', 12)],
+  orders: [figure('orders.created', 'Orders created', 7, { drill: { route: '/audit', params: { action: 'registration.checkout_blocked' } } })],
+  revenue: [figure('revenue.total', 'Total collected', 250000, { unit: 'paise' })],
+  coins: [figure('coins.in_circulation', 'Total still in circulation', 1234567, { unit: 'coins' })],
+  predictions: [figure('predictions.open', 'Open markets', 2)],
+  vendors: [figure('vendors.redemptions', 'Total redemptions', 9)],
+  accommodation: [figure('accommodation.housed.gender.TEST_G1', 'Housed: Test group one', '<5'), figure('accommodation.revenue', 'Accommodation revenue', 0, { unit: 'paise' })],
+  accounts: [figure('accounts.participants', 'Total participants', 40)],
+  health: [figure('health.indicator.topup_velocity', 'Top-up velocity', 0, { available: false })],
+}
+const answer = (group: string, extra: Record<string, unknown> = {}) => ({
+  json: { ok: true, group, computed_at: '2027-02-18T10:00:00+05:30', figures: GROUP_FIGURES[group], available: true, ...extra },
+})
+const ANALYTICS: Record<string, Handler> = Object.fromEntries(
+  Object.keys(GROUP_FIGURES).map((g) => [`GET /api/admin/analytics/dashboard/${g}`, answer(g, g === 'coins' ? { balanced: true } : {})]),
+)
 const AUDIT: Record<string, Handler> = { 'GET /api/admin/audit?page=1&page_size=5': page(2, [ROW(1), ROW(2)]) }
 const MINE: Record<string, Handler> = { 'GET /api/audit/mine?page=1&page_size=5': page(1, [ROW(3)]) }
 const FEST: Record<string, Handler> = {
@@ -38,7 +50,7 @@ const FEST: Record<string, Handler> = {
 }
 
 const ROUTES: Record<Role, Record<string, Handler>> = {
-  ADMIN: { ...FESTIVAL, ...EVENTS, ...CONTENT, ...PEOPLE, ...COINS, ...AUDIT },
+  ADMIN: { ...FESTIVAL, ...ANALYTICS, ...AUDIT },
   COIN_MANAGER: { ...FEST, ...COINS, ...MINE },
   SIDEQUEST_MANAGER: { ...FEST, ...MINE },
   // Deliberate change, ED-C16 (SD-122): a Coordinator no longer reads accounts, so no People card or request.
@@ -48,7 +60,8 @@ const ROUTES: Record<Role, Record<string, Handler>> = {
   PARTICIPANT: {},
 }
 
-const CARDS = ['Festival', 'Events', 'Public content', 'People', 'Coins', 'Recent activity', 'Modules under development']
+const GROUP_TITLES = ['Registrations', 'Orders', 'Revenue', 'Coin economy', 'Predictions', 'Vendors', 'Accommodation', 'Accounts', 'Operational health']
+const CARDS = ['Festival', ...GROUP_TITLES, 'Recent activity', 'Modules under development']
 const EXPECTED: Record<string, string[]> = {
   ADMIN: CARDS,
   COIN_MANAGER: ['Festival', 'Coins', 'Recent activity', 'Modules under development'],
@@ -76,31 +89,46 @@ describe('dashboard cards per role', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     const expectedPaths = Object.keys(ROUTES[role as Role]).map((k) => k.replace('GET ', ''))
     await screen.findAllByRole('link')
+    await waitFor(() => expect(new Set(requests(calls)).size).toBe(expectedPaths.length))
     expect(requests(calls).sort()).toEqual(expectedPaths.sort())
   })
 
-  it('shows the Admin the real numbers', async () => {
+  it('shows the Admin the analytics groups with their figures, drill links and computed-at times', async () => {
     await open('ADMIN')
     expect(await within(card('Festival')).findByText('Techfiesta')).toBeInTheDocument()
-    expect(within(card('Festival')).getByText(/18 February 2027 to 20 February 2027/)).toBeInTheDocument()
-    const events = card('Events')
-    expect(await within(events).findByText('7')).toBeInTheDocument()
-    expect(within(events).getByText('Draft').nextSibling).toHaveTextContent('3')
-    expect(within(events).getByText('Published').nextSibling).toHaveTextContent('4')
-    const content = card('Public content')
-    expect(await within(content).findByText('12')).toBeInTheDocument()
-    expect(within(content).getByText('Speakers and judges').nextSibling).toHaveTextContent('5')
-    expect(within(content).getByText('FAQ entries').nextSibling).toHaveTextContent('9')
-    const people = card('People')
-    expect(await within(people).findByText('Staff accounts')).toBeInTheDocument()
-    // 6 accounts of every role, 1 of them a participant: 5 staff.
-    expect(within(people).getByText('Staff accounts').nextSibling).toHaveTextContent('5')
-    expect(within(people).getByText('Participants').nextSibling).toHaveTextContent('1')
-    expect(within(people).getByText('External participants waiting for approval').nextSibling).toHaveTextContent('2')
-    expect(await within(card('Coins')).findByText('4')).toBeInTheDocument()
-    const activity = card('Recent activity')
-    expect(await within(activity).findAllByText('Account suspended')).toHaveLength(2)
-    expect(within(activity).getByRole('link', { name: 'Open audit log' })).toHaveAttribute('href', '/audit')
+    const regs = card('Registrations')
+    expect(await within(regs).findByText('Total registrations')).toBeInTheDocument()
+    expect(within(regs).getByText('12')).toBeInTheDocument()
+    expect(within(regs).getByText(/Computed at 10:00:00/)).toBeInTheDocument()
+    expect(within(regs).getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
+    const orders = card('Orders')
+    expect(await within(orders).findByRole('link', { name: 'Orders created' })).toHaveAttribute('href', '/audit?action=registration.checkout_blocked')
+    expect(await within(card('Revenue')).findByText('\u20B92,500')).toBeInTheDocument()
+    expect(await within(card('Coin economy')).findByText('12,34,567 coins')).toBeInTheDocument()
+    const stay = card('Accommodation')
+    expect(await within(stay).findByText('<5')).toBeInTheDocument()
+    expect(within(stay).getByText('Housed: Test group one').closest('a')).toBeNull()
+    expect(await within(card('Operational health')).findByText('No data yet')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(await within(card('Recent activity')).findAllByText('Account suspended')).toHaveLength(2)
+    expect(within(card('Recent activity')).getByRole('link', { name: 'Open audit log' })).toHaveAttribute('href', '/audit')
+  })
+
+  it('shows a red banner at the top when the circulation does not balance', async () => {
+    await open('ADMIN', { 'GET /api/admin/analytics/dashboard/coins': answer('coins', { balanced: false }) })
+    const banner = await screen.findByRole('alert')
+    expect(banner).toHaveTextContent('The coin circulation does not balance.')
+    expect(within(banner).getByRole('link', { name: 'Open the circulation report' })).toHaveAttribute('href', '/reports/circulation')
+  })
+
+  it('refreshes one group on its own button', async () => {
+    const { calls } = await open('ADMIN')
+    const orders = card('Orders')
+    await within(orders).findByText('Orders created')
+    const before = calls.filter((c) => c.path === '/api/admin/analytics/dashboard/orders').length
+    await userEvent.click(within(orders).getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => expect(calls.filter((c) => c.path === '/api/admin/analytics/dashboard/orders').length).toBe(before + 1))
+    expect(calls.filter((c) => c.path === '/api/admin/analytics/dashboard/registrations')).toHaveLength(1)
   })
 
   it('shows a non-Admin their own history and the public dates, with no Admin requests', async () => {
@@ -141,21 +169,21 @@ describe('dashboard cards per role', () => {
     expect(await within(card('Recent activity')).findByText('No recent activity.')).toBeInTheDocument()
   })
 
-  it('shows one failing card as an error while the others still render', async () => {
-    await open('ADMIN', { 'GET /api/admin/sponsors?page=1&page_size=1': { status: 500, json: { ok: false, code: 'SERVER_ERROR', message: 'Server broke.', errors: {} } } })
-    expect(await within(card('Public content')).findByRole('alert')).toBeInTheDocument()
-    expect(within(card('Public content')).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
-    expect(await within(card('Events')).findByText('7')).toBeInTheDocument()
-    expect(await within(card('Coins')).findByText('4')).toBeInTheDocument()
+  it('shows one failing group as an error with Retry while the others still render', async () => {
+    await open('ADMIN', { 'GET /api/admin/analytics/dashboard/vendors': { status: 500, json: { ok: false, code: 'SERVER_ERROR', message: 'Server broke.', errors: {} } } })
+    expect(await within(card('Vendors')).findByRole('alert')).toBeInTheDocument()
+    expect(within(card('Vendors')).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(await within(card('Registrations')).findByText('Total registrations')).toBeInTheDocument()
     expect(card('Modules under development')).toBeInTheDocument()
   })
 
   it('lists the modules under development as static text, with no request', async () => {
     await open('VENDOR')
     const list = within(card('Modules under development'))
-    for (const m of ['Registration and checkout', 'Payments', 'SideQuest', 'Predictions', 'Redemption and vendors', 'Announcements', 'Accommodation', 'Analytics and reports']) {
+    for (const m of ['Registration and checkout', 'Payments', 'SideQuest', 'Predictions', 'Redemption and vendors', 'Announcements', 'Accommodation']) {
       expect(list.getByText(m)).toBeInTheDocument()
     }
+    expect(list.queryByText('Analytics and reports')).toBeNull()
   })
 })
 

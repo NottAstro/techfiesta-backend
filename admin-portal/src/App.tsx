@@ -45,6 +45,12 @@ import { Settings } from './pages/settings/Settings'
 import { Campuses, EventCategories } from './pages/settings/Catalog'
 import { Festival } from './pages/settings/Festival'
 import { FestivalDays } from './pages/settings/FestivalDays'
+import { Circulation } from './pages/analytics/Circulation'
+import { Funnel } from './pages/analytics/Funnel'
+import { Holds } from './pages/analytics/Holds'
+import { Indicators } from './pages/analytics/Indicators'
+import { ReportsHome } from './pages/analytics/ReportsHome'
+import { CoinManagers, StaffActivity } from './pages/analytics/Staff'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
 import { MyActivity } from './pages/MyActivity'
@@ -145,6 +151,13 @@ export function App() {
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/vendors" element={<Vendors />} />
           <Route path="/permissions" element={<PermissionsPage />} />
+          <Route path="/reports" element={<ReportsHome />} />
+          <Route path="/reports/funnel" element={<Funnel />} />
+          <Route path="/reports/circulation" element={<Circulation />} />
+          <Route path="/reports/holds" element={<Holds />} />
+          <Route path="/reports/staff" element={<StaffActivity />} />
+          <Route path="/reports/coin-managers" element={<CoinManagers />} />
+          <Route path="/reports/indicators" element={<Indicators />} />
           <Route path="/audit" element={<AuditLog />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/settings/festival" element={<Festival />} />

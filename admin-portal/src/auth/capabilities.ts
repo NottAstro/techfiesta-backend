@@ -43,6 +43,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     to: '/permissions',
     capability: 'GRANT_PROCTOR',
   },
+  // Slice 4.14a1 (plan A.8): the Admin's Reports section (VIEW_ANALYTICS, Admin only).
+  { label: 'Reports', to: '/reports', capability: 'VIEW_ANALYTICS' },
   { label: 'Audit log', to: '/audit', capability: 'VIEW_FULL_AUDIT' },
   { label: 'Settings', to: '/settings', capability: 'CONFIGURE_PLATFORM' },
 ]

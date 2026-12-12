@@ -2,7 +2,7 @@ import { PageHeading } from '../components/PageHeading'
 import { ROLE_LABELS } from '../auth/roleLabels'
 import { useAuth } from '../auth/AuthProvider'
 import { can } from '../auth/capabilities'
-import { ActivityCard, CoinsCard, ContentCard, EventsCard, FestivalCard, ModulesCard, PeopleCard } from './dashboard/Cards'
+import { ActivityCard, AnalyticsGroups, CoinsCard, ContentCard, EventsCard, FestivalCard, ModulesCard, PeopleCard } from './dashboard/Cards'
 import styles from './dashboard/Dashboard.module.css'
 import { Link } from 'react-router'
 import { NavIcon } from '../components/navIcons'
@@ -15,6 +15,7 @@ export function Home() {
   const role = account.role
   const wantStaff = can(role, 'MANAGE_VOLUNTEERS')
   const wantApprovals = can(role, 'APPROVE_EXTERNAL')
+  const analytics = can(role, 'VIEW_ANALYTICS')
   const actions = [
     can(role, 'VIEW_EVENTS') && { to: '/events', icon: '/events', label: 'Manage events', text: 'Create, edit and publish events' },
     can(role, 'MANAGE_CONTENT') && { to: '/content/faq/new', icon: '/content', label: 'Add an FAQ entry', text: 'Shows on the public site' },
@@ -50,10 +51,12 @@ export function Home() {
       )}
       <div className={styles.grid}>
         <FestivalCard isAdmin={can(role, 'CONFIGURE_PLATFORM')} />
-        {can(role, 'VIEW_EVENTS') && <EventsCard />}
-        {can(role, 'MANAGE_CONTENT') && <ContentCard />}
-        {(wantStaff || wantApprovals) && <PeopleCard wantStaff={wantStaff} wantApprovals={wantApprovals} allAccounts={can(role, 'CREATE_STAFF_ACCOUNT')} />}
-        {can(role, 'ADJUST_COINS') && <CoinsCard isAdmin={can(role, 'APPROVE_COIN_ADJUSTMENTS')} />}
+        {/* Slice 4.14a1 (plan A.8): the Admin sees the analytics groups instead of the demonstration count cards. */}
+        {analytics && <AnalyticsGroups />}
+        {!analytics && can(role, 'VIEW_EVENTS') && <EventsCard />}
+        {!analytics && can(role, 'MANAGE_CONTENT') && <ContentCard />}
+        {!analytics && (wantStaff || wantApprovals) && <PeopleCard wantStaff={wantStaff} wantApprovals={wantApprovals} allAccounts={can(role, 'CREATE_STAFF_ACCOUNT')} />}
+        {!analytics && can(role, 'ADJUST_COINS') && <CoinsCard isAdmin={can(role, 'APPROVE_COIN_ADJUSTMENTS')} />}
         {can(role, 'VIEW_OWN_HISTORY') && <ActivityCard fullAudit={can(role, 'VIEW_FULL_AUDIT')} />}
         <ModulesCard />
       </div>

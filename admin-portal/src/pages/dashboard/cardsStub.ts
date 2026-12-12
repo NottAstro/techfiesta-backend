@@ -9,4 +9,5 @@ export const stubCards = {
   CoinsCard: none,
   ActivityCard: none,
   ModulesCard: none,
+  AnalyticsGroups: none,
 }
