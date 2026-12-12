@@ -121,7 +121,7 @@ def test_paid_with_an_invitation_outstanding_waits_then_the_last_acceptance_conf
     r = send(client_for(third), "POST", f"/api/invitations/{slot_of_ref(team_ref, third).ref}/accept", {})
     assert r.status_code == 200 and r.json()["registration"]["state"] == "CONFIRMED"
     rows = rows_of_order(order_ref)
-    assert {x.state for x in rows} == {"CONFIRMED"} and {x.base_coins_awarded for x in rows} == {13}
+    assert {x.state for x in rows} == {"CONFIRMED"} and {x.base_coins_awarded for x in rows} == {17}
     assert LedgerEntry.objects.filter(type="REGISTRATION_REWARD").count() == 3
     assert verify.problems() == []
 

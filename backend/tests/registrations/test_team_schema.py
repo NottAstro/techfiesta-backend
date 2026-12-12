@@ -156,7 +156,7 @@ def test_the_held_reason_rules_and_the_confirmed_to_pending_edge_of_ed_c19():
         connection.cursor() as cursor
     ):  # CONFIRMED, then back: nothing in the guards or CHECKs forbids the edge
         cursor.execute(
-            "UPDATE registrations_registration SET state = 'CONFIRMED', held_reason = NULL WHERE id = %s",
+            "UPDATE registrations_registration SET state = 'CONFIRMED', held_reason = NULL, confirmed_at = paid_at, base_coins_awarded = 0, qr_token = 'ABCDEFGHJKMNPQRSTVWXYZ0001' WHERE id = %s",
             [row.pk],
         )
         cursor.execute(

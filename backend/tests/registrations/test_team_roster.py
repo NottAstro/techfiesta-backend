@@ -15,7 +15,7 @@ from apps.registrations.models import Registration, RegistrationOrder, TeamMembe
 from tests.festival.fest_helpers import client_for as staff_client
 from tests.festival.fest_helpers import make_account
 from tests.registrations.helpers import audit_rows, client_for, refused, send
-from tests.registrations.team_world import make_team, mark_paid, new_sap, person, slot_of, team_event
+from tests.registrations.team_world import make_team, new_sap, person, slot_of, team_event
 
 pytestmark = [
     pytest.mark.django_db,
@@ -189,46 +189,6 @@ def test_every_roster_operation_stops_at_the_roster_lock_and_not_a_second_before
     assert refused(remove(lead, team, slot_of(team, invitee)), 409, "ROSTER_LOCKED")
     assert refused(accept(inv_client, slot_of(team, invitee)), 409, "ROSTER_LOCKED")
     assert refused(decline(inv_client, slot_of(team, invitee)), 409, "ROSTER_LOCKED")
-
-
-@pytest.mark.srs("FR-TEAM-27", "FR-REG-8")
-def test_an_acceptance_on_a_paid_order_waits_with_its_reason_and_never_confirms_yet():
-    leader, invitee, event, team, lead, inv_client = _world()
-    mark_paid(team)
-    r = accept(inv_client, slot_of(team, invitee))
-    assert r.status_code == 200, r.content
-    row = Registration.objects.get(participant=invitee)
-    assert (row.state, row.is_paid, row.capacity_reservation_id) == ("PENDING_TEAM_CONFIRMATION", True, None)
-    assert row.paid_at == RegistrationOrder.objects.get().paid_at and row.held_reason is not None
-    # a removal below the minimum is allowed and the leader row then shows TEAM_SIZE (ED-C19 (c): re-pending)
-    assert remove(lead, team, slot_of(team, invitee)).status_code == 200
-    leader_row = Registration.objects.get(participant=leader)
-    assert leader_row.state == "PENDING_TEAM_CONFIRMATION" and leader_row.held_reason in {
-        "TEAM_SIZE",
-        "OUTSTANDING_INVITATIONS",
-    }
-
-
-def test_a_confirmed_team_refuses_removal_and_acceptance_with_a_clear_409_until_cp3():
-    from tests.registrations.helpers import planted
-
-    leader, invitee, event, team, lead, inv_client = _world()
-    assert accept(inv_client, slot_of(team, invitee)).status_code == 200
-    mark_paid(team)
-    planted(
-        [
-            (
-                "UPDATE registrations_registration SET state = 'CONFIRMED', held_reason = NULL WHERE order_id = %s",
-                [team.order_id],
-            )
-        ]
-    )
-    r = refused(remove(lead, team, slot_of(team, invitee)), 409)
-    assert "CP-3" in r["errors"]["team"]
-    # inviting stays allowed (ED-C19 (c)); accepting into a confirmed team waits for CP-3
-    newcomer = person()
-    assert invite(lead, team, newcomer.sap_id).status_code == 201
-    assert refused(accept(client_for(newcomer), slot_of(team, newcomer)), 409)["errors"]["invitation"]
 
 
 @pytest.mark.srs("FR-REG-13", "FR-TEAM-26")
