@@ -20,6 +20,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Home', to: '/', capability: null },
   { label: 'My activity', to: '/my-activity', capability: 'VIEW_OWN_HISTORY' },
   { label: 'Events', to: '/events', capability: 'VIEW_EVENTS' },
+  // Slice 4.6e (plan section 11): the check-in desk, for Admin, Coordinator and Volunteer (ED-35: a Volunteer's
+  // only work screen). The Attendance tab is an Events sub-page.
+  { label: 'Check-in', to: '/checkin', capability: 'CHECK_IN_PARTICIPANTS' },
   { label: 'Content', to: '/content', capability: 'MANAGE_CONTENT' },
   { label: 'Staff accounts', to: '/accounts', capability: 'MANAGE_VOLUNTEERS' },
   { label: 'External approvals', to: '/approvals', capability: 'APPROVE_EXTERNAL' },
