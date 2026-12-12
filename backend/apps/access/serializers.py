@@ -24,20 +24,25 @@ class _StrictSerializer(serializers.Serializer):
         return attrs
 
 
-LAB_SESSION_LATER = "Lab-session scope arrives with SideQuest."
+SCOPE_TYPES = ("EVENT", "LAB_SESSION")
 
 
 class ScopeSerializer(serializers.Serializer):
-    """`scope`: `{"type": "EVENT", "event_id": <int>}` (plan 6.4). Shape only; the event itself is judged by
-    the service under its locks. Unknown keys are refused, as at the top level."""
+    """`scope`: `{"type": "EVENT", "event_id": <int>}` (plan 6.4) or `{"type": "LAB_SESSION", "session_ref":
+    "LS-..."}` (4.8a, SQB-15). Shape only; the event or session itself is judged by the service under its
+    locks. Unknown keys are refused, as at the top level."""
 
-    type = serializers.CharField(max_length=40)
-    event_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    type = serializers.ChoiceField(choices=SCOPE_TYPES)
+    event_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
+    session_ref = serializers.RegexField(r"^LS-[0-9A-HJKMNP-TV-Z]{8}\Z", required=False)
 
-    def validate_type(self, value):
-        if value != "EVENT":
-            raise serializers.ValidationError(LAB_SESSION_LATER)  # LAB_SESSION: 4.8; nothing else exists
-        return value
+    def validate(self, attrs):
+        if attrs["type"] == "EVENT":
+            if "event_id" not in attrs or "session_ref" in attrs:
+                raise serializers.ValidationError({"event_id": ["Name the event (event_id) and nothing else."]})
+        elif "session_ref" not in attrs or "event_id" in attrs:
+            raise serializers.ValidationError({"session_ref": ["Name the lab session (session_ref) and nothing else."]})
+        return attrs
 
     def to_internal_value(self, data):
         unknown = sorted(set(data) - set(self.fields)) if isinstance(data, Mapping) else []
@@ -57,7 +62,7 @@ class ScopeSerializer(serializers.Serializer):
 class GrantSerializer(_StrictSerializer):
     """`POST /api/admin/permissions/grant`: `{account_id, permission, reason, expires_at?, scope?}`.
     `EVENT_MANAGE` and every unknown permission fail the choice check (FR-RBAC-3a).
-    `scope` is null or an event (FR-RBAC-3c)."""
+    `scope` is null, an event or a lab session (FR-RBAC-3c)."""
 
     account_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
     permission = serializers.ChoiceField(choices=GrantablePermission.values)
@@ -84,7 +89,7 @@ def _iso(value: datetime | None) -> str | None:
 
 def grant_payload(grant: PermissionGrant, *, now: datetime, effective: bool | None = None) -> dict:
     """The `grant` object (plan §3). `scope` is null, or the event the grant is limited to (plan 4.3 6.4;
-    FR-RBAC-3c stays Partial until the lab-session scope of 4.8).
+    or the lab session (4.8a).
 
     `effective` (M-1, additive) is added only when the caller computed it from the effective-grant selector:
     it says whether the grant counts now, which `status` (the row alone) does not (a suspended holder, a role

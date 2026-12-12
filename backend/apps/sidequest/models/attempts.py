@@ -1,0 +1,112 @@
+"""The attempt (slice 4.8a; IC-1, IC-2 of the plan). One class shared by 4.8a to 4.8e: each later slice adds
+its own columns inside its own fenced block below, which the coordinator merges at integration. No slice
+edits another slice's block.
+
+Result, review and reward columns are not here: 4.8b adds the result fields, 4.8c the review and reward
+fields (IC-2). The tier code and the quest type are read through `tier` and `activity`, never copied as text.
+"""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Now
+
+from .config import ConfigVersion, DifficultyTier, LabCheckIn, LabSession, QuestActivity, Terminal
+
+ACCOUNT = settings.AUTH_USER_MODEL
+
+
+class AttemptState(models.TextChoices):
+    """The whole machine is in the plan's A.2.1; 4.8a writes STARTED and RESULT_PENDING only."""
+
+    STARTED = "STARTED", "Started"
+    RESULT_PENDING = "RESULT_PENDING", "Result pending"
+    SUBMITTED = "SUBMITTED", "Submitted"
+    UNDER_REVIEW = "UNDER_REVIEW", "Under review"
+    FLAGGED = "FLAGGED", "Flagged"
+    APPROVED = "APPROVED", "Approved"
+    REWARDED = "REWARDED", "Rewarded"
+    REJECTED = "REJECTED", "Rejected"
+    DISQUALIFIED = "DISQUALIFIED", "Disqualified"
+
+
+class Attempt(models.Model):
+    ref = models.CharField(max_length=11)  # AT-XXXXXXXX
+    participant = models.ForeignKey(ACCOUNT, on_delete=models.PROTECT, related_name="+", db_index=False)
+    activity = models.ForeignKey(QuestActivity, on_delete=models.PROTECT, related_name="+", db_index=False)
+    event = models.ForeignKey(
+        "events.RegisterableEvent", on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    session = models.ForeignKey(LabSession, null=True, on_delete=models.PROTECT, related_name="+", db_index=False)
+    checkin = models.ForeignKey(LabCheckIn, null=True, on_delete=models.PROTECT, related_name="+", db_index=False)
+    tier = models.ForeignKey(DifficultyTier, on_delete=models.PROTECT, related_name="+", db_index=False)
+    terminal_assigned = models.ForeignKey(Terminal, on_delete=models.PROTECT, related_name="+", db_index=False)
+    external_handle = models.CharField(max_length=64, blank=True, default="")  # copied at start (FR-SQ-35a)
+    operator = models.ForeignKey(ACCOUNT, on_delete=models.PROTECT, related_name="+")
+    attempt_number_for_day = models.IntegerField()
+    festival_day = models.IntegerField()  # IST, immutable (FR-SQ-12)
+    state = models.CharField(max_length=16, choices=AttemptState.choices)
+    started_at = models.DateTimeField()
+    completed_at = models.DateTimeField(null=True, blank=True)  # set once (IC-2): the tie-break key of 4.8d
+    config_version = models.ForeignKey(
+        ConfigVersion, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    is_retrospective = models.BooleanField(default=False)
+    retro_reason = models.TextField(blank=True, default="")
+    retro_recorded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(db_default=Now())
+
+    # --- 4.8b fields ---
+    # --- 4.8c fields ---
+    # --- 4.8e fields ---
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="sidequest_attempt_ref_key"),
+            models.UniqueConstraint(
+                fields=["terminal_assigned"], condition=Q(state="STARTED"), name="sidequest_attempt_terminal_live"
+            ),  # FR-SQ-22
+            models.UniqueConstraint(
+                fields=["participant"], condition=Q(state="STARTED"), name="sidequest_attempt_participant_live"
+            ),  # SQ-5
+            models.UniqueConstraint(
+                fields=["participant", "activity", "festival_day", "attempt_number_for_day"],
+                name="sidequest_attempt_number_key",
+            ),
+            models.CheckConstraint(condition=Q(state__in=AttemptState.values), name="sidequest_attempt_state"),
+            models.CheckConstraint(condition=Q(attempt_number_for_day__gte=1), name="sidequest_attempt_number"),
+            models.CheckConstraint(condition=Q(festival_day__gte=1), name="sidequest_attempt_day"),
+            # A lab attempt has a session and a check-in; only a retrospective one may lack both.
+            models.CheckConstraint(
+                condition=Q(is_retrospective=True) | (Q(session__isnull=False) & Q(checkin__isnull=False)),
+                name="sidequest_attempt_lab_shape",
+            ),
+            models.CheckConstraint(
+                condition=(Q(is_retrospective=False, retro_reason="", retro_recorded_at__isnull=True))
+                | (Q(is_retrospective=True) & ~Q(retro_reason="") & Q(retro_recorded_at__isnull=False)),
+                name="sidequest_attempt_retro_shape",
+            ),
+            # `completed_at` exists exactly once the attempt has left STARTED (a retrospective one is born
+            # RESULT_PENDING, with the paper-recorded finish time).
+            models.CheckConstraint(
+                condition=Q(state="STARTED", completed_at__isnull=True)
+                | (~Q(state="STARTED") & Q(completed_at__isnull=False)),
+                name="sidequest_attempt_completed",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["participant", "activity", "festival_day"], name="sidequest_attempt_pad_idx"),
+            models.Index(fields=["session", "state"], name="sidequest_attempt_session_idx"),
+            models.Index(fields=["festival_day", "state"], name="sidequest_attempt_day_idx"),
+            models.Index(fields=["terminal_assigned"], name="sidequest_attempt_terminal_idx"),
+            models.Index(fields=["tier"], name="sidequest_attempt_tier_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return self.ref
+
+    @property
+    def quest_type(self) -> str:
+        return self.activity.quest_type

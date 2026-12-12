@@ -73,6 +73,15 @@ class Capability(StrEnum):
     # preference. No named permission confers either (FR-RBAC-3a).
     MANAGE_ANNOUNCEMENTS = "MANAGE_ANNOUNCEMENTS"
     MANAGE_OWN_NOTIFICATIONS = "MANAGE_OWN_NOTIFICATIONS"
+    # Slice 4.8a (plan A.3; SRS §2.4 "Configure SideQuest activities", "Configure attempt limits", "Start an
+    # attempt"; FR-RBAC-3b; ED-C16, ED-C17). A capability only admits a role: the service then decides the
+    # named permission, the scope and the state under lock. An Event Coordinator configures only while holding
+    # `SIDEQUEST_MANAGE`, and operates the lab only while holding `PROCTOR` (SQB-1). A Coin Manager has none
+    # (SQB-14).
+    CONFIGURE_SIDEQUEST = "CONFIGURE_SIDEQUEST"
+    APPROVE_SIDEQUEST_LIMITS = "APPROVE_SIDEQUEST_LIMITS"
+    OPERATE_LAB = "OPERATE_LAB"
+    RECORD_RETROSPECTIVE_ATTEMPT = "RECORD_RETROSPECTIVE_ATTEMPT"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -115,6 +124,13 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     # Slice 4.7b1 (AN-17).
     Capability.MANAGE_ANNOUNCEMENTS: _ADMIN,
     Capability.MANAGE_OWN_NOTIFICATIONS: frozenset({Role.PARTICIPANT}),
+    # Slice 4.8a. A participant, a Vendor and a Coin Manager are refused every lab route.
+    Capability.CONFIGURE_SIDEQUEST: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR}),
+    Capability.APPROVE_SIDEQUEST_LIMITS: _ADMIN,
+    Capability.OPERATE_LAB: frozenset(
+        {Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VOLUNTEER}
+    ),
+    Capability.RECORD_RETROSPECTIVE_ATTEMPT: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER}),
 }
 
 

@@ -57,6 +57,19 @@ class EventContext:
     archived: bool
 
 
+@dataclass(frozen=True)
+class LabSessionContext:
+    """The lab session a decision is made for (4.8a, SQB-15, E-29). Built only by
+    `sidequest.scope.grant_context(session)`, from a session row the calling service has read under its own
+    lock. `session_open` means the session is open, or was closed less than `result_upload_window_minutes`
+    ago (SQB-18). Never build one from a request field."""
+
+    session_id: int
+    event_id: int
+    event_archived: bool
+    session_open: bool
+
+
 class _NoContext:
     """The decision has no event: only unscoped grants count."""
 
@@ -81,7 +94,7 @@ def listed_grants(account: Account, *, now: datetime | None = None) -> QuerySet[
     return (
         PermissionGrant.objects.filter(account_id=account.pk)
         .filter(live_q(now), _holder_may_hold())
-        .select_related("scope_event")
+        .select_related("scope_event", "scope_lab_session")
         .order_by("permission", "pk")
     )
 
@@ -99,24 +112,38 @@ def effective_grant_ids(account: Account, *, now: datetime) -> set[int]:
 
 
 def has_permission(
-    account: Account, permission: str, *, context: EventContext | _NoContext, now=None
+    account: Account, permission: str, *, context: EventContext | LabSessionContext | _NoContext, now=None
 ) -> bool:
     """Whether `account` holds `permission` for `context` (E-29, H H-2). `context` is required and has no
     default, so a caller cannot forget it. `NO_CONTEXT`: only grants with no scope count. An `EventContext`:
-    those, plus grants scoped to that event while the event is not archived."""
+    those, plus grants scoped to that event while the event is not archived. A `LabSessionContext` (4.8a): the
+    same two, plus grants scoped to that lab session while `session_open`."""
+    unscoped = Q(scope_event__isnull=True, scope_lab_session__isnull=True)
     if context is NO_CONTEXT:
-        counts = Q(scope_event__isnull=True)
+        counts = unscoped
     elif isinstance(context, EventContext):
-        counts = Q(scope_event__isnull=True)
+        counts = unscoped
         if not context.archived:
             counts |= Q(scope_event_id=context.event_id, scope_event__archived_at__isnull=True)
+    elif isinstance(context, LabSessionContext):
+        counts = unscoped
+        if not context.event_archived:
+            counts |= Q(scope_event_id=context.event_id, scope_event__archived_at__isnull=True)
+        if context.session_open:
+            counts |= Q(scope_lab_session_id=context.session_id)
     else:
-        raise TypeError("context must be NO_CONTEXT or an EventContext built by events.scope.grant_context.")
+        raise TypeError(
+            "context must be NO_CONTEXT, an EventContext (events.scope.grant_context) or a LabSessionContext "
+            "(sidequest.scope.grant_context)."
+        )
     return listed_grants(account, now=now).filter(counts, permission=permission).exists()
 
 
 def scope_payload(grant: PermissionGrant) -> dict | None:
     """The `scope` of a grant as the API shows it (plan 6.4): null, or the event it is limited to."""
+    if grant.scope_lab_session_id is not None:
+        session = grant.scope_lab_session
+        return {"type": "LAB_SESSION", "session_id": session.pk, "session_ref": session.ref, "label": session.label}
     if grant.scope_event_id is None:
         return None
     event = grant.scope_event
@@ -155,7 +182,9 @@ def grants_of(
     narrows the list to those permissions (a non-Admin sees `PROCTOR` only); `None` means all.
     `own_event_ids` (C-6, plan 3.9): for an Event Coordinator viewer, the ids of the events they are assigned
     to; the list then holds unscoped grants and grants scoped to those events only. `None` means no limit."""
-    grants = PermissionGrant.objects.filter(account_id=account_id).select_related("scope_event")
+    grants = PermissionGrant.objects.filter(account_id=account_id).select_related(
+        "scope_event", "scope_lab_session"
+    )
     if permissions is not None:
         grants = grants.filter(permission__in=permissions)
     if own_event_ids is not None:
