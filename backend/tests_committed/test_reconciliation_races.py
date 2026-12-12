@@ -349,7 +349,8 @@ def test_r2_variant_a_reopen_that_waited_for_a_purge_that_commits_cooling_off_is
             assert release.wait(20)
         purge_committed.set()  # the run is COOLING_OFF and committed
 
-    monkeypatch.setattr(closeout, "purge_begun", lambda: purge_committed.is_set())
+    real_purge_begun = closeout.purge_begun
+    closeout.purge_begun = lambda: purge_committed.is_set()  # restored below, before the fixture's reopen
     first = _in_thread(results, "purge", purge_side)
     assert held.wait(15)
     reopening = _in_thread(
@@ -372,6 +373,7 @@ def test_r2_variant_a_reopen_that_waited_for_a_purge_that_commits_cooling_off_is
     release.set()
     first.join(30)
     reopening.join(40)
+    closeout.purge_begun = real_purge_begun
     refused = results["reopen"]
     assert isinstance(refused, ApiError) and refused.extra["detail_code"] == "PURGE_STARTED", results
     assert committed(closeout.closed_at) is not None  # still closed
