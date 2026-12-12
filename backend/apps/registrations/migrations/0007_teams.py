@@ -459,7 +459,7 @@ def refuse_reverse_while_rows_exist(apps, schema_editor):
         ):
             cursor.execute(query)
             if cursor.fetchone()[0]:
-                raise RuntimeError(f"Refusing to unapply registrations.0005: {label} exists (TD-42).")
+                raise RuntimeError(f"Refusing to unapply registrations.0007: {label} exists (TD-42).")
 
 
 class Migration(migrations.Migration):

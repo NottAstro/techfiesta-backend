@@ -25,7 +25,7 @@ def test_only_confirmation_py_posts_the_reward_and_sets_the_token_and_the_coins_
         if path.name == "confirmation.py":
             continue
         text = path.read_text(encoding="utf-8")
-        if path.name != "verify.py":  # verify.py only READS the entries (its SQL names the type)
+        if path.name not in ("verify.py", "reversals.py"):  # these two only READ the entries (4.6c1)
             assert "REGISTRATION_REWARD" not in text, path.name
         for node in ast.walk(ast.parse(text)):
             if isinstance(node, ast.Call):

@@ -16,14 +16,19 @@ from __future__ import annotations
 import uuid
 
 from apps.ledger.models import LedgerEntry
+from apps.ledger.types import EntryType
 
 
-def reward_entry(registration_ref: str) -> LedgerEntry | None:
+def reward_entry(registration) -> LedgerEntry | None:
     """The member's reward entry, if one was posted (its source is the registration's ref)."""
-    # Only `confirmation.py` may name the reward type (an AST guard); the registration's ref is unique to it.
+    # A READ of one type (an allowlisted exception to the AST guard, like `verify.py`): this registration's
+    # reward, for this participant.
     return (
         LedgerEntry.objects.filter(
-            source_type="registration", source_id=registration_ref, type__startswith="REGISTRATION_"
+            type=EntryType.REGISTRATION_REWARD.value,
+            source_type="registration",
+            source_id=registration.ref,
+            participant_id=registration.participant_id,
         )
         .order_by("id")
         .first()

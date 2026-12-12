@@ -150,16 +150,24 @@ def test_the_lookup_key_reaches_no_log_line(caplog):
     assert target.sap_id not in caplog.text and target.unique_user_id not in caplog.text
 
 
-def test_the_lookup_and_the_roster_writes_fail_closed_while_the_team_checkout_is_off(monkeypatch):
-    """Review L5: until the roster-lock job exists the team routes that change a roster answer 404; reads stay."""
+def test_the_lookup_and_every_roster_write_fail_closed_while_the_team_checkout_is_off(monkeypatch):
+    """Review L5: until the roster-lock job exists the routes that start or change a roster answer 404 (invite,
+    remove, accept, decline, the lookup); the reads stay open."""
     from apps.registrations import features
-
-    leader = person()
+    from apps.registrations.models import TeamMembership
     from tests.registrations.team_world import make_team
 
-    team, lead = make_team(leader, team_event(), [new_sap()])
+    leader, invitee = person(), person()
+    team, lead = make_team(leader, team_event(), [invitee.sap_id])
+    slot = TeamMembership.objects.get(team=team, account=invitee)
     monkeypatch.setattr(features, "TEAM_CHECKOUT_ENABLED", False)
+    theirs = client_for(invitee)
     assert lookup(client_for(person()), new_sap()).status_code == 404
     assert send(lead, "POST", f"/api/teams/{team.ref}/members", {"key": new_sap()}).status_code == 404
+    assert send(lead, "DELETE", f"/api/teams/{team.ref}/members/{slot.ref}").status_code == 404
+    assert send(theirs, "POST", f"/api/invitations/{slot.ref}/accept", {}).status_code == 404
+    assert send(theirs, "POST", f"/api/invitations/{slot.ref}/decline", {}).status_code == 404
+    slot.refresh_from_db()
+    assert slot.state == "INVITED"  # nothing changed
     assert send(lead, "GET", f"/api/teams/{team.ref}").status_code == 200
     assert send(lead, "GET", "/api/invitations").status_code == 200

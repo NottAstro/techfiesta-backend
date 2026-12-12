@@ -37,10 +37,29 @@ REVERSE = [
 ]
 
 
+def refuse_reverse_while_teams_exist(apps, schema_editor):
+    """TD-42: dropping these keys while teams exist would let a later re-apply accept rows that no longer match
+    their team, so the reverse refuses; the tables are locked first."""
+    connection = schema_editor.connection
+    if connection.vendor != "postgresql":
+        return
+    with connection.cursor() as cursor:
+        cursor.execute("LOCK TABLE registrations_team, registrations_teammembership IN SHARE MODE")
+        cursor.execute(
+            "SELECT EXISTS (SELECT 1 FROM registrations_team) OR EXISTS (SELECT 1 FROM registrations_teammembership)"
+        )
+        if cursor.fetchone()[0]:
+            raise RuntimeError("Refusing to unapply registrations.0008: team rows exist (TD-42).")
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
         ("registrations", "0007_teams"),
     ]
 
-    operations = [migrations.RunSQL(sql=FORWARD, reverse_sql=REVERSE)]
+    operations = [
+        migrations.RunSQL(sql=FORWARD, reverse_sql=REVERSE),
+        # Last, so it runs first in reverse (TD-42).
+        migrations.RunPython(migrations.RunPython.noop, refuse_reverse_while_teams_exist),
+    ]

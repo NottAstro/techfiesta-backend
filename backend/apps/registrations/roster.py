@@ -344,6 +344,8 @@ def _remove(
         leader_row = teams.leader_registration(team)
         if (leader_row.state == RegistrationState.CONFIRMED.value) != confirmed_team_plain:
             raise locks.StaleLockSet  # the team was confirmed or taken back since the plain read
+        if (confirmed_team_plain or coins_plain) and not set(locks.accepted_member_ids(order.pk)) <= wanted:
+            raise locks.StaleLockSet  # R-g: a member accepted since the plain read, not locked at G1
         teams.require_roster_open(
             event=event, order=order, leader_row=leader_row, instant=instant, check_hold=False
         )
@@ -357,7 +359,7 @@ def _remove(
             raise teams.closed_error("A checked-in member can no longer be removed.")
         reversed_reward = False
         if holds_coins(row):
-            entry = reversals.reward_entry(row.ref)
+            entry = reversals.reward_entry(row)
             if entry is None:  # coins recorded but no entry to reverse: fail closed, never skip silently
                 raise teams.closed_error(teams.REVERSAL_PENDING_MESSAGE)
             if session is None or not reversals.available():

@@ -223,7 +223,8 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "a confirmed registration's Base Coin reward entry is missing, repeated or different",
         "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
         "JOIN registrations_registration g ON g.order_id = o.id "
-        "WHERE o.id = ANY(%s) AND g.state IN ('CONFIRMED', 'CHECKED_IN') AND ("
+        "WHERE o.id = ANY(%s) AND (g.state IN ('CONFIRMED', 'CHECKED_IN') OR (g.state = "
+        "'PENDING_TEAM_CONFIRMATION' AND g.confirmed_at IS NOT NULL)) AND ("
         "(g.base_coins_awarded > 0 AND (SELECT count(*) FROM ledger_ledgerentry e WHERE e.type = "
         "'REGISTRATION_REWARD' AND e.source_type = 'registration' AND e.source_id = g.ref "
         "AND e.participant_id = g.participant_id AND e.amount = g.base_coins_awarded) <> 1) "

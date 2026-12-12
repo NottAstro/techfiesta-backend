@@ -147,10 +147,19 @@ def evaluate(
 
 def refresh_held(team: Team, event: RegisterableEvent, *, instant: datetime) -> HeldReason | None:
     """Rewrite `held_reason` on the team's PENDING_TEAM_CONFIRMATION rows to the applicable cheap reason.
-    Returns that reason, or None when the team is ready (the rows are then left as they are for CP-3's
-    confirmation). The caller holds the order lock."""
+    Returns that reason, or None when the team is ready. A READY team whose order is PAID is not
+    confirmed here
+    (a decline, a withdrawn invitation or a removal holds no ledger session): its waiting rows are stamped
+    LOCK_SET_STALE, which the 60 s job `reevaluate_held` finishes under a ledger session (ED-C19 (c), TM-13:
+    a ready team confirms; review M-2). The caller holds the order lock."""
     reason = cheap_reason(team, event)
     if reason is None:
+        from .models import RegistrationOrder
+
+        if RegistrationOrder.objects.filter(pk=team.order_id, state="PAID").exists():
+            Registration.objects.filter(team_id=team.pk, state=PENDING).exclude(
+                held_reason=HeldReason.LOCK_SET_STALE.value
+            ).update(held_reason=HeldReason.LOCK_SET_STALE.value, held_at=instant, updated_at=instant)
         return None
     Registration.objects.filter(team_id=team.pk, state=PENDING).exclude(held_reason=reason.value).update(
         held_reason=reason.value, held_at=instant, updated_at=instant

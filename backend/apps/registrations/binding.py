@@ -87,7 +87,13 @@ def _bind_locked(slot: TeamMembership, account: Account, *, correlation_id: uuid
         )
         # `removed_by` is the leader because the schema needs a person; no person acted, so the audit says so.
         _audit(
-            slot, team, account, correlation_id, cause, extra={"duplicate": True, "removed_by_system": True}
+            slot,
+            team,
+            account,
+            correlation_id,
+            cause,
+            extra={"duplicate": True, "removed_by_system": True},
+            new_status=SlotState.REMOVED.value,
         )
         return 0
     TeamMembership.objects.filter(pk=slot.pk).update(
@@ -97,7 +103,9 @@ def _bind_locked(slot: TeamMembership, account: Account, *, correlation_id: uuid
     return 1
 
 
-def _audit(slot, team, account, correlation_id, cause, extra=None) -> None:
+def _audit(
+    slot, team, account, correlation_id, cause, extra=None, new_status=SlotState.INVITED.value
+) -> None:
     audit.record(
         AuditAction.REGISTRATION_INVITATION_BOUND,
         actor=account,
@@ -106,7 +114,7 @@ def _audit(slot, team, account, correlation_id, cause, extra=None) -> None:
         target=("team_invitation", slot.ref),
         event_ref=team.event.ref,
         previous_status=SlotState.INVITED.value,
-        new_status=SlotState.INVITED.value,
+        new_status=new_status,
         metadata={"team": team.ref, "cause": cause, **(extra or {})},
     )
 

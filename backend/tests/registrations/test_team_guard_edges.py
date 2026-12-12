@@ -10,6 +10,7 @@ import pytest
 from django.db import connection, transaction
 from django.db.utils import IntegrityError, InternalError
 
+from apps.core.db.retry import sqlstate_of
 from tests.registrations.helpers import fire_deferred, make_participant, planted
 from tests.registrations.team_world import make_team, mark_paid, person, team_event
 
@@ -71,9 +72,12 @@ def test_the_two_team_edges_are_for_a_team_registration_only():
     from tests.registrations.helpers import make_event, set_confirmed
 
     solo_row = set_confirmed(solo, make_event())
-    for target, extra in (("PENDING_TEAM_CONFIRMATION", ", held_reason = 'TEAM_SIZE'"), ("VOID", "")):
+    for target, extra in (
+        ("PENDING_TEAM_CONFIRMATION", ", held_reason = 'TEAM_SIZE'"),
+        ("VOID", ", voided_at = statement_timestamp(), void_reason = 'MEMBER_REMOVED'"),
+    ):
         with (
-            pytest.raises((InternalError, IntegrityError)),
+            pytest.raises((InternalError, IntegrityError)) as refused,
             transaction.atomic(),
             connection.cursor() as cursor,
         ):
@@ -81,6 +85,9 @@ def test_the_two_team_edges_are_for_a_team_registration_only():
                 f"UPDATE registrations_registration SET state = '{target}'{extra} WHERE id = %s",
                 [solo_row.pk],
             )
+        # the guard's own refusal (restrict_violation), not a CHECK: deleting the team-only rule fails this
+        assert sqlstate_of(refused.value) == "23001", (target, refused.value)
+    assert Registration.objects.get(pk=solo_row.pk).state == "CONFIRMED"
 
 
 def test_the_guard_migrations_check_their_predecessor_and_successor():

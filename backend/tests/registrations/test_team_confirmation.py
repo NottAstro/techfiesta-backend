@@ -112,18 +112,38 @@ def test_paid_with_an_invitation_outstanding_waits_then_the_last_acceptance_conf
     r = send(client_for(first), "POST", f"/api/invitations/{slot_of_ref(team_ref, first).ref}/accept", {})
     assert r.status_code == 200 and r.json()["registration"]["state"] == "PENDING_TEAM_CONFIRMATION"
     assert r.json()["registration"]["pending_reason"] == "OUTSTANDING_INVITATIONS"
-    # a decline never confirms (the slot stays fillable) ...
+    # a decline holds no ledger session, so it never confirms by itself; but the team is now ready, so its rows
+    # are stamped LOCK_SET_STALE (no stale OUTSTANDING_INVITATIONS) and the job confirms them (review M-2)
     send(client_for(second), "POST", f"/api/invitations/{slot_of_ref(team_ref, second).ref}/decline", {})
-    assert {r.state for r in rows_of_order(order_ref)} == {"PENDING_TEAM_CONFIRMATION"}
-    # ... and the replacement's acceptance, the last one, confirms every row in the one transaction
+    waiting = rows_of_order(order_ref)
+    assert {r.state for r in waiting} == {"PENDING_TEAM_CONFIRMATION"}
+    assert {r.held_reason for r in waiting} == {"LOCK_SET_STALE"}
+    assert reevaluation.run()["confirmed"] == 1
+    rows = rows_of_order(order_ref)
+    assert {x.state for x in rows} == {"CONFIRMED"} and {x.base_coins_awarded for x in rows} == {25}
+    # ... and the replacement joins the confirmed team: confirmed at once, with the team's share
     third = person()
     assert send(client, "POST", f"/api/teams/{team_ref}/members", {"key": third.sap_id}).status_code == 201
     r = send(client_for(third), "POST", f"/api/invitations/{slot_of_ref(team_ref, third).ref}/accept", {})
     assert r.status_code == 200 and r.json()["registration"]["state"] == "CONFIRMED"
     rows = rows_of_order(order_ref)
-    assert {x.state for x in rows} == {"CONFIRMED"} and {x.base_coins_awarded for x in rows} == {17}
+    assert {x.state for x in rows} == {"CONFIRMED"} and {x.base_coins_awarded for x in rows} == {25}
     assert LedgerEntry.objects.filter(type="REGISTRATION_REWARD").count() == 3
     assert verify.problems() == []
+
+
+@pytest.mark.srs("FR-TEAM-27", "FR-REG-7", scope="infrastructure")
+def test_withdrawing_the_last_outstanding_invitation_of_a_paid_team_lets_the_job_confirm_it():
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=30, accept=False)
+    pay(client, order_ref)
+    first, second = invitees
+    send(client_for(first), "POST", f"/api/invitations/{slot_of_ref(team_ref, first).ref}/accept", {})
+    r = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot_of_ref(team_ref, second).ref}")
+    assert r.status_code == 200
+    assert {x.held_reason for x in rows_of_order(order_ref) if x.state != "VOID"} == {"LOCK_SET_STALE"}
+    assert reevaluation.run()["confirmed"] == 1
+    rows = [x for x in rows_of_order(order_ref) if x.state != "VOID"]
+    assert {x.state for x in rows} == {"CONFIRMED"} and {x.base_coins_awarded for x in rows} == {15}
 
 
 @pytest.mark.srs("FR-TEAM-1", "FR-REG-7", "TM-18", scope="infrastructure")
@@ -275,11 +295,31 @@ def test_a_demoted_member_who_keeps_coins_is_removed_only_with_a_reversal_and_ne
     done = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}")
     assert done.status_code == 200, done.content
     row = Registration.objects.get(participant=second)
-    assert (
-        (row.state, row.void_reason) == ("VOID", "MEMBER_REMOVED")
-        and calls[-1] == row.ref
-        and len(calls) == 2
-    )  # the first member's reversal, then this one
+    assert (row.state, row.void_reason) == ("VOID", "MEMBER_REMOVED")
+    assert calls[-1] == row.ref and len(calls) == 2  # the first member's reversal, then this one
+    # re-inviting both removed people cannot mint a second share for anyone: the live rows are paid once each
+    # and, with the two reversals, the coins outstanding equal the live rows' coins
+    for person_ in (first, second):
+        assert (
+            send(client, "POST", f"/api/teams/{team_ref}/members", {"key": person_.sap_id}).status_code == 201
+        )
+        accepted = send(
+            client_for(person_), "POST", f"/api/invitations/{slot_of_ref(team_ref, person_).ref}/accept", {}
+        )
+        assert accepted.status_code == 200, accepted.content
+    live = [r for r in rows_of_order(order_ref) if r.state != "VOID"]
+    assert {r.state for r in live} == {"CONFIRMED"} and len(live) == 3
+    reversed_refs = set(calls)
+    net: dict[int, int] = {}
+    for entry in LedgerEntry.objects.filter(type="REGISTRATION_REWARD"):
+        kept = (
+            0 if entry.source_id in reversed_refs else entry.amount
+        )  # a faked reversal takes its entry back
+        net[entry.participant_id] = net.get(entry.participant_id, 0) + kept
+    # the removed people were re-invited and re-accepted: each holds one share now, never two
+    assert all(amount == 10 for amount in net.values()) and sum(net.values()) == 30 == sum(
+        r.base_coins_awarded for r in live
+    )
 
 
 @pytest.mark.srs("FR-ANL-16a", scope="infrastructure")
