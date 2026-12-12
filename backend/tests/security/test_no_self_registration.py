@@ -713,6 +713,8 @@ KNOWN_CREATION_CALLS = {
     # Deliberate change (4.6b1a, plan 13.4): the history rows of PAID and FAILED.
     "registrations/confirmation.py": {"OrderStateChange.objects.create"},
     "registrations/failure.py": {"OrderStateChange.objects.create"},
+    # Deliberate addition (4.6e plan section 12): the one writer of an attendance record. No Account is made.
+    "attendance/service.py": {"AttendanceRecord.objects.create"},
     "registrations/payable.py": {"OrderPayment.objects.create"},  # S-5: the one link row of an initiation
     # Slice 4.4a (deliberate addition, plan §12.2, TD-38 pattern): the ledger engine is the only writer of
     # entries and holds (FR-LDG-1). No Account is made. The balance row's raw `INSERT ... ON CONFLICT` in

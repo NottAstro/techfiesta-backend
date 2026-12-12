@@ -88,6 +88,8 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     # its assigned events in the service). No other role.
     "admin-event-registrations": {"GET": ADMIN_EC},
     "admin-registration": {"GET": ADMIN_EC},
+    # Deliberate addition (4.6e plan section 6; VIEW_ATTENDANCE): Admin, and a Coordinator on own events.
+    "admin-event-attendance": {"GET": ADMIN_EC},
     "admin-predictions-markets": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-predictions-market": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-predictions-market-open": {"POST": ADMIN_ONLY},

@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "apps.redemption",
     "apps.events",
     "apps.registrations",
+    "apps.attendance",  # 4.6e: check-in and attendance
     "apps.predictions",
     "apps.content",
     "apps.access",

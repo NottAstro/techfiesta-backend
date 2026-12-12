@@ -95,6 +95,9 @@ class AuditAction(StrEnum):
     REGISTRATION_CONFIRMED = "registration.confirmed"
     REGISTRATION_CONFIRMATION_HELD = "registration.confirmation_held"
     REGISTRATION_ORDER_FAILED = "registration.order_failed"
+    # 4.6e CI-8, section 8: a check-in. Never the payload, the token, the typed key or a name.
+    ATTENDANCE_CHECKED_IN = "attendance.checked_in"
+    ATTENDANCE_MANUAL_CHECKIN = "attendance.manual_checkin"
     # Accommodation (FR-AUD-1 "Accommodation"; 4.13a plan section 10). Metadata is refs and counts only:
     # never a
     # person's gender, identity, name, email, mobile, college or stay dates (SD-88, FR-ACM-9).
@@ -226,5 +229,6 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.PAYMENT_RECONCILIATION_APPLIED,
         AuditAction.PREDICTIONS_MARKET_VOIDED,  # 4.10 FR-PRD-7: the reason a market was voided
         AuditAction.ANNOUNCEMENT_UNPUBLISHED,  # 4.7b1 FR-CNT-10: the reason an announcement was withdrawn
+        AuditAction.ATTENDANCE_MANUAL_CHECKIN,  # 4.6e FR-REG-32: a manual check-in states its reason
     }
 )

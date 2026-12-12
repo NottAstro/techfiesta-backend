@@ -40,7 +40,9 @@ describe('capabilities mirror', () => {
     // Slice 4.13a (plan section 9): + APPLY_ACCOMMODATION (the participant booking), 29 -> 30.
     // Slice 4.7b1 (deliberate change, plan AN-17): + MANAGE_ANNOUNCEMENTS, MANAGE_OWN_NOTIFICATIONS, 30 -> 32.
     // Slice 4.11b (deliberate change, FR-TOP-20): + MANAGE_COIN_EXPIRY (Admin only), 32 -> 33.
-    expect(Object.keys(backend).length).toBe(33)
+    // Slice 4.6e (plan CI-4): + CHECK_IN_PARTICIPANTS, RECORD_MANUAL_CHECKIN, VIEW_ATTENDANCE, 30 -> 33.
+    // Merged total after 4.11b and 4.6e: 33 + 3 = 36.
+    expect(Object.keys(backend).length).toBe(36)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )
@@ -55,15 +57,17 @@ describe('navItemsFor', () => {
     // Slice 4.13a (deliberate change): PR #4's 'Hostel requests' item becomes the one 'Accommodation' section item.
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): Admin gains 'Coins' and 'Coin requests' after 'External approvals'.
     // Slice 4.10 (deliberate change, plan 4.10 section 12): Admin gains 'Predictions' after 'Coin requests'; the Coin Manager does not (AT-PRD-13).
+    // Slice 4.6e (deliberate change, plan section 11): 'Check-in' follows 'Events' for Admin, Coordinator and Volunteer.
     // Slice 4.7b1 (deliberate change, plan section 14): Admin gains 'Announcements' after 'Content'; no other role does.
-    ['ADMIN', [...home, 'Events', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Permissions', 'Audit log', 'Settings']],
+    ['ADMIN', [...home, 'Events', 'Check-in', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Permissions', 'Audit log', 'Settings']],
     // Deliberate change, ED-C16 (SD-122): a Coordinator no longer sees Staff accounts.
     // Deliberate change, ED-C17 (SD-123): no Permissions link below Admin.
-    ['EVENT_COORDINATOR', [...home, 'Events']],
+    // Slice 4.6e (deliberate change): the check-in desk for Admin, Coordinator and Volunteer.
+    ['EVENT_COORDINATOR', [...home, 'Events', 'Check-in']],
     ['SIDEQUEST_MANAGER', [...home]],
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): the Coin Manager gains the two Coins links.
     ['COIN_MANAGER', [...home, 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Settlement']],
-    ['VOLUNTEER', home],
+    ['VOLUNTEER', [...home, 'Check-in']],
     ['VENDOR', [...home, 'Stall']], // slice 4.12a
   ]
   it.each(cases)('%s', (role, labels) => {

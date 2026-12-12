@@ -77,6 +77,11 @@ class Capability(StrEnum):
     # apply, and
     # the run list. Admin only, server-side; a Coin Manager must not set, change, extend or apply an expiry.
     MANAGE_COIN_EXPIRY = "MANAGE_COIN_EXPIRY"
+    # Slice 4.6e (plan CI-4; SRS §2.4 "Scan QR for check-in": Admin Y, Event Coordinator S, Volunteer S;
+    # §5.7). No named permission confers any of them (FR-RBAC-3a); the check-in service decides event scope.
+    CHECK_IN_PARTICIPANTS = "CHECK_IN_PARTICIPANTS"  # scan, key lookup and key check-in (B-1)
+    RECORD_MANUAL_CHECKIN = "RECORD_MANUAL_CHECKIN"  # free-text manual check-in (FR-REG-32): not a Volunteer
+    VIEW_ATTENDANCE = "VIEW_ATTENDANCE"  # the per-event counts and list (FR-REG-31): not a Volunteer
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -120,6 +125,10 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.MANAGE_ANNOUNCEMENTS: _ADMIN,
     Capability.MANAGE_OWN_NOTIFICATIONS: frozenset({Role.PARTICIPANT}),
     Capability.MANAGE_COIN_EXPIRY: _ADMIN,  # 4.11b: FR-TOP-20, FR-TOP-20a
+    # Slice 4.6e (CI-4).
+    Capability.CHECK_IN_PARTICIPANTS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR, Role.VOLUNTEER}),
+    Capability.RECORD_MANUAL_CHECKIN: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
+    Capability.VIEW_ATTENDANCE: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
 }
 
 
