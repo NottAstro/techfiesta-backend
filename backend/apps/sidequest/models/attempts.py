@@ -71,15 +71,15 @@ class Attempt(models.Model):
     result_row = models.ForeignKey(
         "sidequest.ResultRow", null=True, on_delete=models.PROTECT, related_name="+", db_index=False
     )
-    terminal_reported = models.CharField(max_length=24, blank=True, default="")
+    terminal_reported = models.CharField(max_length=24, blank=True, default="", db_default="")
     score = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     speed = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     accuracy = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)  # 0 to 100
     time_taken_ms = models.IntegerField(null=True, blank=True)  # the ranking time (FR-SQ-62c)
     error_count = models.IntegerField(null=True, blank=True)
-    external_result_id = models.CharField(max_length=64, blank=True, default="")
-    review_reason = models.CharField(max_length=64, blank=True, default="")  # the headline reason code
-    review_reasons = models.JSONField(default=list, blank=True)  # every reason code, headline first
+    external_result_id = models.CharField(max_length=64, blank=True, default="", db_default="")
+    review_reason = models.CharField(max_length=64, blank=True, default="", db_default="")  # headline code
+    review_reasons = models.JSONField(default=list, blank=True, db_default=[])  # every code, headline first
     submitted_at = models.DateTimeField(null=True, blank=True)  # the import or bind instant: never a rank key
     # --- 4.8c fields ---
     # --- 4.8e fields ---

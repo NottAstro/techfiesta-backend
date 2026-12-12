@@ -578,6 +578,7 @@ def test_l8_the_import_takes_its_locks_in_the_one_fixed_order(world, monkeypatch
     assert seen == [
         "G0 day", "G1 accounts", "G12 session",  # the file
         "G0 day", "G1 accounts", "G12 counter", "G12 session", "G12 participant_limit", "G12 attempt",  # the row
+        "G1 accounts",  # the closing audit row of the report (no business row is locked in it)
     ]  # fmt: skip
 
 
@@ -614,3 +615,36 @@ def test_the_database_allows_no_flagged_edge_in_4_8b(world):
     attempt = attempt_for(world, p, finish=True)
     with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cursor:
         cursor.execute("UPDATE sidequest_attempt SET state = 'FLAGGED' WHERE id = %s", [attempt.pk])
+
+
+def test_the_decompression_budget_follows_the_cap_and_is_bounded():
+    from apps.sidequest import importing
+
+    mb = 1024 * 1024
+    assert importing.uncompressed_budget(2 * mb) == 10 * mb  # five times the default cap: 10 MB
+    assert importing.uncompressed_budget(1024) == 10 * mb
+    assert importing.uncompressed_budget(50 * mb) == 64 * mb  # never more than 64 MB, whatever the cap
+
+
+def test_more_rows_than_the_configured_maximum_refuses_the_file_and_keeps_nothing(world):
+    from apps.sidequest.models import SideQuestSettings
+
+    SideQuestSettings.objects.filter(pk=1).update(result_file_max_rows=2)
+    p = world.registered()
+    attempt = attempt_for(world, p, finish=True)
+    rows = [row_for(world, attempt, p, handle=f"nobody-{n}") for n in range(3)]
+    r = upload(manager(world), world.session.ref, xb.result_file(rows))
+    assert r.status_code == 400 and r.json()["reason"] == "FILE_TOO_LARGE"
+    assert StoredFile.objects.count() == 0 and ResultFile.objects.count() == 0
+    assert reload(attempt).state == AttemptState.RESULT_PENDING
+
+
+def test_a_time_column_headed_in_milliseconds_and_a_format_character_in_a_handle(world):
+    p, q = world.registered(), world.registered()
+    a, b = attempt_for(world, p, finish=True), attempt_for(world, q, finish=True)
+    header = [h.replace("Time Taken", "Time Taken (ms)") for h in xb.HEADER]
+    rows = [row_for(world, a, p, time_taken=61250), row_for(world, b, q, handle="bad\u200bhandle")]
+    r = upload(manager(world), world.session.ref, xb.result_file(rows, header=header))
+    assert [x["outcome"] for x in r.json()["rows"]] == ["APPLIED", "REJECTED_ROW"]
+    assert reload(a).time_taken_ms == 61250  # read as milliseconds, not seconds
+    assert r.json()["rows"][1]["check_failed"] == "ROW_CONTROL_CHARACTERS"

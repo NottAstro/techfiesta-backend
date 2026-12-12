@@ -57,7 +57,8 @@ OPEN_STATES = (AttemptState.STARTED, AttemptState.RESULT_PENDING, AttemptState.F
 NO_MATCH = "NO_MATCH"
 AMBIGUOUS_HANDLE = "AMBIGUOUS_HANDLE"
 IDENTITY_NOT_FOUND = "IDENTITY_NOT_FOUND"
-MIN_UNCOMPRESSED = 10 * 1024 * 1024
+MIN_UNCOMPRESSED = 10 * 1024 * 1024  # plan B.5: five times the 2 MB default cap
+MAX_UNCOMPRESSED = 64 * 1024 * 1024  # whatever a Manager sets the byte cap to, memory per import is bounded
 DISPLAY_NAME_MAX = 120
 
 ROW_MESSAGES = {
@@ -78,6 +79,11 @@ class ImportReport:
     rows: list[ResultRow]
     counts: dict[str, int] = field(default_factory=dict)
     session_ref: str = ""
+
+
+def uncompressed_budget(cap_bytes: int) -> int:
+    """Five times the upload cap, never below 10 MB and never above 64 MB."""
+    return max(MIN_UNCOMPRESSED, min(5 * cap_bytes, MAX_UNCOMPRESSED))
 
 
 def clean_display_name(raw: str | None) -> str:
@@ -144,7 +150,7 @@ def run(
     try:
         read = source.read(
             max_rows=settings.result_file_max_rows,
-            max_uncompressed=max(MIN_UNCOMPRESSED, 5 * settings.result_file_max_bytes),
+            max_uncompressed=uncompressed_budget(settings.result_file_max_bytes),
         )
     except XlsxRefused as refused:
         _audit_refused(pre, actor_id, refused.code, size, sha256, correlation_id, source_address)

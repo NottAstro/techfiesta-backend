@@ -119,6 +119,11 @@ def pause_after_the_attempt_lock(monkeypatch):
     return pause
 
 
+def rows_of(world):
+    """The rows of this race's own session (the committed database keeps the rows of earlier races)."""
+    return list(ResultRow.objects.filter(result_file__session__ref=world.session.ref))
+
+
 def stored(root) -> list[str]:
     base = os.path.join(root, "SQ_RESULT")
     return sorted(os.listdir(base)) if os.path.isdir(base) else []
@@ -145,7 +150,8 @@ def test_r_b1_the_same_file_twice_at_once_is_one_import_and_one_replay(monkeypat
     )
     assert results["first"][0] == "ok" and results["second"][0] == "ok"
     assert results["first"][1].replayed is False and results["second"][1].replayed is True
-    assert ResultFile.objects.count() == 1 and ResultRow.objects.count() == 1
+    assert ResultFile.objects.filter(session__ref=world.session.ref).count() == 1
+    assert len(rows_of(world)) == 1
     assert len(stored(_media)) == 1  # the loser's bytes were removed
     assert Attempt.objects.get(pk=attempt.pk).state == "SUBMITTED"
 
@@ -163,8 +169,8 @@ def test_r_b2_two_files_carrying_a_row_for_one_attempt_apply_one_and_duplicate_t
         what="the participant limit lock and the attempt row",
     )
     assert results["first"][0] == "ok" and results["second"][0] == "ok"
-    assert sorted(r.outcome for r in ResultRow.objects.all()) == ["APPLIED", "DUPLICATE"]
-    assert Attempt.objects.filter(result_row__isnull=False).count() == 1
+    assert sorted(r.outcome for r in rows_of(world)) == ["APPLIED", "DUPLICATE"]
+    assert Attempt.objects.filter(result_row__isnull=False, session__ref=world.session.ref).count() == 1
     assert str(Attempt.objects.get(pk=attempt.pk).accuracy) == "90.00"  # the first result stays
 
 
@@ -216,7 +222,7 @@ def test_r_b5_a_session_closed_during_an_import_does_not_stop_it(monkeypatch, ob
         what="the session row",
     )
     assert results["first"][0] == "ok" and results["second"][0] == "ok"
-    assert sorted(r.outcome for r in ResultRow.objects.all()) == ["APPLIED", "APPLIED"]
+    assert sorted(r.outcome for r in rows_of(world)) == ["APPLIED", "APPLIED"]
     from apps.sidequest.models import LabSession
 
     assert LabSession.objects.get(pk=world.session.pk).closed_at is not None
