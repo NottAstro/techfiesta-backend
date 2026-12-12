@@ -87,6 +87,9 @@ SRS_2_4 = {
     Capability.CHECK_IN_PARTICIPANTS: {ADMIN, EC, VOL},
     Capability.RECORD_MANUAL_CHECKIN: {ADMIN, EC},
     Capability.VIEW_ATTENDANCE: {ADMIN, EC},
+    # Deliberate change (4.14a1 plan AN-5; §2.4 "View analytics dashboard": the `S` cells of the other roles
+    # are the owner's, plan C-1; ED-35, ED-C16): the Admin only.
+    Capability.VIEW_ANALYTICS: {ADMIN},
 }
 
 

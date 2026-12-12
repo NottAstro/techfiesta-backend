@@ -91,6 +91,12 @@ class AuditLog(models.Model):
                 condition=~Q(event_ref=""),
                 name="audit_event_ref_idx",
             ),
+            # 4.14a1 (AN-1, FR-ANL-8): staff activity per actor over a period, newest first.
+            models.Index(
+                fields=["actor", "created_at"],
+                condition=Q(actor__isnull=False),
+                name="audit_actor_created_idx",
+            ),
         ]
         constraints = [
             models.CheckConstraint(

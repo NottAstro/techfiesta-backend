@@ -740,6 +740,24 @@ Admin only (`MANAGE_COIN_EXPIRY`; Coin Manager, every other role and every parti
 - **The scheduled sweep** (`GLOBAL` run) starts by itself once the Admin-set `coin_expiry_at` is reached (the same instant as the `COIN_SPENDING_CLOSED` cut-off). Extending the timestamp before it runs means no run; mid-run it ends `SUPERSEDED`.
 - **Reason and audit.** The apply `reason` is mandatory (staff text, not shown to participants) and audited with the dry-run figures (`coins.expiry_run_started`, `coins.expiry_cohort_created`, `coins.expiry_run_completed`).
 
+## 9w. Analytics: the Admin dashboard and reports (slice 4.14a1) — LIVE-PENDING (plan `docs/phase-4/4.14-ANALYTICS-CLOSEOUT-CP0-PLAN.md` section 4.14a; ED-35, ED-C16). Admin Portal only, not Team A
+Seven read-only routes, **Admin only** (`VIEW_ANALYTICS`; no other role, no named permission). GET only; every answer carries `Cache-Control: no-store`, `ok`, and `computed_at` (the database instant of one REPEATABLE READ, READ ONLY snapshot, so every figure of a response is from the same moment). Nothing is cached: "refresh" asks again. A non-Admin gets `403 FORBIDDEN` before anything is looked up.
+
+| Route | Query | Answer |
+|---|---|---|
+| `GET /api/admin/analytics/dashboard/<group>` | — | `{group, computed_at, figures[], available}`; `group` is `registrations`, `orders`, `revenue`, `coins` (adds `balanced`), `predictions`, `vendors`, `accommodation`, `accounts` or `health`. Any other name is `404` (teams, attendance, SideQuest and challenges arrive with 4.14a2) |
+| `GET /api/admin/analytics/funnel` | `event=EV-…` optional | Per event: `stages` (registered, paid, confirmed, checked_in, each with `count` and `available`) and `drop_off` (`count`, `percent`, null when the earlier stage is 0). `404` for an unknown event |
+| `GET /api/admin/analytics/circulation` | — | The lines (issued, removed, zero), `issued_total`, `removed_total`, `in_circulation`, `held`, `spendable`, `purchased`, `earned`, `balanced`, the three `checks`, `differences`, `unmapped`, `inventory_value`, `circulation_exceeds_inventory`, `rounding_surplus` |
+| `GET /api/admin/analytics/holds` | `kind`, `older_than_minutes`, `after` | Active holds oldest first, 100 per page (`next_after` is the cursor), with `totals` by kind and age bucket and `unresolved_markets` |
+| `GET /api/admin/analytics/staff-activity` | `from`, `to`, `actor` (account id) | Per staff member: action counts by code |
+| `GET /api/admin/analytics/coin-managers` | `from`, `to` | Per Coin Manager (and Admin, separately): manual credits and debits applied (count, value), approvals requested, granted, refused; and the decisions each Admin made |
+| `GET /api/admin/analytics/indicators` | `kind`, `threshold` (needs `kind`), `from`, `to` | FR-SEC-2 indicators 2, 3 and 4; each result has `status` (`OK` or `NOT_AVAILABLE`), the applied and default thresholds, and rows |
+
+- **A figure** is `{key, label, value, unit, available, drill}`. `unit` is `count`, `coins`, `paise`, `ratio` or `percent`. `available: false` means the source module is not built (no data yet): the value is 0 and is not a measurement. `drill` is `{route, params}` naming an existing portal page and the filters that narrow it, or `null`.
+- **Windows** (`from`, `to`) are inclusive Asia/Kolkata dates, at most 31 days; the default is the last 7 days. A bad date or a longer period is `400 VALIDATION_FAILED` keyed by the parameter.
+- **Privacy.** Aggregates only. The holds report and the indicators name a participant by Unique User ID (and a stall by `VN-` ref); the staff reports name staff. The accommodation gender split shows `"<5"` for a count of 1 to 4 and for its complement; those cells carry no drill. No welfare data is read.
+- **Blocked checkouts** are counted from the new audit action `registration.checkout_blocked` (event refs and blocking codes only), de-duplicated per participant per 10 minutes and capped at 20 per participant per hour, so the figure is "blocked checkouts, de-duplicated".
+
 ## 10. Emails — what users experience
 - **Only the latest** setup link or code works (SD-81, LIVE-PENDING). Requesting a new signup code, reset code or setup link, setting a password, changing security state, or suspending the account makes any earlier, still-unsent or already-sent credential for that purpose stop working. Clients should tell users to use the **newest** email and not to request repeatedly.
 - Codes and links are minted when the email is sent, not when requested, so an email may arrive a moment after the `200`. Two credential emails in quick succession may be delayed by up to one sweep interval (SD-86, operational).

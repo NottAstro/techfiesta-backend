@@ -355,3 +355,23 @@ Full design: `docs/phase-4/4.13-ACCOMMODATION-PRODUCT-DESIGN.md`. SRS §12 gover
 - An Admin handling rule for downloaded copies goes into the runbook.
 - **The retention period itself** remains the institution's value (ED-C14 privacy approval). The system enforces the fail-closed gate.
 - **Unblocks** 4.15b.
+
+### ED-37 to ED-39 and ED-C20 to ED-C22: decisions from the plan reviews (11 December, 23:00)
+
+Coordinator decisions under delegated authority, from the independent reviews of the 4.6d/e/f, 4.14, 4.15b and small-slice plans. Class B: **AI-RECOMMENDED — PENDING OWNER REVIEW**.
+
+- **ED-37 — Base Coins on team demotion (4.6d review H2).**
+  - Reversing every remaining member's share when a confirmed team drops below its minimum would, on re-confirmation, credit nothing, because the reward key replays the original entry. Innocent members would end at zero.
+  - **Decision:** on demotion, only the **removed** member's reward is reversed (FR-REG-36, as ED-C19 states). Remaining members keep their coins, and re-confirmation is an idempotent replay.
+  - If the team is later voided at lock, or cancelled, each reward is reversed exactly once at that point.
+  - The invariant becomes "every VOID or CANCELLED row has its reward reversed once". The earlier "a pending row never carries an unreversed reward" is withdrawn.
+- **ED-38 — one coin-reversal function (4.6d RL-6 and 4.6f RF-9).** `corrections.reverse_linked` is the only reversal function, with a replay rule and `ReversalPending`. It never raises an IntegrityError when a request is already open.
+- **ED-39 — 4.6f never voids registrations with a payment in flight (4.6f B1).**
+  - 4.6d owns the end-of-event VOID hook.
+  - Submitting results is refused with a blocker while any order has a live payment, until it is closed or cancelled.
+
+| ID | Decision needed | Recommendation | Interim (built) |
+|---|---|---|---|
+| ED-C20 | A team that was ready before lock but whose confirmation the system was still finishing at lock | Confirm it instead of voiding it | Literal void; `held_at` is stored so the answer is one branch. Confirm-after-lock (4.6d B-2(a)) is **not** built until you decide |
+| ED-C21 | Who may start the irreversible 4.15b purge (governance) | Keep the stricter default | A 24 h cooling-off after the export notice, the other Admin can halt or cancel, password re-entry at start, and start refused when no other active Admin exists |
+| ED-C22 | Clear accommodation gender after retention? | Keep it until ED-C14 sets the institutional retention | Gender is kept. Clearing it needs a trigger change that ED-36 says is not made without your decision |

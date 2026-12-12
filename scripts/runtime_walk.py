@@ -1405,6 +1405,29 @@ def main() -> int:
     _, history = coin_user.call("GET", "/coins/history")
     check("the participant's history shows the EXPIRY entry with the fixed reason", any(row.get("type") == "EXPIRY" for row in history.get("results", [])), 200, history, "an EXPIRY row")
 
+    # Slice 4.14a1 (the Admin analytics dashboard): every route Admin only, no-store, stamped with computed_at,
+    # the circulation balanced, and no personal value in any answer.
+    print("-- 4.14a1 analytics --")
+    groups = ("registrations", "orders", "revenue", "coins", "predictions", "vendors", "accommodation", "accounts", "health")
+    bodies = []
+    for name in groups:
+        status, body = admin.call("GET", f"/admin/analytics/dashboard/{name}")
+        check(f"Admin reads the {name} dashboard group: 200 with computed_at and figures", status == 200 and bool(body.get("computed_at")) and isinstance(body.get("figures"), list) and bool(body["figures"]), status, body, "200 group")
+        bodies.append(body)
+    status, coins_body = admin.call("GET", "/admin/analytics/dashboard/coins")
+    check("the coins group is balanced", status == 200 and coins_body.get("balanced") is True, status, coins_body, "balanced")
+    for path in ("funnel", "circulation", "holds", "staff-activity", "coin-managers", "indicators"):
+        status, body = admin.call("GET", f"/admin/analytics/{path}")
+        check(f"Admin reads analytics {path}: 200 with computed_at", status == 200 and bool(body.get("computed_at")), status, body, "200 report")
+        bodies.append(body)
+    status, circulation = admin.call("GET", "/admin/analytics/circulation")
+    check("the circulation report balances on three independent figures", status == 200 and circulation.get("balanced") is True and len(set(circulation.get("checks", {}).values())) == 1, status, circulation, "balanced")
+    text = json.dumps(bodies)
+    check("no email address appears in any analytics answer", "@" not in text, 200, {}, "no personal value")
+    expect("a participant on an analytics route: 403 FORBIDDEN", coin_user.call("GET", "/admin/analytics/dashboard/coins"), 403, "FORBIDDEN")
+    expect("an unknown dashboard group: 404", admin.call("GET", "/admin/analytics/dashboard/nonsense"), 404, "NOT_FOUND")
+    expect("a period over 31 days: 400", admin.call("GET", "/admin/analytics/staff-activity?from=2026-01-01&to=2026-06-01"), 400, "VALIDATION_FAILED")
+
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
     return 1 if FAILURES else 0
 

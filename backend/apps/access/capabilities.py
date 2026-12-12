@@ -82,6 +82,9 @@ class Capability(StrEnum):
     CHECK_IN_PARTICIPANTS = "CHECK_IN_PARTICIPANTS"  # scan, key lookup and key check-in (B-1)
     RECORD_MANUAL_CHECKIN = "RECORD_MANUAL_CHECKIN"  # free-text manual check-in (FR-REG-32): not a Volunteer
     VIEW_ATTENDANCE = "VIEW_ATTENDANCE"  # the per-event counts and list (FR-REG-31): not a Volunteer
+    # Slice 4.14a1 (AN-5; SRS §2.4 "View analytics dashboard"; ED-35, ED-C16): the Admin only. The scoped `S`
+    # cells of the other roles are the owner's (4.14 plan C-1); no named permission confers it (FR-RBAC-3a).
+    VIEW_ANALYTICS = "VIEW_ANALYTICS"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -129,6 +132,8 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.CHECK_IN_PARTICIPANTS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR, Role.VOLUNTEER}),
     Capability.RECORD_MANUAL_CHECKIN: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
     Capability.VIEW_ATTENDANCE: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
+    # Slice 4.14a1 (AN-5).
+    Capability.VIEW_ANALYTICS: _ADMIN,
 }
 
 

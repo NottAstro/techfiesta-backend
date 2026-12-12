@@ -37,7 +37,7 @@ from apps.events.public import resolve_public_slug
 from apps.festival.stamp import config_stamp
 from apps.ledger import engine
 
-from . import capacity, clock, confirmation, evaluate, expiry, locks, refs
+from . import blocked_audit, capacity, clock, confirmation, evaluate, expiry, locks, refs
 from . import selection as payload
 from .models import (
     CapacityReservation,
@@ -197,14 +197,32 @@ def submit(
                 source_address=source_address,
             )
         )
-    except BaseException:
+    except BaseException as refusal:
         reservation.refund()
+        if isinstance(refusal, ApiError) and refusal.code == ErrorCode.CHECKOUT_BLOCKED:
+            _audit_blocked(
+                payer_id, resolved, refusal, correlation_id, source_address
+            )  # AN-7, after the rollback
         raise
     if outcome.replayed:
         reservation.refund()
     else:
         reservation.settle()
     return outcome
+
+
+def _audit_blocked(payer_id: int, resolved, refusal: ApiError, correlation_id, source_address) -> None:
+    """4.14a1 AN-7: the events and codes that blocked this checkout, as one de-duplicated audit row written
+    after the rollback. Never raises (`blocked_audit.record_blocked` swallows its own faults)."""
+    blocking = refusal.extra.get("blocking", [])
+    refs = {item.slug: item.event.ref for item in resolved if item.event is not None}
+    blocked_audit.record_blocked(
+        payer_id=payer_id,
+        events=[refs[b["event"]] for b in blocking if b.get("event") in refs],
+        codes=[b["code"] for b in blocking if b.get("code")],
+        correlation_id=correlation_id,
+        source_address=source_address,
+    )
 
 
 def _find_by_key(payer_id: int, request_key: str) -> RegistrationOrder | None:

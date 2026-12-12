@@ -92,7 +92,6 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-PRD-2",
         "FR-PRD-5",
         "FR-PRD-14",
-        "FR-PRD-19",
         "FR-PRD-21",
         "FR-LDG-19",
         # Deliberate addition (4.13a plan section 1): FR-ACM-12 and 12c (the form is Team A's) and FR-ACM-14
@@ -113,6 +112,14 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-API-31a",
         "FR-API-31b",
         "FR-ANL-23",
+        # Deliberate change (4.14a1 plan A.1): FR-PRD-19 is released (the active-holds report is built);
+        # FR-ANL-1, 2, 5, 6, 12 and FR-SEC-2 are held Partial for their 4.14a2 parts.
+        "FR-ANL-1",
+        "FR-ANL-2",
+        "FR-ANL-5",
+        "FR-ANL-6",
+        "FR-ANL-12",
+        "FR-SEC-2",
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)
@@ -129,6 +136,11 @@ def test_the_held_acceptance_test_table_is_the_aud_08_list_and_names_only_define
         # Deliberate change (4.6b1a): AT-PAY-09 leaves the hold (a real business event now re-proves it).
         "AT-TOP-11b",
         # Deliberate change (4.12a plan section 13.2): + AT-RDM-15, 16, 19, 20. 4 -> 8 held acceptance tests.
+        # Deliberate change (4.14a1 plan A.1): + AT-ANL-01, AT-ANL-03, AT-PRD-17 (other halves: 4.14a2 and
+        # 4.14b).
+        "AT-ANL-01",
+        "AT-ANL-03",
+        "AT-PRD-17",
         "AT-RDM-15",
         "AT-RDM-16",
         "AT-RDM-19",

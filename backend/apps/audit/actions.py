@@ -98,6 +98,9 @@ class AuditAction(StrEnum):
     # 4.6e CI-8, section 8: a check-in. Never the payload, the token, the typed key or a name.
     ATTENDANCE_CHECKED_IN = "attendance.checked_in"
     ATTENDANCE_MANUAL_CHECKIN = "attendance.manual_checkin"
+    # 4.14a1 (AN-7, AN-7a): a checkout refused for a blocking reason, written after the rollback. Event refs
+    # and blocking codes only; de-duplicated and capped per participant by the limiter.
+    REGISTRATION_CHECKOUT_BLOCKED = "registration.checkout_blocked"
     # Accommodation (FR-AUD-1 "Accommodation"; 4.13a plan section 10). Metadata is refs and counts only:
     # never a
     # person's gender, identity, name, email, mobile, college or stay dates (SD-88, FR-ACM-9).

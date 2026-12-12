@@ -17,6 +17,9 @@ import { useCard } from './useCard'
 import type { CardState } from './useCard'
 
 
+// Slice 4.14a1: the Admin's analytics group cards; re-exported here so the shell tests' one stub covers them.
+export { AnalyticsGroups } from '../analytics/GroupCards'
+
 const ICONS: Record<string, string> = {
   'dash-festival': '/settings',
   'dash-events': '/events',
@@ -260,7 +263,6 @@ const UNDER_DEVELOPMENT = [
   'Redemption and vendors',
   'Announcements',
   'Accommodation',
-  'Analytics and reports',
 ]
 
 export function ModulesCard() {

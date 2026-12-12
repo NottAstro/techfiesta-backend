@@ -16,6 +16,7 @@ const PATHS: Record<string, string> = {
   '/vendors': 'M4 9.5 5.5 4h13L20 9.5M4 9.5h16M4 9.5c0 1.7 1.3 3 3 3s3-1.3 3-3m0 0c0 1.7 1.3 3 3 3s3-1.3 3-3m0 0c0 1.7 1.3 3 3 3M5.5 12.3V20h13v-7.7M10 20v-4.5h4V20',
   '/settlement': 'M5 4h14v16H5zM8.5 9h7M8.5 12.5h7M8.5 16h4',
   '/permissions': 'M7.5 10.5V7.5a4.5 4.5 0 0 1 9 0v3M5 10.5h14V21H5zM12 14.5v3',
+  '/reports': 'M4 20h16M6.5 20v-7M11 20V6M15.5 20v-10M20 20v-5',
   '/audit': 'M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v15.5L15.5 18.5 12 20.5l-3.5-2-3 2V5A1.5 1.5 0 0 1 7 3.5zM9 8.5h6M9 12h6',
   '/settings': 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7.4 7.4 0 0 1-2.1 1.2L14.6 21h-4l-.4-2a7.4 7.4 0 0 1-2.1-1.2l-1.9.7-2-3.4 1.6-1.2a7.5 7.5 0 0 1 0-2.6L4.2 9.3l2-3.4 1.9.7a7.4 7.4 0 0 1 2.1-1.2L10.6 3h4l.4 2a7.4 7.4 0 0 1 2.1 1.2l1.9-.7 2 3.4-1.6 1.2a7.5 7.5 0 0 1 0 2.6z',
 }
@@ -46,5 +47,5 @@ export const NAV_GROUPS: { title: string; routes: string[] }[] = [
   { title: 'Festival', routes: ['/events', '/checkin', '/content', '/announcements'] },
   { title: 'People', routes: ['/accounts', '/approvals', '/accommodation'] },
   { title: 'Coins', routes: ['/coins', '/coins/requests', '/predictions', '/stall', '/inventory', '/vendors', '/settlement'] },
-  { title: 'Admin', routes: ['/permissions', '/audit', '/settings'] },
+  { title: 'Admin', routes: ['/permissions', '/reports', '/audit', '/settings'] },
 ]
