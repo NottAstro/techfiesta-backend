@@ -1,0 +1,479 @@
+seeded: 10000 participants, 302000 ledger entries, 2000 active holds, 1000000 audit rows
+
+circulation: best 0.058s worst 0.069s (3 runs)
+dashboard/coins: best 0.057s worst 0.057s (3 runs)
+health: best 0.134s worst 0.150s (3 runs)
+orders: best 0.268s worst 0.292s (3 runs)
+staff-activity (31 days): best 0.085s worst 0.091s (3 runs)
+indicators (all kinds, threshold 2): best 0.017s worst 0.114s (9 runs)
+holds: best 0.022s worst 0.024s (3 runs)
+funnel: best 0.018s worst 0.019s (3 runs)
+dashboard/registrations: best 0.017s worst 0.020s (3 runs)
+dashboard/revenue: best 0.019s worst 0.021s (3 runs)
+dashboard/predictions: best 0.023s worst 0.025s (3 runs)
+dashboard/vendors: best 0.027s worst 0.032s (3 runs)
+dashboard/accommodation: best 0.030s worst 0.033s (3 runs)
+dashboard/accounts: best 0.026s worst 0.028s (3 runs)
+
+Home page, nine group calls in parallel: 0.385s wall (slowest single 0.362s)
+
+== EXPLAIN (ANALYZE, BUFFERS) for circulation (circulation)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.016..0.016 rows=1 loops=1)
+Planning Time: 0.134 ms
+Execution Time: 0.026 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.007..0.007 rows=1 loops=1)
+Planning Time: 0.112 ms
+Execution Time: 0.015 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.018..0.019 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.315 ms
+Execution Time: 0.032 ms
+SELECT "ledger_ledgerentry"."type" AS "type", "ledger_ledgerentry"."direction" AS "direction", COUNT("ledger_ledgerentry"."id") AS "entries", SUM("ledger_ledger
+                    ->  Parallel Seq Scan on ledger_ledgerentry  (cost=0.00..10410.33 rows=125833 width=65) (actual time=0.014..12.566 rows=100667 loops=3)
+Planning Time: 0.376 ms
+Execution Time: 46.676 ms
+SELECT SUM("ledger_balance"."balance") AS "balance", SUM("ledger_balance"."held") AS "held" FROM "ledger_balance"
+  ->  Seq Scan on ledger_balance  (cost=0.00..184.00 rows=10000 width=16) (actual time=0.007..0.822 rows=10000 loops=1)
+Planning Time: 0.087 ms
+Execution Time: 1.501 ms
+SELECT SUM("ledger_hold"."amount") AS "n" FROM "ledger_hold" WHERE "ledger_hold"."state" = 'ACTIVE'
+  ->  Seq Scan on ledger_hold  (cost=0.00..60.00 rows=2000 width=8) (actual time=0.010..0.313 rows=2000 loops=1)
+Planning Time: 0.312 ms
+Execution Time: 0.442 ms
+SELECT COALESCE(sum(stock_remaining * price_coins), 0) FROM redemption_inventoryitem WHERE archived_at IS NULL AND stock_scope = 'PLATFORM'
+  ->  Seq Scan on redemption_inventoryitem  (cost=0.00..0.00 rows=1 width=12) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.108 ms
+Execution Time: 0.017 ms
+SELECT COALESCE(sum(a.stock_remaining * i.price_coins), 0) FROM redemption_allocation a JOIN redemption_inventoryitem i ON i.id = a.item_id WHERE a.active AND i
+        ->  Seq Scan on redemption_allocation a  (cost=0.00..0.00 rows=1 width=12) (actual time=0.002..0.003 rows=0 loops=1)
+        ->  Seq Scan on redemption_inventoryitem i  (cost=0.00..0.00 rows=1 width=16) (never executed)
+Planning Time: 0.218 ms
+Execution Time: 0.023 ms
+== EXPLAIN (ANALYZE, BUFFERS) for dashboard/coins (dashboard/coins)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.008..0.009 rows=1 loops=1)
+Planning Time: 0.052 ms
+Execution Time: 0.019 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.005..0.006 rows=1 loops=1)
+Planning Time: 0.041 ms
+Execution Time: 0.015 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.016..0.017 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.104 ms
+Execution Time: 0.035 ms
+SELECT "ledger_ledgerentry"."type" AS "type", "ledger_ledgerentry"."direction" AS "direction", COUNT("ledger_ledgerentry"."id") AS "entries", SUM("ledger_ledger
+                    ->  Parallel Seq Scan on ledger_ledgerentry  (cost=0.00..10410.33 rows=125833 width=65) (actual time=0.022..14.490 rows=100667 loops=3)
+Planning Time: 0.138 ms
+Execution Time: 51.402 ms
+SELECT SUM("ledger_balance"."balance") AS "balance", SUM("ledger_balance"."held") AS "held" FROM "ledger_balance"
+  ->  Seq Scan on ledger_balance  (cost=0.00..184.00 rows=10000 width=16) (actual time=0.006..0.641 rows=10000 loops=1)
+Planning Time: 0.033 ms
+Execution Time: 1.443 ms
+SELECT SUM("ledger_hold"."amount") AS "n" FROM "ledger_hold" WHERE "ledger_hold"."state" = 'ACTIVE'
+  ->  Seq Scan on ledger_hold  (cost=0.00..60.00 rows=2000 width=8) (actual time=0.007..0.251 rows=2000 loops=1)
+Planning Time: 0.074 ms
+Execution Time: 0.388 ms
+SELECT COALESCE(sum(stock_remaining * price_coins), 0) FROM redemption_inventoryitem WHERE archived_at IS NULL AND stock_scope = 'PLATFORM'
+  ->  Seq Scan on redemption_inventoryitem  (cost=0.00..0.00 rows=1 width=12) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.066 ms
+Execution Time: 0.019 ms
+SELECT COALESCE(sum(a.stock_remaining * i.price_coins), 0) FROM redemption_allocation a JOIN redemption_inventoryitem i ON i.id = a.item_id WHERE a.active AND i
+        ->  Seq Scan on redemption_allocation a  (cost=0.00..0.00 rows=1 width=12) (actual time=0.002..0.002 rows=0 loops=1)
+        ->  Seq Scan on redemption_inventoryitem i  (cost=0.00..0.00 rows=1 width=16) (never executed)
+Planning Time: 0.143 ms
+Execution Time: 0.023 ms
+== EXPLAIN (ANALYZE, BUFFERS) for health (dashboard/health)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.008..0.009 rows=1 loops=1)
+Planning Time: 0.061 ms
+Execution Time: 0.020 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.006..0.007 rows=1 loops=1)
+Planning Time: 0.045 ms
+Execution Time: 0.017 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.012..0.013 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.078 ms
+Execution Time: 0.028 ms
+SELECT COUNT(*) AS "__count" FROM "ledger_adjustmentrequest" WHERE "ledger_adjustmentrequest"."state" = 'PENDING_APPROVAL'
+  ->  Seq Scan on ledger_adjustmentrequest  (cost=0.00..0.00 rows=1 width=0) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.189 ms
+Execution Time: 0.019 ms
+SELECT COUNT(*) AS "__count" FROM "ledger_reversalrequest" WHERE "ledger_reversalrequest"."state" = 'PENDING_APPROVAL'
+  ->  Seq Scan on ledger_reversalrequest  (cost=0.00..0.00 rows=1 width=0) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.203 ms
+Execution Time: 0.017 ms
+SELECT COUNT("ledger_hold"."id") FILTER (WHERE ("ledger_hold"."created_at" <= '2026-12-12 08:05:08.008652+00:00'::timestamptz AND "ledger_hold"."created_at" > '
+  ->  Seq Scan on ledger_hold  (cost=0.00..60.00 rows=2000 width=16) (actual time=0.005..0.249 rows=2000 loops=1)
+Planning Time: 0.092 ms
+Execution Time: 0.537 ms
+SELECT COUNT(*) AS "__count" FROM "notifications_emaillog" WHERE "notifications_emaillog"."state" = 'FAILED'
+  ->  Seq Scan on notifications_emaillog  (cost=0.00..0.00 rows=1 width=0) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.099 ms
+Execution Time: 0.018 ms
+SELECT COUNT(*) AS "__count" FROM "payments_webhookreceipt" WHERE ("payments_webhookreceipt"."outcome" = 'RECEIVED' AND "payments_webhookreceipt"."received_at" 
+  ->  Seq Scan on payments_webhookreceipt  (cost=0.00..0.00 rows=1 width=0) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.123 ms
+Execution Time: 0.018 ms
+SELECT count(*) FROM (             SELECT acc.unique_user_id AS who, NULL::text AS stall,                    to_char((a.created_at AT TIME ZONE 'Asia/Kolkata'):
+                                      ->  Bitmap Index Scan on audit_action_idx  (cost=0.00..1086.17 rows=101033 width=0) (actual time=6.002..6.003 rows=100000 loops=1)
+                                            Index Cond: ((action)::text = 'redemption.start_refused'::text)
+                                ->  Index Scan using accounts_account_pkey on accounts_account acc  (cost=0.29..4.55 rows=1 width=22) (actual time=0.001..0.001 rows=1 loops=33334)
+                                      Index Cond: (id = a.participant_id)
+Planning Time: 0.681 ms
+Execution Time: 100.469 ms
+SELECT count(*) FROM (             SELECT acc.unique_user_id AS who, v.ref AS stall,                    to_char((r.confirmed_at AT TIME ZONE 'Asia/Kolkata')::da
+                          ->  Seq Scan on redemption_redemption r  (cost=0.00..0.00 rows=1 width=24) (actual time=0.002..0.003 rows=0 loops=1)
+                          ->  Index Scan using accounts_account_pkey on accounts_account acc  (cost=0.29..8.30 rows=1 width=22) (never executed)
+                                Index Cond: (id = r.participant_id)
+                    ->  Seq Scan on redemption_vendor v  (cost=0.00..0.00 rows=1 width=48) (never executed)
+Planning Time: 0.514 ms
+Execution Time: 0.041 ms
+SELECT count(*) FROM (         SELECT acc.unique_user_id AS who, NULL::text AS stall,                to_char(date_trunc('hour', t.created_at AT TIME ZONE 'Asia/
+                    ->  Seq Scan on topups_topup t  (cost=0.00..0.00 rows=1 width=16) (actual time=0.006..0.006 rows=0 loops=1)
+                    ->  Index Scan using accounts_account_pkey on accounts_account acc  (cost=0.29..8.30 rows=1 width=22) (never executed)
+                          Index Cond: (id = t.payer_id)
+Planning Time: 0.429 ms
+Execution Time: 0.045 ms
+== EXPLAIN (ANALYZE, BUFFERS) for orders (dashboard/orders)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.008..0.009 rows=1 loops=1)
+Planning Time: 0.070 ms
+Execution Time: 0.020 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.006..0.006 rows=1 loops=1)
+Planning Time: 0.053 ms
+Execution Time: 0.015 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.010..0.011 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.068 ms
+Execution Time: 0.024 ms
+SELECT "registrations_registrationorder"."state" AS "state", COUNT("registrations_registrationorder"."id") AS "n" FROM "registrations_registrationorder" GROUP B
+  ->  Seq Scan on registrations_registrationorder  (cost=0.00..0.00 rows=1 width=58) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.121 ms
+Execution Time: 0.021 ms
+SELECT COALESCE(avg(c), 0) FROM (SELECT count(*) AS c FROM registrations_orderlineitem GROUP BY order_id) s
+        ->  Seq Scan on registrations_orderlineitem  (cost=0.00..0.00 rows=1 width=8) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.147 ms
+Execution Time: 0.025 ms
+         SELECT e.ref, count(*) AS n         FROM audit_auditlog a         CROSS JOIN LATERAL jsonb_array_elements_text(a.metadata -> 'events') AS ev(ref)      
+                                            ->  Bitmap Index Scan on audit_action_idx  (cost=0.00..1072.68 rows=99767 width=0) (actual time=5.441..5.441 rows=100000 loops=1)
+                                                  Index Cond: ((action)::text = 'registration.checkout_blocked'::text)
+                                                  ->  Seq Scan on events_registerableevent e  (cost=0.00..0.00 rows=1 width=40) (actual time=0.005..0.005 rows=0 loops=3)
+Planning Time: 0.527 ms
+Execution Time: 96.252 ms
+         SELECT cd.code, count(*) AS n         FROM audit_auditlog a         CROSS JOIN LATERAL jsonb_array_elements_text(a.metadata -> 'codes') AS cd(code)    
+                                            ->  Bitmap Index Scan on audit_action_idx  (cost=0.00..1072.68 rows=99767 width=0) (actual time=5.697..5.698 rows=100000 loops=1)
+                                                  Index Cond: ((action)::text = 'registration.checkout_blocked'::text)
+Planning Time: 0.132 ms
+Execution Time: 89.526 ms
+SELECT COUNT(*) AS "__count" FROM "audit_auditlog" WHERE "audit_auditlog"."action" = 'registration.checkout_blocked'
+        ->  Bitmap Index Scan on audit_action_idx  (cost=0.00..1072.68 rows=99767 width=0) (actual time=3.287..3.287 rows=100000 loops=1)
+              Index Cond: ((action)::text = 'registration.checkout_blocked'::text)
+Planning Time: 0.084 ms
+Execution Time: 98.090 ms
+SELECT COUNT("registrations_capacityreservation"."id") FILTER (WHERE ("registrations_capacityreservation"."created_at" <= '2026-12-12 08:05:08.765778+00:00'::ti
+  ->  Seq Scan on registrations_capacityreservation  (cost=0.00..0.00 rows=1 width=16) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.154 ms
+Execution Time: 0.025 ms
+== EXPLAIN (ANALYZE, BUFFERS) for staff-activity (31 days) (staff-activity?from=2026-11-12&to=2026-12-12)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.023..0.024 rows=1 loops=1)
+Planning Time: 0.084 ms
+Execution Time: 0.039 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.012..0.013 rows=1 loops=1)
+Planning Time: 0.041 ms
+Execution Time: 0.022 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.034..0.034 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.102 ms
+Execution Time: 0.052 ms
+SELECT "audit_auditlog"."actor_id" AS "actor_id", "audit_auditlog"."action" AS "action", COUNT("audit_auditlog"."id") AS "n" FROM "audit_auditlog" WHERE ("audit
+                          ->  Bitmap Index Scan on audit_auditlog_actor_id_20e70a27  (cost=0.00..1076.67 rows=100833 width=0) (actual time=9.092..9.092 rows=100001 loops=1)
+                                Index Cond: (actor_id IS NOT NULL)
+Planning Time: 0.231 ms
+Execution Time: 75.062 ms
+SELECT "accounts_account"."id" AS "id", "accounts_account"."full_name" AS "full_name", "accounts_account"."role" AS "role" FROM "accounts_account" WHERE "accoun
+Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..29.82 rows=6 width=32) (actual time=0.021..0.026 rows=6 loops=1)
+  Index Cond: (id = ANY ('{10001,10011,10021,10031,10041,10051}'::bigint[]))
+Planning Time: 0.076 ms
+Execution Time: 0.034 ms
+== EXPLAIN (ANALYZE, BUFFERS) for indicators (all kinds, threshold 2) (indicators?kind=refused_redemptions&threshold=2)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.015..0.015 rows=1 loops=1)
+Planning Time: 0.061 ms
+Execution Time: 0.026 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.012..0.013 rows=1 loops=1)
+Planning Time: 0.045 ms
+Execution Time: 0.023 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.012..0.013 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.076 ms
+Execution Time: 0.028 ms
+SELECT who, stall, period, n FROM (             SELECT acc.unique_user_id AS who, NULL::text AS stall,                    to_char((a.created_at AT TIME ZONE 'As
+                                                  ->  Bitmap Index Scan on audit_action_idx  (cost=0.00..1086.17 rows=101033 width=0) (actual time=5.626..5.627 rows=100000 loops=1)
+                                                        Index Cond: ((action)::text = 'redemption.start_refused'::text)
+                                            ->  Index Scan using accounts_account_pkey on accounts_account acc  (cost=0.29..4.55 rows=1 width=22) (actual time=0.001..0.001 rows=1 loops=33334)
+                                                  Index Cond: (id = a.participant_id)
+Planning Time: 0.411 ms
+Execution Time: 96.561 ms
+== EXPLAIN (ANALYZE, BUFFERS) for indicators (all kinds, threshold 2) (indicators?kind=stall_concentration&threshold=2)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.014..0.015 rows=1 loops=1)
+Planning Time: 0.056 ms
+Execution Time: 0.026 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.013..0.013 rows=1 loops=1)
+Planning Time: 0.053 ms
+Execution Time: 0.022 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.010..0.011 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.068 ms
+Execution Time: 0.024 ms
+SELECT who, stall, period, n FROM (             SELECT acc.unique_user_id AS who, v.ref AS stall,                    to_char((r.confirmed_at AT TIME ZONE 'Asia/
+                                      ->  Seq Scan on redemption_redemption r  (cost=0.00..0.00 rows=1 width=24) (actual time=0.002..0.002 rows=0 loops=1)
+                                      ->  Index Scan using accounts_account_pkey on accounts_account acc  (cost=0.29..8.30 rows=1 width=22) (never executed)
+                                            Index Cond: (id = r.participant_id)
+                                ->  Seq Scan on redemption_vendor v  (cost=0.00..0.00 rows=1 width=48) (never executed)
+Planning Time: 0.457 ms
+Execution Time: 0.042 ms
+== EXPLAIN (ANALYZE, BUFFERS) for indicators (all kinds, threshold 2) (indicators?kind=topup_velocity&threshold=2)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.008..0.008 rows=1 loops=1)
+Planning Time: 0.055 ms
+Execution Time: 0.018 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.005..0.006 rows=1 loops=1)
+Planning Time: 0.040 ms
+Execution Time: 0.015 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.011..0.011 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.068 ms
+Execution Time: 0.024 ms
+SELECT who, stall, period, n FROM (         SELECT acc.unique_user_id AS who, NULL::text AS stall,                to_char(date_trunc('hour', t.created_at AT TIM
+                                ->  Seq Scan on topups_topup t  (cost=0.00..0.00 rows=1 width=16) (actual time=0.002..0.002 rows=0 loops=1)
+                                ->  Index Scan using accounts_account_pkey on accounts_account acc  (cost=0.29..8.30 rows=1 width=22) (never executed)
+                                      Index Cond: (id = t.payer_id)
+Planning Time: 0.235 ms
+Execution Time: 0.035 ms
+== EXPLAIN (ANALYZE, BUFFERS) for holds (holds)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.007..0.007 rows=1 loops=1)
+Planning Time: 0.050 ms
+Execution Time: 0.017 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.005..0.006 rows=1 loops=1)
+Planning Time: 0.040 ms
+Execution Time: 0.015 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.009..0.010 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.064 ms
+Execution Time: 0.022 ms
+         SELECT h.id, h.ref, h.kind, a.unique_user_id, h.amount, h.created_at, h.expires_at, h.source_id, m.ref         FROM ledger_hold h         JOIN accounts
+              ->  Index Scan using ledger_hold_pkey on ledger_hold h  (cost=0.28..105.28 rows=2000 width=75) (actual time=0.016..0.036 rows=101 loops=1)
+                          ->  Seq Scan on predictions_stake s  (cost=0.00..0.00 rows=1 width=48) (actual time=0.002..0.002 rows=0 loops=1)
+                          ->  Seq Scan on predictions_market m  (cost=0.00..0.00 rows=1 width=48) (never executed)
+        ->  Index Scan using accounts_account_pkey on accounts_account a  (cost=0.29..0.77 rows=1 width=22) (actual time=0.001..0.001 rows=1 loops=101)
+              Index Cond: (id = h.participant_id)
+Planning Time: 0.677 ms
+Execution Time: 0.206 ms
+SELECT h.kind, count(*), COALESCE(sum(h.amount), 0), count(*) FILTER (WHERE h.created_at <= '2026-12-12 08:05:10.100794+00:00'::timestamptz AND h.created_at > '
+        ->  Seq Scan on ledger_hold h  (cost=0.00..60.00 rows=2000 width=27) (actual time=0.006..0.307 rows=2000 loops=1)
+Planning Time: 0.087 ms
+Execution Time: 0.802 ms
+SELECT COUNT("predictions_market"."id") AS "n" FROM "predictions_market" WHERE "predictions_market"."state" IN ('OPEN', 'CLOSED')
+  ->  Seq Scan on predictions_market  (cost=0.00..0.00 rows=1 width=8) (actual time=0.003..0.003 rows=0 loops=1)
+Planning Time: 0.086 ms
+Execution Time: 0.017 ms
+== EXPLAIN (ANALYZE, BUFFERS) for funnel (funnel)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.007..0.008 rows=1 loops=1)
+Planning Time: 0.049 ms
+Execution Time: 0.017 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.006..0.007 rows=1 loops=1)
+Planning Time: 0.040 ms
+Execution Time: 0.017 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.008..0.009 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.064 ms
+Execution Time: 0.021 ms
+SELECT "events_registerableevent"."id" AS "id", "events_registerableevent"."ref" AS "ref", "events_registerableevent"."title" AS "title" FROM "events_registerab
+  ->  Seq Scan on events_registerableevent  (cost=0.00..0.00 rows=1 width=466) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.086 ms
+Execution Time: 0.013 ms
+== EXPLAIN (ANALYZE, BUFFERS) for dashboard/registrations (dashboard/registrations)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.007..0.008 rows=1 loops=1)
+Planning Time: 0.055 ms
+Execution Time: 0.018 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.005..0.006 rows=1 loops=1)
+Planning Time: 0.037 ms
+Execution Time: 0.014 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.009..0.010 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.063 ms
+Execution Time: 0.022 ms
+SELECT "registrations_registration"."event_id" AS "event_id", "events_registerableevent"."ref" AS "event__ref", "events_registerableevent"."title" AS "event__ti
+        ->  Seq Scan on registrations_registration  (cost=0.00..0.00 rows=1 width=84) (actual time=0.002..0.002 rows=0 loops=1)
+        ->  Seq Scan on events_registerableevent  (cost=0.00..0.00 rows=1 width=486) (never executed)
+Planning Time: 0.245 ms
+Execution Time: 0.028 ms
+== EXPLAIN (ANALYZE, BUFFERS) for dashboard/revenue (dashboard/revenue)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.007..0.007 rows=1 loops=1)
+Planning Time: 0.049 ms
+Execution Time: 0.017 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.005..0.005 rows=1 loops=1)
+Planning Time: 0.037 ms
+Execution Time: 0.014 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.008..0.009 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.062 ms
+Execution Time: 0.021 ms
+SELECT "payments_payment"."flow" AS "flow", "payments_payment"."state" AS "state", COUNT("payments_payment"."id") AS "n", SUM("payments_payment"."amount_paise")
+  ->  Seq Scan on payments_payment  (cost=0.00..0.00 rows=1 width=96) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.178 ms
+Execution Time: 0.022 ms
+SELECT "events_registerableevent"."ref" AS "event__ref", "events_registerableevent"."title" AS "event__title", SUM("registrations_orderlineitem"."fee_amount") A
+                          ->  Seq Scan on registrations_orderlineitem  (cost=0.00..0.00 rows=1 width=24) (actual time=0.002..0.003 rows=0 loops=1)
+                          ->  Seq Scan on registrations_registrationorder  (cost=0.00..0.00 rows=1 width=8) (never executed)
+                    ->  Seq Scan on events_registerableevent  (cost=0.00..0.00 rows=1 width=466) (never executed)
+Planning Time: 0.363 ms
+Execution Time: 0.044 ms
+== EXPLAIN (ANALYZE, BUFFERS) for dashboard/predictions (dashboard/predictions)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.007..0.007 rows=1 loops=1)
+Planning Time: 0.046 ms
+Execution Time: 0.016 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.005..0.006 rows=1 loops=1)
+Planning Time: 0.048 ms
+Execution Time: 0.015 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.008..0.009 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.060 ms
+Execution Time: 0.021 ms
+SELECT "predictions_market"."state" AS "state", COUNT("predictions_market"."id") AS "n" FROM "predictions_market" GROUP BY 1
+  ->  Seq Scan on predictions_market  (cost=0.00..0.00 rows=1 width=40) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.065 ms
+Execution Time: 0.019 ms
+SELECT "predictions_stake"."state" AS "state", COUNT("predictions_stake"."id") AS "n", SUM("predictions_stake"."amount") AS "coins" FROM "predictions_stake" GRO
+  ->  Seq Scan on predictions_stake  (cost=0.00..0.00 rows=1 width=50) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.091 ms
+Execution Time: 0.020 ms
+SELECT COALESCE(sum(balance_effect), 0) FROM ledger_ledgerentry WHERE type = 'PREDICTION_BONUS'
+  ->  Index Scan using ledger_entry_type_created_idx on ledger_ledgerentry  (cost=0.42..6.37 rows=1 width=8) (actual time=0.014..0.014 rows=0 loops=1)
+        Index Cond: ((type)::text = 'PREDICTION_BONUS'::text)
+Planning Time: 0.127 ms
+Execution Time: 0.028 ms
+SELECT COUNT("ledger_hold"."id") AS "n", SUM("ledger_hold"."amount") AS "coins" FROM "ledger_hold" WHERE ("ledger_hold"."kind" = 'PREDICTION' AND "ledger_hold".
+  ->  Seq Scan on ledger_hold  (cost=0.00..65.00 rows=1 width=16) (actual time=0.144..0.144 rows=0 loops=1)
+Planning Time: 0.069 ms
+Execution Time: 0.158 ms
+== EXPLAIN (ANALYZE, BUFFERS) for dashboard/vendors (dashboard/vendors)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.007..0.007 rows=1 loops=1)
+Planning Time: 0.048 ms
+Execution Time: 0.017 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.005..0.006 rows=1 loops=1)
+Planning Time: 0.039 ms
+Execution Time: 0.014 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.010..0.010 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.065 ms
+Execution Time: 0.023 ms
+SELECT count(*), COALESCE(sum(price_coins), 0) FROM redemption_redemption WHERE state = 'CONFIRMED'
+  ->  Seq Scan on redemption_redemption  (cost=0.00..0.00 rows=1 width=8) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.112 ms
+Execution Time: 0.018 ms
+SELECT "redemption_vendor"."ref" AS "vendor__ref", "redemption_vendor"."stall_name" AS "vendor__stall_name", COUNT("redemption_redemption"."id") AS "n", SUM("re
+                    ->  Seq Scan on redemption_redemption  (cost=0.00..0.00 rows=1 width=24) (actual time=0.002..0.002 rows=0 loops=1)
+                    ->  Seq Scan on redemption_vendor  (cost=0.00..0.00 rows=1 width=306) (never executed)
+Planning Time: 0.199 ms
+Execution Time: 0.030 ms
+SELECT "redemption_inventoryitem"."ref" AS "item__ref", "redemption_inventoryitem"."name" AS "item__name", COUNT("redemption_redemption"."id") AS "n" FROM "rede
+                    ->  Seq Scan on redemption_redemption  (cost=0.00..0.00 rows=1 width=16) (actual time=0.002..0.002 rows=0 loops=1)
+                    ->  Seq Scan on redemption_inventoryitem  (cost=0.00..0.00 rows=1 width=306) (never executed)
+Planning Time: 0.209 ms
+Execution Time: 0.027 ms
+SELECT COUNT("redemption_inventoryitem"."id") FILTER (WHERE "redemption_inventoryitem"."stock_remaining" < ("redemption_inventoryitem"."low_stock_threshold")) A
+  ->  Seq Scan on redemption_inventoryitem  (cost=0.00..0.00 rows=1 width=16) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.053 ms
+Execution Time: 0.017 ms
+SELECT COUNT("redemption_allocation"."id") FILTER (WHERE "redemption_allocation"."stock_remaining" < ("redemption_inventoryitem"."low_stock_threshold")) AS "low
+        ->  Seq Scan on redemption_allocation  (cost=0.00..0.00 rows=1 width=20) (actual time=0.002..0.002 rows=0 loops=1)
+        ->  Seq Scan on redemption_inventoryitem  (cost=0.00..0.00 rows=1 width=12) (never executed)
+Planning Time: 0.134 ms
+Execution Time: 0.022 ms
+== EXPLAIN (ANALYZE, BUFFERS) for dashboard/accommodation (dashboard/accommodation)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.007..0.007 rows=1 loops=1)
+Planning Time: 0.047 ms
+Execution Time: 0.016 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.004..0.005 rows=1 loops=1)
+Planning Time: 0.033 ms
+Execution Time: 0.012 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.010..0.010 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.104 ms
+Execution Time: 0.023 ms
+SELECT "accommodation_application"."state" AS "state", COUNT("accommodation_application"."id") AS "n" FROM "accommodation_application" GROUP BY 1
+  ->  Seq Scan on accommodation_application  (cost=0.00..0.00 rows=1 width=56) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.153 ms
+Execution Time: 0.021 ms
+SELECT "accommodation_genderoption"."code" AS "code", "accommodation_genderoption"."label" AS "label" FROM "accommodation_genderoption"
+Seq Scan on accommodation_genderoption  (cost=0.00..0.00 rows=1 width=204) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.061 ms
+Execution Time: 0.007 ms
+SELECT COALESCE(sum(amount_paise), 0) FROM payments_payment WHERE flow = 'ACCOMMODATION' AND state = 'SUCCESS'
+  ->  Seq Scan on payments_payment  (cost=0.00..0.00 rows=1 width=8) (actual time=0.002..0.002 rows=0 loops=1)
+Planning Time: 0.103 ms
+Execution Time: 0.016 ms
+SELECT "accommodation_occupant"."gender_code" AS "gender_code", COUNT("accommodation_occupant"."id") AS "n" FROM "accommodation_occupant" INNER JOIN "accommodat
+        ->  Seq Scan on accommodation_occupant  (cost=0.00..0.00 rows=1 width=82) (actual time=0.002..0.002 rows=0 loops=1)
+        ->  Seq Scan on accommodation_application  (cost=0.00..0.00 rows=1 width=8) (never executed)
+Planning Time: 0.226 ms
+Execution Time: 0.022 ms
+== EXPLAIN (ANALYZE, BUFFERS) for dashboard/accounts (dashboard/accounts)
+SELECT "accounts_accountsession"."session_key", "accounts_accountsession"."session_data", "accounts_accountsession"."expire_date", "accounts_accountsession"."ac
+  ->  Seq Scan on accounts_accountsession  (cost=0.00..1.51 rows=1 width=212) (actual time=0.006..0.007 rows=1 loops=1)
+Planning Time: 0.048 ms
+Execution Time: 0.016 ms
+SELECT "festival_platformsettings"."id", "festival_platformsettings"."session_inactivity_staff_minutes", "festival_platformsettings"."session_inactivity_partici
+  ->  Seq Scan on festival_platformsettings  (cost=0.00..1.01 rows=1 width=16) (actual time=0.005..0.005 rows=1 loops=1)
+Planning Time: 0.039 ms
+Execution Time: 0.013 ms
+SELECT "accounts_account"."id", "accounts_account"."password", "accounts_account"."last_login", "accounts_account"."unique_user_id", "accounts_account"."role", 
+  ->  Index Scan using accounts_account_pkey on accounts_account  (cost=0.29..8.30 rows=1 width=221) (actual time=0.009..0.010 rows=1 loops=1)
+        Index Cond: (id = 10051)
+Planning Time: 0.065 ms
+Execution Time: 0.021 ms
+SELECT "accounts_account"."role" AS "role", "accounts_account"."participant_type" AS "participant_type", "accounts_account"."state" AS "state", "accounts_accoun
+  ->  Seq Scan on accounts_account  (cost=0.00..306.51 rows=10051 width=40) (actual time=0.005..1.418 rows=10051 loops=1)
+Planning Time: 0.074 ms
+Execution Time: 3.881 ms
