@@ -448,3 +448,122 @@ def test_race_R11_a_reward_change_waiting_behind_the_confirmation_never_splits_c
     )
     assert awarded == posted == 25  # the confirmation held the event first: the old value, consistently
     clean()
+
+
+def test_race_R3_a_capture_holding_the_event_makes_the_same_payers_new_checkout_wait_and_one_outcome_remains(
+    monkeypatch, observer
+):
+    """The payer's own lapsed order (hold passed) is confirmed-or-expired by the capture while the payer submits
+    a new checkout for the shared event: one outcome, no deadlock."""
+    from tests.registrations.helpers import lapse
+
+    payer, slugs = make_world()
+    order, payment = ordered(payer, slugs, 10000)
+
+    def back_date():
+        from apps.registrations.models import RegistrationOrder
+
+        with transaction.atomic():
+            lapse(RegistrationOrder.objects.get(pk=order.pk))
+
+    committed(back_date)
+    results = pause_race(
+        monkeypatch,
+        observer,
+        deliver(capture(payment)),
+        submit(payer, slugs, 10000),
+        owner=locks,
+        name="after_events_locked",
+    )
+    assert results["first"][1] == 200 and results["second"][1].state == "AWAITING_PAYMENT"
+    assert (
+        scalar(observer, "SELECT state FROM registrations_registrationorder WHERE id = %s", [order.pk])
+        == "EXPIRED"
+    )
+    assert entries_of(observer, payer) == 0  # the late capture was never applied
+    clean()
+
+
+def test_race_R5_a_confirmation_holding_the_balance_makes_the_payers_own_posting_wait_and_the_ledger_stays_clean(
+    monkeypatch, observer
+):
+    from apps.ledger import engine
+    from apps.ledger import verify as ledger_verify
+    from apps.ledger.sources import Source
+    from apps.ledger.types import EntryType
+
+    sources_register()
+    payer, slugs = make_world(reward=25)
+    order, payment = ordered(payer, slugs, 10000)
+
+    def own_posting():
+        with transaction.atomic():
+            session = engine.lock(participants=[payer], actor=engine.Actor.system())
+            session.credit(
+                participant=payer,
+                type=EntryType.QUEST_REWARD,
+                amount=3,
+                source=Source("probe", "r5"),
+                correlation_id=uuid.uuid4(),
+            )
+        return True
+
+    results = pause_race(
+        monkeypatch,
+        observer,
+        deliver(capture(payment)),
+        own_posting,
+        owner=ledger_locks,
+        name="after_balances_locked",
+    )
+    assert results["first"][1] == 200 and results["second"][1] is True
+    assert scalar(observer, "SELECT balance FROM ledger_balance WHERE participant_id = %s", [payer]) == 28
+    assert committed(ledger_verify.problems) == []
+    clean()
+
+
+def sources_register() -> None:
+    from apps.ledger import sources
+
+    sources.register("probe", "A test-only business event")
+
+
+def test_race_R12_a_lock_timeout_behind_a_held_event_row_is_a_503_and_the_receipt_stays_for_the_retry(
+    monkeypatch, observer
+):
+    from apps.payments import processing
+
+    payer, slugs = make_world()
+    order, payment = ordered(payer, slugs, 10000)
+    release, held = threading.Event(), threading.Event()
+
+    def holder():
+        try:
+            with transaction.atomic():
+                with connections["default"].cursor() as cursor:
+                    cursor.execute(
+                        "SELECT id FROM events_registerableevent WHERE slug = %s FOR NO KEY UPDATE",
+                        [slugs[0]],
+                    )
+                held.set()
+                release.wait(30)
+        finally:
+            connections.close_all()
+
+    thread = threading.Thread(target=holder)
+    thread.start()
+    assert held.wait(20)
+    monkeypatch.setattr(processing, "LOCK_TIMEOUT_SECONDS", 0.2)
+    body = capture(payment)
+    try:
+        assert committed(deliver(body)) == 503  # the lock timeout, not an error
+    finally:
+        release.set()
+        thread.join(30)
+    assert scalar(observer, "SELECT state FROM payments_payment WHERE id = %s", [payment.pk]) == "PENDING"
+    assert committed(deliver(body)) == 200  # the gateway's retry
+    assert (
+        scalar(observer, "SELECT state FROM registrations_registrationorder WHERE id = %s", [order.pk])
+        == "PAID"
+    )
+    clean()
