@@ -34,6 +34,7 @@ from apps.access.capabilities import Capability, role_has
 from apps.accounts.models import Role
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
+from apps.core.db.retry import retry_on_conflict
 from apps.core.errors import ApiError, ErrorCode
 from apps.events import blockers, lifecycle, locks, scope
 from apps.events.models import EventState, ParticipationMode, RegisterableEvent
@@ -145,94 +146,100 @@ def submit(*, actor_id: int, event_id: int, body: dict, ctx: Context) -> dict:
     """FR-REG-38, 39: record the placements in order. From LIVE it creates revision 1 and moves the event to
     RESULTS_PENDING in the same transaction (closing markets, voiding held rows through the registered hooks);
     from RESULTS_PENDING it creates revision n + 1 and supersedes n. No coin moves."""
-    _event_or_404(event_id)
-    with transaction.atomic():
-        actor = scope.lock_actor(actor_id)  # G1: the account as stored now (Admin or Coordinator)
-        if not role_has(actor.role, Capability.SUBMIT_EVENT_RESULTS):
-            raise validation.forbidden("You may not submit results.")
-        event = _lock_event_and_gate(event_id)  # G8, G8g
-        if actor.role != Role.ADMIN and not scope.is_assigned_under_share_lock(actor.pk, event.pk):  # G9
-            raise validation.forbidden(scope.OWN_EVENTS_ONLY)
-        if event.state not in (EventState.LIVE, EventState.RESULTS_PENDING):
-            raise _state_refusal(event, "LIVE or RESULTS_PENDING")
-        _require_open_for_results(event)
-        if event.participation_mode == ParticipationMode.TEAM:
-            raise refusal("event", TEAM_MESSAGE, "TEAM_RESULTS_NOT_BUILT")
-        current = _current_result(event.pk)
-        if current is not None:
-            locks.lock_rows(EventResult, [current.pk], locks.NO_KEY_UPDATE)  # G12
+
+    def attempt() -> dict:
+        _event_or_404(event_id)
+        with transaction.atomic():
+            actor = scope.lock_actor(actor_id)  # G1: the account as stored now (Admin or Coordinator)
+            if not role_has(actor.role, Capability.SUBMIT_EVENT_RESULTS):
+                raise validation.forbidden("You may not submit results.")
+            event = _lock_event_and_gate(event_id)  # G8, G8g
+            if actor.role != Role.ADMIN and not scope.is_assigned_under_share_lock(actor.pk, event.pk):  # G9
+                raise validation.forbidden(scope.OWN_EVENTS_ONLY)
+            if event.state not in (EventState.LIVE, EventState.RESULTS_PENDING):
+                raise _state_refusal(event, "LIVE or RESULTS_PENDING")
+            _require_open_for_results(event)
+            if event.participation_mode == ParticipationMode.TEAM:
+                raise refusal("event", TEAM_MESSAGE, "TEAM_RESULTS_NOT_BUILT")
             current = _current_result(event.pk)
-        stored_revision = current.revision if current is not None else 0
-        if (event.state == EventState.LIVE) != (current is None) or stored_revision != body[
-            "expected_revision"
-        ]:
-            raise refusal(
-                "expected_revision",
-                "The results changed while you were editing. Reload them and try again.",
-                "STALE_REVISION",
-                extra={"current_revision": stored_revision},
-            )
-        placed = _placed_registrations(event, body["placements"])
-        before = _held_voids(event.pk)
-        superseded_ref = ""
-        if current is not None:
-            EventResult.objects.filter(pk=current.pk, superseded_at__isnull=True).update(superseded_at=Now())
-            superseded_ref = current.ref
-        result = _new_row(
-            EventResult,
-            lambda ref: EventResult.objects.create(
-                ref=ref,
-                event_id=event.pk,
-                revision=stored_revision + 1,
-                participation_mode=event.participation_mode,
-                notes=body["notes"],
-                submitted_by_id=actor.pk,
-                reason=body["reason"],
-                correlation_id=ctx.correlation_id,
-            ),
-            "results_result_ref_key",
-            refs.new_result_ref,
-        )
-        ResultPlacement.objects.bulk_create(
-            [
-                ResultPlacement(
-                    result_id=result.pk,
-                    event_id=event.pk,
-                    position=item["position"],
-                    registration_id=placed[item["registration"]].pk,
-                    participant_id=placed[item["registration"]].participant_id,
-                    checked_in_at_submission=placed[item["registration"]].state
-                    == RegistrationState.CHECKED_IN.value,
+            if current is not None:
+                locks.lock_rows(EventResult, [current.pk], locks.NO_KEY_UPDATE)  # G12
+                current = _current_result(event.pk)
+            stored_revision = current.revision if current is not None else 0
+            if (event.state == EventState.LIVE) != (current is None) or stored_revision != body[
+                "expected_revision"
+            ]:
+                raise refusal(
+                    "expected_revision",
+                    "The results changed while you were editing. Reload them and try again.",
+                    "STALE_REVISION",
+                    extra={"current_revision": stored_revision},
                 )
-                for item in body["placements"]
-            ]
-        )
-        if event.state == EventState.LIVE:
-            lifecycle.move_locked(
-                event,
-                EventState.RESULTS_PENDING,
-                actor=actor,
-                reason=body["reason"],
-                correlation_id=ctx.correlation_id,
-                cause="results_submitted",
-                source_address=ctx.source_address,
+            placed = _placed_registrations(event, body["placements"])
+            before = _held_voids(event.pk)
+            superseded_ref = ""
+            if current is not None:
+                EventResult.objects.filter(pk=current.pk, superseded_at__isnull=True).update(
+                    superseded_at=Now()
+                )
+                superseded_ref = current.ref
+            result = _new_row(
+                EventResult,
+                lambda ref: EventResult.objects.create(
+                    ref=ref,
+                    event_id=event.pk,
+                    revision=stored_revision + 1,
+                    participation_mode=event.participation_mode,
+                    notes=body["notes"],
+                    submitted_by_id=actor.pk,
+                    reason=body["reason"],
+                    correlation_id=ctx.correlation_id,
+                ),
+                "results_result_ref_key",
+                refs.new_result_ref,
             )
-        audit.record(
-            AuditAction.RESULTS_SUBMITTED,
-            actor=actor,
-            correlation_id=ctx.correlation_id,
-            target=("event_result", result.ref),
-            event_ref=event.ref,
-            reason=body["reason"],
-            source_address=ctx.source_address,
-            metadata={
-                "revision": result.revision,
-                "placements": len(body["placements"]),
-                "supersedes": superseded_ref,
-                "voided_held": _held_voids(event.pk) - before,
-            },
-        )
-        return {"result": result, "event": event, "replayed": False}
+            ResultPlacement.objects.bulk_create(
+                [
+                    ResultPlacement(
+                        result_id=result.pk,
+                        event_id=event.pk,
+                        position=item["position"],
+                        registration_id=placed[item["registration"]].pk,
+                        participant_id=placed[item["registration"]].participant_id,
+                        checked_in_at_submission=placed[item["registration"]].state
+                        == RegistrationState.CHECKED_IN.value,
+                    )
+                    for item in body["placements"]
+                ]
+            )
+            if event.state == EventState.LIVE:
+                lifecycle.move_locked(
+                    event,
+                    EventState.RESULTS_PENDING,
+                    actor=actor,
+                    reason=body["reason"],
+                    correlation_id=ctx.correlation_id,
+                    cause="results_submitted",
+                    source_address=ctx.source_address,
+                )
+            audit.record(
+                AuditAction.RESULTS_SUBMITTED,
+                actor=actor,
+                correlation_id=ctx.correlation_id,
+                target=("event_result", result.ref),
+                event_ref=event.ref,
+                reason=body["reason"],
+                source_address=ctx.source_address,
+                metadata={
+                    "revision": result.revision,
+                    "placements": len(body["placements"]),
+                    "supersedes": superseded_ref,
+                    "voided_held": _held_voids(event.pk) - before,
+                },
+            )
+            return {"result": result, "event": event, "replayed": False}
+
+    return retry_on_conflict(attempt)
 
 
 def _placed_registrations(event: RegisterableEvent, placements: list[dict]) -> dict[str, Registration]:
@@ -283,84 +290,88 @@ def finalise(*, actor_id: int, event_id: int, body: dict, ctx: Context) -> dict:
     placements get `WINNER_REWARD` (position 1 only, C-1), each a separate entry, one correlation id. A
     repeat of
     the same revision while ADMIN_FINALIZED is a replay (200, nothing written)."""
-    pre_event = _event_or_404(event_id)
-    pre_result = _current_result(pre_event.pk)
-    pre = recipient_rules.for_result(pre_result.pk, pre_event.winner_coin_reward) if pre_result else []
-    paid = [r for r in pre if r.share > 0]
-    with transaction.atomic():
-        session, admin = _lock_admin(actor_id, sorted({r.participant_id for r in paid}))
-        event = _lock_event_and_gate(event_id)  # G8, G8g
-        current = _current_result(event.pk)
-        replay = _replay_of_finalise(event, body)
-        if replay is not None:
-            return replay
-        if event.state != EventState.RESULTS_PENDING:
-            raise _state_refusal(event, "RESULTS_PENDING")
-        _require_open_for_results(event)
-        if current is None or current.revision != body["expected_revision"]:
-            raise refusal(
-                "expected_revision",
-                "The results changed while you were reviewing them. Reload them and try again.",
-                "STALE_REVISION",
-                extra={"current_revision": current.revision if current else 0},
-            )
-        if event.winner_coin_reward != body["expected_reward"]:
-            raise refusal(
-                "expected_reward",
-                "The winner reward changed; reload.",
-                "REWARD_CHANGED",
-                extra={"current_reward": event.winner_coin_reward},
-            )
-        locks.lock_rows(EventResult, [current.pk], locks.SHARE)  # G12
-        placements = list(ResultPlacement.objects.filter(result_id=current.pk).order_by("position"))
-        locks.lock_rows(Registration, sorted(p.registration_id for p in placements), locks.SHARE)
-        _require_placements_live(event, placements)
-        now_recipients = recipient_rules.for_result(current.pk, event.winner_coin_reward)
-        if now_recipients != pre:
-            raise refusal("event", "The results changed; reload.", "RESULTS_CHANGED")
-        lifecycle.move_locked(
-            event,
-            EventState.ADMIN_FINALIZED,
-            actor=admin,
-            reason=body["reason"],
-            correlation_id=ctx.correlation_id,
-            cause="finalised",
-            source_address=ctx.source_address,
-        )
-        finalisation = _new_row(
-            EventFinalisation,
-            lambda ref: EventFinalisation.objects.create(
-                ref=ref,
-                event_id=event.pk,
-                result_id=current.pk,
-                finalised_by_id=admin.pk,
-                reward=event.winner_coin_reward,
-                event_config_version=event.config_version,
-                rewarded_positions=recipient_rules.rewarded_positions_text(),
+
+    def attempt() -> dict:
+        pre_event = _event_or_404(event_id)
+        pre_result = _current_result(pre_event.pk)
+        pre = recipient_rules.for_result(pre_result.pk, pre_event.winner_coin_reward) if pre_result else []
+        paid = [r for r in pre if r.share > 0]
+        with transaction.atomic():
+            session, admin = _lock_admin(actor_id, sorted({r.participant_id for r in paid}))
+            event = _lock_event_and_gate(event_id)  # G8, G8g
+            current = _current_result(event.pk)
+            replay = _replay_of_finalise(event, body)
+            if replay is not None:
+                return replay
+            if event.state != EventState.RESULTS_PENDING:
+                raise _state_refusal(event, "RESULTS_PENDING")
+            _require_open_for_results(event)
+            if current is None or current.revision != body["expected_revision"]:
+                raise refusal(
+                    "expected_revision",
+                    "The results changed while you were reviewing them. Reload them and try again.",
+                    "STALE_REVISION",
+                    extra={"current_revision": current.revision if current else 0},
+                )
+            if event.winner_coin_reward != body["expected_reward"]:
+                raise refusal(
+                    "expected_reward",
+                    "The winner reward changed; reload.",
+                    "REWARD_CHANGED",
+                    extra={"current_reward": event.winner_coin_reward},
+                )
+            locks.lock_rows(EventResult, [current.pk], locks.SHARE)  # G12
+            placements = list(ResultPlacement.objects.filter(result_id=current.pk).order_by("position"))
+            locks.lock_rows(Registration, sorted(p.registration_id for p in placements), locks.SHARE)
+            _require_placements_live(event, placements)
+            now_recipients = recipient_rules.for_result(current.pk, event.winner_coin_reward)
+            if now_recipients != pre:
+                raise refusal("event", "The results changed; reload.", "RESULTS_CHANGED")
+            lifecycle.move_locked(
+                event,
+                EventState.ADMIN_FINALIZED,
+                actor=admin,
                 reason=body["reason"],
                 correlation_id=ctx.correlation_id,
-            ),
-            "results_finalisation_ref_key",
-            refs.new_finalisation_ref,
-        )
-        issued = _award(finalisation, now_recipients, event=event, session=session, ctx=ctx)
-        audit.record(
-            AuditAction.RESULTS_FINALISED,
-            actor=admin,
-            correlation_id=ctx.correlation_id,
-            target=("event_finalisation", finalisation.ref),
-            event_ref=event.ref,
-            reason=body["reason"],
-            source_address=ctx.source_address,
-            metadata={
-                "revision": current.revision,
-                "reward": finalisation.reward,
-                "recipients": len(now_recipients),
-                "total_issued": issued,
-                "config_version": finalisation.event_config_version,
-            },
-        )
-        return {"finalisation": finalisation, "event": event, "issued": issued, "replayed": False}
+                cause="finalised",
+                source_address=ctx.source_address,
+            )
+            finalisation = _new_row(
+                EventFinalisation,
+                lambda ref: EventFinalisation.objects.create(
+                    ref=ref,
+                    event_id=event.pk,
+                    result_id=current.pk,
+                    finalised_by_id=admin.pk,
+                    reward=event.winner_coin_reward,
+                    event_config_version=event.config_version,
+                    rewarded_positions=recipient_rules.rewarded_positions_text(),
+                    reason=body["reason"],
+                    correlation_id=ctx.correlation_id,
+                ),
+                "results_finalisation_ref_key",
+                refs.new_finalisation_ref,
+            )
+            issued = _award(finalisation, now_recipients, event=event, session=session, ctx=ctx)
+            audit.record(
+                AuditAction.RESULTS_FINALISED,
+                actor=admin,
+                correlation_id=ctx.correlation_id,
+                target=("event_finalisation", finalisation.ref),
+                event_ref=event.ref,
+                reason=body["reason"],
+                source_address=ctx.source_address,
+                metadata={
+                    "revision": current.revision,
+                    "reward": finalisation.reward,
+                    "recipients": len(now_recipients),
+                    "total_issued": issued,
+                    "config_version": finalisation.event_config_version,
+                },
+            )
+            return {"finalisation": finalisation, "event": event, "issued": issued, "replayed": False}
+
+    return retry_on_conflict(attempt)
 
 
 def _replay_of_finalise(event: RegisterableEvent, body: dict) -> dict | None:
@@ -451,75 +462,79 @@ def unfinalise(*, actor_id: int, event_id: int, body: dict, ctx: Context) -> dic
     event
     returns to RESULTS_PENDING, all in one transaction. Settled prediction markets stand (4.10 L-6) and are
     listed. Refused from SETTLED (unsettle first)."""
-    pre_event = _event_or_404(event_id)
-    pre_live = EventFinalisation.objects.filter(event_id=pre_event.pk, reversed_at__isnull=True).first()
-    pre_awards = list(FinalisationAward.objects.filter(finalisation_id=pre_live.pk)) if pre_live else []
-    pre_paid = sorted({a.participant_id for a in pre_awards if a.entry_id is not None})
-    with transaction.atomic():
-        session, admin = _lock_admin(actor_id, pre_paid)
-        event = _lock_event_and_gate(event_id)  # G8, G8g
-        if event.state == EventState.SETTLED:
-            raise refusal("event", SETTLED_FIRST, "EVENT_SETTLED")
-        if event.state != EventState.ADMIN_FINALIZED:
-            raise _state_refusal(event, "ADMIN_FINALIZED")
-        live = EventFinalisation.objects.filter(event_id=event.pk, reversed_at__isnull=True).first()
-        if live is None:
-            raise refusal("event", "This event has no live finalisation.", "NOT_FINALISED")
-        locks.lock_rows(EventFinalisation, [live.pk], locks.NO_KEY_UPDATE)  # G12
-        awards = list(
-            FinalisationAward.objects.filter(finalisation_id=live.pk).order_by("participant_id", "id")
-        )
-        if (
-            live.pk != (pre_live.pk if pre_live else None)
-            or sorted({a.participant_id for a in awards if a.entry_id is not None}) != pre_paid
-        ):
-            raise refusal("event", "The results changed; reload.", "RESULTS_CHANGED")
-        reversals = _reverse_awards(
-            live, awards, admin=admin, session=session, reason=body["reason"], ctx=ctx
-        )
-        EventFinalisation.objects.filter(pk=live.pk, reversed_at__isnull=True).update(
-            reversed_at=Now(),
-            reversed_by_id=admin.pk,
-            reversal_reason=body["reason"],
-            reversal_correlation_id=ctx.correlation_id,
-        )
-        lifecycle.move_locked(
-            event,
-            EventState.RESULTS_PENDING,
-            actor=admin,
-            reason=body["reason"],
-            correlation_id=ctx.correlation_id,
-            cause="finalisation_reversed",
-            source_address=ctx.source_address,
-        )
-        settled = list(
-            Market.objects.filter(event_id=event.pk, state=MarketState.SETTLED.value)
-            .order_by("id")
-            .values_list("ref", flat=True)
-        )
-        shortfall_total = sum(r["shortfall"] for r in reversals)
-        audit.record(
-            AuditAction.RESULTS_FINALISATION_REVERSED,
-            actor=admin,
-            correlation_id=ctx.correlation_id,
-            target=("event_finalisation", live.ref),
-            event_ref=event.ref,
-            reason=body["reason"],
-            source_address=ctx.source_address,
-            metadata={
-                "reversed": len(reversals),
+
+    def attempt() -> dict:
+        pre_event = _event_or_404(event_id)
+        pre_live = EventFinalisation.objects.filter(event_id=pre_event.pk, reversed_at__isnull=True).first()
+        pre_awards = list(FinalisationAward.objects.filter(finalisation_id=pre_live.pk)) if pre_live else []
+        pre_paid = sorted({a.participant_id for a in pre_awards if a.entry_id is not None})
+        with transaction.atomic():
+            session, admin = _lock_admin(actor_id, pre_paid)
+            event = _lock_event_and_gate(event_id)  # G8, G8g
+            if event.state == EventState.SETTLED:
+                raise refusal("event", SETTLED_FIRST, "EVENT_SETTLED")
+            if event.state != EventState.ADMIN_FINALIZED:
+                raise _state_refusal(event, "ADMIN_FINALIZED")
+            live = EventFinalisation.objects.filter(event_id=event.pk, reversed_at__isnull=True).first()
+            if live is None:
+                raise refusal("event", "This event has no live finalisation.", "NOT_FINALISED")
+            locks.lock_rows(EventFinalisation, [live.pk], locks.NO_KEY_UPDATE)  # G12
+            awards = list(
+                FinalisationAward.objects.filter(finalisation_id=live.pk).order_by("participant_id", "id")
+            )
+            if (
+                live.pk != (pre_live.pk if pre_live else None)
+                or sorted({a.participant_id for a in awards if a.entry_id is not None}) != pre_paid
+            ):
+                raise refusal("event", "The results changed; reload.", "RESULTS_CHANGED")
+            reversals = _reverse_awards(
+                live, awards, admin=admin, session=session, reason=body["reason"], ctx=ctx
+            )
+            EventFinalisation.objects.filter(pk=live.pk, reversed_at__isnull=True).update(
+                reversed_at=Now(),
+                reversed_by_id=admin.pk,
+                reversal_reason=body["reason"],
+                reversal_correlation_id=ctx.correlation_id,
+            )
+            lifecycle.move_locked(
+                event,
+                EventState.RESULTS_PENDING,
+                actor=admin,
+                reason=body["reason"],
+                correlation_id=ctx.correlation_id,
+                cause="finalisation_reversed",
+                source_address=ctx.source_address,
+            )
+            settled = list(
+                Market.objects.filter(event_id=event.pk, state=MarketState.SETTLED.value)
+                .order_by("id")
+                .values_list("ref", flat=True)
+            )
+            shortfall_total = sum(r["shortfall"] for r in reversals)
+            audit.record(
+                AuditAction.RESULTS_FINALISATION_REVERSED,
+                actor=admin,
+                correlation_id=ctx.correlation_id,
+                target=("event_finalisation", live.ref),
+                event_ref=event.ref,
+                reason=body["reason"],
+                source_address=ctx.source_address,
+                metadata={
+                    "reversed": len(reversals),
+                    "shortfall_total": shortfall_total,
+                    "settled_markets": settled[: blockers.MAX_REFS],
+                },
+            )
+            live.refresh_from_db()
+            return {
+                "finalisation": live,
+                "event": event,
+                "reversals": reversals,
                 "shortfall_total": shortfall_total,
-                "settled_markets": settled[: blockers.MAX_REFS],
-            },
-        )
-        live.refresh_from_db()
-        return {
-            "finalisation": live,
-            "event": event,
-            "reversals": reversals,
-            "shortfall_total": shortfall_total,
-            "settled_markets": settled,
-        }
+                "settled_markets": settled,
+            }
+
+    return retry_on_conflict(attempt)
 
 
 def _reverse_awards(live, awards, *, admin, session, reason: str, ctx: Context) -> list[dict]:
@@ -579,40 +594,48 @@ def settle(*, actor_id: int, event_id: int, body: dict, ctx: Context) -> dict:
     """ED-11: an Admin settles the event, with a reason, under G8 and G8g; refused while any
     ADMIN_FINALIZED or
     SETTLED blocker remains (the move runs both sets). Nothing moves on a timer."""
-    _event_or_404(event_id)
-    with transaction.atomic():
-        admin = scope.lock_actor(actor_id, roles={Role.ADMIN})  # G1
-        event = _lock_event_and_gate(event_id)  # G8, G8g
-        if event.state != EventState.ADMIN_FINALIZED:
-            raise _state_refusal(event, "ADMIN_FINALIZED")
-        _require_open_for_results(event)
-        lifecycle.move_locked(
-            event,
-            EventState.SETTLED,
-            actor=admin,
-            reason=body["reason"],
-            correlation_id=ctx.correlation_id,
-            cause="settled",
-            source_address=ctx.source_address,
-        )
-        return {"event": event}
+
+    def attempt() -> dict:
+        _event_or_404(event_id)
+        with transaction.atomic():
+            admin = scope.lock_actor(actor_id, roles={Role.ADMIN})  # G1
+            event = _lock_event_and_gate(event_id)  # G8, G8g
+            if event.state != EventState.ADMIN_FINALIZED:
+                raise _state_refusal(event, "ADMIN_FINALIZED")
+            _require_open_for_results(event)
+            lifecycle.move_locked(
+                event,
+                EventState.SETTLED,
+                actor=admin,
+                reason=body["reason"],
+                correlation_id=ctx.correlation_id,
+                cause="settled",
+                source_address=ctx.source_address,
+            )
+            return {"event": event}
+
+    return retry_on_conflict(attempt)
 
 
 def unsettle(*, actor_id: int, event_id: int, body: dict, ctx: Context) -> dict:
     """ED-11: an Admin reverts SETTLED to ADMIN_FINALIZED, with a reason; corrections are open again."""
-    _event_or_404(event_id)
-    with transaction.atomic():
-        admin = scope.lock_actor(actor_id, roles={Role.ADMIN})
-        event = _lock_event_and_gate(event_id)
-        if event.state != EventState.SETTLED:
-            raise _state_refusal(event, "SETTLED")
-        lifecycle.move_locked(
-            event,
-            EventState.ADMIN_FINALIZED,
-            actor=admin,
-            reason=body["reason"],
-            correlation_id=ctx.correlation_id,
-            cause="unsettled",
-            source_address=ctx.source_address,
-        )
-        return {"event": event}
+
+    def attempt() -> dict:
+        _event_or_404(event_id)
+        with transaction.atomic():
+            admin = scope.lock_actor(actor_id, roles={Role.ADMIN})
+            event = _lock_event_and_gate(event_id)
+            if event.state != EventState.SETTLED:
+                raise _state_refusal(event, "SETTLED")
+            lifecycle.move_locked(
+                event,
+                EventState.ADMIN_FINALIZED,
+                actor=admin,
+                reason=body["reason"],
+                correlation_id=ctx.correlation_id,
+                cause="unsettled",
+                source_address=ctx.source_address,
+            )
+            return {"event": event}
+
+    return retry_on_conflict(attempt)

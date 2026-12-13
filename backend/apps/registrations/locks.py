@@ -19,7 +19,7 @@ from django.db import connection
 
 from apps.accounts.models import Account, Role
 from apps.events.locks import SHARE, lock_rows
-from apps.events.models import RegisterableEvent
+from apps.events.models import EventGate, RegisterableEvent
 
 from .models import OrderLineItem, Registration, RegistrationOrder
 
@@ -81,15 +81,22 @@ def lock_order_only(order_id: int, *, skip_locked: bool) -> RegistrationOrder | 
     return RegistrationOrder.objects.get(pk=order_id)
 
 
-def acquire_target(order_id: int, *, actor_id: int | None, skip_locked: bool) -> RegistrationOrder | None:
-    """S-3 (adoption section 2): the block's first locks for one order. G1: the payer `FOR KEY SHARE`
-    and, when
-    a staff actor acts, the actor `FOR SHARE`, one statement per account in ascending id; then G12: the order
-    `FOR NO KEY UPDATE`, each `SKIP LOCKED` on request. None when the order is absent or busy. The order is
-    read after the locks. 4.6b adds `ledger.lock()` and the order's events for CONFIRM only."""
+def acquire_target(
+    order_id: int, *, actor_id: int | None, skip_locked: bool, lock_gates: bool = False
+) -> RegistrationOrder | None:
+    """S-3 (adoption section 2): the block's first locks for one order. G1: the payer `FOR KEY SHARE` and,
+    when a staff actor acts, the actor `FOR SHARE`, one statement per account in ascending id; for INITIATE
+    (`lock_gates=True`), G8g: each event's gate `FOR SHARE` ascending by `event_id` (4.6f RF-21); then G12:
+    the order `FOR NO KEY UPDATE`, each `SKIP LOCKED` on request. None when the order is absent or busy. The
+    order is read after the locks. 4.6b adds `ledger.lock()` and the order's events for CONFIRM only."""
     payer_id = RegistrationOrder.objects.filter(pk=order_id).values_list("payer_id", flat=True).first()
     if payer_id is None:
         return None
+    event_ids = (
+        sorted(OrderLineItem.objects.filter(order_id=order_id).values_list("event_id", flat=True))
+        if lock_gates
+        else []
+    )
     modes = {payer_id: KEY_SHARE}
     if actor_id is not None:
         modes[actor_id] = SHARE_MODE
@@ -97,6 +104,8 @@ def acquire_target(order_id: int, *, actor_id: int | None, skip_locked: bool) ->
         if not _lock_one(Account._meta.db_table, pk, modes[pk], skip_locked=skip_locked):
             return None
     after_payer_locked()
+    if event_ids:
+        lock_rows(EventGate, event_ids, SHARE, column="event_id")
     if not lock_order(order_id, skip_locked=skip_locked):
         return None
     after_order_locked()

@@ -5,11 +5,13 @@ RF-15, RF-21; T-13)."""
 from __future__ import annotations
 
 import ast
+import re
 import uuid
 from pathlib import Path
 
 import pytest
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from apps.access.capabilities import CAPABILITY_ROLES, Capability
 from apps.accounts.models import Role
@@ -99,11 +101,13 @@ def test_the_cancellation_seam_reads_the_column_only_when_the_model_has_it_and_n
     assert seams.event_cancelled(event) is False
 
 
-def _order_of(event):
+def _order_of(*events):
     payer = make_participant()
     order = checkout.submit(
         payer_id=payer.pk,
-        entries=payload.Selection((payload.Entry(event.slug, None),), event.fee_amount),
+        entries=payload.Selection(
+            tuple(payload.Entry(e.slug, None) for e in events), sum(e.fee_amount for e in events)
+        ),
         request_key=f"world-{uuid.uuid4().hex[:20]}",
         correlation_id=uuid.uuid4(),
     ).order
@@ -143,3 +147,37 @@ def test_a_payment_cannot_be_started_for_an_order_of_an_event_that_has_ended_and
             refused.content,
         )
     assert Payment.objects.filter(target_id=order2.pk).count() == 0
+
+
+def test_payment_initiation_locks_g1_then_g8g_ascending_then_g12_and_never_g8g_after_g12():
+    """Medium #1 regression: `acquire(INITIATE)` takes G1 (payer) -> G8g (event gates ascending) -> G12 (order),
+    and `quote()` reads event states without locking G8g after G12."""
+    first = make_event(fee=5000, state="REGISTRATION_OPEN")
+    second = make_event(fee=5000, state="REGISTRATION_OPEN")
+    payer, order = _order_of(second, first)
+    client = client_for(payer)
+    with CaptureQueriesContext(connection) as captured:
+        done = pay_post(
+            client,
+            "/api/payments/initiate",
+            {"target_type": "REGISTRATION_ORDER", "target_id": order.ref},
+            HTTP_IDEMPOTENCY_KEY=new_key(),
+        )
+    assert done.status_code == 201, done.content
+    sqls = [q["sql"] for q in captured.captured_queries]
+    g1 = [i for i, q in enumerate(sqls) if "FROM accounts_account" in q and "FOR KEY SHARE" in q]
+    g8g = [
+        (i, int(m.group(1)))
+        for i, q in enumerate(sqls)
+        if (m := re.search(r'FROM "events_eventgate" WHERE "event_id" = (\d+) FOR SHARE', q))
+    ]
+    g12 = [
+        i
+        for i, q in enumerate(sqls)
+        if "FROM registrations_registrationorder" in q and "FOR NO KEY UPDATE" in q
+    ]
+    assert g1 and g8g and g12
+    assert [pk for _, pk in g8g] == sorted([first.pk, second.pk])
+    # Tx1 takes G1 (g1[0]) -> G8g ascending (g8g) -> G12 (g12[0]); Tx2 (RECORD_ORDER) takes G1 -> G12 only.
+    assert g1[0] < g8g[0][0] < g8g[-1][0] < g12[0]
+    assert all(i < g12[0] for i, _ in g8g)

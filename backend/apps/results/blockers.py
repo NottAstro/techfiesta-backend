@@ -65,18 +65,33 @@ def open_orders_blocker(event: RegisterableEvent) -> list[Blocker]:
 
 
 def winner_rewards_incomplete(event: RegisterableEvent) -> list[Blocker]:
-    """RF-12: the live finalisation's awards do not match the ledger (an amount, a type or a source that
-    differs), or a reversed finalisation has an award whose entry was not reversed."""
+    """RF-12: any finalisation's awards disagree with the ledger (aligned with `verify.py`: type, amount,
+    key, source, owner, correlation id, solo share against reward), or a live/reversed finalisation has a
+    missing, premature or mislinked `REVERSAL`."""
     rows = _rows(
         """
         SELECT DISTINCT f.ref FROM results_eventfinalisation f
         JOIN results_finalisationaward a ON a.finalisation_id = f.id
         LEFT JOIN ledger_ledgerentry e ON e.id = a.entry_id
+        LEFT JOIN ledger_ledgerentry r ON r.id = a.reversal_entry_id
         WHERE f.event_id = %(event)s AND (
-            (f.reversed_at IS NULL AND a.entry_id IS NOT NULL
-                AND (e.type <> 'WINNER_REWARD' OR e.amount <> a.share OR e.source_type <> 'event_finalisation'
-                     OR e.source_id <> f.ref OR e.participant_id <> a.participant_id))
-            OR (f.reversed_at IS NOT NULL AND a.entry_id IS NOT NULL AND a.reversal_entry_id IS NULL))
+            (a.entry_id IS NOT NULL AND (
+                e.id IS NULL
+                OR e.type <> 'WINNER_REWARD'
+                OR e.amount <> a.share
+                OR e.idempotency_key
+                <> 'WINNER_REWARD:event_finalisation:' || f.ref || ':' || a.participant_id
+                OR e.source_type <> 'event_finalisation'
+                OR e.source_id <> f.ref
+                OR e.participant_id <> a.participant_id
+                OR e.correlation_id <> f.correlation_id
+                OR (f.reversed_at IS NOT NULL AND a.reversal_entry_id IS NULL)
+                OR (f.reversed_at IS NULL AND a.reversal_entry_id IS NOT NULL)
+                OR (a.reversal_entry_id IS NOT NULL
+                    AND (r.id IS NULL OR r.type <> 'REVERSAL' OR r.linked_entry_id <> a.entry_id))
+            ))
+            OR (a.team_size = 1 AND a.share <> f.reward)
+        )
         ORDER BY f.ref
         """,
         {"event": event.pk},

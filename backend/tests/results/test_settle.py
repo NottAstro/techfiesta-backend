@@ -142,6 +142,57 @@ def test_a_winner_award_that_disagrees_with_the_ledger_blocks():
     assert _state(event) == "ADMIN_FINALIZED"
 
 
+def test_winner_rewards_incomplete_catches_correlation_key_solo_share_and_reversal_mismatches():
+    # Solo share differing from finalisation reward (even when entry amount matches share)
+    e1, _p1, c1 = _finalised(winner_coin_reward=30)
+    plant(("UPDATE results_eventfinalisation SET reward = 99 WHERE event_id = %s", [e1.pk]))
+    assert _kinds(settle(c1, e1)) == ["results.winner_rewards_incomplete"]
+
+    # Entry correlation_id mismatch
+    e2, _p2, c2 = _finalised(winner_coin_reward=30)
+    plant(
+        (
+            "UPDATE results_eventfinalisation SET correlation_id = gen_random_uuid() WHERE event_id = %s",
+            [e2.pk],
+        )
+    )
+    assert _kinds(settle(c2, e2)) == ["results.winner_rewards_incomplete"]
+
+    # Entry idempotency_key mismatch
+    e3, p3, c3 = _finalised(winner_coin_reward=30)
+    (award3,) = entries(p3[0][0], "WINNER_REWARD")
+    plant(
+        (
+            "UPDATE ledger_ledgerentry SET idempotency_key = 'WINNER_REWARD:event_finalisation:FN-WRONG000:1' "
+            "WHERE id = %s",
+            [award3.pk],
+        ),
+        tables=("ledger_ledgerentry",),
+    )
+    assert _kinds(settle(c3, e3)) == ["results.winner_rewards_incomplete"]
+
+    # Premature reversal_entry_id on a live finalisation, and non-REVERSAL on a reversed one
+    e4, p4, c4 = _finalised(winner_coin_reward=30)
+    (award4,) = entries(p4[0][0], "WINNER_REWARD")
+    other_entry = credit(p4[0][0], 5, EntryType.TOPUP_CREDIT)
+    plant(
+        (
+            "UPDATE results_finalisationaward SET reversal_entry_id = %s WHERE entry_id = %s",
+            [other_entry.id, award4.pk],
+        )
+    )
+    assert _kinds(settle(c4, e4)) == ["results.winner_rewards_incomplete"]
+    plant(
+        (
+            "UPDATE results_eventfinalisation SET reversed_at = statement_timestamp(), "
+            "reversed_by_id = finalised_by_id, reversal_reason = 'x', reversal_correlation_id = correlation_id "
+            "WHERE event_id = %s",
+            [e4.pk],
+        )
+    )
+    assert result_blockers.winner_rewards_incomplete(e4)[0].kind == "results.winner_rewards_incomplete"
+
+
 def test_an_admin_finalized_event_with_no_live_finalisation_cannot_settle():
     event = live_event()
     RegisterableEvent.objects.filter(pk=event.pk).update(state="ADMIN_FINALIZED")

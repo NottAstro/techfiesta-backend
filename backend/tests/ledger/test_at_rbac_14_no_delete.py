@@ -77,11 +77,12 @@ def test_AT_RBAC_14_even_the_owner_role_cannot_update_delete_or_truncate_an_entr
         cursor.execute("ALTER TABLE topups_topuppayment DISABLE TRIGGER topups_topuppayment_no_truncate")
         # Deliberate change (4.11b, ED-12): `ledger_holdexpirymark` references holds, so it joins the group.
         cursor.execute("ALTER TABLE ledger_holdexpirymark DISABLE TRIGGER ledger_holdmark_no_truncate")
+        # Deliberate change (4.6f, RF-8): `results_finalisationaward` references entries.
         group = (
             "TRUNCATE ledger_ledgerentry, ledger_hold, ledger_balance,"
             " ledger_adjustmentrequest, ledger_reversalrequest, ledger_holdexpirymark,"
             " redemption_redemption, redemption_stockmovement, predictions_stake,"
-            " topups_topup, topups_topuppayment"
+            " topups_topup, topups_topuppayment, results_finalisationaward"
         )
     assert sqlstate(group) == RESTRICT_VIOLATION
 

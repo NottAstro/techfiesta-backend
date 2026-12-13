@@ -35,7 +35,9 @@ def test_the_provider_and_the_hook_are_registered_by_the_app():
     assert not blockers.has_providers(
         "ADMIN_FINALIZED"
     )  # 4.3's `predictions.active_holds` is withdrawn (F-2)
-    assert not blockers.has_providers("RESULTS_PENDING")
+    # Deliberate change (4.6f, RF-21): `results.open_orders` is registered for RESULTS_PENDING; predictions
+    # registers no blocker provider there (only the close_open_markets transition hook).
+    assert hooks.unresolved_markets_blocker not in blockers._PROVIDERS.get("RESULTS_PENDING", [])
 
 
 @pytest.mark.srs("FR-CFG-17", "AT-PRD-17", scope="infrastructure")
@@ -46,7 +48,10 @@ def test_an_unresolved_market_blocks_settled_and_a_resolved_one_does_not():
     a = funded(100)
     stake(a, market, 1, 10)
     found = blockers.blockers_for(live, "SETTLED")
-    assert [(b.kind, b.count, b.refs, b.link) for b in found] == [
+    # Deliberate change (4.6f, RF-12): a staked market also holds coins, so `results.event_holds_active`
+    # joins `predictions.unresolved_markets` on SETTLED until the market settles and releases the hold.
+    pred = [b for b in found if b.kind == "predictions.unresolved_markets"]
+    assert [(b.kind, b.count, b.refs, b.link) for b in pred] == [
         (
             "predictions.unresolved_markets",
             1,
@@ -54,15 +59,19 @@ def test_an_unresolved_market_blocks_settled_and_a_resolved_one_does_not():
             f"/predictions?event={live.pk}&unresolved=true",
         )
     ]
-    assert market.ref not in found[0].message and "participant" not in found[0].message
+    assert {b.kind for b in found} == {"predictions.unresolved_markets", "results.event_holds_active"}
+    assert market.ref not in pred[0].message and "participant" not in pred[0].message
     # Through the real endpoint, as an Admin.
     body = admin_client().get(f"/api/admin/events/{live.pk}/blockers?target=SETTLED").json()
-    assert [b["kind"] for b in body["blockers"]] == ["predictions.unresolved_markets"]
+    assert {b["kind"] for b in body["blockers"]} == {
+        "predictions.unresolved_markets",
+        "results.event_holds_active",
+    }
     close(who, market)
     assert blockers.blockers_for(live, "SETTLED")  # CLOSED is still unresolved
     settle(who, market, live, outcome=1)
     assert blockers.blockers_for(live, "SETTLED") == []
-    assert blockers.blockers_for(event, "SETTLED") == []
+    assert [b for b in blockers.blockers_for(event, "SETTLED") if b.kind.startswith("predictions.")] == []
 
 
 @pytest.mark.srs("FR-CFG-17", scope="infrastructure")

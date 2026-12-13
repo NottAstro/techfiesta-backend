@@ -71,22 +71,17 @@ ENDED_EVENT_STATES = ("RESULTS_PENDING", "ADMIN_FINALIZED", "SETTLED")
 
 
 def _refuse_when_an_event_has_ended(order_id: int) -> None:
-    """4.6f RF-21 (the `events.blockers` provider contract): a payment initiation on an AWAITING order is what
-    creates the `results.open_orders` blocker, so it takes each event's gate `FOR SHARE` first (ascending) and
-    refuses once an event of the order has reached RESULTS_PENDING. The result submission holds the gate
-    `FOR NO KEY UPDATE`, so exactly one of the two wins (committed race R-11). Nothing is refused before then:
-    an order reserved while registration was open may still be paid after it closes."""
-    from apps.events.blockers import lock_gate_for_creation
-
-    for event_id in sorted(
-        OrderLineItem.objects.filter(order_id=order_id).values_list("event_id", flat=True)
-    ):
-        if lock_gate_for_creation(event_id) in ENDED_EVENT_STATES:
-            raise PayableRefusal(
-                "RESERVATION_EXPIRED",
-                "target_id",
-                "This event has ended, so this order can no longer be paid.",
-            )
+    """4.6f RF-21 (the `events.blockers` provider contract): `acquire(INITIATE)` already holds each event's
+    gate `FOR SHARE` (G8g, before G12), so read the event states here in a new statement and refuse once an
+    event of the order has reached RESULTS_PENDING. The result submission holds the gate `FOR NO KEY UPDATE`,
+    so exactly one of the two wins (committed race R-11). Nothing is refused before then: an order reserved
+    while registration was open may still be paid after it closes."""
+    if OrderLineItem.objects.filter(order_id=order_id, event__state__in=ENDED_EVENT_STATES).exists():
+        raise PayableRefusal(
+            "RESERVATION_EXPIRED",
+            "target_id",
+            "This event has ended, so this order can no longer be paid.",
+        )
 
 
 class RegistrationOrderPayable:
@@ -107,7 +102,12 @@ class RegistrationOrderPayable:
         if purpose is Purpose.CONFIRM:  # 4.6b CF-3: ledger.lock() (G1, G3), G8 the events, G12
             order = locks.acquire_confirm(target_id, actor_id=actor_id, skip_locked=skip_locked)
         else:
-            order = locks.acquire_target(target_id, actor_id=actor_id, skip_locked=skip_locked)
+            order = locks.acquire_target(
+                target_id,
+                actor_id=actor_id,
+                skip_locked=skip_locked,
+                lock_gates=purpose is Purpose.INITIATE,
+            )
         if order is None:
             return None
         return target_locked(
