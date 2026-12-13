@@ -46,6 +46,7 @@ from apps.core.errors import ApiError
 from apps.events.models import ParticipationMode, RegisterableEvent
 from apps.ledger import engine
 from apps.ledger.models import ReversalRequest
+from apps.ledger.types import RequestState
 from apps.payments import api
 from apps.payments.payables import PaymentBusy, Purpose, TargetType, target_locked
 
@@ -232,20 +233,35 @@ def _cancel_row(row_id: int, correlation_id: uuid.UUID) -> tuple[str, str]:
         return "blocked", TEAM_ROWS
     try:
         with transaction.atomic():
+            admin_id = event.cancelled_by_id
+            if admin_id is None:
+                return "blocked", AUTHORITY_INACTIVE
+            # Lock G1 (participant KEY SHARE, marker Admin SHARE) non-blocking in ascending id order first,
+            # so a busy Admin or participant account always skips and never reaches a blocking retry.
+            if not locks.lock_accounts(
+                {pre.participant_id: locks.KEY_SHARE, admin_id: locks.SHARE_MODE}, skip_locked=True
+            ):
+                transaction.set_rollback(True)
+                return "skipped", ""
+            held = (pre.participant_id, admin_id)
+            actor = engine.Actor.staff(admin_id, roles={Role.ADMIN})
             session = engine.lock(
                 participants=[pre.participant_id],
-                actor=engine.Actor.staff(event.cancelled_by_id, roles={Role.ADMIN}),
+                actor=actor,
                 skip_locked=True,
-            )  # G1 + G3; the marker's Admin is re-read as stored now
+                held_for_update=held,
+            )  # G3 (+ role check); the marker's Admin is re-read as stored now
             if session is None:
                 # A participant with no balance row (a free event with no reward) is not "busy": SKIP LOCKED
                 # never creates the row, so wait for it once, as `locks.acquire_confirm` does (4.6b H-2).
                 if locks._balance_row_exists(pre.participant_id):  # noqa: SLF001  (the same module family)
+                    transaction.set_rollback(True)
                     return "skipped", ""
                 session = engine.lock(
                     participants=[pre.participant_id],
-                    actor=engine.Actor.staff(event.cancelled_by_id, roles={Role.ADMIN}),
+                    actor=actor,
                     skip_locked=False,
+                    held_for_update=held,
                 )
             if not locks.lock_event_skip_locked(event.pk):  # G8
                 transaction.set_rollback(True)
@@ -316,11 +332,20 @@ def _complete(event_id: int) -> bool:
                 cancelled_at__gte=event.cancelled_at,  # this cancellation's own (not earlier direct ones)
             ).values_list("ref", flat=True)
         )
-        reversals = ReversalRequest.objects.filter(
-            request_key__in=[cancellation.request_key(ref) for ref in cancelled]
-        ).select_related("applied_entry")
-        coins = sum(abs(r.applied_entry.balance_effect) for r in reversals)
-        shortfall = sum(r.applied_entry.shortfall for r in reversals)
+        if cancelled:
+            reversals = ReversalRequest.objects.filter(
+                state=RequestState.APPLIED.value,
+                applied_entry__isnull=False,
+                request_key__in=[cancellation.request_key(ref) for ref in cancelled],
+                target_entry__balance_effect__gt=0,
+                target_entry__source_type="registration",
+                target_entry__source_id__in=cancelled,
+            ).select_related("applied_entry")
+            coins = sum(abs(r.applied_entry.balance_effect) for r in reversals)
+            shortfall = sum(r.applied_entry.shortfall for r in reversals)
+        else:
+            coins = 0
+            shortfall = 0
         orders = OrderStateChange.objects.filter(
             cause=HistoryCause.EVENT_CANCELLED.value,
             order__in=OrderLineItem.objects.filter(event_id=event_id).values("order_id"),

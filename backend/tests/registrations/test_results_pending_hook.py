@@ -137,16 +137,20 @@ def test_the_finalisation_provider_lists_pending_rows_bounded_to_fifty_refs():
 
 
 def test_a_busy_participant_fails_the_hook_closed():
-    """A participant row held by another transaction cannot be skipped over: the hook raises and voids nothing."""
-    event = _event()
-    row = held(event)
+    """A participant row held by another transaction cannot be skipped over: the hook raises 409 and voids nothing."""
+    from apps.core.errors import ApiError, ErrorCode
     from apps.registrations import locks
 
+    event = _event()
+    row = held(event)
     original = locks._lock_one
     locks._lock_one = lambda table, pk, mode, *, skip_locked: False
     try:
-        with pytest.raises(RuntimeError, match="busy"), transaction.atomic():
+        with pytest.raises(ApiError) as refused, transaction.atomic():
             hooks.void_held_at_end(event)
+        assert refused.value.status == 409
+        assert refused.value.code == ErrorCode.VALIDATION_FAILED
+        assert "busy" in refused.value.message
     finally:
         locks._lock_one = original
     assert Registration.objects.get(pk=row.pk).state == "PENDING_TEAM_CONFIRMATION"

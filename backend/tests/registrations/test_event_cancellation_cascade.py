@@ -440,3 +440,165 @@ def test_the_completion_audit_counts_only_this_cancellations_own_reversals():
     done = AuditLog.objects.get(action="config.event_cancellation_completed")
     assert done.metadata["cancelled"] == 1 and done.metadata["coins_reversed"] == 50
     assert Registration.objects.get(pk=late.pk).state == "CANCELLED"
+
+
+def test_completion_ignores_unrelated_reversal_requests_sharing_the_request_key():
+    """Medium #1: unrelated PENDING_APPROVAL/REJECTED/CANCELLED or APPLIED requests with key reg-cancel-<ref>
+    neither crash `_complete` (NULL applied_entry) nor inflate the completion audit totals."""
+    from apps.ledger.types import EntryType
+    from tests.ledger.correction_helpers import cancel as cancel_request
+    from tests.ledger.correction_helpers import manager, reject, reverse
+    from tests.ledger.helpers import cid, credit, posting, src
+
+    event = _event()
+    row = paid(event)
+    with posting([row.participant]) as session:
+        session.debit(
+            participant=row.participant.pk,
+            type=EntryType.CHALLENGE_ACCEPT_FEE,
+            amount=10,
+            source=src(),
+            correlation_id=cid(),
+        )
+    shared_key = cancellation.request_key(row.ref)
+    bystander_a = make_participant()
+    bystander_b = make_participant()
+    bystander_c = make_participant()
+    bystander_d = make_participant()
+    entry_pending = credit(bystander_a, 100, EntryType.QUEST_REWARD)
+    entry_rejected = credit(bystander_b, 100, EntryType.QUEST_REWARD)
+    entry_cancelled = credit(bystander_c, 100, EntryType.QUEST_REWARD)
+    entry_applied = credit(bystander_d, 200, EntryType.QUEST_REWARD)
+
+    cm_pending, cm_rejected, cm_cancelled = manager(), manager(), manager()
+    other_admin = admin()
+    reverse(cm_pending, entry_pending.ref, key=shared_key)
+    rejected = reverse(cm_rejected, entry_rejected.ref, key=shared_key).request
+    reject(other_admin, rejected)
+    withdrawn = reverse(cm_cancelled, entry_cancelled.ref, key=shared_key).request
+    cancel_request(cm_cancelled, withdrawn)
+    reverse(other_admin, entry_applied.ref, key=shared_key)  # APPLIED on an unrelated entry
+
+    cancel_event(event)
+    result = event_cancellation.run()
+    assert result["cancelled"] == 1 and result["completed"] == 1 and result["errors"] == 0
+    event.refresh_from_db()
+    assert event.cancellation_completed_at is not None
+    done = AuditLog.objects.get(action="config.event_cancellation_completed")
+    assert done.metadata["cancelled"] == 1
+    assert done.metadata["coins_reversed"] == 40
+    assert done.metadata["shortfall_total"] == 10
+    _clean()
+
+
+def test_acquire_confirm_locks_cancelled_by_in_sorted_g1_order_before_g3_g8_g12():
+    """Low #3: when an order's event has `cancelled_at` set, `acquire_confirm` includes `cancelled_by_id`
+    in the sorted G1 account lock pass before G3/G8/G12, avoiding an implicit FK FOR KEY SHARE later."""
+    import re
+
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from apps.payments import reconcile
+    from apps.payments.adapters import fake_simulator as sim
+    from tests.payments.helpers import deliver
+
+    # 1) Webhook capture (`actor_id=None`, `skip_locked=True`)
+    event_a = _event(capacity=2)
+    payer_a, payment_a, ref_a = unpaid(event_a)
+    who_a = cancel_event(event_a)
+    with CaptureQueriesContext(connection) as captured_a:
+        assert deliver(payment_a).status_code == 200
+    sqls_a = [q["sql"] for q in captured_a.captured_queries]
+    account_locks_a = [
+        (i, int(m.group(1)))
+        for i, s in enumerate(sqls_a)
+        if (m := re.search(r"accounts_account WHERE id = (\d+) FOR ", s))
+    ]
+    assert [pk for _, pk in account_locks_a] == sorted({payer_a.pk, who_a.pk})
+    last_g1_a = max(i for i, _ in account_locks_a)
+    first_g3_a = min(i for i, s in enumerate(sqls_a) if "ledger_balance" in s and "FOR NO KEY UPDATE" in s)
+    g8_a = [i for i, s in enumerate(sqls_a) if "events_registerableevent" in s and "FOR" in s]
+    assert g8_a, f"no G8 lock in sqls_a: {sqls_a}"
+    first_g8_a = min(g8_a)
+    first_g12_a = min(
+        i for i, s in enumerate(sqls_a) if "registrations_registrationorder" in s and "FOR" in s
+    )
+    assert last_g1_a < first_g3_a < first_g8_a < first_g12_a
+    assert Registration.objects.get(order__ref=ref_a, event=event_a).state == "CANCELLED"
+
+    # 2) Admin `apply_missed` (`actor_id=helper_admin.pk`, `skip_locked=False`)
+    event_b = _event(capacity=2)
+    payer_b, payment_b, ref_b = unpaid(event_b)
+    who_b = cancel_event(event_b)
+    helper_admin = admin()
+    sim.capture(gateway_order_id=payment_b.gateway_order_id, gateway_payment_id="pay_missed_cancel")
+    with CaptureQueriesContext(connection) as captured_b:
+        res = reconcile.apply_missed(
+            payment_ref=payment_b.ref,
+            actor_id=helper_admin.pk,
+            correlation_id=uuid.uuid4(),
+            reason="Missed webhook",
+        )
+        assert res.outcome == "APPLIED"
+    sqls_b = [q["sql"] for q in captured_b.captured_queries]
+    account_locks_b = [
+        (i, int(m.group(1)))
+        for i, s in enumerate(sqls_b)
+        if (m := re.search(r"accounts_account WHERE id = (\d+) FOR ", s))
+    ]
+    assert [pk for _, pk in account_locks_b] == sorted({payer_b.pk, who_b.pk, helper_admin.pk})
+    last_g1_b = max(i for i, _ in account_locks_b)
+    first_g3_b = min(i for i, s in enumerate(sqls_b) if "ledger_balance" in s and "FOR NO KEY UPDATE" in s)
+    first_g8_b = min(i for i, s in enumerate(sqls_b) if "events_registerableevent" in s and "FOR" in s)
+    first_g12_b = min(
+        i for i, s in enumerate(sqls_b) if "registrations_registrationorder" in s and "FOR" in s
+    )
+    assert last_g1_b < first_g3_b < first_g8_b < first_g12_b
+    assert Registration.objects.get(order__ref=ref_b, event=event_b).state == "CANCELLED"
+    _clean()
+
+
+def test_unavailable_admin_actor_with_no_balance_row_skips_without_blocking_retry(monkeypatch):
+    """Low #4: a busy Admin actor lock with a missing balance row skips rather than calling `skip_locked=False`."""
+    from apps.ledger import engine
+    from apps.ledger.models import Balance
+    from apps.registrations import locks
+
+    event = make_event(fee=0, capacity=3)
+    row = set_confirmed(make_participant(), event)
+    RegisterableEvent.objects.filter(pk=event.pk).update(places_taken=1)
+    assert not Balance.objects.filter(participant=row.participant).exists()
+    who = cancel_event(event)
+
+    real_lock_one = locks._lock_one
+    real_engine_lock = engine.lock
+    blocking_calls: list[bool] = []
+
+    def busy_admin(table, pk, mode, *, skip_locked):
+        if table == Account._meta.db_table and pk == who.pk:
+            return False
+        return real_lock_one(table, pk, mode, skip_locked=skip_locked)
+
+    def spy_engine_lock(**kwargs):
+        blocking_calls.append(kwargs.get("skip_locked", False))
+        return real_engine_lock(**kwargs)
+
+    monkeypatch.setattr(locks, "_lock_one", busy_admin)
+    monkeypatch.setattr(engine, "lock", spy_engine_lock)
+    first = event_cancellation.run()
+    assert first == {
+        "orders_closed": 0,
+        "cancelled": 0,
+        "blocked": 0,
+        "skipped": 1,
+        "completed": 0,
+        "errors": 0,
+    }
+    assert blocking_calls == []
+    assert Registration.objects.get(pk=row.pk).state == "CONFIRMED"
+
+    monkeypatch.undo()
+    second = event_cancellation.run()
+    assert second["cancelled"] == 1 and second["completed"] == 1
+    assert Registration.objects.get(pk=row.pk).state == "CANCELLED"

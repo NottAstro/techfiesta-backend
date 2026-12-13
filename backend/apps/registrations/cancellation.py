@@ -295,7 +295,8 @@ def cancel_paid_after_marker(
     marked paid) is cancelled with the marker's Admin and reason: no reward, no QR, nothing to reverse, no
     place
     to return (its reservation was released, not converted). The payment stays SUCCESS and nothing is refunded
-    (FR-REG-34). The caller (`confirmation.confirm_locked`) holds G8 and the order."""
+    (FR-REG-34). The caller (`confirmation.confirm_locked`) holds G1 (including `event.cancelled_by_id` when
+    already cancelled at acquire), G8 and the order."""
     if event.cancelled_at is None or event.cancelled_by_id is None or event.cancel_reason is None:
         raise RuntimeError("cancel_paid_after_marker needs a cancelled event.")
     changed = Registration.objects.filter(

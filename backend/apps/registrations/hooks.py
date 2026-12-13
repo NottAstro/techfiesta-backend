@@ -27,6 +27,7 @@ from django.utils import timezone
 from apps.accounts.models import Account
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
+from apps.core.errors import ApiError, ErrorCode
 from apps.events.blockers import MAX_REFS, Blocker
 from apps.events.models import RegisterableEvent
 from apps.ledger.models import Balance
@@ -139,7 +140,7 @@ def void_held_at_end(event: RegisterableEvent) -> None:
     a
     CONVERTED place returns it once. It posts no coins: a row that still carries a reward raises (fail closed,
     no row voided without its reversal). The participants named in the audit rows are taken `KEY SHARE SKIP
-    LOCKED` first, then the orders ascending; a busy account raises (a retryable refusal in 4.6f)."""
+    LOCKED` first, then the orders ascending; a busy account raises a retryable 409 `ApiError`."""
     if not connection.in_atomic_block:
         raise RuntimeError("void_held_at_end runs inside the event transition's transaction.")
     rows = list(
@@ -155,7 +156,8 @@ def void_held_at_end(event: RegisterableEvent) -> None:
         raise RuntimeError("A held registration carries an unreversed reward; cancel it first.")
     for participant_id in sorted({row.participant_id for row in rows}):
         if not locks._lock_one(Account._meta.db_table, participant_id, locks.KEY_SHARE, skip_locked=True):
-            raise RuntimeError("A participant of a held registration is busy; try the move again.")
+            message = "A participant of a held registration is busy; try the move again."
+            raise ApiError(ErrorCode.VALIDATION_FAILED, message, status=409, errors={"event": message})
     for order_id in sorted({row.order_id for row in rows}):
         locks.lock_order(order_id, skip_locked=False)
     instant = timezone.now()

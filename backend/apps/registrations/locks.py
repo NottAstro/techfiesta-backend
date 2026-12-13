@@ -81,6 +81,14 @@ def lock_order_only(order_id: int, *, skip_locked: bool) -> RegistrationOrder | 
     return RegistrationOrder.objects.get(pk=order_id)
 
 
+def lock_accounts(modes: dict[int, str], *, skip_locked: bool) -> bool:
+    """G1: lock accounts in ascending id order; return False if any lock is missing or busy."""
+    for pk in sorted(modes):
+        if not _lock_one(Account._meta.db_table, pk, modes[pk], skip_locked=skip_locked):
+            return False
+    return True
+
+
 def acquire_target(order_id: int, *, actor_id: int | None, skip_locked: bool) -> RegistrationOrder | None:
     """S-3 (adoption section 2): the block's first locks for one order. G1: the payer `FOR KEY SHARE`
     and, when
@@ -93,9 +101,8 @@ def acquire_target(order_id: int, *, actor_id: int | None, skip_locked: bool) ->
     modes = {payer_id: KEY_SHARE}
     if actor_id is not None:
         modes[actor_id] = SHARE_MODE
-    for pk in sorted(modes):
-        if not _lock_one(Account._meta.db_table, pk, modes[pk], skip_locked=skip_locked):
-            return None
+    if not lock_accounts(modes, skip_locked=skip_locked):
+        return None
     after_payer_locked()
     if not lock_order(order_id, skip_locked=skip_locked):
         return None
@@ -133,22 +140,42 @@ _SESSIONS = "_registrations_confirm_sessions"
 def acquire_confirm(order_id: int, *, actor_id: int | None, skip_locked: bool):
     """S-3 for CONFIRM: a plain read of the payer and the order's event ids (immutable, append-only), then
     `ledger.engine.lock()` as the block's G1 + G3 (SYSTEM, or the Admin for `apply_missed`), then G8
-    the events ascending, then G12 the order. The ledger `Session` is kept by lock path for `on_success`
-    (`take_session`). Returns the order, or None when absent or busy (`skip_locked`)."""
+    the events ascending, then G12 the order. When any event already has `cancelled_at` set, its
+    `cancelled_by_id` is included in the sorted G1 account lock set `FOR KEY SHARE` so
+    `cancel_paid_after_marker` does not incur an implicit FK `FOR KEY SHARE` after G8/G12. The ledger
+    `Session` is kept by lock path for `on_success` (`take_session`). Returns the order, or None when absent
+    or busy (`skip_locked`)."""
     from apps.ledger import engine
 
     payer_id = RegistrationOrder.objects.filter(pk=order_id).values_list("payer_id", flat=True).first()
     if payer_id is None:
         return None
     event_ids = sorted(OrderLineItem.objects.filter(order_id=order_id).values_list("event_id", flat=True))
+    cancelled_by_ids = sorted(
+        {
+            cid
+            for cid in RegisterableEvent.objects.filter(
+                pk__in=event_ids, cancelled_at__isnull=False, cancelled_by_id__isnull=False
+            ).values_list("cancelled_by_id", flat=True)
+        }
+    )
     actor = engine.Actor.system() if actor_id is None else engine.Actor.staff(actor_id, roles={Role.ADMIN})
-    session = engine.lock(participants=[payer_id], actor=actor, skip_locked=skip_locked)
+    held: tuple[int, ...] = ()
+    if cancelled_by_ids:
+        modes = dict.fromkeys(cancelled_by_ids, KEY_SHARE)
+        modes[payer_id] = KEY_SHARE
+        if actor_id is not None:
+            modes[actor_id] = SHARE_MODE
+        if not lock_accounts(modes, skip_locked=skip_locked) and skip_locked:
+            return None
+        held = (payer_id, actor_id) if actor_id is not None else (payer_id,)
+    session = engine.lock(participants=[payer_id], actor=actor, skip_locked=skip_locked, held_for_update=held)
     if session is None:
         # H-2: a brand-new payer has no balance row, and SKIP LOCKED never creates one. If none exists, wait
         # for it (Tx-P's 5 s lock_timeout bounds the wait); if one exists, it is busy: skip.
         if not skip_locked or _balance_row_exists(payer_id):
             return None
-        session = engine.lock(participants=[payer_id], actor=actor, skip_locked=False)
+        session = engine.lock(participants=[payer_id], actor=actor, skip_locked=False, held_for_update=held)
     after_payer_locked()
     if event_ids:
         if skip_locked:  # review L-1: G8 honours SKIP LOCKED too; a busy event is a skip, not an error

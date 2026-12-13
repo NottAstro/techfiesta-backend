@@ -633,3 +633,114 @@ def test_r7b_a_capture_waiting_behind_the_cascades_order_unit_is_a_late_capture_
     )
     assert committed(event_cancellation.run)["blocked"] == 0
     _clean()
+
+
+def test_r9_a_busy_marker_admin_with_no_balance_row_is_skipped_without_waiting(monkeypatch, observer):
+    """Low #4: when the participant has no `ledger_balance` row yet and the marker Admin row is locked
+    `FOR UPDATE`, the cascade unit skips non-blockingly instead of waiting on a `skip_locked=False` retry."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.registrations import qr, refs
+    from apps.registrations.models import (
+        CapacityReservation,
+        OrderLineItem,
+        OrderStateChange,
+        Registration,
+        RegistrationOrder,
+    )
+
+    admin = active_admin()
+    payer, (event_pk,), _ = _world(reward=0, fee=0)
+
+    def seed_confirmed():
+        with transaction.atomic():
+            participant = Account.objects.get(pk=payer)
+            event = RegisterableEvent.objects.get(pk=event_pk)
+            now = timezone.now()
+            order = RegistrationOrder.objects.create(
+                ref=refs.new_order_ref(),
+                payer=participant,
+                state="PAID",
+                total_amount=0,
+                reservation_expires_at=now + timedelta(hours=1),
+                created_at=now - timedelta(minutes=5),
+                paid_at=now,
+                settings_version_id=1,
+                request_key=f"seed-{uuid.uuid4().hex[:16]}",
+                request_hash="0" * 64,
+                correlation_id=uuid.uuid4(),
+            )
+            reservation = CapacityReservation.objects.create(
+                event=event,
+                order=order,
+                state="CONVERTED",
+                places=1,
+                expires_at=order.reservation_expires_at,
+                created_at=order.created_at,
+                resolved_at=now,
+            )
+            reg = Registration.objects.create(
+                ref=refs.new_registration_ref(),
+                event=event,
+                participant=participant,
+                order=order,
+                capacity_reservation=reservation,
+                state="CONFIRMED",
+                is_paid=True,
+                paid_at=now,
+                confirmed_at=now,
+                base_coins_awarded=0,
+                qr_token=qr.new_token(),
+                event_config_version=event.config_version,
+            )
+            OrderLineItem.objects.create(
+                order=order,
+                event=event,
+                registration=reg,
+                position=0,
+                fee_amount=0,
+                participation_mode=event.participation_mode,
+                event_config_version=event.config_version,
+            )
+            OrderStateChange.objects.create(
+                order=order,
+                from_state=None,
+                to_state="PAID",
+                cause="ZERO_TOTAL",
+                actor_type="PARTICIPANT",
+                correlation_id=uuid.uuid4(),
+            )
+            RegisterableEvent.objects.filter(pk=event_pk).update(places_taken=1)
+            return reg.ref
+
+    ref = committed(seed_confirmed)
+    assert scalar(observer, "SELECT count(*) FROM ledger_balance WHERE participant_id = %s", [payer]) == 0
+    _cancel_marker(admin, event_pk)
+
+    def hold_admin():
+        with transaction.atomic():
+            Account.objects.select_for_update().get(pk=admin)
+            locks.after_payer_locked()
+        return "held"
+
+    results = pause_race(
+        monkeypatch,
+        observer,
+        hold_admin,
+        lambda: event_cancellation.run()["skipped"],
+        owner=locks,
+        name="after_payer_locked",
+        second_blocks=False,
+    )
+    assert results["first"][1] == "held" and results["second"][1] == 1
+    assert (
+        scalar(observer, "SELECT state FROM registrations_registration WHERE ref = %s", [ref]) == "CONFIRMED"
+    )
+    after = committed(event_cancellation.run)
+    assert after["cancelled"] == 1 and after["completed"] == 1
+    assert (
+        scalar(observer, "SELECT state FROM registrations_registration WHERE ref = %s", [ref]) == "CANCELLED"
+    )
+    _clean()
