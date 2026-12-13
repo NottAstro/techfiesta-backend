@@ -25,7 +25,7 @@ from django.db.backends.signals import connection_created
 
 from apps.accounts.models import Account, Role
 from apps.events.models import RegisterableEvent
-from apps.ledger import corrections, event_guard, verify
+from apps.ledger import corrections, event_guard, sources, verify
 from apps.ledger import locks as ledger_locks
 from apps.ledger.types import EntryType
 from apps.payments import initiation
@@ -42,6 +42,13 @@ from tests_committed.race import active_admin, committed, pause_race
 
 pytestmark = [pytest.mark.django_db, pytest.mark.srs("FR-REG-40", "FR-REG-43", scope="infrastructure")]
 THIS = sys.modules[__name__]
+
+
+@pytest.fixture(autouse=True)
+def _probe_source():
+    """Register the `probe` source when running this file standalone (outside `tests/results/conftest.py`)."""
+    if not sources.is_registered("probe"):
+        sources.register("probe", "A test-only business event")
 
 
 @pytest.fixture(autouse=True)
