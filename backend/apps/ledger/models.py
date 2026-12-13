@@ -122,6 +122,11 @@ class LedgerEntry(models.Model):
             models.Index(fields=["correlation_id"], name="ledger_entry_correlation_idx"),
             models.Index(fields=["type", "created_at"], name="ledger_entry_type_created_idx"),
             models.Index(fields=["source_type", "source_id"], name="ledger_entry_source_idx"),
+            # ledger.0006 (4.14b1, FR-ANL-19): the shortfall report lists the clamped reversals without a
+            # scan of the whole ledger.
+            models.Index(
+                fields=["created_at", "id"], condition=Q(shortfall__gt=0), name="ledger_entry_shortfall_idx"
+            ),
         ]
 
     def __str__(self) -> str:

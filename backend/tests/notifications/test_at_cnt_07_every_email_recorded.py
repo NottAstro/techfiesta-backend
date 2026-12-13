@@ -89,6 +89,7 @@ STALE = {
     # 4.7b1 AN-14: stale once the recipient is no longer ACTIVE (also: unpublished, expired, opted out).
     "announcement": lambda target: Account.objects.filter(pk=target.pk).update(state=AccountState.SUSPENDED),
     "accommodation_export_notice": None,  # 4.13b WX-15: a security notice, true in every later state
+    "reconciliation_closeout_notice": None,  # 4.14b1 RC-8: a security notice, true in every later state
 }
 
 

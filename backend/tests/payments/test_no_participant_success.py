@@ -176,6 +176,9 @@ def test_AT_PAY_02_success_shaped_input_to_every_route_leaves_the_payment_pendin
         "payments-initiate",
         "payments-detail",
         "payments-webhook",
+        # Deliberate addition (4.14b1, FR-ANL-17, OQ-P1 (a)): the Admin route that applies a MISSED
+        # capture. It takes a reason only; the service fetches the capture from the gateway.
+        "admin-reconciliation-payment-apply",
     }  # no callback, no redirect
     token = client.cookies[settings.CSRF_COOKIE_NAME].value
     import json

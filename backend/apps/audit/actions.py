@@ -207,6 +207,15 @@ class AuditAction(StrEnum):
     SIDEQUEST_ATTEMPT_STARTED = "sidequest.attempt_started"
     SIDEQUEST_ATTEMPT_FINISHED = "sidequest.attempt_finished"
     SIDEQUEST_ATTEMPT_RETROSPECTIVE = "sidequest.attempt_retrospective"  # a reason is required (FR-SYS-11)
+    # Reconciliation, close-out and exports (FR-AUD-1 "Payment", FR-ANL-20, FR-ANL-22; 4.14b1 B.5.9). Metadata
+    # is refs, codes and counts only (SD-88): never a name, an email or a value from an exported file. A
+    # run's own audit row is `payments.reconciliation_run` (4.5's code, now with an Admin actor).
+    RECONCILIATION_RUN_REQUESTED = "reconciliation.run_requested"
+    RECONCILIATION_ACKNOWLEDGED = "reconciliation.acknowledged"  # a reason is required
+    RECONCILIATION_CLOSEOUT_PREVIEWED = "reconciliation.closeout_previewed"
+    RECONCILIATION_CLOSED = "reconciliation.closed"  # a reason is required
+    RECONCILIATION_REOPENED = "reconciliation.reopened"  # a reason is required
+    RECONCILIATION_EXPORTED = "reconciliation.exported"
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -262,5 +271,9 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.SIDEQUEST_OVERRIDE_REQUESTED,
         AuditAction.SIDEQUEST_OVERRIDE_DECIDED,
         AuditAction.SIDEQUEST_ATTEMPT_RETROSPECTIVE,
+        # 4.14b1 (B-7, RC-8): a discrepancy explained, a close and a reopen each state a reason.
+        AuditAction.RECONCILIATION_ACKNOWLEDGED,
+        AuditAction.RECONCILIATION_CLOSED,
+        AuditAction.RECONCILIATION_REOPENED,
     }
 )

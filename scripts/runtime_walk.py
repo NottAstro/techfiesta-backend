@@ -347,11 +347,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the sixteen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.6b1 two registration emails), password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 16 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the seventeen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 17 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 16 templates, password_changed SECURITY",
+        "200, 17 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -1363,6 +1363,40 @@ def main() -> int:
         "two audited exports",
     )
 
+    # Slice 4.14b1 (reconciliation, close-out, exports): Admin only. No gateway is configured in the walk, so a
+    # run FAILS with a code; the dry run answers every check, the real close is blocked (NOT_BUILT), and the
+    # CSV exports are audited.
+    print("== reconciliation, close-out and exports (4.14b1)")
+    rec = "/admin/reconciliation"
+    for path in ("/summary", "/runs", "/orders", "/shortfalls", "/closeout"):
+        expect(f"a participant on {rec}{path}: 403", coin_user.call("GET", rec + path), 403, "FORBIDDEN")
+        status, payload = admin.call("GET", rec + path)
+        check(f"Admin GET {rec}{path}: 200", status == 200 and payload.get("ok") is True, status, payload, "200")
+    expect("a participant on an export: 403", coin_user.call("GET", "/admin/exports/participants"), 403, "FORBIDDEN")
+    expect("an unknown export kind: 404", admin.call("GET", "/admin/exports/nope"), 404, "NOT_FOUND")
+    status, content, headers = admin.call_bytes("GET", "/admin/exports/participants")
+    check(
+        "Admin participants export: 200, a CSV attachment, no-store, with the BOM",
+        status == 200 and headers.get("content-type", "").startswith("text/csv") and headers.get("cache-control") == "no-store"
+        and "attachment" in headers.get("content-disposition", "") and content.startswith(b"\xef\xbb\xbf"),
+        status, {"bytes": len(content), "headers": headers}, "200 csv",
+    )
+    status, audit_page = admin.call("GET", "/admin/audit?action=reconciliation.exported&page=1&page_size=10")
+    check("the export is audited", status == 200 and audit_page.get("count", 0) >= 1, status, audit_page, "an audited export")
+    status, started = admin.call_full("POST", rec + "/runs", {"flow": "TOPUP", "scope": "FULL"})[:2]
+    check("Admin starts a TOPUP run: 202 queued", status == 202 and started.get("run", {}).get("state") == "QUEUED", status, started, "202")
+    status, again = admin.call("POST", rec + "/runs", {"flow": "TOPUP", "scope": "FULL"})
+    check("a second run of the flow while one is active: 409 RUN_ACTIVE or the first already ended", status in (202, 409), status, again, "409 or 202")
+    status, dry = admin.call("POST", rec + "/closeout/preview", {})
+    ids = [c.get("id") for c in dry.get("checks", [])]
+    check("the dry run answers all 17 checks and cannot close", status == 200 and len(ids) == 17 and dry.get("can_close") is False, status, dry, "17 checks")
+    status, closed = admin.call_full(
+        "POST", rec + "/closeout/close", {"reason": "Runtime walk: close attempt", "confirm": "CLOSE RECONCILIATION", "report_sha256": dry.get("report_sha256")},
+        headers={"Idempotency-Key": "walk-close-0001"},
+    )[:2]
+    check("a close is refused while any check is not built or failing: 409 CHECKS_FAILED", status == 409 and closed.get("detail_code") == "CHECKS_FAILED", status, closed, "409 CHECKS_FAILED")
+    expect("a close with no Idempotency-Key: 400", admin.call("POST", rec + "/closeout/close", {"reason": "Runtime walk: no key", "confirm": "CLOSE RECONCILIATION", "report_sha256": "0" * 64}), 400, "VALIDATION_FAILED")
+    expect("a reopen while open: 409", admin.call_full("POST", rec + "/closeout/reopen", {"reason": "Runtime walk: reopen", "confirm": "REOPEN RECONCILIATION"}, headers={"Idempotency-Key": "walk-reopen-0001"})[:2], 409, "VALIDATION_FAILED")
     print("== coin expiry: an Admin cohort, its dry run and apply; only Admin may (slice 4.11b; ED-12, ED-C6)")
     cohort_name = f"Walk NMIMS {run}"
     expect("the Coin Manager signs in again (an earlier step ended that session): 200", coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}), 200)

@@ -726,6 +726,32 @@ One route, `MANAGE_ACCOMMODATION` (Admin only; no other role, no participant, no
 - **Group number.** Permanent: assigned once, by the database, when an application first enters `CONFIRMED` (migration `accommodation.0007_group_number`; existing confirmed rows are numbered in confirmation order), never changed, never reused (a rejection keeps it), may skip. The Admin application detail gains `group_no` (null until confirmed). Full and delta files therefore agree on every group's number.
 - **Recent exports** are read from `GET /api/admin/audit?action=accommodation.warden_exported` (13a). The writer is the standard library only (no new dependency). The `COMPLETED` transition is not built in this slice.
 
+## 9u. Reconciliation, close-out and exports (slice 4.14b1) — LIVE-PENDING (plan `docs/phase-4/4.14-ANALYTICS-CLOSEOUT-CP0-PLAN.md` section 4.14b; FR-ANL-16 to 22; ED-35, ED-C16). Admin Portal only, not Team A
+Every route is Admin only: `MANAGE_RECONCILIATION` (reconciliation and close-out routes) or `EXPORT_FESTIVAL_DATA` (exports); no other role, no named permission. Every answer is `Cache-Control: no-store`. Every write needs the CSRF token. `apply`, `acknowledge`, `close` and `reopen` also need an `Idempotency-Key` (8 to 64 of `A-Za-z0-9_-`): a retry with the same key and body returns the first success; the same key with another body is 409 (`detail_code` `KEY_REUSED`). Refusals are not stored, so a refused request may be sent again.
+
+**Refusal names.** The error catalogue has no conflict codes, so the plan's names travel as an additive top-level `detail_code` on a 409 `VALIDATION_FAILED` (the field at fault is in `errors`): `RUN_ACTIVE`, `ALREADY_ACKNOWLEDGED`, `NOT_SUPERSEDABLE`, `CHECKS_FAILED` (also `checks`: the failing checks), `REPORT_CHANGED`, `ALREADY_CLOSED`, `NOT_CLOSED`, `PURGE_STARTED`, `KEY_REUSED`, and on a 400 `TOO_MANY_ROWS`.
+
+| Route | Body or query | Success |
+|---|---|---|
+| `GET /api/admin/reconciliation/summary` | none | Per flow the latest run, the last completed run and the unexplained count; order-check and shortfall counts; the close-out state |
+| `POST /api/admin/reconciliation/runs` | `{flow: REGISTRATION or TOPUP or ACCOMMODATION, scope: FULL or WINDOW, hours?}` (`hours` 1 to 744, WINDOW only) | 202 `{run}` in state `QUEUED`; a background task runs it. 409 `RUN_ACTIVE` while one is queued or running for the flow |
+| `GET /api/admin/reconciliation/runs?flow=&page=` and `GET .../runs/<RR-ref>?class=&page=` | none | Runs; one run with its items (100 per page), each item with its `subject_key` and its acknowledgement |
+| `GET /api/admin/reconciliation/orders?check=&after=` | `check` one of six; `after` the last `subject_key` | The FR-ANL-16a rows (100 per page) with `next` |
+| `GET /api/admin/reconciliation/shortfalls?after=` | `after` a `TX-` ref | The FR-ANL-19 rows (100 per page), `next`, `entries`, `coins` |
+| `POST /api/admin/reconciliation/payments/<PY-ref>/apply` | `{reason}` (10 to 500 characters) | 200 `{payment, outcome, payment_state}`: the audited 4.5 `apply_missed` unchanged; its 404 and 409 answers pass through |
+| `POST /api/admin/reconciliation/acknowledgements` | `{subject_key, disposition: RESOLVED_OUTSIDE or REFUND_OUTSIDE_SYSTEM or ACCEPTED_LOSS or EXPLAINED, reason}` | 201. 400 on a key that is not outstanding; 409 `ALREADY_ACKNOWLEDGED`; 409 `NOT_SUPERSEDABLE` for a `...#n` key while closed, without its previous row or twice |
+| `POST /api/admin/reconciliation/closeout/preview` | none | 200 `{report, report_sha256, checks, can_close}`; writes only its audit row |
+| `POST /api/admin/reconciliation/closeout/close` | `{reason, confirm: "CLOSE RECONCILIATION", report_sha256}` | 201 `{event}`. 409 `CHECKS_FAILED`, `REPORT_CHANGED`, `ALREADY_CLOSED` |
+| `POST /api/admin/reconciliation/closeout/reopen` | `{reason, confirm: "REOPEN RECONCILIATION"}` | 201 `{event}`. 409 `NOT_CLOSED`, `PURGE_STARTED` |
+| `GET /api/admin/reconciliation/closeout` | none | `{state, closed_at, integrity_ok, events, drift, required_checks}` |
+| `GET /api/admin/exports/<kind>?...` | kinds `registrations` (`event`, `state`), `participants` (`participant_type`, `state`), `payments` (`flow`, `from`, `to`), `ledger` (`from`, `to`, `type`), `predictions` (`event`); `from` and `to` are required, Asia/Kolkata dates, at most 31 days | `text/csv` attachment `tf-<kind>-<yyyymmdd-hhmm>.csv` (UTF-8 BOM, CRLF, every cell quoted, formula-safe). Unknown parameter 400; unknown kind 404 |
+
+- **Subject keys** (stable across runs): `PAYMENT:<class>:<PY-ref or gateway payment id>`, `ORDER:<check>:<OR-ref>`, `SHORTFALL:<TX-ref>`. A wrong note is replaced only after a reopen, by `<key>#2`, `#3`, ... ; the effective note is the highest. Notes are immutable.
+- **The close needs every required check to PASS.** Checks that are not built answer `NOT_BUILT` and block; a circulation imbalance (L-1) and an integrity problem (I-1) can never be explained away. Until 4.14b2 the checks E-1, S-1, V-1 and X-1 are `NOT_BUILT`, and L-1 is `NOT_BUILT` until 4.14a1 is integrated, so no close can succeed on the real checks yet.
+- **Close-out is a signed report, not a lock:** webhooks and corrections still arrive; `GET .../closeout` shows the drift. The report holds refs, codes and counts only. Reopening is refused once personal data has been purged (the database refuses it too).
+- **Exports** audit `reconciliation.exported` (kind, filters, row count, columns version; never a file value) in the same transaction that reads the rows, refuse above 100 000 rows (400 `TOO_MANY_ROWS`, no audit row, no file), and carry no mobile, SAP ID, year, gender, ID document, welfare value, gateway signature or raw body. Standard library only.
+- **Emails.** Closing and reopening queue the security notice `reconciliation_closeout_notice` to each OTHER active Admin.
+- **Migrations.** `reconciliation.0001_initial` (five tables, CHECKs, guard triggers) and `ledger.0007_shortfall_idx`.
 ## 9r. Coins: expiry sweep and cohort expiry (slice 4.11b) — LIVE-PENDING (plan `docs/phase-4/4.11b-EXPIRY-CP0-PLAN.md`; ED-12, ED-C6, ED-C1)
 Admin only (`MANAGE_COIN_EXPIRY`; Coin Manager, every other role and every participant 403 `FORBIDDEN`, judged before any lookup, so an unknown reference also answers 403; anonymous 401). No participant route changes: an expired balance is an `EXPIRY` entry in the participant's history (`type: "EXPIRY"`, a fixed reason, no Admin text).
 

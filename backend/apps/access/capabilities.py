@@ -73,6 +73,11 @@ class Capability(StrEnum):
     # preference. No named permission confers either (FR-RBAC-3a).
     MANAGE_ANNOUNCEMENTS = "MANAGE_ANNOUNCEMENTS"
     MANAGE_OWN_NOTIFICATIONS = "MANAGE_OWN_NOTIFICATIONS"
+    # Slice 4.14b1 (plan 4.14b RC-5; ED-35, ED-C16): reconciliation and the close-out are Admin only. Exports
+    # move personal data out of the system (FR-ANL-22), so they have a capability of their own and the walk
+    # and the security review can see the boundary. No named permission confers either (FR-RBAC-3a).
+    MANAGE_RECONCILIATION = "MANAGE_RECONCILIATION"
+    EXPORT_FESTIVAL_DATA = "EXPORT_FESTIVAL_DATA"
     # Slice 4.11b (FR-TOP-20, FR-TOP-20a; ED-C6, ED-C1, ED-35): coin expiry cohorts, their dry run and
     # apply, and
     # the run list. Admin only, server-side; a Coin Manager must not set, change, extend or apply an expiry.
@@ -136,6 +141,9 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     # Slice 4.7b1 (AN-17).
     Capability.MANAGE_ANNOUNCEMENTS: _ADMIN,
     Capability.MANAGE_OWN_NOTIFICATIONS: frozenset({Role.PARTICIPANT}),
+    # Slice 4.14b1 (RC-5).
+    Capability.MANAGE_RECONCILIATION: _ADMIN,
+    Capability.EXPORT_FESTIVAL_DATA: _ADMIN,
     Capability.MANAGE_COIN_EXPIRY: _ADMIN,  # 4.11b: FR-TOP-20, FR-TOP-20a
     # Slice 4.6e (CI-4).
     Capability.CHECK_IN_PARTICIPANTS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR, Role.VOLUNTEER}),

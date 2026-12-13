@@ -46,6 +46,7 @@ class Template(StrEnum):
     TOPUP_CONFIRMED = "topup_confirmed"  # FR-TOP-12 (4.11a TU-17); spec registered by `apps.topups.emails`
     ANNOUNCEMENT = "announcement"  # 4.7b1 AN-11 (FR-CNT-8, FR-CNT-13): registered by the content app
     ACCOMMODATION_EXPORT_NOTICE = "accommodation_export_notice"  # 4.13b WX-15: to the OTHER Admin
+    RECONCILIATION_CLOSEOUT_NOTICE = "reconciliation_closeout_notice"  # 4.14b1 RC-8: to the OTHER Admin
 
 
 class Kind(StrEnum):

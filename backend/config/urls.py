@@ -26,6 +26,7 @@ urlpatterns = [
     path("api/", include("apps.accommodation.booking_urls")),  # the paid booking (4.13a)
     path("api/", include("apps.analytics.urls")),  # the Admin analytics dashboard and reports (4.14a1)
     path("api/", include("apps.sidequest.urls")),  # SideQuest lab operations (4.8a)
+    path("api/", include("apps.reconciliation.urls")),  # reconciliation, close-out and exports (4.14b1)
     # Keep last: every unrouted /api/* path gets the NOT_FOUND envelope, whether DEBUG is on or off.
     re_path(r"^api/", core_views.unknown_api_path, name="api-not-found"),
 ]

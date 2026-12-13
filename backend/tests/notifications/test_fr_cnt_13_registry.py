@@ -68,6 +68,7 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_tho
         "email_changed",
         "accommodation_paid",
         "accommodation_export_notice",
+        "reconciliation_closeout_notice",  # 4.14b1 RC-8: a security notice to the other Admin
         "registration_confirmed",
         "registration_payment_confirmed",
     }

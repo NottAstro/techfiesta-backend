@@ -78,6 +78,9 @@ SRS_2_4 = {
     # preference.
     Capability.MANAGE_ANNOUNCEMENTS: {ADMIN},
     Capability.MANAGE_OWN_NOTIFICATIONS: {PART},
+    # Deliberate change (4.14b1 RC-5; ED-35): reconciliation, close-out and exports are Admin only.
+    Capability.MANAGE_RECONCILIATION: {ADMIN},
+    Capability.EXPORT_FESTIVAL_DATA: {ADMIN},
     # Deliberate change (4.11b plan section 4; FR-TOP-20, FR-TOP-20a; ED-C6, ED-C1, ED-35): coin expiry
     # cohorts, their dry run, apply and the run list are Admin only; a Coin Manager must not apply an expiry.
     Capability.MANAGE_COIN_EXPIRY: {ADMIN},

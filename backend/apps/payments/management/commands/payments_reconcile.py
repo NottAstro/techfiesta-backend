@@ -25,14 +25,20 @@ class Command(BaseCommand):
         if not 1 <= options["hours"] <= 24 * 31:
             raise CommandError("--hours must be from 1 to 744.")
         until = datetime.now(UTC)
-        items = reconcile.compare(
+        result = reconcile.compare_with_cap(
             flow=options["flow"], since=until - timedelta(hours=options["hours"]), until=until
         )
+        items = result.items
         counts = Counter(item.klass for item in items)
         for klass in reconcile.CLASSES:
             self.stdout.write(f"{klass}: {counts.get(klass, 0)}")
         for item in items:
             self.stdout.write(f"{item.klass} {item.payment_ref or '-'}")
+        if result.refetch_capped:  # 4.14b1 review H-2: captures past the cap were NOT checked
+            self.stdout.write(
+                f"REFETCH_CAPPED: only the first {reconcile.MAX_REFETCH} candidates were checked; "
+                "narrow --hours and run again"
+            )
         audit.record(
             AuditAction.PAYMENT_RECONCILIATION_RUN,
             actor=audit.SYSTEM,
@@ -40,5 +46,6 @@ class Command(BaseCommand):
             metadata={
                 "flow": options["flow"],
                 "counts": {klass: counts.get(klass, 0) for klass in reconcile.CLASSES},
+                "refetch_capped": result.refetch_capped,
             },
         )

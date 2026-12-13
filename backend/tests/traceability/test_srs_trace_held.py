@@ -71,7 +71,6 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         # Deliberate addition (4.4b plan section 1 and review M-3): FR-LDG-18 and FR-RBAC-4 (their text
         # reaches past what 4.4b builds), and FR-RBAC-5 and FR-LDG-17 (slices 4.8 and 4.11a add reversal
         # paths). 15 -> 19 holds.
-        "FR-LDG-18",
         "FR-RBAC-4",
         "FR-RBAC-5",
         "FR-LDG-17",
@@ -98,7 +97,13 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         # (the per-flow report is 4.14b). 4.13b releases FR-ACM-9: its warden-export half is built and tested.
         "FR-ACM-12",
         "FR-ACM-12c",
-        "FR-ACM-14",
+        # Deliberate change (4.14b1 B.1): FR-ACM-14 and FR-LDG-18 are released (the per-flow report and the
+        # shortfall report are built); FR-ANL-16a, 17, 20, 21 and 23 are held with reasons.
+        "FR-ANL-16a",
+        "FR-ANL-17",
+        "FR-ANL-20",
+        "FR-ANL-21",
+        "FR-ANL-23",
         # Deliberate addition (4.11a plan section 1, adoption M-5): FR-TOP-5 (the live-gateway clause is
         # FR-PAY-4's, OD-01) and FR-TOP-22 ("the top-up screen must state" is Team A's). The FR-PAY-7 and
         # FR-PAY-11 reasons are reworded, FR-CNT-13's now names six built rows. 26 -> 28 holds.
@@ -106,12 +111,12 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-TOP-22",
         # Deliberate addition (4.6b plan section 1, TD-24): FR-REG-6b (team branch of step 4 is 4.6c).
         "FR-REG-6b",
-        # Deliberate addition (4.6e plan section 1, TD-24): the halves of these that belong to later slices.
+        # Deliberate addition (4.6e plan section 1, TD-24): the halves of these that belong to later slices
+        # (FR-ANL-23 is held under 4.14b1 above).
         "FR-REG-29",
         "FR-REG-31",
         "FR-API-31a",
         "FR-API-31b",
-        "FR-ANL-23",
         # Deliberate change (4.14a1 plan A.1): FR-PRD-19 is released (the active-holds report is built);
         # FR-ANL-1, 2, 5, 6, 12 and FR-SEC-2 are held Partial for their 4.14a2 parts.
         "FR-ANL-1",
@@ -148,7 +153,9 @@ def test_the_held_acceptance_test_table_is_the_aud_08_list_and_names_only_define
         # Deliberate change (4.13a plan section 1): + AT-ACM-06 (the screen is Team A's) and AT-ACM-08 (the
         # report is 4.14b's).
         "AT-ACM-06",
-        "AT-ACM-08",
+        # Deliberate change (4.14b1): AT-ACM-08 is released; AT-ANL-09 and AT-ANL-07 are held.
+        "AT-ANL-09",
+        "AT-ANL-07",
         # Deliberate change (4.11a plan section 13.3): + AT-TOP-12 (the screen half is Team A's). 8 -> 9.
         "AT-TOP-12",
     }

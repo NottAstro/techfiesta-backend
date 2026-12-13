@@ -46,6 +46,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Vendors', to: '/vendors', capability: 'MANAGE_INVENTORY' },
   // Slice 4.12b1: settlement and reconciliation (MANAGE_INVENTORY, as the API); the exports on it need MANAGE_VENDORS.
   { label: 'Settlement', to: '/settlement', capability: 'MANAGE_INVENTORY' },
+  // Slice 4.14b1 (plan B.8): reconciliation, the close-out and the exports, Admin only.
+  { label: 'Reconciliation', to: '/reconciliation', capability: 'MANAGE_RECONCILIATION' },
+  { label: 'Close-out', to: '/closeout', capability: 'MANAGE_RECONCILIATION' },
+  { label: 'Exports', to: '/exports', capability: 'EXPORT_FESTIVAL_DATA' },
   {
     label: 'Permissions',
     to: '/permissions',

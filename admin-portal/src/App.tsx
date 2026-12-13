@@ -20,6 +20,10 @@ import { Coins } from './pages/coins/Coins'
 import { AnnouncementDetail } from './pages/announcements/AnnouncementDetail'
 import { CreateAnnouncement, EditAnnouncement } from './pages/announcements/AnnouncementForm'
 import { Announcements } from './pages/announcements/Announcements'
+import { Exports } from './pages/exports/Exports'
+import { Closeout } from './pages/reconciliation/Closeout'
+import { Reconciliation } from './pages/reconciliation/Reconciliation'
+import { RunDetail } from './pages/reconciliation/RunDetail'
 import { MarketDetail } from './pages/predictions/MarketDetail'
 import { CreateMarket, EditMarket } from './pages/predictions/MarketForm'
 import { Predictions } from './pages/predictions/Predictions'
@@ -170,6 +174,10 @@ export function App() {
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/vendors" element={<Vendors />} />
           <Route path="/settlement" element={<Settlement />} />
+          <Route path="/reconciliation" element={<Reconciliation />} />
+          <Route path="/reconciliation/runs/:ref" element={<RunDetail />} />
+          <Route path="/closeout" element={<Closeout />} />
+          <Route path="/exports" element={<Exports />} />
           <Route path="/permissions" element={<PermissionsPage />} />
           <Route path="/reports" element={<ReportsHome />} />
           <Route path="/reports/funnel" element={<Funnel />} />
