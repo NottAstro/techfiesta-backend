@@ -5,7 +5,7 @@ under `/api/staff/sidequest/`. References are plain `str` segments checked by th
 
 from django.urls import path
 
-from . import views
+from . import views, views_results
 
 urlpatterns = [
     path("admin/sidequest/settings", views.SettingsView.as_view(), name="admin-sidequest-settings"),
@@ -61,5 +61,32 @@ urlpatterns = [
         "staff/sidequest/attempts/<str:ref>/finish",
         views.AttemptFinishView.as_view(),
         name="staff-sidequest-attempt-finish",
+    ),
+    # 4.8b: result import (plan B.3). `unmatched` is listed before the `<ref>` route.
+    path(
+        "staff/sidequest/results/import",
+        views_results.ImportView.as_view(),
+        name="staff-sidequest-results-import",
+    ),
+    path(
+        "staff/sidequest/results/unmatched",
+        views_results.UnmatchedView.as_view(),
+        name="staff-sidequest-results-unmatched",
+    ),
+    path("staff/sidequest/results", views_results.ResultsView.as_view(), name="staff-sidequest-results"),
+    path(
+        "staff/sidequest/results/rows/<int:pk>/bind",
+        views_results.BindView.as_view(),
+        name="staff-sidequest-result-row-bind",
+    ),
+    path(
+        "staff/sidequest/results/<str:ref>",
+        views_results.ResultView.as_view(),
+        name="staff-sidequest-result",
+    ),
+    path(
+        "staff/sidequest/results/<str:ref>/download",
+        views_results.DownloadView.as_view(),
+        name="staff-sidequest-result-download",
     ),
 ]

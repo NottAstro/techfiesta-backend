@@ -1,11 +1,12 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
-// Vite's fs.allow takes directories (a file entry never matches), so these five are the narrowest allowances
+// Vite's fs.allow takes directories (a file entry never matches), so these six are the narrowest allowances
 // that let the drift tests read backend source as text: apps/core (errors.py, views.py), apps/accounts
-// (authentication.py), apps/access (capabilities.py), apps/festival (models.py) and apps/audit (export.py).
+// (authentication.py), apps/access (capabilities.py), apps/festival (models.py), apps/audit (export.py) and
+// apps/sidequest (results.py, the FR-SQ-34 sentence, slice 4.8b).
 // Keep in step with the import.meta.glob calls in tests.
-const DRIFT_TEST_DIRS = ['../backend/apps/core', '../backend/apps/accounts', '../backend/apps/access', '../backend/apps/festival', '../backend/apps/audit']
+const DRIFT_TEST_DIRS = ['../backend/apps/core', '../backend/apps/accounts', '../backend/apps/access', '../backend/apps/festival', '../backend/apps/audit', '../backend/apps/sidequest']
 
 // Dev server: loopback only (A-4). Do not add --host, server.allowedHosts: true or server.cors, and keep
 // server.fs.strict on (its default).

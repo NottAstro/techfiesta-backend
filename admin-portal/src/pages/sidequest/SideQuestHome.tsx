@@ -16,6 +16,9 @@ export function SideQuestHome() {
             {can(role, 'OPERATE_LAB') && <li><Link to="/sidequest/desk">Lab desk</Link></li>}
             {can(role, 'CONFIGURE_SIDEQUEST') && <li><Link to="/sidequest/setup">SideQuest setup</Link></li>}
             {can(role, 'APPROVE_SIDEQUEST_LIMITS') && <li><Link to="/sidequest/approvals">Limit approvals</Link></li>}
+            {can(role, 'UPLOAD_RESULTS') && <li><Link to="/sidequest/results/upload">Upload results</Link></li>}
+            {can(role, 'VIEW_RESULT_FILES') && <li><Link to="/sidequest/results">Result files</Link></li>}
+            {can(role, 'BIND_RESULT_ROWS') && <li><Link to="/sidequest/results/unmatched">Unmatched rows</Link></li>}
             {can(role, 'RECORD_RETROSPECTIVE_ATTEMPT') && <li><Link to="/sidequest/retrospective">Retrospective entry</Link></li>}
           </ul>
         </>

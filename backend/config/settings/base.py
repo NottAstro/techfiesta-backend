@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "apps.payments",  # 4.5: the payments core
     "apps.topups",  # 4.11a: coin top-ups (a payable on the 4.5 seam)
     "apps.analytics",  # 4.14a1: the Admin analytics dashboard (read-only, no model)
+    "apps.files",  # 4.8b (TB-11): private stored files
     "apps.sidequest",  # 4.8a: SideQuest lab operations
     "apps.reconciliation",  # 4.14b1: reconciliation, close-out and exports
 ]

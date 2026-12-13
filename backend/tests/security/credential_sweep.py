@@ -483,7 +483,49 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     "sidequest.AttemptOverride": {"state": FIXED, "reason": FREE, "decision_reason": FREE},
     "sidequest.ExternalHandle": {"handle": FREE},
     "sidequest.LabCheckIn": {"ref": FIXED},
-    "sidequest.Attempt": {"ref": FIXED, "state": FIXED, "external_handle": FREE, "retro_reason": FREE},
+    "sidequest.Attempt": {
+        "ref": FIXED,
+        "state": FIXED,
+        "external_handle": FREE,
+        "retro_reason": FREE,
+        # 4.8b: the terminal the file reported and the platform's own result id come from a staff-prepared
+        # file (free text); the review reasons are fixed codes (`THRESHOLD_NOT_MET:<field>` included).
+        "terminal_reported": FREE,
+        "external_result_id": FREE,
+        "review_reason": FIXED,
+        "review_reasons": FIXED,
+    },
+    # 4.8b (deliberate addition, plan B.12, TD-38 pattern): the stored file and the result import tables. The
+    # references, purposes, hashes, outcomes and check codes are format-checked or fixed vocabulary; the
+    # storage name is system generated; every value copied from a staff-prepared workbook (handle,
+    # identifiers, event, tier, terminal, platform result id) and the display file name and the bind
+    # reason are free text.
+    "files.StoredFile": {
+        "ref": FIXED,
+        "purpose": FIXED,
+        "storage_name": FIXED,
+        "detected_type": FIXED,
+        "sha256": FIXED,
+    },
+    "sidequest.ResultFile": {
+        "ref": FIXED,
+        "sha256": FIXED,
+        "source_kind": FIXED,
+        "original_filename_display": FREE,
+    },
+    "sidequest.ResultRow": {
+        "outcome": FIXED,
+        "check_failed": FIXED,
+        "message": FIXED,
+        "unique_user_id": FREE,
+        "sap_id": FREE,
+        "handle": FREE,
+        "event_ref": FREE,
+        "tier_code": FREE,
+        "external_result_id": FREE,
+        "terminal_code": FREE,
+        "bind_reason": FREE,
+    },
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".
 # 4.4a (plan §12.2): so does "ledger".
@@ -501,6 +543,7 @@ PROJECT_APP_LABELS = (
     "attendance",  # 4.6e (plan section 12)
     "redemption",  # 4.12a (plan section 13.2)
     "sidequest",  # 4.8a (plan A.12)
+    "files",  # 4.8b (plan B.12)
     "payments",
     "idempotency",
     "predictions",

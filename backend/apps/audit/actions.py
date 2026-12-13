@@ -233,6 +233,12 @@ class AuditAction(StrEnum):
     RECONCILIATION_CLOSED = "reconciliation.closed"  # a reason is required
     RECONCILIATION_REOPENED = "reconciliation.reopened"  # a reason is required
     RECONCILIATION_EXPORTED = "reconciliation.exported"
+    # 4.8b (plan B.4): result import. Refs and counts only, never a name or an identifier.
+    SIDEQUEST_RESULTS_UPLOADED = "sidequest.results_uploaded"  # metadata `stage`: stored, then processed
+    SIDEQUEST_RESULTS_FILE_REFUSED = "sidequest.results_file_refused"  # reason code, size and hash only
+    SIDEQUEST_RESULT_APPLIED = "sidequest.result_applied"  # one per attempt a row changed
+    SIDEQUEST_RESULT_ROW_BOUND = "sidequest.result_row_bound"  # a reason is required (FR-SQ-35d)
+    SIDEQUEST_RESULTS_DOWNLOADED = "sidequest.results_downloaded"
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -294,5 +300,6 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.RECONCILIATION_ACKNOWLEDGED,
         AuditAction.RECONCILIATION_CLOSED,
         AuditAction.RECONCILIATION_REOPENED,
+        AuditAction.SIDEQUEST_RESULT_ROW_BOUND,  # 4.8b: a manual bind states why (FR-SQ-35d)
     }
 )

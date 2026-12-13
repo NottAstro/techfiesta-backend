@@ -27,3 +27,31 @@ def transition(attempt: Attempt, new_state: str, *, completed_at: datetime | Non
     attempt.save(update_fields=fields)
     hooks.fire(hooks.ATTEMPT_STATE_CHANGED, attempt.pk, old, new_state)
     return attempt
+
+
+def apply_result(
+    attempt: Attempt,
+    new_state: str | None,
+    fields: dict[str, object],
+    *,
+    completed_at: datetime | None = None,
+) -> Attempt:
+    """Store a result on a locked attempt in ONE update (4.8b): the result columns and, unless the attempt is
+    `FLAGGED` (the flag governs: `new_state` is then None), the new state. `completed_at` is set once, only
+    when the attempt had none. Fires `attempt_state_changed` when the state moves."""
+    if not connection.in_atomic_block:
+        raise RuntimeError("An attempt changes inside a transaction.")
+    old = attempt.state
+    changed = list(fields)
+    for name, value in fields.items():
+        setattr(attempt, name, value)
+    if new_state is not None and new_state != old:
+        attempt.state = new_state
+        changed.append("state")
+    if completed_at is not None and attempt.completed_at is None:
+        attempt.completed_at = completed_at
+        changed.append("completed_at")
+    attempt.save(update_fields=changed)
+    if new_state is not None and new_state != old:
+        hooks.fire(hooks.ATTEMPT_STATE_CHANGED, attempt.pk, old, new_state)
+    return attempt

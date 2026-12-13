@@ -5,14 +5,21 @@ counts only, never a personal value.
 2. the `ConfigCounter` equals the highest `ConfigVersion`, and the versions run 1..n;
 3. an attempt's `config_version` exists and is not newer than the counter;
 4. no terminal or participant has two `STARTED` attempts (the partial indexes prove it; reported if bypassed);
-5. a `STARTED` attempt belongs to a session that is not closed.
+5. a `STARTED` attempt belongs to a session that is not closed;
+6. (4.8b) every stored result file still has the size and SHA-256 its record states, and a
+   `ResultFile` carries the hash of its `StoredFile`;
+7. (4.8b) an attempt's result row names that attempt, and the row belongs to the attempt's result file; a
+   `SUBMITTED` attempt has a result; no attempt has two result rows.
 """
 
 from __future__ import annotations
 
+from django.db import models
 from django.db.models import Count, Max
 
-from .models import Attempt, AttemptState, ConfigCounter, ConfigVersion
+from apps.files import service as files
+
+from .models import Attempt, AttemptState, ConfigCounter, ConfigVersion, ResultFile
 
 
 def problems() -> list[str]:
@@ -46,6 +53,40 @@ def problems() -> list[str]:
         state=AttemptState.STARTED, session__closed_at__isnull=False
     ).values_list("ref", flat=True):
         found.append(f"{ref}: STARTED in a closed session")
+    found.extend(_result_problems())
+    return found
+
+
+def _result_problems() -> list[str]:
+    found: list[str] = []
+    for rf in ResultFile.objects.select_related("stored_file").order_by("id"):
+        stored = rf.stored_file
+        if stored.sha256 != rf.sha256:
+            found.append(f"{rf.ref}: the recorded hash differs from its stored file's")
+        if stored.deleted_at is not None:
+            continue  # a purge removed the bytes on purpose (4.15b)
+        try:
+            size, digest = files.hash_stored(stored)
+        except OSError:
+            found.append(f"{rf.ref}: the stored file {stored.ref} cannot be read")
+            continue
+        if size != stored.size_bytes or digest != stored.sha256:
+            found.append(f"{rf.ref}: the stored file {stored.ref} does not match its size and hash")
+    for ref, row_file, attempt_file in Attempt.objects.filter(result_row__isnull=False).values_list(
+        "ref", "result_row__result_file_id", "result_file_id"
+    ):
+        if row_file != attempt_file:
+            found.append(f"{ref}: its result row belongs to another result file")
+    for ref in (
+        Attempt.objects.filter(result_row__isnull=False)
+        .exclude(result_row__attempt_id=models.F("pk"))
+        .values_list("ref", flat=True)
+    ):
+        found.append(f"{ref}: its result row names another attempt")
+    for ref in Attempt.objects.filter(state=AttemptState.SUBMITTED, result_row__isnull=True).values_list(
+        "ref", flat=True
+    ):
+        found.append(f"{ref}: SUBMITTED with no result")
     return found
 
 

@@ -65,6 +65,22 @@ class Attempt(models.Model):
     created_at = models.DateTimeField(db_default=Now())
 
     # --- 4.8b fields ---
+    result_file = models.ForeignKey(
+        "sidequest.ResultFile", null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    result_row = models.ForeignKey(
+        "sidequest.ResultRow", null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    terminal_reported = models.CharField(max_length=24, blank=True, default="", db_default="")
+    score = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    speed = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    accuracy = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)  # 0 to 100
+    time_taken_ms = models.IntegerField(null=True, blank=True)  # the ranking time (FR-SQ-62c)
+    error_count = models.IntegerField(null=True, blank=True)
+    external_result_id = models.CharField(max_length=64, blank=True, default="", db_default="")
+    review_reason = models.CharField(max_length=64, blank=True, default="", db_default="")  # headline code
+    review_reasons = models.JSONField(default=list, blank=True, db_default=[])  # every code, headline first
+    submitted_at = models.DateTimeField(null=True, blank=True)  # the import or bind instant: never a rank key
     # --- 4.8c fields ---
     # --- 4.8e fields ---
 
@@ -108,6 +124,39 @@ class Attempt(models.Model):
                 condition=Q(state="STARTED", completed_at__isnull=True)
                 | (~Q(state="STARTED") & Q(completed_at__isnull=False)),
                 name="sidequest_attempt_completed",
+            ),
+            # --- 4.8b: one result per attempt (FR-SQ-52, import half) and its shape ---
+            models.UniqueConstraint(fields=["result_row"], name="sidequest_attempt_result_row_key"),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        result_row__isnull=True,
+                        result_file__isnull=True,
+                        accuracy__isnull=True,
+                        time_taken_ms__isnull=True,
+                        submitted_at__isnull=True,
+                    )
+                    | Q(
+                        result_row__isnull=False,
+                        result_file__isnull=False,
+                        accuracy__isnull=False,
+                        time_taken_ms__isnull=False,
+                        submitted_at__isnull=False,
+                    )
+                ),
+                name="sidequest_attempt_result_shape",
+            ),
+            models.CheckConstraint(
+                condition=~Q(state="SUBMITTED") | Q(result_row__isnull=False),
+                name="sidequest_attempt_submitted_result",
+            ),
+            models.CheckConstraint(
+                condition=Q(accuracy__isnull=True) | (Q(accuracy__gte=0) & Q(accuracy__lte=100)),
+                name="sidequest_attempt_accuracy",
+            ),
+            models.CheckConstraint(
+                condition=Q(time_taken_ms__isnull=True) | Q(time_taken_ms__gt=0),
+                name="sidequest_attempt_time",
             ),
         ]
         indexes = [

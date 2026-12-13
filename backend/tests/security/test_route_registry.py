@@ -246,6 +246,14 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-reconciliation-closeout-reopen": frozenset({"POST"}),
     "admin-reconciliation-closeout": frozenset({"GET"}),
     "admin-exports": frozenset({"GET"}),
+    # Deliberate change (4.8b plan B.3, B.12): +6 names (7 name-method pairs), all non-public: the result
+    # import, the file list and report, the raw download, the unmatched rows and the manual bind.
+    "staff-sidequest-results-import": frozenset({"POST"}),
+    "staff-sidequest-results-unmatched": frozenset({"GET"}),
+    "staff-sidequest-results": frozenset({"GET"}),
+    "staff-sidequest-result-row-bind": frozenset({"POST"}),
+    "staff-sidequest-result": frozenset({"GET"}),
+    "staff-sidequest-result-download": frozenset({"GET"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),

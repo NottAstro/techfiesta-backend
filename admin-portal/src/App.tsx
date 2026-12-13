@@ -31,6 +31,9 @@ import { SessionBoard } from './pages/sidequest/Board'
 import { LabDesk } from './pages/sidequest/LabDesk'
 import { LimitApprovals } from './pages/sidequest/LimitApprovals'
 import { Retrospective } from './pages/sidequest/Retrospective'
+import { ResultFileDetail, ResultFiles } from './pages/sidequest/results/ResultFiles'
+import { ResultUpload } from './pages/sidequest/results/ResultUpload'
+import { Unmatched } from './pages/sidequest/results/Unmatched'
 import { Setup } from './pages/sidequest/Setup'
 import { SideQuestHome } from './pages/sidequest/SideQuestHome'
 import { Inventory } from './pages/inventory/Inventory'
@@ -170,6 +173,10 @@ export function App() {
           <Route path="/sidequest/setup" element={<Setup />} />
           <Route path="/sidequest/approvals" element={<LimitApprovals />} />
           <Route path="/sidequest/retrospective" element={<Retrospective />} />
+          <Route path="/sidequest/results" element={<ResultFiles />} />
+          <Route path="/sidequest/results/upload" element={<ResultUpload />} />
+          <Route path="/sidequest/results/unmatched" element={<Unmatched />} />
+          <Route path="/sidequest/results/file/:ref" element={<ResultFileDetail />} />
           <Route path="/stall" element={<Stall />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/vendors" element={<Vendors />} />
