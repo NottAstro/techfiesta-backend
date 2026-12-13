@@ -3,6 +3,8 @@ Unique User ID; only the unmatched queue shows an external handle, which a manag
 
 from __future__ import annotations
 
+from django.db.models import Q
+
 from apps.accounts.models import Account
 
 from . import clock, scope
@@ -87,10 +89,17 @@ def counts_for(result_file_id: int) -> dict[str, int]:
 
 
 def open_attempts(session: LabSession) -> list[dict]:
-    """The session's attempts that can still take a result: refs and numbers, never a name."""
+    """The session's attempts (and sessionless retrospective ones of the same activity and day) that can
+    still take a result: refs and numbers, never a name."""
     rows = (
         Attempt.objects.filter(
-            session_id=session.pk,
+            Q(session_id=session.pk)
+            | Q(
+                session__isnull=True,
+                is_retrospective=True,
+                activity_id=session.activity_id,
+                festival_day=session.day_id,
+            ),
             state__in=[AttemptState.STARTED, AttemptState.RESULT_PENDING],
             result_row__isnull=True,
         )

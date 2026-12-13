@@ -126,29 +126,35 @@ def build(
 # --- forged and malformed archives ----------------------------------------------------------------------------
 
 
-def forge_declared_size(archive: bytes, name: str, declared: int) -> bytes:
-    """Rewrite the declared uncompressed size of one part in BOTH its local and central headers."""
+def _rewrite_header_uint32(
+    archive: bytes, name: str, local_offset: int, central_offset: int, value: int
+) -> bytes:
     data = bytearray(archive)
     encoded = name.encode()
-    pos = 0
-    while True:
-        pos = data.find(b"PK\x03\x04", pos)
-        if pos < 0:
-            break
-        name_len, extra_len = struct.unpack_from("<HH", data, pos + 26)
-        if bytes(data[pos + 30 : pos + 30 + name_len]) == encoded:
-            struct.pack_into("<I", data, pos + 22, declared)
-        pos += 4
-    pos = 0
-    while True:
-        pos = data.find(b"PK\x01\x02", pos)
-        if pos < 0:
-            break
-        name_len = struct.unpack_from("<H", data, pos + 28)[0]
-        if bytes(data[pos + 46 : pos + 46 + name_len]) == encoded:
-            struct.pack_into("<I", data, pos + 24, declared)
-        pos += 4
+    for sig, val_off, name_off, len_off in (
+        (b"PK\x03\x04", local_offset, 30, 26),
+        (b"PK\x01\x02", central_offset, 46, 28),
+    ):
+        pos = 0
+        while True:
+            pos = data.find(sig, pos)
+            if pos < 0:
+                break
+            name_len = struct.unpack_from("<H", data, pos + len_off)[0]
+            if bytes(data[pos + name_off : pos + name_off + name_len]) == encoded:
+                struct.pack_into("<I", data, pos + val_off, value)
+            pos += 4
     return bytes(data)
+
+
+def forge_declared_size(archive: bytes, name: str, declared: int) -> bytes:
+    """Rewrite the declared uncompressed size of one part in BOTH its local and central headers."""
+    return _rewrite_header_uint32(archive, name, 22, 24, declared)
+
+
+def forge_compress_size(archive: bytes, name: str, compressed: int) -> bytes:
+    """Rewrite the declared compressed size of one part in BOTH its local and central headers."""
+    return _rewrite_header_uint32(archive, name, 18, 20, compressed)
 
 
 def bomb(name: str = "xl/worksheets/sheet1.xml", size: int = 50 * 1024 * 1024) -> bytes:

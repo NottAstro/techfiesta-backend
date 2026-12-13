@@ -18,7 +18,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, Overflow
 
 from apps.accounts.models import UNIQUE_USER_ID_PATTERN
 
@@ -40,6 +40,9 @@ ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})\Z")
 CLOCK = re.compile(r"^(?:(\d{1,3}):)?(\d{1,3}):(\d{1,2}(?:\.\d{1,3})?)\Z")
 EXCEL_EPOCH = date(1899, 12, 30)
 EXCEL_EPOCH_1904 = date(1904, 1, 1)
+EXCEL_SERIAL_MIN = 20_000
+EXCEL_SERIAL_MAX = 100_000  # ~year 2173; bounds timedelta(days=...) against OverflowError
+MAX_DECIMAL_EXPONENT = 30
 MAX_TIME_MS = 86_400_000  # below 24 h
 MAX_STRING = 200
 
@@ -79,7 +82,14 @@ def _text(value: object) -> str | None:
     if isinstance(value, bool) or isinstance(value, XlsxError):
         return None
     if isinstance(value, Decimal):
-        return format(value.normalize(), "f") if value == value.to_integral_value() else format(value, "f")
+        if not value.is_finite() or abs(value.adjusted()) > MAX_DECIMAL_EXPONENT:
+            return None
+        try:
+            return (
+                format(value.normalize(), "f") if value == value.to_integral_value() else format(value, "f")
+            )
+        except (Overflow, InvalidOperation, OverflowError):
+            return None
     return str(value).strip()
 
 
@@ -91,19 +101,24 @@ def _decimal(value: object) -> Decimal | None:
     if isinstance(value, bool) or isinstance(value, XlsxError):
         return None
     if isinstance(value, Decimal):
-        return value if value.is_finite() else None
+        return value if value.is_finite() and abs(value.adjusted()) <= MAX_DECIMAL_EXPONENT else None
     try:
         out = Decimal(str(value).strip())
-    except InvalidOperation:
+    except (InvalidOperation, ValueError):
         return None
-    return out if out.is_finite() else None
+    return out if out.is_finite() and abs(out.adjusted()) <= MAX_DECIMAL_EXPONENT else None
 
 
 def _whole(value: object) -> int | None:
     number = _decimal(value)
-    if number is None or number != number.to_integral_value():
+    if number is None:
         return None
-    return int(number)
+    try:
+        if number != number.to_integral_value():
+            return None
+        return int(number)
+    except (Overflow, InvalidOperation, OverflowError):
+        return None
 
 
 def parse(
@@ -208,11 +223,14 @@ def _bounded(name: str, value: object, high: Decimal, problems: list[tuple[str, 
 def _festival_day(value: object, *, date1904: bool, start: date | None) -> int | None:
     number = _decimal(value)
     if number is not None and not isinstance(value, str):
-        if number == number.to_integral_value() and 1 <= number <= 999:
-            return int(number)
-        if number >= 20000:
-            epoch = EXCEL_EPOCH_1904 if date1904 else EXCEL_EPOCH
-            return _day_of(epoch + timedelta(days=int(number)), start)
+        try:
+            if number == number.to_integral_value() and 1 <= number <= 999:
+                return int(number)
+            if EXCEL_SERIAL_MIN <= number <= EXCEL_SERIAL_MAX:
+                epoch = EXCEL_EPOCH_1904 if date1904 else EXCEL_EPOCH
+                return _day_of(epoch + timedelta(days=int(number)), start)
+        except (Overflow, InvalidOperation, OverflowError):
+            return None
         return None
     text = _text(value)
     if text is None:
@@ -236,22 +254,25 @@ def _day_of(moment: date, start: date | None) -> int | None:
 
 
 def _time_ms(value: object, *, milliseconds: bool) -> int | None:
-    if isinstance(value, str):
-        match = CLOCK.fullmatch(value.strip())
-        if match:
-            hours = int(match[1] or 0)
-            minutes = int(match[2])
-            seconds = Decimal(match[3])
-            total = (Decimal(hours * 3600 + minutes * 60) + seconds) * 1000
+    try:
+        if isinstance(value, str):
+            match = CLOCK.fullmatch(value.strip())
+            if match:
+                hours = int(match[1] or 0)
+                minutes = int(match[2])
+                seconds = Decimal(match[3])
+                total = (Decimal(hours * 3600 + minutes * 60) + seconds) * 1000
+            else:
+                number = _decimal(value)
+                if number is None:
+                    return None
+                total = number if milliseconds else number * 1000
         else:
             number = _decimal(value)
             if number is None:
                 return None
             total = number if milliseconds else number * 1000
-    else:
-        number = _decimal(value)
-        if number is None:
-            return None
-        total = number if milliseconds else number * 1000
-    ms = int(total.to_integral_value(rounding=ROUND_HALF_UP))
+        ms = int(total.to_integral_value(rounding=ROUND_HALF_UP))
+    except (Overflow, InvalidOperation, OverflowError):
+        return None
     return ms if 1 <= ms < MAX_TIME_MS else None

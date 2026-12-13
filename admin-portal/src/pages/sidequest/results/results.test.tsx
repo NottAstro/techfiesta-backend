@@ -108,8 +108,15 @@ describe('stored result files', () => {
     await openAt('/sidequest/results/file/RF-ABCD2345', 'ADMIN', {
       'GET /api/staff/sidequest/results/RF-ABCD2345': ok({ result_file: FILE, replayed: false, rows: ROWS, limitation_notice: LIMITATION_NOTICE }),
     }, 'Result file')
+    expect(screen.getByRole('note')).toHaveTextContent(LIMITATION_NOTICE)
     expect(await screen.findByRole('table', { name: 'Rows of the uploaded file' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Download the raw file' })).toBeInTheDocument()
+  })
+
+  it('gates one file report on VIEW_RESULT_FILES before requesting it', async () => {
+    const { calls } = await openAt('/sidequest/results/file/RF-ABCD2345', 'VOLUNTEER', {}, 'Result file')
+    expect(screen.getByText(/may upload results but not read stored files/)).toBeInTheDocument()
+    expect(calls.some((c) => c.path.startsWith('/api/staff/sidequest/results'))).toBe(false)
   })
 
   it('does not ask the server about a malformed reference', async () => {

@@ -60,7 +60,20 @@ function List({ canBind }: { canBind: boolean }) {
 }
 
 export function ResultFileDetail() {
-  return <NavGate path="/sidequest">{() => <Detail />}</NavGate>
+  return (
+    <NavGate path="/sidequest">
+      {(role) =>
+        can(role, 'VIEW_RESULT_FILES') ? (
+          <Detail />
+        ) : (
+          <>
+            <PageHeading>Result file</PageHeading>
+            <p>You may upload results but not read stored files.</p>
+          </>
+        )
+      }
+    </NavGate>
+  )
 }
 
 function Detail() {
@@ -70,6 +83,7 @@ function Detail() {
   return (
     <>
       <PageHeading>Result file</PageHeading>
+      <p role="note">{LIMITATION_NOTICE}</p>
       {!valid && <Empty>There is no such result file.</Empty>}
       {valid && report.state.kind === 'loading' && <Loading />}
       {valid && report.state.kind === 'error' && <ErrorState message={report.state.message} onRetry={() => report.reload({ quiet: false })} />}

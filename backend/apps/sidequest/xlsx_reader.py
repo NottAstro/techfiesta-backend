@@ -35,6 +35,7 @@ MAX_COLUMNS = 40
 MAX_SHARED_STRINGS = 50_000
 MAX_STRING_CHARS = 4096
 MAX_ROW_NUMBER = 1_048_576
+MAX_DECIMAL_EXPONENT = 30
 RATIO_LIMIT = 100
 RATIO_FLOOR = 32 * 1024  # a part smaller than this cannot harm: the ratio is not judged
 ZIP_SIGNATURE = b"PK\x03\x04"
@@ -109,18 +110,19 @@ def column_index(letters: str) -> int:
 def _check_names(infos: list[zipfile.ZipInfo]) -> None:
     if len(infos) > MAX_ENTRIES:
         raise XlsxRefused("TOO_MANY_ENTRIES")
-    seen: set[str] = set()
+    exact: set[str] = set()
+    lowered_seen: set[str] = set()
     for info in infos:
         name = info.filename
-        if name in seen or name.lower() in seen:
+        lowered = name.lower()
+        if name in exact or lowered in lowered_seen:
             raise XlsxRefused("DUPLICATE_ENTRY")
-        seen.add(name)
-        seen.add(name.lower())
+        exact.add(name)
+        lowered_seen.add(lowered)
         if "\x00" in name or "\\" in name or name.startswith("/") or ".." in name.split("/"):
             raise XlsxRefused("BAD_ENTRY_NAME")
         if info.flag_bits & 0x1:
             raise XlsxRefused("ENCRYPTED_ENTRY")
-        lowered = name.lower()
         if lowered.endswith(NESTED_ARCHIVE_SUFFIXES):
             raise XlsxRefused("NESTED_ARCHIVE")
         if lowered == "xl/vbaproject.bin" or "vbaproject" in lowered:
@@ -137,7 +139,7 @@ def _check_names(infos: list[zipfile.ZipInfo]) -> None:
             raise XlsxRefused("OLE_OBJECT")
         if lowered.startswith(("xl/macrosheets/", "xl/dialogsheets/")):
             raise XlsxRefused("MACRO")
-    if "[Content_Types].xml" not in seen or "xl/workbook.xml" not in seen:
+    if "[Content_Types].xml" not in exact or "xl/workbook.xml" not in exact:
         raise XlsxRefused("MISSING_PART")
 
 
@@ -161,7 +163,8 @@ def _read_part(zf: zipfile.ZipFile, info: zipfile.ZipInfo, state: dict, *, keep:
         raise
     except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, OSError, ValueError):
         raise XlsxRefused("BAD_ARCHIVE") from None
-    if produced >= RATIO_FLOOR and produced / max(info.compress_size, 1) > RATIO_LIMIT:
+    compressed = min(info.compress_size, state["upload_size"])
+    if produced >= RATIO_FLOOR and produced / max(compressed, 1) > RATIO_LIMIT:
         raise XlsxRefused("COMPRESSION_RATIO")
     return b"".join(chunks)
 
@@ -258,7 +261,9 @@ def _number(text: str | None) -> object:
         value = Decimal(text.strip())
     except InvalidOperation:
         return XlsxError(text.strip()[:32])
-    return value if value.is_finite() else XlsxError("#NUM!")
+    if not value.is_finite() or abs(value.adjusted()) > MAX_DECIMAL_EXPONENT:
+        return XlsxError("#NUM!")
+    return value
 
 
 def _formula_refused(formula: str) -> bool:
@@ -357,6 +362,8 @@ def read_first_sheet(
     stream: IO[bytes], *, max_rows: int, max_uncompressed: int, max_part: int | None = None
 ) -> Sheet:
     """Check the container and read the first worksheet. `stream` is seekable. Raises `XlsxRefused`."""
+    stream.seek(0, io.SEEK_END)
+    upload_size = stream.tell()
     stream.seek(0)
     if stream.read(4) != ZIP_SIGNATURE:
         raise XlsxRefused("NOT_XLSX")
@@ -372,6 +379,7 @@ def read_first_sheet(
             "total": 0,
             "total_limit": max_uncompressed,
             "part_limit": max_part or (max_uncompressed * 6) // 10,
+            "upload_size": upload_size,
         }
         parts: dict[str, bytes] = {}
         for info in infos:
@@ -385,14 +393,17 @@ def read_first_sheet(
                 if name.lower().endswith(".rels"):
                     _check_relationships(data)
                 parts[name] = data
-        content_types = parts["[Content_Types].xml"].lower()
+        content_types_bytes = parts.get("[Content_Types].xml")
+        workbook_bytes = parts.get("xl/workbook.xml")
+        if content_types_bytes is None or workbook_bytes is None:
+            raise XlsxRefused("MISSING_PART")
+        content_types = content_types_bytes.lower()
         if b"macroenabled" in content_types or b"vbaproject" in content_types:
             raise XlsxRefused("MACRO")
-        sheet_name, date1904 = _first_sheet_part(
-            parts["xl/workbook.xml"], parts.get("xl/_rels/workbook.xml.rels")
-        )
+        sheet_name, date1904 = _first_sheet_part(workbook_bytes, parts.get("xl/_rels/workbook.xml.rels"))
         sheet = parts.get(sheet_name)
         if sheet is None:
             raise XlsxRefused("BAD_SHEET_TARGET")
-        strings = _shared_strings(parts["xl/sharedStrings.xml"]) if "xl/sharedStrings.xml" in parts else []
+        shared_bytes = parts.get("xl/sharedStrings.xml")
+        strings = _shared_strings(shared_bytes) if shared_bytes is not None else []
         return Sheet(_sheet_rows(sheet, strings, max_rows), date1904)

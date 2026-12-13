@@ -241,6 +241,15 @@ def test_a_missing_required_part_is_refused():
     refused(xb.build([["x"]], drop=["xl/workbook.xml"]), "MISSING_PART")
 
 
+def test_a_case_mismatched_required_part_is_refused_cleanly():
+    data = xb.build([["x"]], drop=["xl/workbook.xml"], extra={"XL/WORKBOOK.XML": xb.workbook_xml()})
+    refused(data, "MISSING_PART")
+    ct_upper = xb.build(
+        [["x"]], drop=["[Content_Types].xml"], extra={"[content_types].xml": xb.CONTENT_TYPES}
+    )
+    refused(ct_upper, "MISSING_PART")
+
+
 def test_a_crc_mismatch_is_a_refusal_and_never_a_500():
     refused(xb.corrupt_crc(xb.build([["x"]]), "xl/worksheets/sheet1.xml"), "BAD_ARCHIVE")
 
@@ -279,6 +288,37 @@ def test_a_total_over_the_budget_is_refused_even_when_every_part_is_small():
 def test_a_ratio_above_the_limit_is_refused():
     parts = {"xl/media/zeros.bin": b"\x00" * (4 * 1024 * 1024)}
     refused(xb.build([["x"]], extra=parts), "COMPRESSION_RATIO")
+
+
+def test_a_forged_compress_size_above_upload_size_still_hits_compression_ratio():
+    from apps.sidequest.xlsx_reader import _read_part
+
+    data = xb.build([["x"]], extra={"xl/media/zeros.bin": b"\x00" * (256 * 1024)})
+    assert len(data) < 2500
+    forged = xb.forge_compress_size(data, "xl/media/zeros.bin", 256 * 1024)
+    with pytest.raises(XlsxRefused) as caught:
+        read(forged)
+    assert caught.value.code in {"BAD_ARCHIVE", "COMPRESSION_RATIO"}
+
+    class FakeZip:
+        def open(self, _info):
+            return io.BytesIO(b"\x00" * (256 * 1024))
+
+    info = zipfile.ZipInfo("xl/media/zeros.bin")
+    info.compress_size = 256 * 1024
+    state = {"total": 0, "total_limit": 10 * 1024 * 1024, "part_limit": 6 * 1024 * 1024, "upload_size": 1024}
+    with pytest.raises(XlsxRefused) as part_caught:
+        _read_part(FakeZip(), info, state, keep=False)
+    assert part_caught.value.code == "COMPRESSION_RATIO"
+
+
+def test_an_extreme_decimal_exponent_becomes_an_xlsx_error():
+    xml = (
+        f'<?xml version="1.0"?><worksheet xmlns="{xb.NS}"><sheetData><row r="1">'
+        '<c r="A1"><v>1e100000000</v></c></row></sheetData></worksheet>'
+    )
+    sheet = read(xb.build([], replace={"xl/worksheets/sheet1.xml": xml}))
+    assert sheet.rows == [(1, {1: XlsxError("#NUM!")})]
 
 
 def test_more_rows_than_the_cap_refuses_the_file_and_never_truncates_it():

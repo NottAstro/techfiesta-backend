@@ -648,3 +648,115 @@ def test_a_time_column_headed_in_milliseconds_and_a_format_character_in_a_handle
     assert [x["outcome"] for x in r.json()["rows"]] == ["APPLIED", "REJECTED_ROW"]
     assert reload(a).time_taken_ms == 61250  # read as milliseconds, not seconds
     assert r.json()["rows"][1]["check_failed"] == "ROW_CONTROL_CHARACTERS"
+
+
+def test_huge_day_serials_and_extreme_exponents_are_rejected_without_overflow(world):
+    import datetime
+    from decimal import Decimal
+
+    from apps.sidequest import parsing
+
+    for bad_day in (20270201, 999999999999, Decimal("1e100000000")):
+        parsed = parsing.parse(
+            {
+                "handle": "h1", "unique_user_id": "TF26-AAAAAAAA", "name": "n", "event": world.event.ref,
+                "day": bad_day, "attempt_number": 1, "tier": "EASY", "accuracy": 90, "time_taken": 60,
+            },
+            festival_start=datetime.date(2027, 2, 1),
+        )  # fmt: skip
+        assert ("day", parsing.IMPLAUSIBLE) in parsed.problems
+
+    huge = Decimal("1e100000000")
+    parsed_huge = parsing.parse(
+        {
+            "handle": huge, "unique_user_id": "TF26-AAAAAAAA", "name": "n", "event": world.event.ref,
+            "day": 1, "attempt_number": huge, "tier": "EASY", "accuracy": huge, "time_taken": huge, "errors": huge,
+        },
+        festival_start=datetime.date(2027, 2, 1),
+    )  # fmt: skip
+    assert {f for f, _ in parsed_huge.problems} >= {
+        "handle",
+        "attempt_number",
+        "accuracy",
+        "time_taken",
+        "errors",
+    }
+
+    p = world.registered()
+    attempt = attempt_for(world, p, finish=True)
+    r = upload(
+        manager(world),
+        world.session.ref,
+        xb.result_file(
+            [row_for(world, attempt, p, day=20270201), row_for(world, attempt, p, time_taken=1e35)]
+        ),
+    )
+    assert r.status_code == 201
+    assert [x["outcome"] for x in r.json()["rows"]] == ["REJECTED_ROW", "REJECTED_ROW"]
+    assert [x["check_failed"] for x in r.json()["rows"]] == ["ROW_IMPLAUSIBLE", "ROW_IMPLAUSIBLE"]
+
+
+def test_unmatched_open_attempts_include_sessionless_retrospective_attempts_for_same_activity_and_day(
+    world, at
+):
+    from datetime import timedelta
+
+    from apps.sidequest import clock, configuration
+
+    p, q, r = world.registered(), world.registered(), world.registered()
+    api = signed_in(world.sqm)
+    now = clock.instant()
+    lab_url = f"{__import__('tests.sidequest.world', fromlist=['LAB']).LAB}/attempts/retrospective"
+    r1 = call(api, "POST", lab_url, {
+        "unique_user_id": p.unique_user_id, "tier_id": world.tiers["EASY"].pk, "terminal": "LAB-A-01",
+        "external_handle": "retro_day1", "started_at": (now - timedelta(minutes=30)).isoformat(),
+        "completed_at": (now - timedelta(minutes=29)).isoformat(), "reason": "Paper record day 1",
+    })  # fmt: skip
+    assert r1.status_code == 201, r1.content
+    retro_day1 = r1.json()["attempt"]["ref"]
+
+    other_act, _ = configuration.create_activity(
+        actor=world.admin, quest_type="MYSTERY", event_id=world.event.pk, title="Mystery Quest", correlation_id=__import__("uuid").uuid4()
+    )  # fmt: skip
+    other_tier = configuration.create_tier(
+        actor=world.admin,
+        activity_id=other_act.pk,
+        fields={"code": "STD", "label": "Standard", "reward_coins": 10},
+        correlation_id=__import__("uuid").uuid4(),
+    )
+    r2 = call(api, "POST", lab_url, {
+        "unique_user_id": q.unique_user_id, "tier_id": other_tier.pk, "terminal": "LAB-A-02",
+        "external_handle": "retro_other", "started_at": (now - timedelta(minutes=25)).isoformat(),
+        "completed_at": (now - timedelta(minutes=24)).isoformat(), "reason": "Paper record other activity",
+    })  # fmt: skip
+    assert r2.status_code == 201, r2.content
+    retro_other = r2.json()["attempt"]["ref"]
+
+    at(2, 10, 0)
+    day2 = clock.instant()
+    r3 = call(api, "POST", lab_url, {
+        "unique_user_id": r.unique_user_id, "tier_id": world.tiers["EASY"].pk, "terminal": "LAB-A-02",
+        "external_handle": "retro_day2", "started_at": (day2 - timedelta(minutes=20)).isoformat(),
+        "completed_at": (day2 - timedelta(minutes=19)).isoformat(), "reason": "Paper record day 2",
+    })  # fmt: skip
+    assert r3.status_code == 201, r3.content
+    retro_day2 = r3.json()["attempt"]["ref"]
+
+    up = upload(
+        api,
+        world.session.ref,
+        xb.result_file([row_for(world, Attempt.objects.get(ref=retro_day1), p, handle="nobody")]),
+    )
+    assert up.status_code == 201 and up.json()["rows"][0]["outcome"] == "UNMATCHED"
+    row_id = up.json()["rows"][0]["id"]
+
+    queue = call(api, "GET", f"{RESULTS}/unmatched")
+    assert queue.status_code == 200
+    refs_shown = [a["ref"] for a in queue.json()["open_attempts"][world.session.ref]]
+    assert retro_day1 in refs_shown
+    assert retro_other not in refs_shown and retro_day2 not in refs_shown
+
+    bound = call(
+        api, "POST", f"{RESULTS}/rows/{row_id}/bind", {"attempt": retro_day1, "reason": "Retrospective match"}
+    )
+    assert bound.status_code == 200 and bound.json()["attempt"]["ref"] == retro_day1
