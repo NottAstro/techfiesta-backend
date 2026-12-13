@@ -70,15 +70,20 @@ def rows_of_order(order_ref):
 
 
 @pytest.mark.srs("AT-REG-06", "FR-REG-16", "FR-REG-17", "FR-REG-7", "AT-REG-03c", "AT-REG-03d", "FR-TEAM-27")
-def test_a_ready_team_confirms_at_payment_with_equal_rounded_up_shares_and_one_qr_each():
-    leader, invitees, event, client, order_ref, team_ref = build(3, reward=50)  # 4 rows: 50 / 4 -> 13 each
+def test_a_ready_team_confirms_at_payment_with_capped_equal_shares_and_one_qr_each():
+    leader, invitees, event, client, order_ref, team_ref = build(
+        3, reward=50
+    )  # 4 rows: 50 / 4 -> 13, 13, 12, 12
     pay(client, order_ref)
     rows = rows_of_order(order_ref)
     assert len(rows) == 4 and {r.state for r in rows} == {"CONFIRMED"}
     assert [r.base_coins_awarded for r in rows] == [13, 13, 12, 12]  # ED-C26: floor + remainder, leader first
     assert len({r.qr_token for r in rows}) == 4 and all(len(r.qr_token) == 26 for r in rows)
-    entries = LedgerEntry.objects.filter(type="REGISTRATION_REWARD", source_id__in=[r.ref for r in rows])
-    assert entries.count() == 4 and {e.amount for e in entries} == {13}
+    entries = list(
+        LedgerEntry.objects.filter(type="REGISTRATION_REWARD", source_id__in=[r.ref for r in rows])
+    )
+    by_source = {e.source_id: e.amount for e in entries}
+    assert len(entries) == 4 and [by_source[r.ref] for r in rows] == [13, 13, 12, 12]
     assert len({e.correlation_id for e in entries}) == 1  # one correlation id (FR-REG-17)
     event.refresh_from_db()
     assert (event.places_taken, event.places_reserved) == (1, 0)  # one place for the team
