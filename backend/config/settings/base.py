@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "apps.registrations",
     "apps.attendance",  # 4.6e: check-in and attendance
     "apps.predictions",
+    "apps.results",  # 4.6f: results, finalisation, settlement (after predictions: resolves their stakes)
     "apps.content",
     "apps.access",
     "apps.notifications",

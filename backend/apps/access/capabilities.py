@@ -109,6 +109,12 @@ class Capability(StrEnum):
     UPLOAD_RESULTS = "UPLOAD_RESULTS"
     BIND_RESULT_ROWS = "BIND_RESULT_ROWS"
     VIEW_RESULT_FILES = "VIEW_RESULT_FILES"
+    # Slice 4.6f (plan RF-15; SRS §2.4 "Submit event results": Admin Y, Coordinator S; "Finalise winners":
+    # Admin only; §2.2.4 "cannot finalise winners"). No named permission confers either (FR-RBAC-3a). The
+    # service decides a Coordinator's event scope under the assignment lock. `FINALISE_EVENTS` covers
+    # finalise, unfinalise, settle and unsettle: authority that widens is Admin-only.
+    SUBMIT_EVENT_RESULTS = "SUBMIT_EVENT_RESULTS"
+    FINALISE_EVENTS = "FINALISE_EVENTS"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -175,6 +181,9 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     ),
     Capability.BIND_RESULT_ROWS: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER}),
     Capability.VIEW_RESULT_FILES: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR}),
+    # Slice 4.6f (RF-15).
+    Capability.SUBMIT_EVENT_RESULTS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
+    Capability.FINALISE_EVENTS: _ADMIN,
 }
 
 

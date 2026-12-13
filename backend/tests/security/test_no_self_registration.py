@@ -720,6 +720,14 @@ KNOWN_CREATION_CALLS = {
     "registrations/failure.py": {"OrderStateChange.objects.create"},
     # Deliberate addition (4.6e plan section 12): the one writer of an attendance record. No Account is made.
     "attendance/service.py": {"AttendanceRecord.objects.create"},
+    # Deliberate addition (4.6f plan section 12): the one writer of a result revision, a finalisation and its
+    # awards (a placement is `bulk_create`d). No Account is made.
+    "results/service.py": {
+        "EventResult.objects.create",
+        "EventFinalisation.objects.create",
+        "FinalisationAward.objects.create",
+        "ResultPlacement.objects.bulk_create",
+    },
     "registrations/payable.py": {"OrderPayment.objects.create"},  # S-5: the one link row of an initiation
     # Slice 4.4a (deliberate addition, plan §12.2, TD-38 pattern): the ledger engine is the only writer of
     # entries and holds (FR-LDG-1). No Account is made. The balance row's raw `INSERT ... ON CONFLICT` in

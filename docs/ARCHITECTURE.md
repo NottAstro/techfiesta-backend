@@ -75,7 +75,8 @@ Each app maps to an SRS §1.7 module. "Owns" lists SRS §16 entities and, separa
 | `accounts` | Identity & Accounts | Account, EmailOtp, CredentialSetupToken, PasswordResetToken | AccountSession (TB-10), PendingProfileChange (TB-29) | core, audit |
 | `access` | Access Control | PermissionGrant | capability table derived from §2.4 (code, not a table) | accounts, audit |
 | `festival` | Configuration | Configuration | PlatformSettings + history (TB-02), FestivalDay (TB-03), Campus (TB-01), EventCategory (TB-04) | core, audit |
-| `events` | Configuration / Registration | ParentExhibit, RegisterableEvent | ScheduleSlot (TB-05), EligibilityRule (TB-06), EventStaffAssignment (TB-07), EventOption (TB-61), AttendanceRecord (TB-08), EventResult (TB-09) | festival, accounts, access |
+| `events` | Configuration / Registration | ParentExhibit, RegisterableEvent | ScheduleSlot (TB-05), EligibilityRule (TB-06), EventStaffAssignment (TB-07), EventOption (TB-61), AttendanceRecord (TB-08) | festival, accounts, access |
+| `results` | Results *(built, slice 4.6f)* | EventResult (TB-09; one row per revision), EventFinalisation | ResultPlacement (append-only), FinalisationAward; the ledger source `event_finalisation`, the winner email, the blocker providers of the move to ADMIN_FINALIZED and SETTLED | events, registrations, ledger, predictions, accounts, access, audit, notifications |
 | `ledger` | Coin Ledger | LedgerEntry (append-only: REVOKE plus row and TRUNCATE triggers for every role), Hold (built, slice 4.4a) | Balance (TB-16; one row per participant, the chain head, `0 ≤ held ≤ balance`; built 4.4a); AdjustmentRequest, ReversalRequest (TB-15; 4.4b) | accounts, audit, festival |
 | `payments` | Payments | Payment | order state history (TB-28) | core, audit |
 | `registrations` | Registration | RegistrationOrder, OrderLineItem, CapacityReservation, Registration | — | events, payments, ledger, accounts |

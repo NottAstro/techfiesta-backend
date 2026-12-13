@@ -139,6 +139,11 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
                 correlation_id=dispatch.correlation_id,
             )
         return target, row
+    if template == Template.EVENT_WINNER:  # 4.6f RF-17: the email belongs to a live finalisation's award
+        from tests.results.world import finalised_winner
+
+        target = person(name=name, role=Role.PARTICIPANT)
+        return target, finalised_winner(target)
     if str(template).startswith(
         "registration_"
     ):  # 4.6b: the email reads the registration or order at send time
