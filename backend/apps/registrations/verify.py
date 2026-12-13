@@ -85,7 +85,8 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "line items, registrations and reservations are not one to one",
         "SELECT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) AND NOT ("
         "(SELECT count(*) FROM registrations_orderlineitem WHERE order_id = o.id) = "
-        "(SELECT count(*) FROM registrations_registration WHERE order_id = o.id) AND "
+        "(SELECT count(*) FROM registrations_registration WHERE order_id = o.id "
+        " AND NOT (team_id IS NOT NULL AND capacity_reservation_id IS NULL)) AND "
         "(SELECT count(*) FROM registrations_orderlineitem WHERE order_id = o.id) = "
         "(SELECT count(*) FROM registrations_capacityreservation WHERE order_id = o.id))",
     ),
@@ -110,7 +111,8 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "AND o.state = 'AWAITING_PAYMENT' AND (EXISTS (SELECT 1 FROM registrations_capacityreservation r "
         "WHERE r.order_id = o.id AND r.state <> 'ACTIVE') OR EXISTS (SELECT 1 FROM "
         "registrations_registration g "
-        "WHERE g.order_id = o.id AND g.state <> 'PENDING_PAYMENT'))",
+        "WHERE g.order_id = o.id AND g.state <> 'PENDING_PAYMENT' "
+        "AND g.void_reason IS DISTINCT FROM 'MEMBER_REMOVED'))",
     ),
     (
         "EXPIRED but a reservation is not RELEASED or a registration is not VOID ORDER_EXPIRED",
@@ -118,7 +120,8 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "AND o.state = 'EXPIRED' AND (EXISTS (SELECT 1 FROM registrations_capacityreservation r "
         "WHERE r.order_id = o.id AND r.state <> 'RELEASED') OR EXISTS (SELECT 1 FROM "
         "registrations_registration g "
-        "WHERE g.order_id = o.id AND (g.state <> 'VOID' OR g.void_reason IS DISTINCT FROM 'ORDER_EXPIRED')))",
+        "WHERE g.order_id = o.id AND (g.state <> 'VOID' "
+        "OR g.void_reason NOT IN ('ORDER_EXPIRED', 'MEMBER_REMOVED'))))",
     ),
     (
         "an ACTIVE reservation on an order that is not AWAITING_PAYMENT",
@@ -140,11 +143,52 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "WHERE o.id = ANY(%s) AND o.state = 'AWAITING_PAYMENT' AND p.state = 'SUCCESS'",
     ),
     (
+        "a pending team registration has no held reason (4.6c1)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_registration r ON r.order_id = o.id "
+        "WHERE o.id = ANY(%s) AND r.team_id IS NOT NULL AND r.state = 'PENDING_TEAM_CONFIRMATION' "
+        "AND r.held_reason IS NULL",
+    ),
+    (
+        "an ended team (its leader's registration is VOID or CANCELLED) still has a live slot",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_team t ON t.order_id = o.id "
+        "JOIN registrations_orderlineitem li ON li.team_id = t.id "
+        "JOIN registrations_registration lr ON lr.id = li.registration_id "
+        "JOIN registrations_teammembership m ON m.team_id = t.id "
+        "WHERE o.id = ANY(%s) AND lr.state IN ('VOID', 'CANCELLED') AND m.state IN ('INVITED', 'ACCEPTED')",
+    ),
+    (
+        "a team has more live slots than its event's maximum team size",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_team t ON t.order_id = o.id "
+        "JOIN events_registerableevent e ON e.id = t.event_id "
+        "WHERE o.id = ANY(%s) AND (SELECT count(*) FROM registrations_teammembership m "
+        "WHERE m.team_id = t.id AND m.state IN ('INVITED', 'ACCEPTED')) > e.max_team_size",
+    ),
+    (
+        "a held SAP ID belongs to an ACTIVE account (a binding miss; the sweep binds it)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_teammembership m ON m.order_id = o.id "
+        "JOIN accounts_account a ON a.sap_id = m.held_sap_id "
+        "WHERE o.id = ANY(%s) AND m.state = 'INVITED' AND a.state = 'ACTIVE' AND a.role = 'PARTICIPANT'",
+    ),
+    (
+        "an ACCEPTED slot's registration is not on the team's order, or holds a reservation",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_teammembership m ON m.order_id = o.id AND m.state = 'ACCEPTED' "
+        "AND m.role = 'MEMBER' "
+        "JOIN registrations_registration r ON r.id = m.registration_id "
+        "WHERE o.id = ANY(%s) AND (r.team_id IS DISTINCT FROM m.team_id "
+        "OR r.capacity_reservation_id IS NOT NULL)",
+    ),
+    (
         "PAID but a reservation is not CONVERTED at paid_at, or a child is not paid at paid_at",
         "SELECT DISTINCT o.ref FROM registrations_registrationorder o WHERE o.id = ANY(%s) "
         "AND o.state IN ('PAID', 'COMPLETED') AND (EXISTS (SELECT 1 FROM registrations_capacityreservation r "
         "WHERE r.order_id = o.id AND (r.state <> 'CONVERTED' OR r.resolved_at IS DISTINCT FROM o.paid_at)) "
-        "OR EXISTS (SELECT 1 FROM registrations_registration g WHERE g.order_id = o.id AND ("
+        "OR EXISTS (SELECT 1 FROM registrations_registration g WHERE g.order_id = o.id "
+        "AND g.void_reason IS DISTINCT FROM 'MEMBER_REMOVED' AND ("
         "NOT g.is_paid OR g.paid_at IS DISTINCT FROM o.paid_at OR g.state NOT IN "
         "('CONFIRMED', 'PENDING_TEAM_CONFIRMATION', 'CHECKED_IN', 'CANCELLED'))))",
     ),
@@ -179,7 +223,8 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "a confirmed registration's Base Coin reward entry is missing, repeated or different",
         "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
         "JOIN registrations_registration g ON g.order_id = o.id "
-        "WHERE o.id = ANY(%s) AND g.state IN ('CONFIRMED', 'CHECKED_IN') AND ("
+        "WHERE o.id = ANY(%s) AND (g.state IN ('CONFIRMED', 'CHECKED_IN') OR (g.state = "
+        "'PENDING_TEAM_CONFIRMATION' AND g.confirmed_at IS NOT NULL)) AND ("
         "(g.base_coins_awarded > 0 AND (SELECT count(*) FROM ledger_ledgerentry e WHERE e.type = "
         "'REGISTRATION_REWARD' AND e.source_type = 'registration' AND e.source_id = g.ref "
         "AND e.participant_id = g.participant_id AND e.amount = g.base_coins_awarded) <> 1) "
@@ -192,6 +237,28 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "JOIN registrations_registration g ON g.order_id = o.id "
         "WHERE o.id = ANY(%s) AND g.confirmed_at IS NULL AND EXISTS (SELECT 1 FROM ledger_ledgerentry e "
         "WHERE e.type = 'REGISTRATION_REWARD' AND e.source_type = 'registration' AND e.source_id = g.ref)",
+    ),
+    (
+        "a member removed while holding Base Coins has not exactly one reversal of that reward (ED-37)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_registration g ON g.order_id = o.id "
+        "WHERE o.id = ANY(%s) AND g.state = 'VOID' AND g.void_reason = 'MEMBER_REMOVED' "
+        "AND g.base_coins_awarded > 0 AND (SELECT count(*) FROM ledger_ledgerentry r "
+        "JOIN ledger_ledgerentry e ON e.id = r.linked_entry_id WHERE r.type = 'REVERSAL' "
+        "AND e.type = 'REGISTRATION_REWARD' AND e.source_type = 'registration' AND e.source_id = g.ref) <> 1",
+    ),
+    (
+        "a team's net Base Coin issuance (rewards minus their linked reversals) is above the event's reward "
+        "(ED-C26, or the reward was lowered after it was issued)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_team t ON t.order_id = o.id "
+        "JOIN events_registerableevent e ON e.id = t.event_id "
+        "WHERE o.id = ANY(%s) AND ("
+        "SELECT COALESCE(sum(en.amount), 0) - COALESCE(sum((SELECT COALESCE(sum(rv.abs_effect), 0) "
+        "FROM ledger_ledgerentry rv WHERE rv.linked_entry_id = en.id AND rv.type = 'REVERSAL')), 0) "
+        "FROM ledger_ledgerentry en JOIN registrations_registration g ON g.ref = en.source_id "
+        "WHERE g.team_id = t.id AND en.type = 'REGISTRATION_REWARD' AND en.source_type = 'registration') "
+        "> e.base_coin_reward",
     ),
     (
         "no history row for the current state",

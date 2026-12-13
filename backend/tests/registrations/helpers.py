@@ -73,16 +73,19 @@ def make_participant(
     programme: str = "",
     campus: Campus | None = None,
     campus_other: str = "",
+    sap_id: str | None = None,
+    full_name: str = "Reg Tester",
 ) -> Account:
     n = next(_ids)
     return Account.objects.create_account(
         f"reg{n}@example.com",
         password="correct horse battery staple",
-        full_name="Reg Tester",
+        full_name=full_name,
         role=Role.PARTICIPANT,
         participant_type=participant_type,
         state=state,
-        unique_user_id=f"TF26-{7000 + n:08d}",
+        unique_user_id=None if state == AccountState.PENDING_OTP else f"TF26-{7000 + n:08d}",
+        sap_id=sap_id,
         year_of_study=year,
         programme=programme,
         campus=campus,
@@ -228,7 +231,9 @@ def _seed_children(order: RegistrationOrder, participant, event, *, state: str) 
         registration=registration,
         position=0,
         fee_amount=event.fee_amount,
-        participation_mode=event.participation_mode,
+        # Deliberate change (4.6c1): a TEAM line item names its team (`registrations_lineitem_team_shape`), and
+        # these seeds are registrations of one person: a SOLO line, whatever the event's mode.
+        participation_mode="SOLO",
         event_config_version=event.config_version,
     )
     OrderStateChange.objects.create(
@@ -263,6 +268,8 @@ def counts() -> dict[str, int]:
 
 
 GUARDED = (
+    "registrations_team",
+    "registrations_teammembership",
     "registrations_registrationorder",
     "registrations_capacityreservation",
     "registrations_registration",

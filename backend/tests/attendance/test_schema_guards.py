@@ -142,13 +142,17 @@ def test_the_edges_of_the_registration_state_machine(world):
         ("PENDING_TEAM_CONFIRMATION", "CONFIRMED"),
         ("PENDING_TEAM_CONFIRMATION", "VOID"),
         ("CONFIRMED", "CHECKED_IN"),
+        # Deliberate change (4.6c1 merge): ED-C19 (c)'s two edges, for a TEAM registration only (a rule outside
+        # the edge clause refuses them for a solo one; `test_team_guard_edges.py` proves both).
+        ("CONFIRMED", "PENDING_TEAM_CONFIRMATION"),
+        ("CONFIRMED", "VOID"),
     }
     with connection.cursor() as cursor:
         cursor.execute("SELECT prosrc FROM pg_proc WHERE proname = 'registrations_registration_guard'")
         text = cursor.fetchone()[0]
     for start, end in allowed:
         assert start in text and end in text
-    assert "OLD.state = 'CONFIRMED' AND NEW.state = 'CHECKED_IN'" in text
+    assert "OLD.state = 'CONFIRMED' AND NEW.state IN ('CHECKED_IN'" in text  # 0007 keeps 0006's edge
     assert "OLD.state = 'CHECKED_IN'" not in text  # no edge leaves CHECKED_IN in this slice (B-5)
     _, other = confirmed_in(event)
     Desk(staff, event).scan(other)
@@ -250,6 +254,13 @@ def test_the_guard_migration_refuses_to_overwrite_a_function_text_it_did_not_exp
     class Editor:
         connection = conn
 
-    migration.refuse_unless_successor(None, Editor)  # the installed text is this migration's own
+    # Deliberate change (4.6c1 merge): 0007_teams replaced the function after 0006, so the installed text is the
+    # SUCCESSOR's: 0006 refuses both ways, and 0007 accepts it as its own and refuses to run again.
+    with pytest.raises(RuntimeError, match="was changed after it"):
+        migration.refuse_unless_successor(None, Editor)
     with pytest.raises(RuntimeError, match="not the text 0004 installed"):
         migration.refuse_unless_predecessor(None, Editor)
+    teams = importlib.import_module("apps.registrations.migrations.0007_teams")
+    teams.refuse_unless_successor(None, Editor)
+    with pytest.raises(RuntimeError, match="not the text 0006 installed"):
+        teams.refuse_unless_predecessor(None, Editor)

@@ -112,8 +112,8 @@ def test_a_registration_that_is_not_confirmed_is_refused_with_its_reason_and_not
     planted(
         [
             (
-                "UPDATE registrations_registration SET state = %s, confirmed_at = NULL, base_coins_awarded = NULL, qr_token = NULL, voided_at = CASE WHEN %s = 'VOID' THEN statement_timestamp() END, void_reason = CASE WHEN %s = 'VOID' THEN 'ORDER_EXPIRED' END WHERE id = %s",
-                [state, state, state, registration.pk],
+                "UPDATE registrations_registration SET state = %s, held_reason = CASE WHEN %s = 'PENDING_TEAM_CONFIRMATION' THEN 'ACCOUNT_NOT_ACTIVE' END, confirmed_at = NULL, base_coins_awarded = NULL, qr_token = NULL, voided_at = CASE WHEN %s = 'VOID' THEN statement_timestamp() END, void_reason = CASE WHEN %s = 'VOID' THEN 'ORDER_EXPIRED' END WHERE id = %s",
+                [state, state, state, state, registration.pk],
             ),
         ]
     )
@@ -335,7 +335,8 @@ def test_no_payload_token_or_key_reaches_a_log_line(desk, caplog):
     _, registration = confirmed_in(desk.event, sap_id="70099988877")
     caplog.set_level(logging.DEBUG)
     good = payload_of(registration)
-    desk.scan(payload=good[:-1] + "A")  # a bad signature: logged at WARNING without the payload
+    # a bad signature (flake fix, 4.6c1: the last character must really change, 1 time in 32 it was already "A")
+    desk.scan(payload=good[:-1] + ("B" if good[-1] == "A" else "A"))  # logged at WARNING without the payload
     desk.scan(registration)
     desk.lookup("70099988877")
     desk.key_in(registration)

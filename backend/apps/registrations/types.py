@@ -32,6 +32,7 @@ class VoidReason(StrEnum):
     ORDER_EXPIRED = "ORDER_EXPIRED"
     ORDER_FAILED = "ORDER_FAILED"
     ROSTER_LOCK = "ROSTER_LOCK"
+    MEMBER_REMOVED = "MEMBER_REMOVED"  # 4.6c1 TM-3: a member the leader removed (CANCELLED is the Admin's)
 
 
 class ReleaseReason(StrEnum):
@@ -53,6 +54,41 @@ class ActorType(StrEnum):
     PARTICIPANT = "PARTICIPANT"
     STAFF = "STAFF"
     SYSTEM = "SYSTEM"
+
+
+class TeamRole(StrEnum):
+    LEADER = "LEADER"
+    MEMBER = "MEMBER"
+
+
+class SlotState(StrEnum):
+    """A team slot (SRS section 16.2 TeamMember / Invitation; 4.6c1 plan section 3)."""
+
+    INVITED = "INVITED"
+    ACCEPTED = "ACCEPTED"
+    DECLINED = "DECLINED"
+    REMOVED = "REMOVED"
+    EXPIRED = "EXPIRED"
+
+
+class ExpireReason(StrEnum):
+    ORDER_EXPIRED = "ORDER_EXPIRED"
+    ORDER_FAILED = "ORDER_FAILED"
+    ROSTER_LOCK = "ROSTER_LOCK"  # 4.6d
+    TEAM_CANCELLED = "TEAM_CANCELLED"  # 4.6d
+
+
+class HeldReason(StrEnum):
+    """Why a PENDING_TEAM_CONFIRMATION registration waits (4.6c1 TM-13, review M-4; ED-C19 (c)). The set is
+    complete for CP-3: SLOT_OPEN (the plan's B-1 (b)) is gone because a ready team confirms at payment."""
+
+    ROSTER_LOCKED = "ROSTER_LOCKED"
+    OUTSTANDING_INVITATIONS = "OUTSTANDING_INVITATIONS"
+    TEAM_SIZE = "TEAM_SIZE"
+    ACCOUNT_NOT_ACTIVE = "ACCOUNT_NOT_ACTIVE"
+    INELIGIBLE = "INELIGIBLE"
+    LOCK_SET_STALE = "LOCK_SET_STALE"
+    EVENT_CLOSED = "EVENT_CLOSED"
 
 
 # A registration holds a place (and blocks a duplicate) in every state but these (FR-DATA-2).

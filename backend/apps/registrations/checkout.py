@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
+from django.utils.crypto import salted_hmac
 
 from apps.accounts import throttles
 from apps.accounts.integrity import constraint_name
@@ -37,7 +38,20 @@ from apps.events.public import resolve_public_slug
 from apps.festival.stamp import config_stamp
 from apps.ledger import engine
 
-from . import blocked_audit, capacity, clock, confirmation, evaluate, expiry, locks, refs
+from . import (
+    blocked_audit,
+    capacity,
+    clock,
+    confirmation,
+    evaluate,
+    expiry,
+    features,
+    keys,
+    locks,
+    lookup,
+    refs,
+    teams,
+)
 from . import selection as payload
 from .models import (
     CapacityReservation,
@@ -45,6 +59,7 @@ from .models import (
     OrderStateChange,
     Registration,
     RegistrationOrder,
+    TeamMembership,
 )
 from .types import (
     CONFIRMED_STATES,
@@ -87,7 +102,9 @@ def after_dry_run_read() -> None:
 
 def resolve(entries: payload.Selection) -> list[evaluate.Resolved]:
     """Slugs (current or retired, visible events only) and option titles. An unknown or hidden event is
-    returned with `event=None`; a repeated event or a TEAM event is a 400 (CK-2)."""
+    returned with `event=None`; a repeated event is a 400, and so is a TEAM event while the team checkout
+    is off
+    (CK-2, review M-3), a TEAM event with no team, and a team on a SOLO event (TM-5)."""
     errors: dict[str, str] = {}
     seen: set[int] = set()
     resolved: list[evaluate.Resolved] = []
@@ -99,9 +116,14 @@ def resolve(entries: payload.Selection) -> list[evaluate.Resolved]:
                 errors[f"events[{index}].event"] = "Selected twice."
             seen.add(event.pk)
             if event.participation_mode == ParticipationMode.TEAM:
-                errors[f"events[{index}].event"] = payload.TEAM_MESSAGE
+                if not features.TEAM_CHECKOUT_ENABLED:  # review M-3: CK-2's interim refusal until 4.6d
+                    errors[f"events[{index}].event"] = payload.TEAM_MESSAGE
+                elif entry.team is None:
+                    errors[f"events[{index}].team"] = "Send the team for this event."
+            elif entry.team is not None:
+                errors[f"events[{index}].team"] = "This event is not a team event."
             option = _option_of(event.pk, entry.option)
-        resolved.append(evaluate.Resolved(index, entry.slug, event, option, entry.option))
+        resolved.append(evaluate.Resolved(index, entry.slug, event, option, entry.option, entry.team))
     if errors:
         raise payload.invalid(errors)
     return resolved
@@ -123,6 +145,7 @@ def request_hash(entries: payload.Selection, resolved: list[evaluate.Resolved]) 
                 "option": (item.option.pk if item.option is not None else None)
                 if item.option_text is None or item.option is not None
                 else f"title:{item.option_text}",
+                **({"team": _team_digest(item.team)} if item.team is not None else {}),
             }
             for item in resolved
         ],
@@ -131,18 +154,38 @@ def request_hash(entries: payload.Selection, resolved: list[evaluate.Resolved]) 
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def _team_digest(team: payload.TeamSpec) -> dict:
+    """The team in the request hash: the name, and the member keys through a keyed hash (a SAP ID is personal
+    data and low-entropy: it never sits in a column as a bare SHA-256)."""
+    joined = ",".join(key.value for key in team.keys)
+    return {"name": team.name, "members": salted_hmac("techfiesta.team.request", joined).hexdigest()}
+
+
+def _all_keys(entries: payload.Selection) -> list[keys.Key]:
+    return [key for entry in entries.entries if entry.team is not None for key in entry.team.keys]
+
+
 # --- The dry run (CK-10) ----------------------------------------------------------------------------------
 
 
 def validate(*, payer_id: int, entries: payload.Selection) -> DryRun:
-    """The same evaluator in one READ ONLY snapshot: no lock, no write, advisory (FR-API-19a)."""
+    """The same evaluator in one READ ONLY snapshot: no lock, no write, advisory (FR-API-19a). A team's member
+    keys are charged to the lookup budget first (TM-9) and judged here: this is the on-entry check of
+    FR-TEAM-23 (review H-2: the lookup itself answers only name and state)."""
+    lookup.charge_selection(payer_id, entries)
     with read_snapshot():
         payer = _read_payer(payer_id)
         resolved = resolve(entries)
         instant = clock.checkout_instant()
         ids = {item.event.pk for item in resolved if item.event is not None}
         confirmed = evaluate.confirmed_event_ids(payer.pk, _prerequisites_of(ids))
-        result = evaluate.evaluate_selection(resolved, payer, instant=instant, confirmed=confirmed)
+        result = evaluate.evaluate_selection(
+            resolved,
+            payer,
+            instant=instant,
+            confirmed=confirmed,
+            members=keys.resolve_all(_all_keys(entries)),
+        )
         after_dry_run_read()
     return DryRun(result, checkout_allowed=not result.blocking)
 
@@ -181,21 +224,20 @@ def submit(
     attempt stores nothing and consumes no key (CK-11)."""
     resolved = resolve(entries)
     digest = request_hash(entries, resolved)
+    lookup.charge_selection(payer_id, entries)  # TM-9: before any transaction, never refunded
     # ED-05: a per-account submission limit that fails closed (a store fault is a 503). One unit is reserved
     # before the transaction (the store must not be touched inside a retried transaction) and kept only for a
     # created order; a replay, a blocked or a refused attempt gives it back.
     reservation = throttles.AttemptLimiter(throttles.CHECKOUT_SUBMISSIONS_PER_ACCOUNT).reserve(payer_id)
     try:
-        outcome = retry_on_conflict(
-            lambda: _run(
-                payer_id=payer_id,
-                resolved=resolved,
-                entries=entries,
-                request_key=request_key,
-                digest=digest,
-                correlation_id=correlation_id,
-                source_address=source_address,
-            )
+        outcome = _run_with_restarts(
+            payer_id=payer_id,
+            resolved=resolved,
+            entries=entries,
+            request_key=request_key,
+            digest=digest,
+            correlation_id=correlation_id,
+            source_address=source_address,
         )
     except BaseException as refusal:
         reservation.refund()
@@ -223,6 +265,20 @@ def _audit_blocked(payer_id: int, resolved, refusal: ApiError, correlation_id, s
         correlation_id=correlation_id,
         source_address=source_address,
     )
+
+
+def _run_with_restarts(*, entries, **rest) -> Outcome:
+    """R-g: the member resolutions come from a plain read and are verified again under the locks; a change
+    (a sign-up, an activation, a SAP ID change) restarts from the plain read, at most three times."""
+    for _ in range(3):
+        resolutions = keys.resolve_all(_all_keys(entries))
+        try:
+            return retry_on_conflict(
+                lambda resolutions=resolutions: _run(entries=entries, resolutions=resolutions, **rest)
+            )
+        except locks.StaleLockSet:
+            continue
+    raise ApiError(ErrorCode.SERVER_ERROR, "This is taking longer than expected. Try again.", status=503)
 
 
 def _find_by_key(payer_id: int, request_key: str) -> RegistrationOrder | None:
@@ -256,17 +312,32 @@ def _run(
     digest: str,
     correlation_id: uuid.UUID,
     source_address: str | None,
+    resolutions: dict[str, keys.Resolution],
 ) -> Outcome:
     with transaction.atomic():
+        # G1, one ascending pass: the payer, the bound invitees of a team line (and the `PENDING_OTP` account
+        # a held slot waits for), and the accepted members of the payer's own unpaid orders (CK-15 may expire
+        # them, review M-2).
+        wanted = {payer_id}
+        wanted.update(r.lock_account_id for r in resolutions.values() if r.lock_account_id is not None)
+        wanted.update(
+            TeamMembership.objects.filter(
+                order__payer_id=payer_id,
+                order__state=OrderState.AWAITING_PAYMENT.value,
+                state="ACCEPTED",
+                account_id__isnull=False,
+            ).values_list("account_id", flat=True)
+        )
         session = None
         if entries.expected_total == 0:
-            # 4.6b CF-13 (FR-PAY-3f): the G1 step IS `ledger.lock()` (G1 + G3), because an all-free order is
-            # confirmed in this same transaction and its rewards are posted; the payer is never locked twice
-            # and nothing waits on G3 after G8. A locked total other than 0 is a 409 with nothing written.
-            session = engine.lock(participants=[payer_id], actor=engine.Actor.system())
+            # 4.6b CF-13 (FR-PAY-3f): the G1 step IS `ledger.lock()` (G1 + G3) over the same set, because an
+            # all-free order is confirmed in this same transaction and its rewards are posted; nothing is
+            # locked twice and nothing waits on G3 after G8. A locked total other than 0 is a 409.
+            session = engine.lock(participants=sorted(wanted), actor=engine.Actor.system())
             locks.after_payer_locked()
+            held = set(wanted)
         else:
-            locks.lock_payer(payer_id)  # G1
+            held = locks.lock_accounts(wanted) or set()  # G1
         payer = _read_payer(payer_id)  # as stored now, after the lock (FR-REG-1; AT-REG-01)
         existing = _find_by_key(payer_id, request_key)
         if existing is not None:
@@ -280,10 +351,17 @@ def _run(
         if twin is not None:
             return _replay(twin, digest)
         instant = clock.checkout_instant()
-        _expire_own_lapsed(payer_id, event_ids, instant, correlation_id)  # CK-15
+        _expire_own_lapsed(payer_id, event_ids, instant, correlation_id, held)  # CK-15
         bound = _rebind(resolved, fresh)
         confirmed = _confirmed_under_lock(payer_id, event_ids)  # ED-04
-        evaluation = evaluate.evaluate_selection(bound, payer, instant=instant, confirmed=confirmed)
+        current = keys.resolve_all(_all_keys(entries))  # R-g: again, in new statements under the locks
+        if {k: r.signature() for k, r in current.items()} != {
+            k: r.signature() for k, r in resolutions.items()
+        }:
+            raise locks.StaleLockSet
+        evaluation = evaluate.evaluate_selection(
+            bound, payer, instant=instant, confirmed=confirmed, members=current
+        )
         if evaluation.blocking:
             raise _blocked(evaluation.blocking)
         total = evaluation.total
@@ -307,6 +385,7 @@ def _run(
             total=total,
             correlation_id=correlation_id,
             source_address=source_address,
+            members=current,
         )
         if session is not None and not outcome.replayed:  # total 0 == expected 0 (CF-13)
             confirmation.confirm_locked(
@@ -330,14 +409,20 @@ def _rebind(
     bound = []
     for item in resolved:
         event = fresh.get(item.event.pk) if item.event is not None else None
-        if event is not None and event.participation_mode == ParticipationMode.TEAM:
+        if (
+            event is not None
+            and event.participation_mode == ParticipationMode.TEAM
+            and not features.TEAM_CHECKOUT_ENABLED
+        ):
             raise payload.invalid({f"events[{item.index}].event": payload.TEAM_MESSAGE})
         option = _option_of(event.pk, item.option_text) if event is not None else None
-        bound.append(evaluate.Resolved(item.index, item.slug, event, option, item.option_text))
+        bound.append(evaluate.Resolved(item.index, item.slug, event, option, item.option_text, item.team))
     return bound
 
 
-def _expire_own_lapsed(payer_id: int, event_ids: list[int], instant, correlation_id: uuid.UUID) -> None:
+def _expire_own_lapsed(
+    payer_id: int, event_ids: list[int], instant, correlation_id: uuid.UUID, held: set[int]
+) -> None:
     """CK-15: a lapsed order of this payer that holds a selected event is expired now (the job's function,
     `SKIP LOCKED`), so a lapse never blocks a resubmission as a duplicate (FR-REG-13)."""
     order_ids = sorted(
@@ -351,7 +436,7 @@ def _expire_own_lapsed(payer_id: int, event_ids: list[int], instant, correlation
         )
     )
     for order_id in order_ids:
-        expiry.expire_inline(order_id=order_id, correlation_id=correlation_id)
+        expiry.expire_inline(order_id=order_id, correlation_id=correlation_id, held_accounts=held)
 
 
 def _confirmed_under_lock(payer_id: int, event_ids: list[int]) -> set[int]:
@@ -423,6 +508,7 @@ def _write(
     total,
     correlation_id,
     source_address,
+    members,
 ) -> Outcome:
     order = _create_order(
         payer=payer,
@@ -437,8 +523,12 @@ def _write(
     if order.correlation_id != correlation_id:
         return _replay(order, digest)  # the key constraint caught a concurrent twin (race 3)
     registrations: list[tuple[evaluate.Line, Registration]] = []
+    created: dict[int, tuple[object, list[TeamMembership]]] = {}
     for line in evaluation.lines:
-        registrations.append((line, _write_event(order, payer, line, instant, evaluation)))
+        registration, team, slots = _write_event(order, payer, line, instant, members)
+        registrations.append((line, registration))
+        if team is not None:
+            created[registration.pk] = (team, slots)
     for event_id in sorted(line.event.pk for line in evaluation.lines):  # ascending, as the G8 locks
         _recount(event_id, evaluation)
     OrderStateChange.objects.create(
@@ -450,11 +540,14 @@ def _write(
         correlation_id=correlation_id,
         created_at=instant,
     )
-    _audit(order, payer, registrations, settings_version, correlation_id, source_address)
+    _audit(order, payer, registrations, settings_version, correlation_id, source_address, created, members)
     return Outcome(order, replayed=False)
 
 
-def _write_event(order, payer, line: evaluate.Line, instant, evaluation) -> Registration:
+def _write_event(order, payer, line: evaluate.Line, instant, members):
+    """The place, the registration and the line item of one event; for a TEAM line also the team, the
+    leader's slot and an INVITED slot per member key (bound to an account, or holding the SAP ID).
+    Returns (registration, team or None, member slots)."""
     try:
         with transaction.atomic():
             reservation = CapacityReservation.objects.create(
@@ -465,6 +558,11 @@ def _write_event(order, payer, line: evaluate.Line, instant, evaluation) -> Regi
                 expires_at=order.reservation_expires_at,
                 created_at=instant,
             )
+            team = None
+            if line.mode == ParticipationMode.TEAM and line.team is not None:
+                team = teams.create_team(
+                    order=order, event=line.event, leader=payer, name=line.team.name, instant=instant
+                )
             registration = None
             for _ in range(refs.MAX_ATTEMPTS):
                 try:
@@ -479,6 +577,7 @@ def _write_event(order, payer, line: evaluate.Line, instant, evaluation) -> Regi
                             state=RegistrationState.PENDING_PAYMENT.value,
                             is_paid=False,
                             event_config_version=line.event.config_version,
+                            team_id=team.pk if team is not None else None,
                             created_at=instant,
                             updated_at=instant,
                         )
@@ -496,9 +595,28 @@ def _write_event(order, payer, line: evaluate.Line, instant, evaluation) -> Regi
                 fee_amount=line.fee_amount,
                 participation_mode=line.mode,
                 event_config_version=line.event.config_version,
+                team_id=team.pk if team is not None else None,
                 created_at=instant,
             )
-            return registration
+            slots: list[TeamMembership] = []
+            if team is not None:
+                teams.insert_leader_slot(
+                    team=team, leader_id=payer.pk, registration=registration, instant=instant
+                )
+                for key in line.team.keys:
+                    resolution = members[key.value]
+                    bound = resolution.outcome == keys.Outcome.BOUND
+                    slots.append(
+                        teams.insert_slot(
+                            team=team,
+                            role="MEMBER",
+                            invited_by_id=payer.pk,
+                            instant=instant,
+                            account_id=resolution.account.pk if bound else None,
+                            held_sap_id=None if bound else key.value,
+                        )
+                    )
+            return registration, team, slots
     except IntegrityError as exc:
         if constraint_name(exc) == _ONE_ACTIVE:  # the index is the guarantee; the pre-check is advisory
             raise _blocked_one(
@@ -523,7 +641,9 @@ def _recount(event_id: int, evaluation) -> None:
         raise
 
 
-def _audit(order, payer, registrations, settings_version, correlation_id, source_address) -> None:
+def _audit(
+    order, payer, registrations, settings_version, correlation_id, source_address, created, members
+) -> None:
     audit.record(
         AuditAction.REGISTRATION_ORDER_CREATED,
         actor=payer,
@@ -554,5 +674,45 @@ def _audit(order, payer, registrations, settings_version, correlation_id, source
                 "fee_amount": line.fee_amount,
                 "option": line.option.title if line.option is not None else None,
                 "event_config_version": line.event.config_version,
+                **(
+                    {"team": created[registration.pk][0].ref, "role": "LEADER"}
+                    if registration.pk in created
+                    else {}
+                ),
             },
         )
+        if registration.pk in created:
+            team, slots = created[registration.pk]
+            audit.record(
+                AuditAction.REGISTRATION_TEAM_CREATED,
+                actor=payer,
+                correlation_id=correlation_id,
+                participant=payer,
+                target=("team", team.ref),
+                event_ref=line.event.ref,
+                source_address=source_address,
+                metadata={
+                    "order": order.ref,
+                    "registration": registration.ref,
+                    "invited": sum(1 for s in slots if s.account_id is not None),
+                    "held": sum(1 for s in slots if s.account_id is None),
+                },
+            )
+            for slot, key in zip(slots, line.team.keys, strict=True):
+                audit.record(
+                    AuditAction.REGISTRATION_TEAM_MEMBER_INVITED,
+                    actor=payer,
+                    correlation_id=correlation_id,
+                    participant=Account.objects.get(pk=slot.account_id)
+                    if slot.account_id is not None
+                    else None,
+                    target=("team_invitation", slot.ref),
+                    event_ref=line.event.ref,
+                    new_status="INVITED",
+                    source_address=source_address,
+                    metadata={
+                        "team": team.ref,
+                        "key_type": key.kind.value,
+                        "held": slot.account_id is None,
+                    },
+                )

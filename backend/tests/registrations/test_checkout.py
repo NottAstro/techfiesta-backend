@@ -280,8 +280,20 @@ def test_team_events_and_team_keys_are_the_interim_refusal(shopper):
     )
     body = refused(checkout(client, [team], 10000))
     assert "later release" in body["errors"]["events[0].event"] and tables_empty()
+    # Deliberate change (4.6c1 plan 13.4, TM-5): a TOP-LEVEL `team` key was never part of the contract and is
+    # now "not accepted"; the entry-level `team` stays the interim refusal while the code flag is off (review M-3).
     keyed = refused(checkout(client, [make_event()], 10000, extra={"team": {"name": "x"}}))
-    assert "later release" in keyed["errors"]["team"]
+    assert keyed["errors"]["team"] == "This field is not accepted."
+    on_entry = refused(
+        send(
+            client,
+            "POST",
+            "/api/registrations",
+            {"events": [{"event": "x", "team": {"name": "n"}}], "expected_total_amount": 1},
+            key="key-entry-team1",
+        )
+    )
+    assert "later release" in on_entry["errors"]["events[0].team"]
 
 
 @pytest.mark.srs("FR-REG-1", "FR-REG-5a")

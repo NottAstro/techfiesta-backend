@@ -30,8 +30,12 @@ def _inconsistent(order: RegistrationOrder) -> bool:
     active = CapacityReservation.objects.filter(
         order_id=order.pk, state=ReservationState.ACTIVE.value
     ).count()
+    # 4.6c1: a team's accepted members hold their own rows on this order (no reservation); the places and the
+    # line items are what must agree.
     pending = Registration.objects.filter(
-        order_id=order.pk, state=RegistrationState.PENDING_PAYMENT.value
+        order_id=order.pk,
+        state=RegistrationState.PENDING_PAYMENT.value,
+        capacity_reservation_id__isnull=False,
     ).count()
     return not (items > 0 and active == items and pending == items)
 

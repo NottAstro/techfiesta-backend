@@ -34,6 +34,9 @@ export const SETTING_KEYS = [
   // Slice 4.13a (plan AC-16): the accommodation submission limit per account and its window (29 -> 31).
   'accommodation_submissions_per_account',
   'accommodation_submission_window_minutes',
+  // Slice 4.6c1 (plan TM-9, NFR-SEC-10): the team-member lookup budget per account and its window (31 -> 33).
+  'team_lookups_per_account',
+  'team_lookup_window_minutes',
   // Slice 4.12a (adoption H-2): the three fail-closed redemption limits and their window (23 -> 27).
   'redemption_scans_per_participant',
   'redemption_starts_per_participant',

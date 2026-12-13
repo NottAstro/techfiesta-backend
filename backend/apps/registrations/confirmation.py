@@ -36,8 +36,15 @@ from apps.ledger.types import EntryType
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 
-from . import capacity, qr
-from .models import CapacityReservation, OrderLineItem, OrderStateChange, Registration, RegistrationOrder
+from . import capacity, qr, readiness
+from .models import (
+    CapacityReservation,
+    OrderLineItem,
+    OrderStateChange,
+    Registration,
+    RegistrationOrder,
+    Team,
+)
 from .types import ActorType, HistoryCause, OrderState, RegistrationState, ReservationState
 
 PURPOSE_NOTE = "registration"
@@ -68,6 +75,8 @@ def _confirm_with_token(registration_id: int, *, instant: datetime, reward: int)
                     state=RegistrationState.CONFIRMED.value,
                     confirmed_at=instant,
                     base_coins_awarded=reward,
+                    held_reason=None,
+                    held_at=None,
                     updated_at=instant,
                 )
             return token
@@ -113,10 +122,19 @@ def confirm_locked(
         raise ConfirmationMisuse("Every line item needs its live reservation.")
     for event_id in event_ids:
         capacity.convert(event_id=event_id, instant=instant)
+    # 4.6c1: a team's accepted members hold their own PENDING_PAYMENT rows on this order (TM-15), paid
+    # with it.
+    members = (
+        Registration.objects.filter(
+            order_id=order.pk, team_id__isnull=False, capacity_reservation_id__isnull=True
+        )
+        .filter(state=RegistrationState.PENDING_PAYMENT.value)
+        .count()
+    )
     advanced = Registration.objects.filter(
         order_id=order.pk, state=RegistrationState.PENDING_PAYMENT.value
     ).update(is_paid=True, paid_at=instant, updated_at=instant)
-    if advanced != len(items):
+    if advanced != len(items) + members:
         raise ConfirmationMisuse("Every child must be PENDING_PAYMENT.")
     before_postings()
 
@@ -127,6 +145,21 @@ def confirm_locked(
     for item in items:
         registration = Registration.objects.get(pk=item.registration_id)
         event = events[item.event_id]
+        if item.team_id is not None:  # a TEAM line: readiness decides (TM-12, TM-13)
+            got, kept = _team_line(
+                item=item,
+                order=order,
+                event=event,
+                session=session,
+                instant=instant,
+                cause=cause,
+                audit_actor=audit_actor,
+                correlation_id=correlation_id,
+                base=base,
+            )
+            confirmed += got
+            held += kept
+            continue
         stored = session.accounts.get(registration.participant_id)
         if stored is not None and stored.state == AccountState.ACTIVE:
             reward = int(event.base_coin_reward)
@@ -162,7 +195,10 @@ def confirm_locked(
             confirmed += 1
         else:
             Registration.objects.filter(pk=registration.pk).update(
-                state=RegistrationState.PENDING_TEAM_CONFIRMATION.value, updated_at=instant
+                state=RegistrationState.PENDING_TEAM_CONFIRMATION.value,
+                held_reason="ACCOUNT_NOT_ACTIVE",
+                held_at=instant,
+                updated_at=instant,
             )
             audit.record(
                 AuditAction.REGISTRATION_CONFIRMATION_HELD,
@@ -203,3 +239,250 @@ def confirm_locked(
             purpose=order.ref,
         )
     return {"confirmed": confirmed, "held": held}
+
+
+# --- Teams (4.6c1 CP-3; TM-12 to TM-14; ED-C19 (c); ED-37) -------------------------------------------------
+
+CONFIRMABLE = (RegistrationState.PENDING_PAYMENT.value, RegistrationState.PENDING_TEAM_CONFIRMATION.value)
+LIVE_ROWS = (
+    RegistrationState.PENDING_PAYMENT.value,
+    RegistrationState.PENDING_TEAM_CONFIRMATION.value,
+    RegistrationState.CONFIRMED.value,
+    RegistrationState.CHECKED_IN.value,
+)
+
+
+def _team_line(
+    *, item, order, event, session, instant, cause, audit_actor, correlation_id, base
+) -> tuple[int, int]:
+    """One TEAM line of a payment (or zero-total) confirmation: ready -> every team row confirms; otherwise
+    every team row waits in PENDING_TEAM_CONFIRMATION with the first reason. Never raises for a business
+    condition (the webhook path would repeat it on every gateway retry)."""
+    team = Team.objects.get(pk=item.team_id)
+    fresh = RegistrationOrder.objects.get(pk=order.pk)
+    reason = readiness.evaluate(
+        team=team, event=event, order=fresh, instant=instant, session_accounts=session.participants
+    )
+    if reason is None:
+        done = confirm_team_locked(
+            team=team,
+            event=event,
+            session=session,
+            instant=instant,
+            cause=cause.value,
+            audit_actor=audit_actor,
+            correlation_id=correlation_id,
+            base=base,
+        )
+        return done, 0
+    return 0, hold_team_locked(
+        team=team,
+        event=event,
+        reason=reason,
+        instant=instant,
+        audit_actor=audit_actor,
+        correlation_id=correlation_id,
+        base=base,
+    )
+
+
+def hold_team_locked(
+    *, team, event, reason, instant, audit_actor, correlation_id, base, demote: bool = False
+) -> int:
+    """Every live row of the team waits with `reason`. A PENDING_PAYMENT row (a first payment) or a CONFIRMED
+    one (the demotion of ED-C19 (c): a confirmed team below its minimum) moves to PENDING_TEAM_CONFIRMATION,
+    keeping its coins and its QR token (ED-37: the remaining members keep what they were paid); a row that is
+    already waiting only gets the new reason. A CONFIRMED row moves only with `demote`. Returns the number of
+    rows that moved."""
+    moved = 0
+    for row in Registration.objects.filter(team_id=team.pk, state__in=LIVE_ROWS).order_by("id"):
+        if row.state == RegistrationState.CHECKED_IN.value:
+            continue
+        if row.state == RegistrationState.CONFIRMED.value and not demote:
+            continue  # only the size rule takes a confirmed team back (ED-C19 (c)); nothing else demotes
+        if row.state == RegistrationState.PENDING_TEAM_CONFIRMATION.value:
+            if row.held_reason != reason.value:
+                Registration.objects.filter(pk=row.pk).update(
+                    held_reason=reason.value, held_at=instant, updated_at=instant
+                )
+            continue
+        Registration.objects.filter(pk=row.pk).update(
+            state=RegistrationState.PENDING_TEAM_CONFIRMATION.value,
+            held_reason=reason.value,
+            held_at=instant,
+            updated_at=instant,
+        )
+        moved += 1
+        audit.record(
+            AuditAction.REGISTRATION_CONFIRMATION_HELD,
+            actor=audit_actor,
+            correlation_id=correlation_id,
+            participant=Account.objects.get(pk=row.participant_id),
+            target=("registration", row.ref),
+            event_ref=event.ref,
+            previous_status=row.state,
+            new_status=RegistrationState.PENDING_TEAM_CONFIRMATION.value,
+            metadata={**base, "team": team.ref, "held_reason": reason.value},
+        )
+    return moved
+
+
+def split_pool(pool: int, count: int) -> list[int]:
+    """ED-C26: `pool` coins shared equally by `count` members: each gets `floor(pool / count)` and the
+    remainder
+    `pool mod count` goes one coin each to the FIRST members (the caller passes them in ascending registration
+    id, the leader first when its row has the lowest id). The total is exactly `pool`, never more (the retired
+    `ceil(R / n)` issued 52 for a reward of 50 over 4 members)."""
+    if count <= 0 or pool <= 0:
+        return [0] * max(count, 0)
+    base, remainder = divmod(pool, count)
+    return [base + (1 if index < remainder else 0) for index in range(count)]
+
+
+def team_net_issued(team) -> int:
+    """The coins the team's registrations hold now: every `REGISTRATION_REWARD` posted for one of its
+    rows minus
+    the linked reversals of those entries (ED-C26's net issuance), read from the ledger itself, so a reversal
+    that was clamped to the member's balance (LG-14) leaves its shortfall counted as issued."""
+    from apps.ledger.models import LedgerEntry
+
+    refs = list(Registration.objects.filter(team_id=team.pk).values_list("ref", flat=True))
+    rewards = list(
+        LedgerEntry.objects.filter(
+            type=EntryType.REGISTRATION_REWARD.value, source_type="registration", source_id__in=refs
+        ).values_list("pk", "amount")
+    )
+    if not rewards:
+        return 0
+    issued = sum(amount for _, amount in rewards)
+    reversed_back = sum(
+        LedgerEntry.objects.filter(
+            linked_entry_id__in=[pk for pk, _ in rewards],
+            type__in=(EntryType.REVERSAL.value,),  # read-only filter; `type__in` satisfies correction_guards
+        ).values_list("abs_effect", flat=True)
+    )
+    return issued - reversed_back
+
+
+def confirm_team_locked(
+    *, team, event, session, instant, cause: str, audit_actor, correlation_id, base
+) -> int:
+    """Confirm every waiting row of a READY team in one transaction (FR-REG-7, 16, 17; ED-C26).
+
+    POOL ACCOUNTING (ED-C26). The team's registration reward is capped at the event's LIVE reward `R`:
+    `pool = R - net issued` (`team_net_issued`, from the ledger under the order and ledger locks), and
+    the pool
+    is shared equally by the rows that hold no coins yet (`base_coins_awarded IS NULL`), in ascending id, by
+    `split_pool`. So: at first confirmation the pool is `R` and every row is paid (50 over 4 gives 13, 13, 12,
+    12); a member who joins a confirmed team receives only what is still unissued (0 while the pool is empty;
+    nobody already paid is debited); a member removed with their reward reversed returns exactly that
+    amount to
+    the pool for a replacement; a row that already holds coins (ED-37: a demoted row, or a repeated request)
+    gets nothing more and only returns to CONFIRMED; a lowered `R` never issues (the pool is floored at 0).
+    One `REGISTRATION_REWARD` per row, keyed by the row's own ref, with one correlation id (FR-REG-17), so a
+    repeat is idempotent. Rows are taken in ascending id, each with its own QR token (a collision retries)."""
+    rows = list(Registration.objects.filter(team_id=team.pk, state__in=LIVE_ROWS).order_by("id"))
+    waiting = [row for row in rows if row.state in CONFIRMABLE]
+    unpaid = [row for row in waiting if row.base_coins_awarded is None]
+    reward = int(event.base_coin_reward)
+    pool = max(0, reward - team_net_issued(team))
+    amounts = dict(zip((row.pk for row in unpaid), split_pool(pool, len(unpaid)), strict=True))
+    confirmed = 0
+    for row in waiting:
+        account = session.accounts[row.participant_id]
+        ledger_ref = ""
+        share = amounts.get(row.pk, row.base_coins_awarded)
+        if row.base_coins_awarded is None:
+            if share > 0:
+                entry = session.credit(
+                    participant=row.participant_id,
+                    type=EntryType.REGISTRATION_REWARD,
+                    amount=share,
+                    source=Source("registration", row.ref),
+                    correlation_id=correlation_id,
+                )
+                ledger_ref = entry.ref
+            _confirm_with_token(row.pk, instant=instant, reward=share)
+        else:
+            Registration.objects.filter(pk=row.pk).update(
+                state=RegistrationState.CONFIRMED.value, held_reason=None, held_at=None, updated_at=instant
+            )
+        audit.record(
+            AuditAction.REGISTRATION_CONFIRMED,
+            actor=audit_actor,
+            correlation_id=correlation_id,
+            participant=account,
+            target=("registration", row.ref),
+            event_ref=event.ref,
+            previous_status=row.state,
+            new_status=RegistrationState.CONFIRMED.value,
+            metadata={**base, "team": team.ref, "base_coins_awarded": share, "ledger_entry": ledger_ref},
+        )
+        if row.base_coins_awarded is None:  # a re-confirmed row was told once already
+            queue_email(
+                Template.REGISTRATION_CONFIRMED,
+                account=account,
+                trigger="registration_confirmed",
+                correlation_id=correlation_id,
+                purpose=row.ref,
+            )
+        confirmed += 1
+    if confirmed:
+        audit.record(
+            AuditAction.REGISTRATION_TEAM_CONFIRMED,
+            actor=audit_actor,
+            correlation_id=correlation_id,
+            participant=Account.objects.get(pk=team.leader_id),
+            target=("team", team.ref),
+            event_ref=event.ref,
+            metadata={
+                **base,
+                "team": team.ref,
+                "size": len(rows),
+                "pool": pool,
+                "issued": sum(amounts.values()),
+                "cause": cause,
+            },
+        )
+    return confirmed
+
+
+def confirm_held_solo_locked(
+    *, registration, event, session, instant, audit_actor, correlation_id, base
+) -> bool:
+    """The job's solo case (4.6b B-1 handover): a paid SOLO row that waited for an ACTIVE account. The caller
+    holds G1/G3 (the session), the event and the order; False when the account is still not active."""
+    stored = session.accounts.get(registration.participant_id)
+    if stored is None or stored.state != AccountState.ACTIVE:
+        return False
+    reward = int(event.base_coin_reward)
+    ledger_ref = ""
+    if reward > 0:
+        entry = session.credit(
+            participant=registration.participant_id,
+            type=EntryType.REGISTRATION_REWARD,
+            amount=reward,
+            source=Source("registration", registration.ref),
+            correlation_id=correlation_id,
+        )
+        ledger_ref = entry.ref
+    _confirm_with_token(registration.pk, instant=instant, reward=reward)
+    audit.record(
+        AuditAction.REGISTRATION_CONFIRMED,
+        actor=audit_actor,
+        correlation_id=correlation_id,
+        participant=stored,
+        target=("registration", registration.ref),
+        event_ref=event.ref,
+        previous_status=RegistrationState.PENDING_TEAM_CONFIRMATION.value,
+        new_status=RegistrationState.CONFIRMED.value,
+        metadata={**base, "base_coins_awarded": reward, "ledger_entry": ledger_ref, "cause": "REINSTATEMENT"},
+    )
+    queue_email(
+        Template.REGISTRATION_CONFIRMED,
+        account=stored,
+        trigger="registration_confirmed",
+        correlation_id=correlation_id,
+        purpose=registration.ref,
+    )
+    return True

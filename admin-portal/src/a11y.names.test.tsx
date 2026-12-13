@@ -184,7 +184,8 @@ describe('signed-in pages', () => {
     // Slice 4.13a: the two accommodation limits join the settings controls, 34 -> 36.
     // Slice 4.7b1: + the announcement email rate, 36 -> 37.
     // Slice 4.11a1b: + the Top-ups group (rate, minimum, maximum and the limiter pair), 37 -> 42.
-    expect(document.querySelectorAll(CONTROLS).length).toBe(42)
+    // Slice 4.6c1: + the two team lookup limits, 42 -> 44.
+    expect(document.querySelectorAll(CONTROLS).length).toBe(44)
   })
 
   it('the scan-or-enter demo', async () => {

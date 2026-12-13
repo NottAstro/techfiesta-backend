@@ -55,8 +55,9 @@ def test_only_checkout_and_expiry_create_or_advance_the_registration_models():
                         )
                     ):
                         creators.add(path.name)
-    # Deliberate change (4.6b1a, CF-2): confirmation.py and failure.py advance the models too.
-    assert creators == {"checkout.py", "expiry.py", "confirmation.py", "failure.py"}
+    # Deliberate change (4.6b1a, CF-2; 4.6c1): confirmation.py and failure.py advance the models too, and an
+    # acceptance (invitations.py) creates a member's registration.
+    assert creators == {"checkout.py", "expiry.py", "confirmation.py", "failure.py", "invitations.py"}
 
 
 def test_the_views_never_unpack_into_a_service():

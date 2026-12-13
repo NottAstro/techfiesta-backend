@@ -1397,6 +1397,19 @@ def main() -> int:
     check("a close is refused while any check is not built or failing: 409 CHECKS_FAILED", status == 409 and closed.get("detail_code") == "CHECKS_FAILED", status, closed, "409 CHECKS_FAILED")
     expect("a close with no Idempotency-Key: 400", admin.call("POST", rec + "/closeout/close", {"reason": "Runtime walk: no key", "confirm": "CLOSE RECONCILIATION", "report_sha256": "0" * 64}), 400, "VALIDATION_FAILED")
     expect("a reopen while open: 409", admin.call_full("POST", rec + "/closeout/reopen", {"reason": "Runtime walk: reopen", "confirm": "REOPEN RECONCILIATION"}, headers={"Idempotency-Key": "walk-reopen-0001"})[:2], 409, "VALIDATION_FAILED")
+
+    # Slice 4.6c1 (teams): the TEAM line of the checkout is off in code until 4.6d (review M-3), so the walk proves
+    # the reads, the minimal lookup, the refusals and the routes that need no team (the confirmation is proven by
+    # the suites against the real webhook).
+    print("== teams (4.6c1)")
+    expect("the lookup is closed while the team checkout is off (fail closed): 404", coin_user.call("GET", "/teams/lookup?key=TF26-ZZZZZZZZ"), 404, "NOT_FOUND")
+    expect("a team entry in a dry run is refused while the team checkout is off: 400", coin_user.call("POST", "/registrations/validate", {"events": [{"event": "x", "team": {"name": "Null Pointers"}}]}), 400, "VALIDATION_FAILED")
+    status, body = coin_user.call("GET", "/invitations")
+    check("the participant's invitations: 200, none", status == 200 and body.get("count") == 0, status, body, "200 empty")
+    expect("a team this participant is not on: 404", coin_user.call("GET", "/teams/TM-00000000"), 404, "NOT_FOUND")
+    expect("a decline of an unknown invitation: 404", coin_user.call("POST", "/invitations/IV-00000000/decline", {}), 404, "NOT_FOUND")
+    status, body = admin.call("GET", "/teams/lookup?key=70012345")
+    check("a staff caller may not look members up: 403", status == 403, status, body, "403 FORBIDDEN")
     print("== coin expiry: an Admin cohort, its dry run and apply; only Admin may (slice 4.11b; ED-12, ED-C6)")
     cohort_name = f"Walk NMIMS {run}"
     expect("the Coin Manager signs in again (an earlier step ended that session): 200", coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}), 200)

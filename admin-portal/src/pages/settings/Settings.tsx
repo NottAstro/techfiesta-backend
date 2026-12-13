@@ -47,6 +47,8 @@ const LABELS: Record<SettingKey | CoinKey, string> = {
   registration_hold_minutes: 'Unpaid registration hold (minutes)',
   accommodation_submissions_per_account: 'Accommodation applications per account',
   accommodation_submission_window_minutes: 'Accommodation application window (minutes)',
+  team_lookups_per_account: 'Team member lookups per account',
+  team_lookup_window_minutes: 'Team lookup window (minutes)',
   redemption_scans_per_participant: 'Stall scans per participant',
   redemption_starts_per_participant: 'Redemptions started per participant',
   redemption_code_misses_per_stall: 'Unknown codes per stall',
@@ -85,6 +87,9 @@ const GROUPS: Array<{ title: string; keys: SettingKey[]; hint?: string }> = [
   },
   // Slice 4.13a (AC-16, NFR-SEC-8): how often one account may submit accommodation applications.
   { title: 'Accommodation limits', keys: ['accommodation_submissions_per_account', 'accommodation_submission_window_minutes'] },
+  // Slice 4.6c1 (TM-9, NFR-SEC-10): how many SAP IDs or Unique User IDs one participant can look up, so the
+  // lookup cannot be used to list accounts; 5 to 1,000 lookups per window of 1 to 1,440 minutes.
+  { title: 'Team lookups', keys: ['team_lookups_per_account', 'team_lookup_window_minutes'] },
   // Slice 4.5 (PY-18, FR-PAY-11): 5 to 1,440 minutes; the server refuses anything else.
   { title: 'Payments', keys: ['payment_pending_timeout_minutes'] },
   // Slice 4.7b1 (AN-9, FR-CNT-11): the rate at which an announcement email is queued; 1 to 100 a minute.

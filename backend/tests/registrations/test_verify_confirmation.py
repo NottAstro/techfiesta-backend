@@ -138,7 +138,7 @@ def test_a_failed_order_with_a_live_child_is_found_and_held_registrations_are_li
     planted(
         [
             (
-                "UPDATE registrations_registration SET state = 'PENDING_TEAM_CONFIRMATION', confirmed_at = NULL, base_coins_awarded = NULL, qr_token = NULL WHERE order_id = %s",
+                "UPDATE registrations_registration SET state = 'PENDING_TEAM_CONFIRMATION', held_reason = 'ACCOUNT_NOT_ACTIVE', confirmed_at = NULL, base_coins_awarded = NULL, qr_token = NULL WHERE order_id = %s",
                 [order.pk],
             )
         ]
@@ -153,7 +153,7 @@ def test_a_held_registration_of_a_reinstated_payer_is_still_listed_with_the_acco
     planted(
         [
             (
-                "UPDATE registrations_registration SET state = 'PENDING_TEAM_CONFIRMATION', confirmed_at = NULL, "
+                "UPDATE registrations_registration SET state = 'PENDING_TEAM_CONFIRMATION', held_reason = 'ACCOUNT_NOT_ACTIVE', confirmed_at = NULL, "
                 "base_coins_awarded = NULL, qr_token = NULL WHERE order_id = %s",
                 [order.pk],
             )

@@ -10,7 +10,7 @@ from django.db import connection, transaction
 
 from apps.core.db.retry import retry_on_conflict
 
-from . import capacity, expiry, locks
+from . import capacity, expiry, locks, reevaluation
 
 logger = logging.getLogger(__name__)
 
@@ -67,3 +67,10 @@ def recount_pass() -> int:
         except Exception:
             logger.exception("Recounting event %s failed; the next run tries again.", event_id)
     return recounted
+
+
+@shared_task(name="registrations.reevaluate_held")
+def reevaluate_held(limit: int = reevaluation.BATCH) -> dict[str, int]:
+    """4.6c1 TM-18: bind held slots, then confirm the held registrations whose recipients are active again.
+    Never waits (every lock is `SKIP LOCKED`)."""
+    return reevaluation.run(limit)

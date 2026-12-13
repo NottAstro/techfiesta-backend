@@ -232,9 +232,26 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "request_hash": FIXED,
     },
     "registrations.CapacityReservation": {"state": FIXED, "release_reason": FIXED},
-    # Deliberate change (4.6b1a, plan 13.4): + qr_token (a 26-character Crockford token a CHECK fixes; the
-    # payload is signed and never stored).
-    "registrations.Registration": {"ref": FIXED, "state": FIXED, "void_reason": FIXED, "qr_token": FIXED},
+    # Deliberate change (4.6c1 plan 13.4): `held_reason` is a CHECK-bound code; `Team.name` is the
+    # leader's free
+    # text; a slot's `held_sap_id` is a personal key (digits only, purged at every terminal state) and
+    # is swept
+    # as free text so a planted value found anywhere else is caught.
+    "registrations.Registration": {
+        "ref": FIXED,
+        "state": FIXED,
+        "void_reason": FIXED,
+        "held_reason": FIXED,
+        "qr_token": FIXED,
+    },
+    "registrations.Team": {"ref": FIXED, "name": FREE, "participant_type": FIXED},
+    "registrations.TeamMembership": {
+        "ref": FIXED,
+        "role": FIXED,
+        "state": FIXED,
+        "held_sap_id": FREE,
+        "expire_reason": FIXED,
+    },
     "registrations.OrderLineItem": {"participation_mode": FIXED},
     # 4.6e (deliberate addition, plan section 12): the attendance record. The reference, method, key reason
     # and session hash are CHECK-bound fixed values; `reason` is the staff member's own free text (ED-C1),

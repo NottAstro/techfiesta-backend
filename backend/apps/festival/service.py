@@ -44,9 +44,13 @@ from .models import (
     MAX_ANNOUNCEMENT_RATE,
     MAX_PAYMENT_TIMEOUT,
     MAX_REGISTRATION_HOLD_MINUTES,
+    MAX_TEAM_LOOKUP_WINDOW,
+    MAX_TEAM_LOOKUPS,
     MIN_ANNOUNCEMENT_RATE,
     MIN_PAYMENT_TIMEOUT,
     MIN_REGISTRATION_HOLD_MINUTES,
+    MIN_TEAM_LOOKUP_WINDOW,
+    MIN_TEAM_LOOKUPS,
     SETTING_FIELDS,
     PlatformSettings,
     PlatformSettingsHistory,
@@ -99,6 +103,9 @@ BOUNDS: dict[str, int] = {
     # 4.13a AC-16 (TD-14): the accommodation submission limit and its window.
     "accommodation_submissions_per_account": MAX_ACCOMMODATION_SUBMISSIONS,
     "accommodation_submission_window_minutes": MAX_MINUTES,
+    # 4.6c1 TM-9 (TD-14): the team-member lookup budget and its window (5 to 1,000; 1 to 1,440; CHECK).
+    "team_lookups_per_account": MAX_TEAM_LOOKUPS,
+    "team_lookup_window_minutes": MAX_TEAM_LOOKUP_WINDOW,
     # 4.12a RD-15 (TD-14): the redemption limits and their window.
     "redemption_scans_per_participant": MAX_COUNT,
     "redemption_starts_per_participant": MAX_COUNT,
@@ -117,6 +124,8 @@ BOUNDS: dict[str, int] = {
 MINIMUMS: dict[str, int] = {
     "payment_pending_timeout_minutes": MIN_PAYMENT_TIMEOUT,
     "registration_hold_minutes": MIN_REGISTRATION_HOLD_MINUTES,
+    "team_lookups_per_account": MIN_TEAM_LOOKUPS,
+    "team_lookup_window_minutes": MIN_TEAM_LOOKUP_WINDOW,
     "announcement_emails_per_minute": MIN_ANNOUNCEMENT_RATE,
 }
 # Every setting is classified: test_config_bounds.py asserts set(BOUNDS) == set(SETTING_FIELDS).

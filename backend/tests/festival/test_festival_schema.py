@@ -65,6 +65,9 @@ TB54_CURRENT = {
     # Deliberate change (4.13a plan section 13.3, AC-16): festival.0008's column defaults.
     "accommodation_submissions_per_account": 10,
     "accommodation_submission_window_minutes": 60,
+    # Deliberate change (4.6c1 plan 13.4, TM-9): festival.0010's column defaults.
+    "team_lookups_per_account": 100,
+    "team_lookup_window_minutes": 15,
     # Deliberate change (4.11a plan section 13.3, TU-15): festival.0010's column defaults; TB54_INITIAL is
     # unchanged.
     "topup_initiations_per_participant": 10,

@@ -709,6 +709,11 @@ KNOWN_CREATION_CALLS = {
         "Registration.objects.create",
         "RegistrationOrder.objects.create",
     },
+    # Deliberate change (4.6c1 plan 13.4, TD-38 pattern): `teams.py` writes the team and its slots (for the
+    # checkout and the roster operations); an acceptance creates the member's registration. No Account
+    # is made.
+    "registrations/teams.py": {"Team.objects.create", "TeamMembership.objects.create"},
+    "registrations/invitations.py": {"Registration.objects.create"},
     "registrations/expiry.py": {"OrderStateChange.objects.create"},
     # Deliberate change (4.6b1a, plan 13.4): the history rows of PAID and FAILED.
     "registrations/confirmation.py": {"OrderStateChange.objects.create"},
