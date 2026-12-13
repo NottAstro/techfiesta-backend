@@ -61,6 +61,12 @@ def _cancel_registration(target):
     )
 
 
+def _reverse_finalisation(target):
+    from tests.results.world import reverse_finalisation_row
+
+    reverse_finalisation_row(target)
+
+
 # What makes a queued email of each template not current (SD-81, AUD-20); None: it can never be. A newer email
 # for the same account, template and purpose supersedes it, which needs no account state a constraint guards.
 STALE = {
@@ -84,6 +90,8 @@ STALE = {
     # notice stays true for a PAID order in every later state.
     "registration_confirmed": lambda target: _cancel_registration(target),
     "registration_payment_confirmed": None,
+    # 4.6f RF-17: the winner email is stale once its finalisation was reversed (`not-current`).
+    "event_winner": lambda target: _reverse_finalisation(target),
     "email_changed": None,  # OD-42: never stale (not a credential or decision template)
     "topup_confirmed": None,  # 4.11a: a notice about a credited top-up; it never goes stale
     # 4.7b1 AN-14: stale once the recipient is no longer ACTIVE (also: unpublished, expired, opted out).

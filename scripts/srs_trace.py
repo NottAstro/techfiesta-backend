@@ -713,6 +713,23 @@ HELD_PARTIAL: dict[str, str] = {
         "the lab, attempt and redemption degraded modes are 4.8 and 4.12."
     ),
     "FR-ANL-23": "4.6e plan section 1 (TD-24): the attendance export for a Coordinator is 4.14b, which reads `attendance.selectors`.",
+    # Slice 4.6f (plan section 1, TD-24): held where a half of the requirement belongs to a later slice.
+    "FR-REG-38": (
+        "4.6f plan section 1 (TD-24): results for solo events are proven; 'placed teams' needs teams (4.6c1), "
+        "and a TEAM event's submission is refused until 4.6f CP-5."
+    ),
+    "FR-REG-42": (
+        "4.6f plan section 1 (TD-24): the blocker run at the real finalisation edge is proven with probe "
+        "providers; the pending-team-confirmation provider is 4.6d's and the flagged-attempt provider is 4.8c's."
+    ),
+    "FR-CFG-17": (
+        "4.6f plan section 1 (TD-24): the providers run at the real ADMIN_FINALIZED and SETTLED edges; the "
+        "pending-team-confirmation provider is 4.6d's and the flagged-attempt provider is 4.8c's (AT-CFG-11)."
+    ),
+    "FR-REG-43": (
+        "4.6f slice record (hand-over H-1): the unfinalisation is proven against a test double of 4.6d1's "
+        "`corrections.reverse_linked`; the hold is released when that branch is merged and the double is deleted."
+    ),
     "FR-LDG-9": (
         "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "
         "race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route."

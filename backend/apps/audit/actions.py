@@ -98,6 +98,12 @@ class AuditAction(StrEnum):
     # 4.6e CI-8, section 8: a check-in. Never the payload, the token, the typed key or a name.
     ATTENDANCE_CHECKED_IN = "attendance.checked_in"
     ATTENDANCE_MANUAL_CHECKIN = "attendance.manual_checkin"
+    # 4.6f RF-5, RF-7, RF-11, section 8: results submission, finalisation (with its `WINNER_REWARD`
+    # entries) and
+    # its reversal. Public refs and counts only: never a name, e-mail or SAP ID.
+    RESULTS_SUBMITTED = "results.submitted"
+    RESULTS_FINALISED = "results.finalised"
+    RESULTS_FINALISATION_REVERSED = "results.finalisation_reversed"
     # 4.14a1 (AN-7, AN-7a): a checkout refused for a blocking reason, written after the rollback. Event refs
     # and blocking codes only; de-duplicated and capped per participant by the limiter.
     REGISTRATION_CHECKOUT_BLOCKED = "registration.checkout_blocked"
@@ -256,6 +262,9 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.PREDICTIONS_MARKET_VOIDED,  # 4.10 FR-PRD-7: the reason a market was voided
         AuditAction.ANNOUNCEMENT_UNPUBLISHED,  # 4.7b1 FR-CNT-10: the reason an announcement was withdrawn
         AuditAction.ATTENDANCE_MANUAL_CHECKIN,  # 4.6e FR-REG-32: a manual check-in states its reason
+        AuditAction.RESULTS_SUBMITTED,  # 4.6f RF-5, SD-106 (6): every revision states why
+        AuditAction.RESULTS_FINALISED,  # 4.6f: finalising is a lifecycle move, so it states why
+        AuditAction.RESULTS_FINALISATION_REVERSED,  # 4.6f RF-11, FR-REG-43: the Admin's reason
         # 4.8a (plan A.4): a limit decision, an override and its decision, and a retrospective entry state
         # why.
         AuditAction.SIDEQUEST_LIMIT_DECIDED,

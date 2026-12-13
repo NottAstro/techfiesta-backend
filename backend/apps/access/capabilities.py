@@ -94,6 +94,13 @@ class Capability(StrEnum):
     APPROVE_SIDEQUEST_LIMITS = "APPROVE_SIDEQUEST_LIMITS"
     OPERATE_LAB = "OPERATE_LAB"
     RECORD_RETROSPECTIVE_ATTEMPT = "RECORD_RETROSPECTIVE_ATTEMPT"
+    # Slice 4.6f (plan RF-15; SRS §2.4 "Submit event results": Admin Y, Coordinator S; "Finalise winners":
+    # Admin
+    # only; §2.2.4 "cannot finalise winners"). No named permission confers either (FR-RBAC-3a). The service
+    # decides a Coordinator's event scope under the assignment lock. `FINALISE_EVENTS` covers finalise,
+    # unfinalise, settle and unsettle: authority that widens is Admin-only.
+    SUBMIT_EVENT_RESULTS = "SUBMIT_EVENT_RESULTS"
+    FINALISE_EVENTS = "FINALISE_EVENTS"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -150,6 +157,9 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
         {Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VOLUNTEER}
     ),
     Capability.RECORD_RETROSPECTIVE_ATTEMPT: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER}),
+    # Slice 4.6f (RF-15).
+    Capability.SUBMIT_EVENT_RESULTS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
+    Capability.FINALISE_EVENTS: _ADMIN,
 }
 
 

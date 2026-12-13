@@ -347,11 +347,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the sixteen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.6b1 two registration emails), password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 16 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the seventeen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.6b1 two registration emails, 4.6f event_winner), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 17 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 16 templates, password_changed SECURITY",
+        "200, 17 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -995,6 +995,46 @@ def main() -> int:
     status, attendance = admin.call("GET", f"/admin/events/{ci_event.get('id')}/attendance")
     check("the Admin's attendance counts: one checked in, by QR", status == 200 and attendance["counts"]["checked_in"] == 1 and attendance["counts"]["checked_in_by_method"]["QR"] == 1, status, attendance, "1 by QR")
     expect("a participant on the check-in route: 403", coin_user.call("POST", "/staff/checkin/scan", scan), 403, "FORBIDDEN")
+
+    print("== results, finalisation and settlement (slice 4.6f)")
+    res_slug = f"walk-results-{run}"
+    res_event = expect("Admin creates the results event with a winner reward of 30: 201", admin.call("POST", "/admin/events", {"title": res_slug, "slug": res_slug, "category_id": category_id, "fee_type": "FREE", "fee_amount": 0, "base_coin_reward": 0, "winner_coin_reward": 30, "registration_opens_at": later(-0.02), "registration_closes_at": later(5)}), 201).get("event", {})
+    for target, was in (("PUBLISHED", "DRAFT"), ("REGISTRATION_OPEN", "PUBLISHED")):
+        expect(f"Admin moves the results event to {target}: 200", admin.call("POST", f"/admin/events/{res_event.get('id')}/transition", {"to": target, "expected_state": was, "reason": "Runtime walk"}), 200)
+    status, res_order, _ = coin_user.call_full("POST", "/registrations", {"events": [{"event": res_slug}], "expected_total_amount": 0}, headers={"Idempotency-Key": f"walk-key-{run}-0006"})
+    res_registration = (res_order.get("order", {}).get("line_items") or [{}])[0].get("registration_id", "")
+    for target, was in (("REGISTRATION_CLOSED", "REGISTRATION_OPEN"), ("LIVE", "REGISTRATION_CLOSED")):
+        expect(f"Admin moves the results event to {target}: 200", admin.call("POST", f"/admin/events/{res_event.get('id')}/transition", {"to": target, "expected_state": was, "reason": "Runtime walk"}), 200)
+    results_path = f"/admin/events/{res_event.get('id')}/results"
+    status, balance_before_win = coin_user.call("GET", "/coins/balance")
+    refused = expect("the generic move LIVE to RESULTS_PENDING is refused and names the results endpoint: 400", admin.call("POST", f"/admin/events/{res_event.get('id')}/transition", {"to": "RESULTS_PENDING", "expected_state": "LIVE", "reason": "Runtime walk"}), 400, "VALIDATION_FAILED")
+    check("  the refusal names the endpoint", "Submit the event's results" in json.dumps(refused), 400, refused, "names the results endpoint")
+    submission = {"expected_revision": 0, "placements": [{"position": 1, "registration": res_registration}], "reason": "Final standings"}
+    expect("a participant submitting results: 403", coin_user.call("POST", results_path, submission), 403, "FORBIDDEN")
+    expect("results without a reason: 400", admin.call("POST", results_path, {k: v for k, v in submission.items() if k != "reason"}), 400, "VALIDATION_FAILED")
+    body = expect("Admin submits the results: 201 and the event is RESULTS_PENDING", admin.call("POST", results_path, submission), 201)
+    check("  the submission moved the event and no coin", body.get("event", {}).get("state") == "RESULTS_PENDING" and coin_user.call("GET", "/coins/balance")[1].get("confirmed_balance") == balance_before_win.get("confirmed_balance"), 201, body, "RESULTS_PENDING, balance unchanged")
+    expect("a stale revision is 409", admin.call("POST", results_path, submission), 409, "VALIDATION_FAILED")
+    status, page = admin.call("GET", results_path)
+    check("the results read shows the placement by name and Unique User ID only", status == 200 and "@" not in json.dumps(page.get("current", {})) and page["current"]["placements"][0]["registration"] == res_registration, status, page.get("current"), "one placement, no e-mail")
+    finalise_body = {"expected_revision": 1, "expected_reward": 30, "reason": "Results checked"}
+    expect("a participant finalising: 403", coin_user.call("POST", f"/admin/events/{res_event.get('id')}/finalize", finalise_body), 403, "FORBIDDEN")
+    expect("a stale reward is 409 and writes nothing", admin.call("POST", f"/admin/events/{res_event.get('id')}/finalize", {**finalise_body, "expected_reward": 29}), 409, "VALIDATION_FAILED")
+    body = expect("Admin finalises: 200", admin.call("POST", f"/admin/events/{res_event.get('id')}/finalize", finalise_body), 200)
+    check("  the event is ADMIN_FINALIZED and first place was issued 30 coins", body.get("event", {}).get("state") == "ADMIN_FINALIZED" and body.get("total_issued") == 30 and coin_user.call("GET", "/coins/balance")[1].get("confirmed_balance") == balance_before_win.get("confirmed_balance") + 30, 200, body, "ADMIN_FINALIZED, +30")
+    body = expect("the same finalisation again is a replay: 200", admin.call("POST", f"/admin/events/{res_event.get('id')}/finalize", finalise_body), 200)
+    check("  it issued nothing more", body.get("replayed") is True and coin_user.call("GET", "/coins/balance")[1].get("confirmed_balance") == balance_before_win.get("confirmed_balance") + 30, 200, body, "replayed, still +30")
+    status, listed = admin.call("GET", f"/admin/events/{res_event.get('id')}/blockers?target=SETTLED")
+    check("nothing blocks the settlement", status == 200 and listed.get("blockers") == [], status, listed, "no blockers")
+    expect("a participant settling: 403", coin_user.call("POST", f"/admin/events/{res_event.get('id')}/settle", {"reason": "x"}), 403, "FORBIDDEN")
+    expect("settling without a reason: 400", admin.call("POST", f"/admin/events/{res_event.get('id')}/settle", {}), 400, "VALIDATION_FAILED")
+    body = expect("Admin settles the event: 200", admin.call("POST", f"/admin/events/{res_event.get('id')}/settle", {"reason": "Runtime walk: all reconciled"}), 200)
+    check("  the event is SETTLED", body.get("event", {}).get("state") == "SETTLED", 200, body, "SETTLED")
+    expect("unfinalising a SETTLED event: 409 (unsettle first)", admin.call("POST", f"/admin/events/{res_event.get('id')}/unfinalize", {"reason": "Runtime walk"}), 409, "VALIDATION_FAILED")
+    expect("Admin unsettles it: 200", admin.call("POST", f"/admin/events/{res_event.get('id')}/unsettle", {"reason": "Runtime walk: reopen"}), 200)
+    status, undone = admin.call("POST", f"/admin/events/{res_event.get('id')}/unfinalize", {"reason": "Runtime walk: wrong winner"})
+    reversed_balance = coin_user.call("GET", "/coins/balance")[1].get("confirmed_balance")
+    check("Admin unfinalises: 200 with the award reversed, or 409 REVERSAL_UNAVAILABLE until the cancellation release (4.6d1) is merged", (status == 200 and reversed_balance == balance_before_win.get("confirmed_balance")) or (status == 409 and undone.get("reason") == "REVERSAL_UNAVAILABLE" and reversed_balance == balance_before_win.get("confirmed_balance") + 30), status, undone, "200 reversed, or 409 REVERSAL_UNAVAILABLE")
 
     print("== content: sponsors, logo, FAQ and public caching (slice 4.2a)")
     anonymous = Client(args.base, "public")

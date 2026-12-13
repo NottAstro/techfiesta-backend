@@ -44,7 +44,7 @@ from apps.payments.payables import (
 )
 
 from . import expiry, locks, refs
-from .models import OrderPayment, RegistrationOrder
+from .models import OrderLineItem, OrderPayment, RegistrationOrder
 from .types import OrderState
 
 # 4.6b registers its transitions here; each takes `(lock=, payment=)`. Tests register probes.
@@ -65,6 +65,28 @@ def register_transition(kind: str, fn: Callable[..., object] | None) -> None:
             TRANSITIONS.pop(kind, None)
     else:
         TRANSITIONS[kind] = fn
+
+
+ENDED_EVENT_STATES = ("RESULTS_PENDING", "ADMIN_FINALIZED", "SETTLED")
+
+
+def _refuse_when_an_event_has_ended(order_id: int) -> None:
+    """4.6f RF-21 (the `events.blockers` provider contract): a payment initiation on an AWAITING order is what
+    creates the `results.open_orders` blocker, so it takes each event's gate `FOR SHARE` first (ascending) and
+    refuses once an event of the order has reached RESULTS_PENDING. The result submission holds the gate
+    `FOR NO KEY UPDATE`, so exactly one of the two wins (committed race R-11). Nothing is refused before then:
+    an order reserved while registration was open may still be paid after it closes."""
+    from apps.events.blockers import lock_gate_for_creation
+
+    for event_id in sorted(
+        OrderLineItem.objects.filter(order_id=order_id).values_list("event_id", flat=True)
+    ):
+        if lock_gate_for_creation(event_id) in ENDED_EVENT_STATES:
+            raise PayableRefusal(
+                "RESERVATION_EXPIRED",
+                "target_id",
+                "This event has ended, so this order can no longer be paid.",
+            )
 
 
 class RegistrationOrderPayable:
@@ -94,6 +116,7 @@ class RegistrationOrderPayable:
 
     # S-4
     def quote(self, *, lock: TargetLock) -> Quote:
+        _refuse_when_an_event_has_ended(lock.target_id)  # 4.6f RF-21: a creator of an open-orders blocker
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT ref, state, total_amount, reservation_expires_at, "

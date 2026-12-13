@@ -163,6 +163,15 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             "preferences. Emails about your account, sign-in codes, registrations and payments are always "
             "sent.\n"
         )
+    if key == "event_winner":  # 4.6f RF-17: new in 4.6f (no Phase 2 text); the built-in wording, written out
+        return "Techfiesta: congratulations on your result", (
+            greeting
+            + chr(10) * 2
+            + "Congratulations. You placed 1 in Walk Winners."
+            + chr(10) * 2
+            + "A winner reward of 30 coins has been added to your coin balance."
+            + chr(10)
+        )
     if key.startswith("registration_"):  # 4.6b: new texts, written out here line by line
         nl = chr(10)
         if key == "registration_confirmed":

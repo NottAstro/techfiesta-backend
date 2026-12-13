@@ -5,10 +5,12 @@ hook here (`predictions.close_open_markets` for RESULTS_PENDING, from `Predictio
 `(event) -> None`; it runs after the event row (G8) and its gate (G8g) are locked and after the blockers have
 been checked, so it sees the state the move will commit, and an exception aborts the move (fail closed).
 
-STATUS: the 4.3 lifecycle (`lifecycle.transition`) refuses RESULTS_PENDING and later (`LATER_SLICE_TARGETS`),
-so nothing calls `run()` yet. Slice 4.6f builds those edges and calls `transition_hooks.run(event, to)` once,
-after `_refuse_blocked`; the 4.10 hook is proven directly until then (a 4.6f item, recorded in
-`docs/phase-4/4.10-SLICE-RECORD.md`).
+STATUS (4.6f): `lifecycle.move_locked` calls `run(event, to)` once, on a FORWARD move only (LIVE to
+RESULTS_PENDING, RESULTS_PENDING to ADMIN_FINALIZED, ADMIN_FINALIZED to SETTLED), after the FR-CFG-17
+providers
+have passed; a backward move (unfinalise, unsettle) runs none. `apps.results.service` is its only caller, so a
+hook registered for RESULTS_PENDING runs inside the results submission's transaction (4.10's
+`close_open_markets`; 4.6d's `void_held_at_end`).
 """
 
 from __future__ import annotations

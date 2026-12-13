@@ -55,7 +55,7 @@ from apps.audit.actions import AuditAction
 from apps.core.errors import ApiError, ErrorCode
 from apps.festival.models import PlatformSettings
 
-from . import engine, keys, locks, selectors
+from . import engine, event_guard, keys, locks, selectors
 from .engine import Actor, constraint_of
 from .engine import _clean_reason as clean_reason
 from .errors import LedgerMisuse, LedgerRefusal, Refusal
@@ -527,6 +527,14 @@ def _check_reversal_target(target: LedgerEntry, *, own_request_id: int | None = 
         raise _conflict("transaction_id", OBSTACLE_MESSAGES[obstacle])
 
 
+def _refuse_settled_entry(entry_id: int) -> None:
+    """ED-11 (4.6f RF-13): a correction of an entry of a SETTLED event is 409. Runs under the participant's
+    locks, before the request row."""
+    source = LedgerEntry.objects.filter(pk=entry_id).values_list("source_type", "source_id").first()
+    if source is not None:
+        event_guard.refuse_if_settled(*source)
+
+
 def _create(new: _New) -> Outcome:
     model = _MODEL[new.kind]
     constraints = _CONSTRAINT[new.kind]
@@ -539,7 +547,10 @@ def _create(new: _New) -> Outcome:
         if existing is not None:
             return _replay(new.kind, existing, new.request_hash)
         if new.kind == Kind.REVERSAL:
+            _refuse_settled_entry(new.target_entry_id)  # ED-11, 4.6f RF-13: after G1 and G3, before G12
             _check_reversal_target(LedgerEntry.objects.get(pk=new.target_entry_id))
+        elif new.linked_entry_id is not None:
+            _refuse_settled_entry(new.linked_entry_id)
         version, threshold = _rule_inputs()
         approval_required = _needs_approval(new.kind, actor.role, new.amount, threshold)
         if new.kind == Kind.ADJUSTMENT and _is_debit(new.adjustment_kind, new.direction):
@@ -765,6 +776,13 @@ def _approve(
     with transaction.atomic():
         session = engine.lock(participants=[participant_id], actor=Actor.staff(actor_id, roles=_APPROVERS))
         decider = session.actor_account
+        entry_id = (
+            model.objects.filter(ref=ref)
+            .values_list("target_entry_id" if table == Kind.REVERSAL else "linked_entry_id", flat=True)
+            .first()
+        )
+        if entry_id is not None:
+            _refuse_settled_entry(entry_id)  # ED-11, 4.6f RF-13: before the request row (G12)
         row = _lock_row(table, ref)
         after_request_locked()
         _require_pending(row)

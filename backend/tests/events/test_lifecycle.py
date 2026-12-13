@@ -93,16 +93,32 @@ def test_every_pair_of_states_the_six_allowed_moves_succeed_and_every_other_is_r
 
 
 @pytest.mark.srs("FR-CFG-16", scope="infrastructure")
-def test_a_later_release_move_says_so():
+def test_a_move_from_live_onward_names_its_own_endpoint():
+    """Deliberate change (4.6f RF-3): the "arrives with a later release" refusals became refusals that name
+    the endpoint of the edge (results, finalise, unfinalise, settle, unsettle); the generic move never
+    makes one of these edges."""
     client = admin_client()
     live = _event_in(client, S.LIVE)
     assert refused(go(client, live, S.RESULTS_PENDING))["errors"] == {
-        "to": "Results submission arrives with a later release."
+        "to": "Submit the event's results to move it to RESULTS_PENDING."
     }
     pending = _event_in(client, S.RESULTS_PENDING)
     assert refused(go(client, pending, S.ADMIN_FINALIZED))["errors"] == {
-        "to": "This move arrives with a later release."
+        "to": "Finalise the event's results to move it to ADMIN_FINALIZED."
     }
+    finalised = _event_in(client, S.ADMIN_FINALIZED)
+    assert refused(go(client, finalised, S.RESULTS_PENDING))["errors"] == {
+        "to": "Unfinalise the event's results to move it back to RESULTS_PENDING."
+    }
+    assert refused(go(client, finalised, S.SETTLED))["errors"] == {
+        "to": "Settle the event to move it to SETTLED."
+    }
+    settled = _event_in(client, S.SETTLED)
+    assert refused(go(client, settled, S.ADMIN_FINALIZED))["errors"] == {
+        "to": "Unsettle the event to move it back to ADMIN_FINALIZED."
+    }
+    for event in (live, pending, finalised, settled):
+        assert not audit_rows(AuditAction.EVENT_STATE_CHANGED, event).exists()
 
 
 @pytest.mark.srs("FR-CFG-16", scope="infrastructure")

@@ -94,6 +94,15 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-registration": {"GET": ADMIN_EC},
     # Deliberate addition (4.6e plan section 6; VIEW_ATTENDANCE): Admin, and a Coordinator on own events.
     "admin-event-attendance": {"GET": ADMIN_EC},
+    # Deliberate addition (4.6f plan section 6; RF-15): results read and submit are Admin and the
+    # Coordinator on
+    # own events; finalise, unfinalise, settle and unsettle are Admin only (§2.2.4 "cannot finalise winners").
+    "admin-event-results": {"GET": ADMIN_EC, "POST": ADMIN_EC},
+    "admin-event-result-candidates": {"GET": ADMIN_EC},
+    "admin-event-finalize": {"POST": ADMIN_ONLY},
+    "admin-event-unfinalize": {"POST": ADMIN_ONLY},
+    "admin-event-settle": {"POST": ADMIN_ONLY},
+    "admin-event-unsettle": {"POST": ADMIN_ONLY},
     "admin-predictions-markets": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-predictions-market": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-predictions-market-open": {"POST": ADMIN_ONLY},

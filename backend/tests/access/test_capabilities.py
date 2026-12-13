@@ -99,6 +99,11 @@ SRS_2_4 = {
     Capability.APPROVE_SIDEQUEST_LIMITS: {ADMIN},
     Capability.OPERATE_LAB: {ADMIN, SQM, EC, VOL},
     Capability.RECORD_RETROSPECTIVE_ATTEMPT: {ADMIN, SQM},
+    # Deliberate change (4.6f plan RF-15; SRS §2.4 "Submit event results": Admin Y, Coordinator S; "Finalise
+    # winners": Admin only; §2.2.4 "cannot finalise winners"). +2 capabilities. No named permission confers
+    # either (FR-RBAC-3a). `FINALISE_EVENTS` covers finalise, unfinalise, settle and unsettle.
+    Capability.SUBMIT_EVENT_RESULTS: {ADMIN, EC},
+    Capability.FINALISE_EVENTS: {ADMIN},
 }
 
 

@@ -46,6 +46,7 @@ class Template(StrEnum):
     TOPUP_CONFIRMED = "topup_confirmed"  # FR-TOP-12 (4.11a TU-17); spec registered by `apps.topups.emails`
     ANNOUNCEMENT = "announcement"  # 4.7b1 AN-11 (FR-CNT-8, FR-CNT-13): registered by the content app
     ACCOMMODATION_EXPORT_NOTICE = "accommodation_export_notice"  # 4.13b WX-15: to the OTHER Admin
+    EVENT_WINNER = "event_winner"  # FR-CNT-13 "Winner notification on finalisation" (4.6f RF-17); `results`
 
 
 class Kind(StrEnum):
@@ -429,7 +430,7 @@ FR_CNT_13_TRIGGERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Challenge assigned", ()),
     ("Challenge completion deadline approaching", ()),
     ("Announcements marked for email", (str(Template.ANNOUNCEMENT),)),  # 4.7b1: registered by `content`
-    ("Winner notification on finalisation", ()),
+    ("Winner notification on finalisation", (str(Template.EVENT_WINNER),)),  # 4.6f: registered by `results`
 )
 
 

@@ -2,8 +2,12 @@
 
 4.3 owns DRAFT -> PUBLISHED -> REGISTRATION_OPEN -> REGISTRATION_CLOSED -> LIVE and the two FR-CFG-16
 backward moves (REGISTRATION_OPEN -> PUBLISHED, REGISTRATION_CLOSED -> REGISTRATION_OPEN). Every move needs
-a reason (SD-106 (6)). Nothing moves on a timer (SD-103 O-3). The edges from LIVE onward are built in 4.6f and
-are refused here. Concurrency is `expected_state`, checked under the event row lock (a stale value is 409).
+a reason (SD-106 (6)). Nothing moves on a timer (SD-103 O-3). The edges from LIVE onward (4.6f RF-3, RF-4:
+LIVE -> RESULTS_PENDING, RESULTS_PENDING -> ADMIN_FINALIZED, ADMIN_FINALIZED -> RESULTS_PENDING,
+ADMIN_FINALIZED
+-> SETTLED, SETTLED -> ADMIN_FINALIZED) are written by `move_locked` only, which `apps.results.service` alone
+calls; the public `transition` refuses them and names the endpoint to use. Concurrency is `expected_state`,
+checked under the event row lock (a stale value is 409).
 
 Lock order for a transition (E-24, E-32, E-33): the actor `FOR SHARE` (G1), the exhibit `FOR SHARE` (G7, for
 a move to PUBLISHED or REGISTRATION_OPEN), the event `FOR NO KEY UPDATE` (G8; with every prerequisite event
@@ -17,7 +21,7 @@ import logging
 import uuid
 from datetime import datetime
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from apps.accounts.models import Account, Role
@@ -25,7 +29,7 @@ from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.core.errors import ApiError, ErrorCode
 
-from . import blockers, locks, scope, validation
+from . import blockers, locks, scope, transition_hooks, validation
 from .models import (
     EventEligibleCampus,
     EventOption,
@@ -45,8 +49,27 @@ TRANSITIONS: dict[str, frozenset[str]] = {
     S.REGISTRATION_OPEN: frozenset({S.REGISTRATION_CLOSED, S.PUBLISHED}),
     S.REGISTRATION_CLOSED: frozenset({S.REGISTRATION_OPEN, S.LIVE}),
 }
-LATER_SLICE_SOURCES = frozenset({S.LIVE, S.RESULTS_PENDING, S.ADMIN_FINALIZED, S.SETTLED})
-LATER_SLICE_TARGETS = frozenset({S.RESULTS_PENDING, S.ADMIN_FINALIZED, S.SETTLED})
+# 4.6f RF-4 (FR-CFG-16 "from ADMIN_FINALIZED onward"): the edges from LIVE onward. Each is made by one
+# endpoint of `apps.results` through `move_locked`; none is reachable through the generic `transition`.
+RESULTS_EDGES: dict[str, frozenset[str]] = {
+    S.LIVE: frozenset({S.RESULTS_PENDING}),
+    S.RESULTS_PENDING: frozenset({S.ADMIN_FINALIZED}),
+    S.ADMIN_FINALIZED: frozenset({S.RESULTS_PENDING, S.SETTLED}),
+    S.SETTLED: frozenset({S.ADMIN_FINALIZED}),
+}
+FORWARD_RESULTS_EDGES = frozenset(
+    {(S.LIVE, S.RESULTS_PENDING), (S.RESULTS_PENDING, S.ADMIN_FINALIZED), (S.ADMIN_FINALIZED, S.SETTLED)}
+)
+ENDPOINT_FOR_EDGE: dict[tuple[str, str], str] = {
+    (S.LIVE, S.RESULTS_PENDING): "Submit the event's results to move it to RESULTS_PENDING.",
+    (S.RESULTS_PENDING, S.ADMIN_FINALIZED): "Finalise the event's results to move it to ADMIN_FINALIZED.",
+    (
+        S.ADMIN_FINALIZED,
+        S.RESULTS_PENDING,
+    ): "Unfinalise the event's results to move it back to RESULTS_PENDING.",
+    (S.ADMIN_FINALIZED, S.SETTLED): "Settle the event to move it to SETTLED.",
+    (S.SETTLED, S.ADMIN_FINALIZED): "Unsettle the event to move it back to ADMIN_FINALIZED.",
+}
 FROZEN_STATES = frozenset({S.ADMIN_FINALIZED, S.SETTLED})  # SD-106 (4): every edit frozen
 STRUCTURAL_FROZEN_STATES = frozenset({S.RESULTS_PENDING, S.ADMIN_FINALIZED, S.SETTLED})
 ARCHIVABLE_STATES = frozenset({S.DRAFT, S.PUBLISHED})
@@ -132,12 +155,11 @@ def readiness(event: RegisterableEvent, to: str, now: datetime) -> dict[str, str
 # --- The transition ----------------------------------------------------------------------------------------
 
 
-def _later_release(source: str, target: str) -> ApiError | None:
-    if source == S.LIVE and target == S.RESULTS_PENDING:
-        return validation.field_error("to", "Results submission arrives with a later release.")
-    if source in LATER_SLICE_SOURCES or target in LATER_SLICE_TARGETS:
-        return validation.field_error("to", "This move arrives with a later release.")
-    return None
+def _dedicated_endpoint(source: str, target: str) -> ApiError | None:
+    """RF-3: an edge from LIVE onward has its own endpoint (results, finalize, unfinalize, settle, unsettle);
+    the generic move names it. Any other pair falls through to the ordinary "cannot move" refusal."""
+    message = ENDPOINT_FOR_EDGE.get((source, target))
+    return None if message is None else validation.field_error("to", message)
 
 
 def transition(
@@ -187,7 +209,7 @@ def transition(
         if event.archived_at is not None:
             raise validation.field_error("event", ARCHIVED_MESSAGE)
         source = event.state
-        refusal = _later_release(source, to)
+        refusal = _dedicated_endpoint(source, to)
         if refusal is not None:
             raise refusal
         if to not in TRANSITIONS.get(source, frozenset()):
@@ -231,15 +253,68 @@ def _prerequisite_ids(event_id: int) -> list[int]:
     )
 
 
-def _refuse_blocked(event: RegisterableEvent, to: str) -> None:
-    """FR-CFG-17: run the providers registered for `to`. A blocker refuses the move; a provider fault fails
-    closed with SERVER_ERROR."""
+def _refuse_blocked(event: RegisterableEvent, to: str, *, also: tuple[str, ...] = ()) -> None:
+    """FR-CFG-17: run the providers registered for `to` (and for each state in `also`). A blocker refuses the
+    move, with the structured list beside the catalogue code (`blockers`, `reason` BLOCKED); a provider fault
+    fails closed with SERVER_ERROR."""
+    found: list[blockers.Blocker] = []
     try:
-        found = blockers.blockers_for(event, to)
+        for target in (to, *also):
+            found.extend(blockers.blockers_for(event, target))
     except blockers.BlockerProviderError as failed:
         raise ApiError(
             ErrorCode.SERVER_ERROR, "The event could not be checked for blockers.", status=500
         ) from failed
     if found:
         summary = " ".join(b.message for b in found)
-        raise validation.invalid({"blockers": summary}, "Resolve the blockers before this move.")
+        refusal = validation.invalid({"blockers": summary}, "Resolve the blockers before this move.")
+        refusal.extra = {"reason": "BLOCKED", "blockers": [b.as_json() for b in found]}
+        raise refusal
+
+
+def move_locked(
+    event: RegisterableEvent,
+    to: str,
+    *,
+    actor: Account,
+    reason: str,
+    correlation_id: uuid.UUID,
+    cause: str,
+    source_address: str | None = None,
+) -> RegisterableEvent:
+    """The one writer of an event's state on the edges from LIVE onward (4.6f RF-3; FR-CFG-16, FR-CFG-17).
+
+    The caller (`apps.results.service`, an AST guard proves it is the only one) is inside its transaction and
+    holds, in order, the actor and the coin accounts (G1, G3), the event row `FOR NO KEY UPDATE` (G8) and the
+    event's gate `FOR NO KEY UPDATE` (G8g), and passes the event as read after those locks. This checks the
+    edge, then on a FORWARD move runs the FR-CFG-17 providers (settling also runs the ADMIN_FINALIZED
+    providers, ED-11) and then `transition_hooks.run(event, to)`, once, after the blockers; a BACKWARD move
+    runs
+    neither. Then it writes `state`, `version`, `updated_at` and the `config.event_state_changed` row with
+    `metadata.cause`. `reason` is mandatory on every move (SD-106 (6)); `actor` is the account as stored."""
+    if not connection.in_atomic_block:
+        raise RuntimeError("move_locked runs inside the caller's transaction.")
+    source = event.state
+    if to not in RESULTS_EDGES.get(source, frozenset()):
+        raise validation.field_error("to", f"An event cannot move from {source} to {to}.")
+    forward = (source, to) in FORWARD_RESULTS_EDGES
+    text = validation.reason(reason, required=True, message="A reason is required for every move.")
+    if forward:
+        _refuse_blocked(event, to, also=(S.ADMIN_FINALIZED,) if to == S.SETTLED else ())
+        transition_hooks.run(event, to)
+    event.state = to
+    event.version += 1
+    event.save(update_fields=["state", "version", "updated_at"])
+    audit.record(
+        AuditAction.EVENT_STATE_CHANGED,
+        actor=actor,
+        correlation_id=correlation_id,
+        target=("event", str(event.pk)),
+        event_ref=event.ref,
+        reason=text,
+        previous_status=source,
+        new_status=to,
+        source_address=source_address,
+        metadata={"expected_state": source, "cause": cause},
+    )
+    return event

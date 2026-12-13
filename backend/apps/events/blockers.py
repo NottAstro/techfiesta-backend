@@ -1,7 +1,8 @@
 """The FR-CFG-17 blocker registry (plan §5.5; E-18, E-31).
 
-Later slices register read-only providers per target state (4.6c `teams.pending_confirmation`, 4.8c
-`sidequest.unresolved_flags`; all for ADMIN_FINALIZED). Slice 4.10
+Later slices register read-only providers per target state (4.6d the pending team confirmations, 4.8c
+`sidequest.unresolved_flags`; all for ADMIN_FINALIZED; 4.6f `results.open_orders` for RESULTS_PENDING and the
+ED-11 set for SETTLED). Slice 4.10
 corrects the 4.3 table (4.10 plan F-2, SD-120 C3): prediction holds are NOT unsettled holds, because a
 market settles only once the event is ADMIN_FINALIZED, so a `predictions.active_holds` provider for
 ADMIN_FINALIZED would deadlock every event with a staked market. Instead `predictions.unresolved_markets` is

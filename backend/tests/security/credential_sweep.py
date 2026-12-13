@@ -247,6 +247,16 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "staff_session_id": FIXED,
         "device_label": FREE,
     },
+    # 4.6f (deliberate addition, plan section 12): results. References, the mode, the rewarded positions
+    # and the
+    # reason strings: the reasons and notes are the staff member's own free text (ED-C1, no personal data).
+    "results.EventResult": {"ref": FIXED, "participation_mode": FIXED, "notes": FREE, "reason": FREE},
+    "results.EventFinalisation": {
+        "ref": FIXED,
+        "rewarded_positions": FIXED,
+        "reason": FREE,
+        "reversal_reason": FREE,
+    },
     "registrations.OrderPayment": {"target_type": FIXED},  # the order-payment link (a CHECK fixes it)
     "registrations.OrderStateChange": {
         "from_state": FIXED,
@@ -480,6 +490,7 @@ PROJECT_APP_LABELS = (
     "ledger",
     "registrations",
     "attendance",  # 4.6e (plan section 12)
+    "results",  # 4.6f (plan section 12)
     "redemption",  # 4.12a (plan section 13.2)
     "sidequest",  # 4.8a (plan A.12)
     "payments",
