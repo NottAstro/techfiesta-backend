@@ -347,11 +347,11 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the seventeen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails), password_changed is the SECURITY kind (FR-CNT-15)",
-        status == 200 and len(kinds) == 17 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
+        "GET /api/admin/email-templates: 200, the eighteen templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled), password_changed is the SECURITY kind (FR-CNT-15)",
+        status == 200 and len(kinds) == 18 and kinds.get("password_changed") == "SECURITY" and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 17 templates, password_changed SECURITY",
+        "200, 18 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -951,6 +951,79 @@ def main() -> int:
     check("the gateway reports a failure: the order becomes FAILED and its place is released", settle(args.base, (failing_pay.get("payment") or {}).get("id", "PY-00000000"), "failed") and coin_user.call("GET", f"/orders/{failing_ref}")[1].get("order", {}).get("state") == "FAILED", 200, failing, "FAILED")
     expect("initiating payment for the failed order: 409 RESERVATION_EXPIRED", coin_user.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": failing_ref}, headers={"Idempotency-Key": f"walk-pay-{run}-0004"})[:2], 409, "RESERVATION_EXPIRED")
 
+    print("== registration cancellation: an Admin cancels one registration, then a whole event (slice 4.6d1)")
+    status, before = coin_user.call("GET", "/coins/balance")
+    coins_before = before.get("confirmed_balance")
+    expect("a participant cannot cancel a registration: 403 FORBIDDEN", coin_user.call("POST", f"/admin/registrations/{child.get('registration_id')}/cancel", {"reason": "Not allowed."}), 403, "FORBIDDEN")
+    expect("a cancel without a reason: 400", admin.call("POST", f"/admin/registrations/{child.get('registration_id')}/cancel", {}), 400, "VALIDATION_FAILED")
+    status, cancelled_one = admin.call("POST", f"/admin/registrations/{child.get('registration_id')}/cancel", {"reason": "Disqualified for plagiarism."})
+    reversal = cancelled_one.get("reversal") or {}
+    check("the Admin cancels the paid registration: 200 CANCELLED, 40 Base Coins reversed, the place returned", status == 200 and cancelled_one["registration"]["state"] == "CANCELLED" and reversal.get("recovered") == 40 and reversal.get("shortfall") == 0 and cancelled_one.get("place_returned") is True, status, cancelled_one, "200 CANCELLED")
+    status, mine = coin_user.call("GET", f"/registrations/{child.get('registration_id')}")
+    check("the participant sees it CANCELLED with the reason and no QR", status == 200 and mine["registration"]["state"] == "CANCELLED" and mine["registration"].get("qr") is None and mine["registration"].get("cancellation_reason") == "Disqualified for plagiarism.", status, mine, "no QR")
+    status, balance = coin_user.call("GET", "/coins/balance")
+    check("the balance fell by the 40 coins and never below zero", status == 200 and balance.get("confirmed_balance") == coins_before - 40 and balance.get("confirmed_balance") >= 0, status, balance, "-40")
+    status, again = admin.call("POST", f"/admin/registrations/{child.get('registration_id')}/cancel", {"reason": "Disqualified for plagiarism."})
+    check("the same cancellation again: 200 replayed, nothing more reversed", status == 200 and again.get("replayed") is True, status, again, "200 replayed")
+    status, staff_view = admin.call("GET", f"/admin/events/{paid.get('id')}")
+    check("the Admin event shows places_taken back to 0", status == 200 and staff_view["event"].get("places_taken") == 0, status, staff_view, "taken 0")
+
+    cancel_slug = f"walk-cancel-{run}"
+    cancel_event = open_event(cancel_slug, 15000, 10)
+    cancel_id = cancel_event.get("id")
+    second_email = f"walk-second-{run}@example.test"
+    second_password = f"Walk-{secrets.token_urlsafe(9)}"
+    second_signup = {
+        "name": "Walk Second",
+        "email": second_email,
+        "sap": "".join(secrets.choice("0123456789") for _ in range(11)),
+        "phone": "9" + "".join(secrets.choice("0123456789") for _ in range(9)),
+        "campus": args.campus,
+        "program": "B.Tech",
+        "year": "2",
+        "password": second_password,
+        "consent": True,
+    }
+    expect("a second participant signs up: 201", anon.call("POST", "/auth/signup/nmims", second_signup), 201)
+    second_code, _ = mail.wait(second_email, "code")
+    expect("the second participant verifies the code: 200", anon.call("POST", "/auth/otp/verify", {"email": second_email, "otp": second_code}), 200)
+    second = Client(args.base, "second")
+    second.bootstrap()
+    expect("the second participant signs in: 200", second.call("POST", "/auth/login", {"id": second_email, "password": second_password}), 200)
+    status, made, _ = second.call_full("POST", "/registrations", {"events": [{"event": cancel_slug}], "expected_total_amount": 15000}, headers={"Idempotency-Key": f"walk-key-{run}-0005"})
+    confirmed_order = made.get("order", {}).get("order_id", "")
+    status, started, _ = second.call_full("POST", "/payments/initiate", {"target_type": "REGISTRATION_ORDER", "target_id": confirmed_order}, headers={"Idempotency-Key": f"walk-pay-{run}-0005"})
+    check("the second participant pays for the event that will be cancelled", settle(args.base, (started.get("payment") or {}).get("id", "PY-00000000"), "captured"), 200, started, "settled")
+    confirmed_ref = second.call("GET", f"/orders/{confirmed_order}")[1]["order"]["line_items"][0]["registration_id"]
+    status, base_balance = second.call("GET", "/coins/balance")
+    participant_coins = base_balance.get("confirmed_balance")
+    status, waiting, _ = coin_user.call_full("POST", "/registrations", {"events": [{"event": cancel_slug}], "expected_total_amount": 15000}, headers={"Idempotency-Key": f"walk-key-{run}-0006"})
+    waiting_ref = waiting.get("order", {}).get("order_id", "")
+    check("the first participant holds an unpaid order for it", status == 201 and waiting.get("order", {}).get("state") == "AWAITING_PAYMENT", status, waiting, "201 AWAITING")
+    status, preview = admin.call("POST", f"/admin/events/{cancel_id}/cancel", {"dry_run": True})
+    counts = preview.get("counts") or {}
+    check("the dry run counts one confirmed registration, one open order and 10 coins", status == 200 and counts.get("registrations", {}).get("CONFIRMED") == 1 and counts.get("open_orders") == 1 and counts.get("coins_to_reverse") == 10, status, preview, "counts")
+    version = admin.call("GET", f"/admin/events/{cancel_id}")[1]["event"]["version"]
+    expect("a wrong slug: 400 on confirm", admin.call("POST", f"/admin/events/{cancel_id}/cancel", {"reason": "Venue lost", "confirm": "wrong-slug", "expected_version": version}), 400, "VALIDATION_FAILED")
+    status, marker = admin.call("POST", f"/admin/events/{cancel_id}/cancel", {"reason": "Venue lost", "confirm": cancel_slug, "expected_version": version})
+    check("the cancellation: 202 with its progress", status == 202 and marker["cancellation"]["blocked"] == [], status, marker, "202")
+    ran = run_django("from apps.registrations import event_cancellation; print(event_cancellation.run())")  # the worker's kick may have run it already
+    check("the cascade runs without an error", "'errors': 0" in ran, 200, {"run": ran}, "cascade")
+    status, progress = admin.call("GET", f"/admin/events/{cancel_id}/cancellation")
+    check("the progress read is complete with nothing blocked", status == 200 and progress["cancellation"]["completed_at"] is not None and progress["cancellation"]["blocked"] == [] and progress["cancellation"]["remaining"]["registrations"] == 0, status, progress, "complete")
+    status, row = second.call("GET", f"/registrations/{confirmed_ref}")
+    check("the paid registration is CANCELLED with no QR", status == 200 and row["registration"]["state"] == "CANCELLED" and row["registration"].get("qr") is None, status, row, "CANCELLED")
+    status, balance = second.call("GET", "/coins/balance")
+    check("its 10 coins were taken back", status == 200 and balance.get("confirmed_balance") == participant_coins - 10, status, balance, "10 back")
+    status, unpaid = coin_user.call("GET", f"/orders/{waiting_ref}")
+    check("the unpaid order is FAILED and its registration CANCELLED", status == 200 and unpaid["order"]["state"] == "FAILED" and unpaid["order"]["line_items"][0]["registration_state"] == "CANCELLED", status, unpaid, "FAILED")
+    status, blocked_checkout, _ = coin_user.call_full("POST", "/registrations", {"events": [{"event": cancel_slug}], "expected_total_amount": 15000}, headers={"Idempotency-Key": f"walk-key-{run}-0007"})
+    check("a checkout of the cancelled event: 409 CHECKOUT_BLOCKED, REGISTRATION_CLOSED", status == 409 and blocked_checkout["blocking"][0]["code"] == "REGISTRATION_CLOSED", status, blocked_checkout, "409")
+    expect("a lifecycle move of the cancelled event: 400", admin.call("POST", f"/admin/events/{cancel_id}/transition", {"to": "REGISTRATION_CLOSED", "expected_state": "REGISTRATION_OPEN", "reason": "Closing"}), 400, "VALIDATION_FAILED")
+    status, feed = public.call("GET", f"/events/{cancel_slug}")
+    check("the public feed shows the event cancelled with its registration off", status == 200 and feed["event"]["cancelled"] is True and feed["event"]["registration_open"] is False, status, feed, "cancelled")
+    verdict = run_django("from apps.registrations import verify as v; from apps.ledger import verify as l; print(v.problems(), l.problems(strict_corrections=True))")
+    check("registrations_verify and ledger_verify are clean", verdict == "[] []", 200, {"verdict": verdict}, "[] []")
     print("== check-in and attendance (slice 4.6e)")
     ci_slug = f"walk-checkin-{run}"
     ci_event = open_event(ci_slug, 0, 0)
@@ -995,6 +1068,19 @@ def main() -> int:
     status, attendance = admin.call("GET", f"/admin/events/{ci_event.get('id')}/attendance")
     check("the Admin's attendance counts: one checked in, by QR", status == 200 and attendance["counts"]["checked_in"] == 1 and attendance["counts"]["checked_in_by_method"]["QR"] == 1, status, attendance, "1 by QR")
     expect("a participant on the check-in route: 403", coin_user.call("POST", "/staff/checkin/scan", scan), 403, "FORBIDDEN")
+    # Step 11 (plan 4.6e, slice 4.6d1): the event is cancelled; the desk refuses it, the record is kept.
+    status, preview = admin.call("POST", f"/admin/events/{ci_event.get('id')}/cancel", {"dry_run": True})
+    check("the check-in event's dry run counts one checked-in registration", status == 200 and preview["counts"]["registrations"]["CHECKED_IN"] == 1, status, preview, "1 checked in")
+    ci_version = admin.call("GET", f"/admin/events/{ci_event.get('id')}")[1]["event"]["version"]
+    status, ci_marker = admin.call("POST", f"/admin/events/{ci_event.get('id')}/cancel", {"reason": "Venue lost", "confirm": ci_slug, "expected_version": ci_version})
+    check("the Admin cancels the check-in event: 202", status == 202, status, ci_marker, "202")
+    status, refused_scan = ci_vol.call("POST", "/staff/checkin/scan", scan)
+    check("the desk now refuses the event: 409 This event has been cancelled.", status == 409 and refused_scan.get("errors", {}).get("event") == "This event has been cancelled.", status, refused_scan, "409 cancelled")
+    status, listed = ci_vol.call("GET", "/staff/checkin/events")
+    check("a cancelled event drops out of the Volunteer's check-in list", status == 200 and listed.get("results") == [], status, listed, "empty")
+    run_django("from apps.registrations import event_cancellation; print(event_cancellation.run())")
+    status, kept = admin.call("GET", f"/admin/events/{ci_event.get('id')}/attendance")
+    check("the cascade cancels the registration and the attendance record is kept", status == 200 and kept["counts"]["checked_in"] == 1 and coin_user.call("GET", f"/registrations/{ci_registration}")[1]["registration"]["state"] == "CANCELLED", status, kept, "record kept")
 
     print("== content: sponsors, logo, FAQ and public caching (slice 4.2a)")
     anonymous = Client(args.base, "public")

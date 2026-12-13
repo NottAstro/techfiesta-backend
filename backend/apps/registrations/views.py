@@ -17,11 +17,12 @@ from apps.core.db.snapshot import read_snapshot
 from apps.core.errors import ApiError, ErrorCode
 from apps.core.pagination import EnvelopePageNumberPagination
 
-from . import checkout, features, invitations, lookup, roster, selectors, serializers, staff
+from . import cancellation, checkout, features, invitations, lookup, roster, selectors, serializers, staff
 from . import selection as payload
 
 CanRegister = requires(Capability.REGISTER_FOR_EVENTS, "Only a participant may register for events.")
 CanViewStaff = requires(Capability.VIEW_EVENTS, "Only an Admin or an Event Coordinator may do this.")
+CanCancel = requires(Capability.CANCEL_REGISTRATIONS, "Only an Admin may cancel a registration.")
 CanViewOwn = requires(Capability.VIEW_OWN_REGISTRATIONS, "Only a participant has registrations.")
 KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$", re.ASCII)
 KEY_MESSAGE = "An Idempotency-Key of 8 to 64 letters, digits, - or _ is required."
@@ -301,6 +302,44 @@ class InvitationAcceptView(_RespondView):
 
 class InvitationDeclineView(_RespondView):
     service = staticmethod(invitations.decline)
+
+
+class StaffRegistrationCancelView(APIView):
+    """`POST /api/admin/registrations/<RG-ref>/cancel` (4.6d1 RL-9; FR-REG-35; Admin only). The capability is
+    checked before any lookup, so a foreign reference is 403 for every other role."""
+
+    permission_classes = [IsAuthenticated, CanCancel]
+
+    def post(self, request, ref: str):
+        outcome = cancellation.cancel_registration(
+            ref,
+            request.data,
+            actor=request.user,
+            correlation_id=audit.new_correlation_id(),
+            source_address=audit.client_address(request),
+        )
+        reversal = outcome.reversal
+        with read_snapshot():
+            registration = staff.registration_for(request.user, ref)
+            item = selectors.line_item_of_registration(registration.pk)
+            history = selectors.history_of(registration.order_id)
+            body = serializers.staff_detail_json(registration, item, history)
+        return Response(
+            {
+                "ok": True,
+                "replayed": outcome.replayed,
+                "registration": body,
+                "reversal": None
+                if reversal is None
+                else {
+                    "reversal_id": reversal.reversal_id,
+                    "amount": reversal.amount,
+                    "recovered": reversal.recovered,
+                    "shortfall": reversal.shortfall,
+                },
+                "place_returned": outcome.place_returned,
+            }
+        )
 
 
 class StaffEventRegistrationsView(APIView):

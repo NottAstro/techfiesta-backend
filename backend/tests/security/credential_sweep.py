@@ -179,6 +179,7 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "participation_mode": FIXED,
         "fee_type": FIXED,
         "state": FIXED,
+        "cancel_reason": FREE,  # 4.6d1: the Admin's reason for cancelling (staff text, 500 characters)
     },
     "events.EventConfigVersion": {"snapshot": JSON, "reason": FREE},
     "events.EventOption": {"title": FREE},
@@ -233,16 +234,17 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     },
     "registrations.CapacityReservation": {"state": FIXED, "release_reason": FIXED},
     # Deliberate change (4.6c1 plan 13.4): `held_reason` is a CHECK-bound code; `Team.name` is the
-    # leader's free
-    # text; a slot's `held_sap_id` is a personal key (digits only, purged at every terminal state) and
-    # is swept
-    # as free text so a planted value found anywhere else is caught.
+    # leader's free text; a slot's `held_sap_id` is a personal key (digits only, purged at every terminal
+    # state) and is swept as free text so a planted value found anywhere else is caught.
+    # Deliberate change (4.6b1a, plan 13.4): + qr_token (a 26-character Crockford token a CHECK fixes; the
+    # payload is signed and never stored).
     "registrations.Registration": {
         "ref": FIXED,
         "state": FIXED,
         "void_reason": FIXED,
         "held_reason": FIXED,
         "qr_token": FIXED,
+        "cancellation_reason": FREE,  # 4.6d1: the Admin's reason (staff text, 500 characters)
     },
     "registrations.Team": {"ref": FIXED, "name": FREE, "participant_type": FIXED},
     "registrations.TeamMembership": {

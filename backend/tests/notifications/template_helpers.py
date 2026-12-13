@@ -146,7 +146,26 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
 
         target = person(name=name, role=Role.PARTICIPANT)
         registration = set_confirmed(target, make_event(title="Walk Event", fee=10000))
-        purpose = registration.ref if template == Template.REGISTRATION_CONFIRMED else registration.order.ref
+        if (
+            template == Template.REGISTRATION_CANCELLED
+        ):  # 4.6d1: it reads a CANCELLED registration and its reason
+            from tests.registrations.helpers import planted
+
+            planted(
+                [
+                    (
+                        "UPDATE registrations_registration SET state = 'CANCELLED', cancelled_at = now(), "
+                        "cancelled_by_id = (SELECT id FROM accounts_account WHERE role = 'ADMIN' LIMIT 1), "
+                        "cancellation_reason = 'The venue is unavailable.' WHERE id = %s",
+                        [registration.pk],
+                    )
+                ]
+            )
+        purpose = (
+            registration.ref
+            if template in (Template.REGISTRATION_CONFIRMED, Template.REGISTRATION_CANCELLED)
+            else registration.order.ref
+        )
         return target, queue(target, template, purpose=purpose)
     target = person(name=name)  # external_approved, password_changed
     return target, queue(target, template)

@@ -3,8 +3,7 @@
 Run as its own session: `pytest tests_committed`.
 
 R-6 (a scan against an Admin cancellation of the same registration) and R-7 (a scan against the event-cancellation
-marker) wait for slice 4.6d1 and are not here: this branch has neither the cancellation edge nor the `cancelled_at`
-column (the cancellation helper's dependency, `apps/attendance/cancellation.py`). R-3 uses a probe transition
+marker, in both orders) are at the end of this file; they run against slice 4.6d1's real column and edge. R-3 uses a probe transition
 (the LIVE -> RESULTS_PENDING edge is 4.6f's): it takes the event and its gate `FOR NO KEY UPDATE`, as the real
 `lifecycle.transition` does.
 
@@ -12,7 +11,7 @@ Every race builds NEW participants and events (registration, attendance and audi
 
 MUTATIONS (outcomes recorded in the slice record): N-1 dropping `attendance_record_registration_key` and the row
 lock lets R-1 write two records; N-3 skipping the event re-read after the gate lets R-3 commit a record after the
-move; N-5 skipping the `cancelled_at` re-read cannot run until 4.6d1."""
+move; N-5 skipping the `cancelled_at` re-read lets R-7 check a participant in after the marker (expected, not yet run)."""
 
 from __future__ import annotations
 
@@ -238,3 +237,142 @@ def test_race_R5_a_scan_does_not_wait_for_a_holder_of_the_event_row(monkeypatch,
         monkeypatch, observer, hold, quick_scan, owner=THIS, name="probe_hook", second_blocks=False
     )
     assert results["second"][1]["outcome"] == "CHECKED_IN", results
+
+
+# --- R-6 and R-7: against slice 4.6d1's cancellations ---------------------------------------------------------------
+
+
+def _admin() -> int:
+    from tests_committed.race import active_admin
+
+    return active_admin()
+
+
+def _marker(admin: int, event_pk: int):
+    from apps.accounts.models import Account
+    from apps.events import cancellation
+
+    def run():
+        event = RegisterableEvent.objects.get(pk=event_pk)
+        cancellation.cancel_event(
+            event_pk,
+            {"reason": "Venue lost", "confirm": event.slug, "expected_version": event.version},
+            actor=Account.objects.get(pk=admin),
+            correlation_id=uuid.uuid4(),
+        )
+        return "cancelled"
+
+    return run
+
+
+@pytest.fixture
+def _no_kick():
+    """The marker's on-commit kick would run the cascade at once (eager Celery): these races drive it by hand."""
+    from apps.events import cancellation
+    from apps.registrations import event_cancellation
+
+    cancellation.unregister(event_cancellation.kick)
+    yield
+    cancellation.register_after_commit(event_cancellation.kick)
+
+
+def test_race_R7_the_marker_holding_the_gate_refuses_the_waiting_scan(monkeypatch, observer, _no_kick):
+    from apps.events import blockers
+
+    w = world()
+    results = pause_race(
+        monkeypatch,
+        observer,
+        _marker(_admin(), w["event"]),
+        scan(w),
+        owner=blockers,
+        name="lock_gate_for_check",
+    )
+    assert results["first"][1] == "cancelled"
+    assert results["second"][:2] == ("refused", 409), results
+    assert records(observer, w["registrations"][0][0]) == 0  # nothing checked in after the marker
+
+
+def test_race_R7_a_scan_holding_the_gate_checks_in_before_the_marker_and_the_marker_waits(
+    monkeypatch, observer, _no_kick
+):
+    w = world()
+    results = pause_race(
+        monkeypatch, observer, scan(w), _marker(_admin(), w["event"]), owner=service, name="after_gate_locked"
+    )
+    assert results["first"][1]["outcome"] == "CHECKED_IN" and results["second"][1] == "cancelled"
+    recorded, cancelled_at = observer.execute(
+        "SELECT (SELECT recorded_at FROM attendance_attendancerecord WHERE registration_id = %s),"
+        " (SELECT cancelled_at FROM events_registerableevent WHERE id = %s)",
+        [w["registrations"][0][0], w["event"]],
+    ).fetchone()
+    assert recorded <= cancelled_at  # never a record dated after the marker
+
+
+def test_race_R6_a_scan_against_an_admin_cancellation_of_the_same_registration(
+    monkeypatch, observer, _no_kick
+):
+    from apps.accounts.models import Account
+    from apps.registrations import cancellation as registration_cancellation
+
+    w = world()
+    admin = _admin()
+    registration_pk, ref, _ = w["registrations"][0]
+
+    def cancel():
+        registration_cancellation.cancel_registration(
+            ref, {"reason": "Disqualified."}, actor=Account.objects.get(pk=admin), correlation_id=uuid.uuid4()
+        )
+        return "cancelled"
+
+    results = pause_race(
+        monkeypatch, observer, cancel, scan(w), owner=event_locks, name="lock_event", second_blocks=False
+    )
+    # the cancellation held the event but had not yet touched the row, so the scan finished first
+    assert results["second"][1]["outcome"] == "CHECKED_IN" and results["first"][1] == "cancelled"
+    assert (
+        scalar(observer, "SELECT state FROM registrations_registration WHERE id = %s", [registration_pk])
+        == "CANCELLED"
+    )
+    assert records(observer, registration_pk) == 1  # a check-in is never undone: the record is kept
+    recorded, cancelled_at = observer.execute(
+        "SELECT (SELECT recorded_at FROM attendance_attendancerecord WHERE registration_id = %s),"
+        " (SELECT cancelled_at FROM registrations_registration WHERE id = %s)",
+        [registration_pk, registration_pk],
+    ).fetchone()
+    assert recorded <= cancelled_at
+
+
+def test_race_R6b_a_cancellation_holding_the_row_makes_the_scan_wait_and_the_scan_is_then_refused(
+    monkeypatch, observer, _no_kick
+):
+    """Review F2: `cancel_locked` takes the registration row lock BEFORE it reads the row, so a scan cannot slip in
+    between the read and the UPDATE. The scan waits, then finds the row CANCELLED and is refused; no record exists,
+    and the audit's `previous_state` is the state the cancellation really judged."""
+    from apps.accounts.models import Account
+    from apps.registrations import cancellation as registration_cancellation
+
+    w = world()
+    admin = _admin()
+    registration_pk, ref, _ = w["registrations"][0]
+
+    def cancel():
+        registration_cancellation.cancel_registration(
+            ref, {"reason": "Disqualified."}, actor=Account.objects.get(pk=admin), correlation_id=uuid.uuid4()
+        )
+        return "cancelled"
+
+    results = pause_race(
+        monkeypatch, observer, cancel, scan(w), owner=registration_cancellation, name="after_row_read"
+    )
+    assert results["first"][1] == "cancelled"
+    assert results["second"][1]["outcome"] == "REFUSED" and results["second"][1]["reason"] == "CANCELLED"
+    assert records(observer, registration_pk) == 0
+    assert (
+        scalar(
+            observer,
+            "SELECT metadata->>'previous_state' FROM audit_auditlog WHERE action = 'registration.cancelled' AND target_id = %s",
+            [ref],
+        )
+        == "CONFIRMED"
+    )

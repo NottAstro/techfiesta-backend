@@ -16,12 +16,15 @@ from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models import F, Func, Q
-from django.db.models.functions import Lower, Now
-from django.db.models.lookups import Exact, LessThanOrEqual
+from django.db.models.functions import Length, Lower, Now
+from django.db.models.lookups import Exact, GreaterThanOrEqual, LessThanOrEqual
 
 SLUG_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
 REF_PATTERN = r"^EV-[0-9A-HJKMNP-TV-Z]{8}$"
 MAX_SLUG_LENGTH = 80
+MAX_CANCEL_REASON_LENGTH = 500  # the marker's reason (ED-10, 4.6d RL-3)
+# The states an event can be cancelled from (4.6d RL-2): PUBLISHED up to LIVE. DRAFT is archived instead.
+CANCELLABLE_STATES = ("PUBLISHED", "REGISTRATION_OPEN", "REGISTRATION_CLOSED", "LIVE")
 
 
 class EventState(models.TextChoices):
@@ -147,6 +150,15 @@ class RegisterableEvent(models.Model):
     archived_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # 4.6d1 (ED-10, RL-2): event cancellation is a terminal marker, not a ninth state. The three columns are
+    # set together once, only by `events.cancellation`; `cancellation_completed_at` is set once after them,
+    # when the registrations cascade is finished. A trigger (`events_cancellation_guard`) keeps all of it.
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    cancel_reason = models.TextField(null=True, blank=True)  # noqa: DJ001  (NULL = not cancelled, a CHECK)
+    cancellation_completed_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(db_default=Now())
     updated_at = models.DateTimeField(auto_now=True)
@@ -155,7 +167,12 @@ class RegisterableEvent(models.Model):
         indexes = [
             models.Index(
                 fields=["state"], condition=Q(archived_at__isnull=True), name="events_event_state_live_idx"
-            )
+            ),
+            models.Index(  # the cascade's worklist (4.6d RL-4)
+                fields=["id"],
+                condition=Q(cancelled_at__isnull=False, cancellation_completed_at__isnull=True),
+                name="events_event_cancel_open_idx",
+            ),
         ]
         constraints = [
             models.UniqueConstraint(fields=["ref"], name="events_event_ref_key"),
@@ -219,6 +236,33 @@ class RegisterableEvent(models.Model):
             models.CheckConstraint(
                 condition=Q(archived_at__isnull=True) | Q(state__in=["DRAFT", "PUBLISHED"]),
                 name="events_event_archive_state",
+            ),
+            # 4.6d1 (RL-2): every branch tests the nullable columns with IS [NOT] NULL.
+            models.CheckConstraint(
+                condition=_both_or_neither("cancelled_at", "cancelled_by")
+                & _both_or_neither("cancelled_at", "cancel_reason"),
+                name="events_event_cancel_complete",
+            ),
+            models.CheckConstraint(
+                condition=Q(cancelled_at__isnull=True) | Q(state__in=CANCELLABLE_STATES),
+                name="events_event_cancel_state",
+            ),
+            models.CheckConstraint(
+                condition=Q(cancellation_completed_at__isnull=True)
+                | (Q(cancelled_at__isnull=False) & Q(cancellation_completed_at__gte=F("cancelled_at"))),
+                name="events_event_cancel_done",
+            ),
+            models.CheckConstraint(
+                condition=Q(cancelled_at__isnull=True) | Q(archived_at__isnull=True),
+                name="events_event_cancel_not_archived",
+            ),
+            models.CheckConstraint(
+                condition=Q(cancel_reason__isnull=True)
+                | (
+                    Q(GreaterThanOrEqual(Length("cancel_reason"), 1))
+                    & Q(LessThanOrEqual(Length("cancel_reason"), MAX_CANCEL_REASON_LENGTH))
+                ),
+                name="events_event_cancel_reason_len",
             ),
         ]
 

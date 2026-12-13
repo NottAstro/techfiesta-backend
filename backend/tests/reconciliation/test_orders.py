@@ -67,7 +67,14 @@ def test_row_2_an_order_paid_with_a_child_never_marked_paid(world):
     )
     assert ("CHILD_NOT_PAID", ref) in found("CHILD_NOT_PAID")
     planted(  # a cancelled child is not owed
-        [("UPDATE registrations_registration SET state = 'CANCELLED' WHERE order_id = %s", [order_id])]
+        [
+            (
+                "UPDATE registrations_registration SET state = 'CANCELLED', "
+                "cancelled_at = statement_timestamp(), cancelled_by_id = participant_id, "
+                "cancellation_reason = 'Test' WHERE order_id = %s",
+                [order_id],
+            )
+        ]
     )
     assert ("CHILD_NOT_PAID", ref) not in found("CHILD_NOT_PAID")
 

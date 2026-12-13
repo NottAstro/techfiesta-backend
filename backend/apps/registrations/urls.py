@@ -57,4 +57,10 @@ urlpatterns = [
         name="admin-event-registrations",
     ),
     path("admin/registrations/<rgref:ref>", views.StaffRegistrationView.as_view(), name="admin-registration"),
+    # 4.6d1 (RL-9, RL-16): an Admin cancels one registration; no participant route cancels anything.
+    path(
+        "admin/registrations/<rgref:ref>/cancel",
+        views.StaffRegistrationCancelView.as_view(),
+        name="admin-registration-cancel",
+    ),
 ]

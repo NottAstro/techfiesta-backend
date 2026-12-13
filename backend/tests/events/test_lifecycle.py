@@ -252,7 +252,12 @@ def test_opening_is_refused_when_a_campus_restriction_admits_externals():
 @pytest.mark.srs("FR-CFG-16", scope="infrastructure")
 def test_no_periodic_task_touches_an_events_state_and_a_passed_window_leaves_it_alone():
     """SD-103 O-3. Mutation caught: a beat task (or an events task module) that closes events by time."""
-    assert not re.search("event", " ".join(e["task"] for e in settings.CELERY_BEAT_SCHEDULE.values()))
+    # Deliberate change (4.6d1 RL-4): `registrations.cancel_event_registrations` ends the registrations of an
+    # event an Admin cancelled; it never changes an event's state (the database trigger forbids it).
+    tasks = [e["task"] for e in settings.CELERY_BEAT_SCHEDULE.values()]
+    assert not re.search(
+        "event", " ".join(t for t in tasks if t != "registrations.cancel_event_registrations")
+    )
     assert not (Path(settings.BASE_DIR) / "apps" / "events" / "tasks.py").exists()
     client = admin_client()
     event = advance(client, create_event(client, **ready_fields()), S.PUBLISHED, S.REGISTRATION_OPEN)

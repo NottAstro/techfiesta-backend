@@ -22,9 +22,10 @@ pytestmark = [
 
 EDGE = re.compile(r"\(OLD\.state = '([A-Z_]+)' AND NEW\.state (?:IN \(([^)]*)\)|= '([A-Z_]+)')\)")
 EXPECTED = {
-    "PENDING_PAYMENT": {"PENDING_TEAM_CONFIRMATION", "CONFIRMED", "VOID"},
-    "PENDING_TEAM_CONFIRMATION": {"CONFIRMED", "VOID"},
-    "CONFIRMED": {"CHECKED_IN", "PENDING_TEAM_CONFIRMATION", "VOID"},
+    "PENDING_PAYMENT": {"PENDING_TEAM_CONFIRMATION", "CONFIRMED", "VOID", "CANCELLED"},
+    "PENDING_TEAM_CONFIRMATION": {"CONFIRMED", "VOID", "CANCELLED"},
+    "CONFIRMED": {"CHECKED_IN", "PENDING_TEAM_CONFIRMATION", "VOID", "CANCELLED"},
+    "CHECKED_IN": {"CANCELLED"},
 }
 
 
@@ -97,6 +98,9 @@ def test_the_guard_migrations_check_their_predecessor_and_successor():
         connection = connection
 
     teams = importlib.import_module("apps.registrations.migrations.0007_teams")
-    teams.refuse_unless_successor(None, Editor)
+    with pytest.raises(RuntimeError, match="was changed after it"):
+        teams.refuse_unless_successor(None, Editor)
     with pytest.raises(RuntimeError, match="not the text 0006 installed"):
         teams.refuse_unless_predecessor(None, Editor)
+    cancel_mig = importlib.import_module("apps.registrations.migrations.0009_cancellation")
+    cancel_mig.refuse_unless_successor(None, Editor)

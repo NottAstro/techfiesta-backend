@@ -61,12 +61,15 @@ UNANNOUNCED_PREREQUISITE_MESSAGE = (
 ARCHIVED_MESSAGE = "This event is archived. Restore it first."
 FROZEN_MESSAGE = "This event is finalised and can no longer be changed."
 CHANGED_MESSAGE = "The event changed while the request was running. Reload it and try again."
+CANCELLED_MESSAGE = "This event has been cancelled."  # 4.6d1 RL-22: the terminal marker refuses every edit
 
 
 def require_editable(event: RegisterableEvent) -> None:
     """Archived events refuse every edit except restore; ADMIN_FINALIZED and later refuse every edit (400)."""
     if event.archived_at is not None:
         raise validation.field_error("event", ARCHIVED_MESSAGE)
+    if event.cancelled_at is not None:
+        raise validation.field_error("event", CANCELLED_MESSAGE)
     if event.state in FROZEN_STATES:
         raise validation.field_error("event", FROZEN_MESSAGE)
 
@@ -186,6 +189,8 @@ def transition(
             raise validation.field_error("expected_state", f"The event is now {event.state}.", status=409)
         if event.archived_at is not None:
             raise validation.field_error("event", ARCHIVED_MESSAGE)
+        if event.cancelled_at is not None:  # 4.6d1 RL-22: nothing reopens a cancelled event
+            raise validation.field_error("event", CANCELLED_MESSAGE)
         source = event.state
         refusal = _later_release(source, to)
         if refusal is not None:

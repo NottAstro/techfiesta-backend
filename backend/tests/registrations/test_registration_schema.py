@@ -256,15 +256,16 @@ def test_an_option_must_belong_to_the_registrations_event(world):
     registration = world[2]
     assert (
         state_of(
-            # Deliberate change (4.6c1 plan 13.4): a registration now needs a place or a team
-            # (`registrations_registration_place_shape`), so the probe row carries a RELEASED reservation of its own.
+            # Deliberate change (4.6c1 + 4.6d1): a registration needs a place or a team
+            # (`registrations_registration_place_shape`) and CANCELLED rows set cancellation columns.
             "WITH r AS (INSERT INTO registrations_capacityreservation (event_id, order_id, state, places, expires_at, "
             "created_at, resolved_at, release_reason) SELECT event_id, order_id, 'RELEASED', 1, expires_at, created_at, "
             "created_at + interval '1 second', 'ORDER_EXPIRED' FROM registrations_capacityreservation "
             "WHERE id = (SELECT capacity_reservation_id FROM registrations_registration WHERE id = %s) RETURNING id) "
             "INSERT INTO registrations_registration (ref, event_id, participant_id, order_id, capacity_reservation_id, "
-            "option_id, state, is_paid, event_config_version, updated_at) SELECT 'RG-AAAAAAAA', event_id, participant_id, "
-            "order_id, (SELECT id FROM r), %s, 'CANCELLED', false, event_config_version, statement_timestamp() "
+            "option_id, state, is_paid, event_config_version, updated_at, cancelled_at, cancelled_by_id, cancellation_reason) "
+            "SELECT 'RG-AAAAAAAA', event_id, participant_id, order_id, (SELECT id FROM r), %s, 'CANCELLED', false, "
+            "event_config_version, statement_timestamp(), statement_timestamp(), participant_id, 'Test' "
             "FROM registrations_registration WHERE id = %s",
             [registration.pk, option.pk, registration.pk],
         )

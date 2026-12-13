@@ -24,6 +24,13 @@ urlpatterns = [
     path("admin/events/<int:pk>/archive", views.EventArchiveView.as_view(), name="admin-event-archive"),
     path("admin/events/<int:pk>/restore", views.EventRestoreView.as_view(), name="admin-event-restore"),
     path("admin/events/<int:pk>/blockers", views.EventBlockersView.as_view(), name="admin-event-blockers"),
+    # 4.6d1 (ED-10, RL-3): the cancellation marker (with its dry run) and its progress read; Admin only.
+    path("admin/events/<int:pk>/cancel", views.EventCancelView.as_view(), name="admin-event-cancel"),
+    path(
+        "admin/events/<int:pk>/cancellation",
+        views.EventCancellationView.as_view(),
+        name="admin-event-cancellation",
+    ),
     path("admin/events/<int:pk>/staff", views.EventStaffView.as_view(), name="admin-event-staff"),
     path(
         "admin/events/<int:pk>/staff/<int:assignment_id>/remove",

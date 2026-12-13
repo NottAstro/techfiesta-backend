@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import pytest
+from django.utils import timezone
 
-from apps.attendance import cancellation
+from apps.accounts.models import Role
+from apps.events.models import RegisterableEvent
+from tests.festival.fest_helpers import make_account
 from tests.registrations.helpers import all_immediate
 
 
@@ -17,14 +20,16 @@ def pytest_collection_modifyitems(items):
 
 @pytest.fixture
 def plant_cancelled(monkeypatch):
-    """Test-only: treat the given event ids as cancelled (the column is slice 4.6d1's, not on this branch)."""
-    planted: set[int] = set()
-    real_exclude = cancellation.exclude_cancelled
-    monkeypatch.setattr(cancellation, "is_cancelled", lambda event: event.pk in planted)
-    monkeypatch.setattr(
-        cancellation, "exclude_cancelled", lambda events: real_exclude(events).exclude(pk__in=planted)
-    )
-    return planted.add
+    """Cancel an event for real: the marker columns of 4.6d1 (`events.cancelled_at` and its two companions),
+    set
+    directly so a test can cancel an event without running the cascade."""
+
+    def plant(event_pk: int) -> None:
+        RegisterableEvent.objects.filter(pk=event_pk).update(
+            cancelled_at=timezone.now(), cancelled_by=make_account(Role.ADMIN), cancel_reason="Test"
+        )
+
+    return plant
 
 
 @pytest.fixture

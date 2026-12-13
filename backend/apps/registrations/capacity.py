@@ -9,6 +9,9 @@ lock, so two checkouts of E serialise and the second counts the first; (2) the C
 
 A lapsed reservation is live nowhere: it is not counted, before or after the expiry job runs (CK-7 (a)).
 
+4.6d1 RL-7: `release` returns a place (`places_taken - 1`) when a registration whose reservation was CONVERTED
+ends (an Admin's cancellation, FR-REG-12). There is no other decrement anywhere.
+
 THIS MODULE IS THE ONLY WRITER OF `places_reserved` (CK-7 (b)); an AST guard enforces it. The recount changes
 that column only, bumping neither `version` nor `updated_at`, so a checkout never invalidates an Admin's
 versioned PATCH (R-d).
@@ -60,6 +63,21 @@ def recount(event_id: int) -> int:
         )
         row = cursor.fetchone()
     return row[0] if row else 0
+
+
+def release(*, event_id: int) -> None:
+    """A converted place came back (4.6d1 RL-7; FR-REG-12, AT-REG-11): `places_taken - 1` and
+    `places_reserved = count(live ACTIVE)` in one UPDATE, under the event's lock (G8). The reservation row is
+    not touched (its guard allows one change); the counter alone returns the place. Bumps neither `version`
+    nor `updated_at` (R-d). `events_event_counters_nonneg` is the last layer against a second release."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE events_registerableevent SET places_taken = places_taken - 1, places_reserved = ("
+            "SELECT count(*) FROM registrations_capacityreservation "
+            "WHERE event_id = %s AND state = 'ACTIVE' AND expires_at > statement_timestamp()) "
+            "WHERE id = %s",
+            [event_id, event_id],
+        )
 
 
 def convert(*, event_id: int, instant: datetime) -> None:

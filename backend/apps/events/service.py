@@ -706,6 +706,8 @@ def archive_event(
             raise _stale(event)
         if event.archived_at is not None:
             raise validation.field_error("event", "This event is already archived.")
+        if event.cancelled_at is not None:  # 4.6d1 RL-22 (the database refuses it as well)
+            raise validation.field_error("event", lifecycle.CANCELLED_MESSAGE)
         if event.state not in lifecycle.ARCHIVABLE_STATES:
             raise validation.field_error(
                 "event",

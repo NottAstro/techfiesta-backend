@@ -9,6 +9,7 @@ reversal by the entry it reverses (plan section 5.4). Tests register `probe`.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from .errors import LedgerMisuse
@@ -28,6 +29,28 @@ def register(source_type: str, description: str) -> None:
     if not TYPE_PATTERN.fullmatch(source_type):
         raise LedgerMisuse("A source type is lower-case letters and underscores, at most 32 characters.")
     _REGISTRY[source_type] = description
+
+
+# 4.6f RF-13 / ED-11: which event, if any, a source belongs to. A consumer slice registers one resolver per
+# source type that is tied to an event; a correction that touches an entry of a SETTLED event is refused
+# (`corrections.guard_event_not_settled`). The ledger imports nothing from `events`: the resolver does it.
+_EVENT_RESOLVERS: dict[str, Callable[[str], int | None]] = {}
+
+
+def register_event_resolver(source_type: str, resolver: Callable[[str], int | None]) -> None:
+    """`resolver(source_id) -> event id | None` for a registered source type. Idempotent per type."""
+    describe(source_type)  # unregistered -> LedgerMisuse
+    _EVENT_RESOLVERS[source_type] = resolver
+
+
+def unregister_event_resolver(source_type: str) -> None:
+    _EVENT_RESOLVERS.pop(source_type, None)
+
+
+def resolve_event(source_type: str, source_id: str) -> int | None:
+    """The event id the source belongs to, or None (no resolver registered, or the source has no event)."""
+    resolver = _EVENT_RESOLVERS.get(source_type)
+    return None if resolver is None else resolver(source_id)
 
 
 def describe(source_type: str) -> str:

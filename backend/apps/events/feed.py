@@ -220,8 +220,11 @@ def _public_event(
             "prior_events": prior_events,
         },
         "registration_state": event.state,
+        # 4.6d1 RL-20 (additive): a cancelled event stays listed, flagged; its reason is never public.
+        "cancelled": event.cancelled_at is not None,
         # EF-4: advisory. No timer moves the state (SD-103 O-3), so both are checked.
-        "registration_open": event.state == EventState.REGISTRATION_OPEN
+        "registration_open": event.cancelled_at is None
+        and event.state == EventState.REGISTRATION_OPEN
         and lifecycle.registration_window_open(event, now),
         "registration_opens_at": _local_iso(event.registration_opens_at),
         "registration_closes_at": _local_iso(event.registration_closes_at),

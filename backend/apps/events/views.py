@@ -21,7 +21,7 @@ from apps.core.pagination import EnvelopePageNumberPagination
 from apps.core.public_content import public_json
 from apps.core.responses import ok
 
-from . import blockers, feed, lifecycle, schedule, scope, service, staff, validation
+from . import blockers, cancellation, feed, lifecycle, schedule, scope, service, staff, validation
 from .models import EventState, ParentExhibit, RegisterableEvent
 from .serializers import (
     assignment_payload,
@@ -295,6 +295,43 @@ class EventArchiveView(_EventFlipView):
 
 class EventRestoreView(_EventFlipView):
     operation = staticmethod(service.restore_event)
+
+
+class EventCancelView(CapabilityByMethod, APIView):
+    capabilities = {"POST": ManageEvents}
+
+    # 4.6d1 (ED-10, RL-3): the dry run (200, nothing written), the cancellation (202) or its replay (200).
+    def post(self, request, pk: int):
+        outcome = cancellation.cancel_event(pk, request.data, actor=request.user, **_meta(request))
+        event = outcome.event
+        if outcome.dry_run:
+            return ok(
+                {
+                    "dry_run": True,
+                    "event": {
+                        "id": event.ref,
+                        "slug": event.slug,
+                        "state": event.state,
+                        "version": event.version,
+                    },
+                    "counts": outcome.counts,
+                }
+            )
+        with read_snapshot():
+            body = cancellation.progress(_event_or_404(pk))
+        return ok(
+            {"replayed": outcome.replayed, "cancellation": body},
+            status=status.HTTP_200_OK if outcome.replayed else status.HTTP_202_ACCEPTED,
+        )
+
+
+class EventCancellationView(CapabilityByMethod, APIView):
+    capabilities = {"GET": ManageEvents}
+
+    def get(self, request, pk: int):
+        with read_snapshot():
+            body = cancellation.progress(_event_or_404(pk))
+        return ok({"cancellation": body})
 
 
 class EventBlockersView(CapabilityByMethod, APIView):

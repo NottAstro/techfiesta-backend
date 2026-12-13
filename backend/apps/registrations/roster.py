@@ -384,6 +384,7 @@ def _remove(
                 state=RegistrationState.VOID.value,
                 voided_at=instant,
                 void_reason=VoidReason.MEMBER_REMOVED.value,
+                qr_invalidated_at=instant if row.qr_token else None,
                 held_reason=None,
                 held_at=None,
                 updated_at=instant,

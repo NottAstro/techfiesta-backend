@@ -33,11 +33,13 @@ class VoidReason(StrEnum):
     ORDER_FAILED = "ORDER_FAILED"
     ROSTER_LOCK = "ROSTER_LOCK"
     MEMBER_REMOVED = "MEMBER_REMOVED"  # 4.6c1 TM-3: a member the leader removed (CANCELLED is the Admin's)
+    EVENT_ENDED = "EVENT_ENDED"  # 4.6d: a held row when its event ends (RL-23)
 
 
 class ReleaseReason(StrEnum):
     ORDER_EXPIRED = "ORDER_EXPIRED"
     ORDER_FAILED = "ORDER_FAILED"
+    EVENT_CANCELLED = "EVENT_CANCELLED"  # 4.6d: a capture landed after its event's cancellation (H-h)
 
 
 class HistoryCause(StrEnum):
@@ -48,6 +50,7 @@ class HistoryCause(StrEnum):
     PAYMENT_EXPIRED = "PAYMENT_EXPIRED"
     ZERO_TOTAL = "ZERO_TOTAL"
     CHILDREN_FINAL = "CHILDREN_FINAL"
+    EVENT_CANCELLED = "EVENT_CANCELLED"  # 4.6d: an open order closed by its event's cancellation
 
 
 class ActorType(StrEnum):

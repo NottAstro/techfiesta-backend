@@ -40,13 +40,15 @@ describe('capabilities mirror', () => {
     // Slice 4.6a1 (plan section 10): + REGISTER_FOR_EVENTS, VIEW_OWN_REGISTRATIONS (27 -> 29).
     // Slice 4.13a (plan section 9): + APPLY_ACCOMMODATION (the participant booking), 29 -> 30.
     // Slice 4.7b1 (deliberate change, plan AN-17): + MANAGE_ANNOUNCEMENTS, MANAGE_OWN_NOTIFICATIONS, 30 -> 32.
+    // Slice 4.6d1 (plan RL-16): + CANCEL_REGISTRATIONS (Admin only), 36 -> 37.
     // Slice 4.11b (deliberate change, FR-TOP-20): + MANAGE_COIN_EXPIRY (Admin only), 32 -> 33.
     // Slice 4.6e (plan CI-4): + CHECK_IN_PARTICIPANTS, RECORD_MANUAL_CHECKIN, VIEW_ATTENDANCE, 30 -> 33.
     // Slice 4.14a1 (plan AN-5): + VIEW_ANALYTICS. Merged total after 4.11b, 4.6e and 4.14a1: 37.
     // Slice 4.8a (deliberate change, plan A.12): + CONFIGURE_SIDEQUEST, APPROVE_SIDEQUEST_LIMITS, OPERATE_LAB,
     // RECORD_RETROSPECTIVE_ATTEMPT: 37 -> 41.
     // Slice 4.14b1 (deliberate change, plan RC-5): + MANAGE_RECONCILIATION, EXPORT_FESTIVAL_DATA: 41 -> 43.
-    expect(Object.keys(backend).length).toBe(43)
+    // Slice 4.6d1 (plan RL-16): + CANCEL_REGISTRATIONS: 43 -> 44.
+    expect(Object.keys(backend).length).toBe(44)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )

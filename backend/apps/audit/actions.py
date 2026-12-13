@@ -53,6 +53,8 @@ class AuditAction(StrEnum):
     EXHIBIT_CHANGED = "config.exhibit_changed"  # 4.3 (E-20)
     EVENT_CHANGED = "config.event_changed"
     EVENT_STATE_CHANGED = "config.event_state_changed"
+    # 4.6d1 (ED-10, RL-17): an Admin cancels an event (the terminal marker; metadata is refs and counts only).
+    EVENT_CANCELLED = "config.event_cancelled"
     EMAIL_TEMPLATE_CHANGED = "config.email_template_changed"  # 4.7a (ET-12): an Admin edit or reset
 
     # Content (FR-AUD-1 "Content": sponsor change, speaker change, FAQ change); 4.2a CS-20. None needs a
@@ -101,6 +103,10 @@ class AuditAction(StrEnum):
     REGISTRATION_TEAM_ENDED = "registration.team_ended"
     REGISTRATION_TEAM_CONFIRMED = "registration.team_confirmed"
     REGISTRATION_TEAM_DEMOTED = "registration.team_demoted"  # ED-C19 (c): a confirmed team below its minimum
+    # 4.6d1 (RL-17; FR-AUD-1 "Registration ... cancellation"): an Admin's cancellation of one registration, by
+    # a direct cancel or by the event-cancellation cascade; and the cascade's end.
+    REGISTRATION_CANCELLED = "registration.cancelled"
+    EVENT_CANCELLATION_COMPLETED = "config.event_cancellation_completed"
     # 4.6b1 CF-19: payment confirmation. Never a name, e-mail, SAP ID, QR token or payload.
     REGISTRATION_ORDER_PAID = "registration.order_paid"
     REGISTRATION_CONFIRMED = "registration.confirmed"
@@ -246,10 +252,12 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.PERMISSION_REVOKED,
         AuditAction.CONFIG_CHANGED,
         AuditAction.EVENT_STATE_CHANGED,  # 4.3, SD-106 (6): every lifecycle transition needs a reason
+        AuditAction.EVENT_CANCELLED,  # 4.6d1, ED-10: the marker states why the event was cancelled
         AuditAction.EMAIL_TEMPLATE_CHANGED,  # 4.7a, ET-12: every template edit or reset needs a reason
         AuditAction.CORRECTION,
         AuditAction.REGISTRATION_ORDER_EXPIRED,  # 4.6a1 CK-21: "The unpaid registration hold lapsed."
         AuditAction.REGISTRATION_VOIDED,
+        AuditAction.REGISTRATION_CANCELLED,  # 4.6d1 FR-REG-35: the Admin's reason
         AuditAction.REGISTRATION_ORDER_FAILED,  # 4.6b1 CF-19
         # 4.13a: a settings change, a rejection and an Admin's gender correction each state a reason.
         AuditAction.ACCOMMODATION_SETTINGS_CHANGED,

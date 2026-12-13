@@ -5,7 +5,6 @@ FR-SQ-2 to 23, 35a, 35c; SQ-5, SQ-8, SQ-9, SQ-11, IC-8)."""
 from __future__ import annotations
 
 import pytest
-from django.db import connection
 from django.utils import timezone
 
 from apps.accounts.models import AccountState, SecurityState
@@ -516,14 +515,13 @@ def test_l6_a_registration_cancelled_after_the_check_in_refuses_the_start(world)
     p = world.registered()
     api = desk(world)
     cin = do_checkin(api, world, p).json()["checkin"]["ref"]
-    # Merge fix: the CONFIRMED -> CANCELLED edge is 4.6d1's; until it lands, this test lifts the guard
-    # (rolled back). Pending deferred checks run first, or the ALTER is refused.
-    with connection.cursor() as cursor:
-        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
-        cursor.execute(
-            "ALTER TABLE registrations_registration DISABLE TRIGGER registrations_registration_guard"
-        )
-    Registration.objects.filter(participant=p).update(state="CANCELLED")
+    Registration.objects.filter(participant=p).update(
+        state="CANCELLED",
+        cancelled_at=timezone.now(),
+        cancelled_by_id=p.pk,
+        cancellation_reason="Test",
+        updated_at=timezone.now(),
+    )
     r = do_start(api, cin, external_handle="h")
     assert r.status_code == 409 and r.json()["reason"] == "NOT_REGISTERED"
 

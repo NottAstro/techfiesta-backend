@@ -102,6 +102,7 @@ def event_summary(event: RegisterableEvent) -> dict[str, Any]:
         "category": _category_ref(event),
         "state": event.state,
         "archived_at": local_iso(event.archived_at),
+        "cancelled_at": local_iso(event.cancelled_at),  # 4.6d1: the portal hides "Cancel event" once set
         "participation_mode": event.participation_mode,
         "requires_sidequest_linkage": event.requires_sidequest_linkage,  # the portal's grant scope picker
         "capacity_limit": event.capacity_limit,
@@ -196,6 +197,9 @@ def event_payload(event_id: int, viewer: Account) -> dict[str, Any]:
         "state": event.state,
         "first_published_at": local_iso(event.first_published_at),
         "archived_at": local_iso(event.archived_at),
+        "cancelled_at": local_iso(event.cancelled_at),  # 4.6d1 (ED-10): the terminal marker
+        "cancel_reason": event.cancel_reason,
+        "cancellation_completed_at": local_iso(event.cancellation_completed_at),
         "requires_sidequest_linkage": event.requires_sidequest_linkage,
         "option_required": event.option_required,
         "options": [option_payload(o) for o in options],

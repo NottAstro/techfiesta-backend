@@ -48,6 +48,7 @@ EVENT_KEYS = [
     "slots",
     "eligibility",
     "registration_state",
+    "cancelled",  # Deliberate change (4.6d1 plan RL-20, ED-10): additive; the reason is never public
     "registration_open",
     "registration_opens_at",
     "registration_closes_at",
@@ -158,6 +159,7 @@ def test_a_team_paid_capped_event_carries_every_listed_field_with_its_value():
             "prior_events": [{"id": prior.ref, "slug": "warm-up-round", "title": "Warm-up Round"}],
         },
         "registration_state": "REGISTRATION_OPEN",
+        "cancelled": False,
         "registration_open": True,
         "registration_opens_at": _iso(opens),
         "registration_closes_at": _iso(closes),
@@ -205,6 +207,7 @@ def test_a_solo_free_uncapped_event_shows_nulls_empty_lists_and_no_exhibit():
             "prior_events": [],
         },
         "registration_state": "PUBLISHED",
+        "cancelled": False,
         "registration_open": False,
         "registration_opens_at": None,
         "registration_closes_at": None,

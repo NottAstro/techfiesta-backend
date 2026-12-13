@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ast
 import io
+import re
 import uuid
 from pathlib import Path
 
@@ -146,14 +147,26 @@ def test_the_edges_of_the_registration_state_machine(world):
         # the edge clause refuses them for a solo one; `test_team_guard_edges.py` proves both).
         ("CONFIRMED", "PENDING_TEAM_CONFIRMATION"),
         ("CONFIRMED", "VOID"),
+        # Deliberate change (4.6d1, registrations.0009): the Admin's cancellation edges.
+        ("PENDING_PAYMENT", "CANCELLED"),
+        ("PENDING_TEAM_CONFIRMATION", "CANCELLED"),
+        ("CONFIRMED", "CANCELLED"),
+        ("CHECKED_IN", "CANCELLED"),
     }
     with connection.cursor() as cursor:
         cursor.execute("SELECT prosrc FROM pg_proc WHERE proname = 'registrations_registration_guard'")
         text = cursor.fetchone()[0]
     for start, end in allowed:
         assert start in text and end in text
-    assert "OLD.state = 'CONFIRMED' AND NEW.state IN ('CHECKED_IN'" in text  # 0007 keeps 0006's edge
-    assert "OLD.state = 'CHECKED_IN'" not in text  # no edge leaves CHECKED_IN in this slice (B-5)
+    # Deliberate change (4.6c1 + 4.6d1): CONFIRMED now has CHECKED_IN, PENDING_TEAM_CONFIRMATION, VOID, CANCELLED.
+    assert re.search(
+        r"OLD\.state = 'CONFIRMED' AND NEW\.state IN \('CHECKED_IN', 'PENDING_TEAM_CONFIRMATION', 'VOID', 'CANCELLED'\)",
+        text,
+    )
+    # B-5: a check-in is never undone. The only edge leaving CHECKED_IN is the Admin's cancellation (4.6d1), and
+    # the attendance record is kept.
+    assert text.count("OLD.state = 'CHECKED_IN'") == 1
+    assert "OLD.state = 'CHECKED_IN' AND NEW.state = 'CANCELLED'" in text
     _, other = confirmed_in(event)
     Desk(staff, event).scan(other)
     assert (
@@ -254,13 +267,16 @@ def test_the_guard_migration_refuses_to_overwrite_a_function_text_it_did_not_exp
     class Editor:
         connection = conn
 
-    # Deliberate change (4.6c1 merge): 0007_teams replaced the function after 0006, so the installed text is the
-    # SUCCESSOR's: 0006 refuses both ways, and 0007 accepts it as its own and refuses to run again.
-    with pytest.raises(RuntimeError, match="was changed after it"):
+    # Deliberate change (4.6c1 + 4.6d1): 0007_teams and 0009_cancellation succeeded 0006_checked_in, so the
+    # installed text belongs to 0009_cancellation (both 0006 and 0007 refuse reverse until 0009 is reversed).
+    with pytest.raises(RuntimeError, match="changed after it"):
         migration.refuse_unless_successor(None, Editor)
     with pytest.raises(RuntimeError, match="not the text 0004 installed"):
         migration.refuse_unless_predecessor(None, Editor)
     teams = importlib.import_module("apps.registrations.migrations.0007_teams")
-    teams.refuse_unless_successor(None, Editor)
+    with pytest.raises(RuntimeError, match="was changed after it"):
+        teams.refuse_unless_successor(None, Editor)
     with pytest.raises(RuntimeError, match="not the text 0006 installed"):
         teams.refuse_unless_predecessor(None, Editor)
+    cancellation = importlib.import_module("apps.registrations.migrations.0009_cancellation")
+    cancellation.refuse_unless_successor(None, Editor)

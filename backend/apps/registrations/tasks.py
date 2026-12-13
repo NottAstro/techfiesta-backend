@@ -17,6 +17,16 @@ logger = logging.getLogger(__name__)
 BATCH = 500
 
 
+@shared_task(name="registrations.cancel_event_registrations")
+def cancel_event_registrations(limit: int = 200) -> dict[str, int]:
+    """4.6d1 RL-4: the event-cancellation cascade (beat every 60 s, plus the marker's on-commit kick). Each
+    unit
+    is its own transaction and never waits; see `event_cancellation`."""
+    from . import event_cancellation
+
+    return event_cancellation.run(limit)
+
+
 @shared_task(name="registrations.expire_orders")
 def expire_orders(limit: int = BATCH) -> dict[str, int]:
     """Expire the unpaid orders whose hold has lapsed, then freshen the capacity counters.

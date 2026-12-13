@@ -85,6 +85,10 @@ export interface EventRecord {
   state: EventState
   first_published_at: string | null
   archived_at: string | null
+  /** Slice 4.6d1 (ED-10): the terminal cancellation marker. `cancel_reason` is staff-only text. */
+  cancelled_at: string | null
+  cancel_reason: string | null
+  cancellation_completed_at: string | null
   requires_sidequest_linkage: boolean
   option_required: boolean
   options: EventOption[]
@@ -152,6 +156,51 @@ export const archiveEvent = async (id: number, body: { version: number; reason: 
 
 export const restoreEvent = async (id: number, body: { version: number; reason: string }): Promise<EventRecord> =>
   (await api.post<{ ok: true; event: EventRecord }>(`/admin/events/${pathId(id)}/restore`, body)).event
+
+// Slice 4.6d1 (plan 4.6d section 8): cancelling an event. One route: `dry_run: true` returns the counts and
+// writes nothing; the real call needs the reason, the event's own slug typed back, and the event's version.
+export interface CancelCounts {
+  registrations: Record<string, number>
+  participants: number
+  teams: number
+  open_orders: number
+  coins_to_reverse: number
+  expected_shortfall_participants: number
+  markets: { open: number; closed: number; voided: number; active_stakes: number }
+  dependent_events: string[]
+}
+
+export interface CancelPreview {
+  ok: true
+  dry_run: true
+  event: { id: string; slug: string; state: EventState; version: number }
+  counts: CancelCounts
+}
+
+export interface CancellationBlocked {
+  ref: string
+  code: string
+  message: string
+}
+
+export interface CancellationProgress {
+  cancelled_at: string
+  cancelled_by: string
+  reason: string
+  completed_at: string | null
+  remaining: { open_orders: number; registrations: number; teams: number }
+  blocked: CancellationBlocked[]
+  markets_voided: number
+}
+
+export const previewEventCancellation = (id: number) => api.post<CancelPreview>(`/admin/events/${pathId(id)}/cancel`, { dry_run: true })
+
+export const cancelEvent = async (id: number, body: { reason: string; confirm: string; expected_version: number }): Promise<CancellationProgress> =>
+  (await api.post<{ ok: true; replayed: boolean; cancellation: CancellationProgress }>(`/admin/events/${pathId(id)}/cancel`, body)).cancellation
+
+/** `null` while the event is not cancelled. */
+export const getEventCancellation = async (id: number): Promise<CancellationProgress | null> =>
+  (await api.get<{ ok: true; cancellation: CancellationProgress | null }>(`/admin/events/${pathId(id)}/cancellation`)).cancellation
 
 export interface Blocker {
   kind: string

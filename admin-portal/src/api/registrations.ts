@@ -53,6 +53,10 @@ export interface StaffRegistrationDetail {
   created_at: string | null
   paid_at: string | null
   voided_at: string | null
+  /** Slice 4.6d1: an Admin's cancellation (FR-REG-35); the token is kept but its QR is dead (RL-8). */
+  cancelled_at: string | null
+  cancellation_reason: string | null
+  qr_invalidated_at: string | null
   order: {
     order_id: string
     state: string
@@ -87,3 +91,17 @@ export const getRegistration = async (ref: string): Promise<StaffRegistrationDet
   if (!REF.test(ref)) throw new Error('Invalid reference')
   return (await api.get<{ ok: true; registration: StaffRegistrationDetail }>(`/admin/registrations/${ref}`)).registration
 }
+
+// Slice 4.6d1 (plan 4.6d section 8, RL-9): an Admin cancels one registration. The reason is shown to the
+// participant (B-5). 200 with `replayed`, the registration, the reversal of its reward (null when it had none)
+// and whether a place came back. A team row needs `scope: "TEAM"` (a later release).
+export interface CancelResult {
+  ok: true
+  replayed: boolean
+  registration: StaffRegistrationDetail
+  reversal: { reversal_id: string; amount: number; recovered: number; shortfall: number } | null
+  place_returned: boolean
+}
+
+export const cancelRegistration = (ref: string, body: { reason: string }) =>
+  api.post<CancelResult>(`/admin/registrations/${ref}/cancel`, body)
