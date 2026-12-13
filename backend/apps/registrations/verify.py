@@ -244,8 +244,8 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "JOIN registrations_registration g ON g.order_id = o.id "
         "WHERE o.id = ANY(%s) AND g.state = 'VOID' AND g.void_reason = 'MEMBER_REMOVED' "
         "AND g.base_coins_awarded > 0 AND (SELECT count(*) FROM ledger_ledgerentry r "
-        "JOIN ledger_ledgerentry e ON e.id = r.reverses_id WHERE r.type = 'REVERSAL' "
-        "AND e.source_type = 'registration' AND e.source_id = g.ref) <> 1",
+        "JOIN ledger_ledgerentry e ON e.id = r.linked_entry_id WHERE r.type = 'REVERSAL' "
+        "AND e.type = 'REGISTRATION_REWARD' AND e.source_type = 'registration' AND e.source_id = g.ref) <> 1",
     ),
     (
         "a team's net Base Coin issuance (rewards minus their linked reversals) is above the event's reward "
@@ -254,8 +254,8 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "JOIN registrations_team t ON t.order_id = o.id "
         "JOIN events_registerableevent e ON e.id = t.event_id "
         "WHERE o.id = ANY(%s) AND ("
-        "SELECT COALESCE(sum(en.amount), 0) - COALESCE(sum((SELECT COALESCE(sum(rv.amount), 0) "
-        "FROM ledger_ledgerentry rv WHERE rv.reverses_id = en.id)), 0) "
+        "SELECT COALESCE(sum(en.amount), 0) - COALESCE(sum((SELECT COALESCE(sum(rv.abs_effect), 0) "
+        "FROM ledger_ledgerentry rv WHERE rv.linked_entry_id = en.id AND rv.type = 'REVERSAL')), 0) "
         "FROM ledger_ledgerentry en JOIN registrations_registration g ON g.ref = en.source_id "
         "WHERE g.team_id = t.id AND en.type = 'REGISTRATION_REWARD' AND en.source_type = 'registration') "
         "> e.base_coin_reward",

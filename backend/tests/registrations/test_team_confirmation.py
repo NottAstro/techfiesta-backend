@@ -131,6 +131,7 @@ def test_paid_with_an_invitation_outstanding_waits_then_the_last_acceptance_conf
     r = send(client_for(first), "POST", f"/api/invitations/{slot_of_ref(team_ref, first).ref}/accept", {})
     assert r.status_code == 200 and r.json()["registration"]["state"] == "PENDING_TEAM_CONFIRMATION"
     assert r.json()["registration"]["pending_reason"] == "OUTSTANDING_INVITATIONS"
+    assert Registration.objects.get(participant=first).held_at is not None  # L-1: stamped on paid accept
     # a decline holds no ledger session, so it never confirms by itself; but the team is now ready, so its rows
     # are stamped LOCK_SET_STALE (no stale OUTSTANDING_INVITATIONS) and the job confirms them (review M-2)
     send(client_for(second), "POST", f"/api/invitations/{slot_of_ref(team_ref, second).ref}/decline", {})
@@ -218,6 +219,7 @@ def test_a_confirmed_team_below_its_minimum_returns_to_pending_and_reconfirms_wi
         tokens[invitees[1].pk],
     }  # ED-37: nothing taken back
     assert all(x.confirmed_at is not None for x in kept)
+    assert all(x.held_at is not None for x in kept)
     # the replacement joins: back at the minimum, the team confirms again (same tokens, no second reward)
     new = person()
     assert send(client, "POST", f"/api/teams/{team_ref}/members", {"key": new.sap_id}).status_code == 201
@@ -225,6 +227,7 @@ def test_a_confirmed_team_below_its_minimum_returns_to_pending_and_reconfirms_wi
     assert r.status_code == 200 and r.json()["registration"]["state"] == "CONFIRMED"
     live = [x for x in rows_of_order(order_ref) if x.state != "VOID"]
     assert {x.state for x in live} == {"CONFIRMED"} and len(live) == 3
+    assert all(x.held_at is None for x in live)  # M-2: cleared on re-confirmation
     assert verify.problems() == []
 
 
@@ -445,3 +448,43 @@ def test_readiness_answers_the_roster_lock_before_a_closed_event():
         readiness.evaluate(team=team, event=event, order=order, instant=now, session_accounts=None).value
         == "EVENT_CLOSED"
     )
+
+
+def test_reevaluation_skips_a_team_with_a_suspended_checked_in_member_until_reinstatement():
+    """L-2: `CANDIDATES` includes `CHECKED_IN` members in its inactive-account subquery."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.accounts.models import Role
+    from apps.events.models import RegisterableEvent
+    from tests.attendance.helpers import Desk
+    from tests.festival.fest_helpers import make_account
+
+    leader, invitees, event, client, order_ref, team_ref = build(1, reward=0, min_size=2, max_size=6)
+    pay(client, order_ref)
+    member = invitees[0]
+    member_row = Registration.objects.get(participant=member)
+    now = timezone.now()
+    RegisterableEvent.objects.filter(pk=event.pk).update(
+        state="LIVE", roster_lock_at=now - timedelta(minutes=5)
+    )
+    event.refresh_from_db()
+    admin = make_account(Role.ADMIN)
+    assert Desk(admin, event).scan(member_row).json()["outcome"] == "CHECKED_IN"
+    member_row.refresh_from_db()
+    assert member_row.state == "CHECKED_IN"
+    RegisterableEvent.objects.filter(pk=event.pk).update(state="REGISTRATION_OPEN", roster_lock_at=None)
+    Account.objects.filter(pk=member.pk).update(state="SUSPENDED")
+    newcomer = person()
+    assert send(client, "POST", f"/api/teams/{team_ref}/members", {"key": newcomer.sap_id}).status_code == 201
+    r = send(
+        client_for(newcomer), "POST", f"/api/invitations/{slot_of_ref(team_ref, newcomer).ref}/accept", {}
+    )
+    assert r.status_code == 200 and r.json()["registration"]["state"] == "PENDING_TEAM_CONFIRMATION"
+    assert r.json()["registration"]["pending_reason"] == "ACCOUNT_NOT_ACTIVE"
+    assert reevaluation.candidates() == []
+    assert reevaluation.run()["confirmed"] == 0
+    Account.objects.filter(pk=member.pk).update(state="ACTIVE")
+    assert reevaluation.run()["confirmed"] == 1
+    assert Registration.objects.get(participant=newcomer).state == "CONFIRMED"

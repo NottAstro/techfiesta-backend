@@ -28,7 +28,7 @@ from apps.accounts.models import Account, AccountState, Role
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 
-from . import clock, locks
+from . import clock, locks, readiness
 from .models import Team, TeamMembership
 from .types import SlotState
 
@@ -85,6 +85,7 @@ def _bind_locked(slot: TeamMembership, account: Account, *, correlation_id: uuid
         TeamMembership.objects.filter(pk=slot.pk).update(
             state=SlotState.REMOVED.value, removed_at=instant, removed_by_id=team.leader_id, held_sap_id=None
         )
+        readiness.refresh_held(team, team.event, instant=instant)
         # `removed_by` is the leader because the schema needs a person; no person acted, so the audit says so.
         _audit(
             slot,

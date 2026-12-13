@@ -146,3 +146,66 @@ def test_net_issuance_never_exceeds_the_reward_over_generated_membership_sequenc
             reevaluation.run()
         assert 0 <= _net(team) <= reward, (seed, action, _net(team), reward)
     assert verify.problems() == []
+
+
+def test_a_clamped_reversal_leaves_its_shortfall_counted_as_issued_and_verify_reads_abs_effect(monkeypatch):
+    """H-1 (ED-C26 + LG-14): when a removed member's reversal is clamped, only `abs_effect` (recovered coins)
+    returns to the pool; the unrecovered `shortfall` stays counted as issued in both `team_net_issued` and
+    `registrations_verify`."""
+    import uuid
+
+    from django.db import transaction
+
+    from apps.events.models import RegisterableEvent
+    from apps.ledger import engine
+    from apps.ledger.sources import Source
+    from apps.ledger.types import HoldKind
+
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=100, min_size=2)
+    pay(client, order_ref)
+    team = Registration.objects.get(participant=leader).team
+    victim = invitees[0]
+    victim_reg = Registration.objects.get(participant=victim)
+    # Victim holds/spends 23 of their 33 coins, leaving 10 available so the reversal is clamped (shortfall = 23).
+    with transaction.atomic():
+        session = engine.lock(participants=[victim.pk], actor=engine.Actor.participant(victim.pk))
+        hold = session.hold(
+            participant=victim.pk,
+            kind=HoldKind.REDEMPTION,
+            amount=23,
+            source=Source("redemption", "RD-EDC26-1"),
+            correlation_id=uuid.uuid4(),
+        )
+        session.settle(hold_id=hold.id, correlation_id=uuid.uuid4())
+    calls: list[str] = []
+    monkeypatch.setattr(reversals, "available", lambda: True)
+    monkeypatch.setattr(reversals, "reverse_reward", fake_reverse(calls))
+    assert (
+        send(
+            client, "DELETE", f"/api/teams/{team_ref}/members/{slot_of_ref(team_ref, victim).ref}"
+        ).status_code
+        == 200
+    )
+    reward_entry = LedgerEntry.objects.get(type="REGISTRATION_REWARD", source_id=victim_reg.ref)
+    reversal_entry = LedgerEntry.objects.get(linked_entry_id=reward_entry.pk, type="REVERSAL")
+    assert (reversal_entry.amount, reversal_entry.abs_effect, reversal_entry.shortfall) == (33, 10, 23)
+    assert _net(team) == 90  # 100 - 10 recovered; the 23 shortfall stays counted as issued
+    replacement = person()
+    assert (
+        send(client, "POST", f"/api/teams/{team_ref}/members", {"key": replacement.sap_id}).status_code == 201
+    )
+    assert (
+        send(
+            client_for(replacement),
+            "POST",
+            f"/api/invitations/{slot_of_ref(team_ref, replacement).ref}/accept",
+            {},
+        ).status_code
+        == 200
+    )
+    assert Registration.objects.get(participant=replacement).base_coins_awarded == 10
+    assert _net(team) == 100
+    assert verify.problems() == []
+    # Lowering R to 80: net issuance is 100 > 80 (with the old rv.amount bug, 100 - 33 + 10 = 77 <= 80 slipped past).
+    RegisterableEvent.objects.filter(pk=event.pk).update(base_coin_reward=80)
+    assert any("net Base Coin issuance" in problem for problem in verify.problems())

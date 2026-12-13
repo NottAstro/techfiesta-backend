@@ -158,3 +158,38 @@ def test_an_order_with_a_late_member_is_left_for_the_next_run(monkeypatch):
     assert expiry.expire_order(order_id=order.pk, correlation_id=uuid.uuid4()) is False
     order.refresh_from_db()
     assert order.state == "AWAITING_PAYMENT"
+
+
+def test_binding_that_removes_a_duplicate_held_slot_refreshes_a_ready_paid_team_for_reevaluation():
+    """M-1: when binding removes a duplicate held slot on a paid team, `readiness.refresh_held` stamps
+    the ready team `LOCK_SET_STALE` instead of stranding it in `OUTSTANDING_INVITATIONS`."""
+    from apps.registrations import reevaluation, verify
+    from tests.registrations.test_team_confirmation import pay, rows_of_order
+
+    leader = person()
+    member = person()
+    sap = new_sap()
+    team, lead = make_team(
+        leader, team_event(base_coin_reward=50, min_size=2, max_size=6), [member.unique_user_id, sap]
+    )
+    assert (
+        send(
+            client_for(member), "POST", f"/api/invitations/{slot_of(team, member).ref}/accept", {}
+        ).status_code
+        == 200
+    )
+    order = RegistrationOrder.objects.get(pk=team.order_id)
+    pay(lead, order.ref)
+    assert {r.held_reason for r in rows_of_order(order.ref)} == {"OUTSTANDING_INVITATIONS"}
+    # `member` later acquires `sap`; binding detects they are already ACCEPTED and removes the duplicate held slot.
+    Account.objects.filter(pk=member.pk).update(sap_id=sap)
+    member.refresh_from_db()
+    assert binding.bind_for_account(account=member, correlation_id=uuid.uuid4(), cause=hooks.ACTIVATION) == 0
+    dup = TeamMembership.objects.get(team=team, state="REMOVED")
+    assert dup.held_sap_id is None
+    assert {r.held_reason for r in rows_of_order(order.ref)} == {"LOCK_SET_STALE"}
+    assert reevaluation.run()["confirmed"] == 1
+    rows = rows_of_order(order.ref)
+    assert {r.state for r in rows} == {"CONFIRMED"}
+    assert {r.held_reason for r in rows} == {None} and {r.held_at for r in rows} == {None}
+    assert verify.problems() == []

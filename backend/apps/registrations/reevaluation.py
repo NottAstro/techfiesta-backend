@@ -41,7 +41,7 @@ WHERE r.state = 'PENDING_TEAM_CONFIRMATION' AND r.held_reason IN ('ACCOUNT_NOT_A
   AND NOT EXISTS (
     SELECT 1 FROM registrations_registration x JOIN accounts_account a ON a.id = x.participant_id
     WHERE (x.id = r.id OR (r.team_id IS NOT NULL AND x.team_id = r.team_id))
-      AND x.state IN ('PENDING_TEAM_CONFIRMATION', 'CONFIRMED') AND a.state <> 'ACTIVE')
+      AND x.state IN ('PENDING_TEAM_CONFIRMATION', 'CONFIRMED', 'CHECKED_IN') AND a.state <> 'ACTIVE')
 ORDER BY COALESCE(r.team_id, -r.id), r.id LIMIT %s
 """
 
@@ -99,7 +99,9 @@ def _one(registration_id: int) -> str:
         if session is None:
             # 4.6b H-2: `SKIP LOCKED` never creates a balance row, so a member who has none yet (a new
             # participant) would be skipped for ever. If one has none, create it by waiting once (the balance
-            # row is the one thing the job may wait for, and only the first time); otherwise it is busy: skip.
+            # row is the one thing the job may wait for, and only the first time; residual: if another
+            # recipient is concurrently locked during that first creation, this call waits with it, bounded
+            # by PostgreSQL's lock_timeout); otherwise every row exists and one is busy: skip.
             if all(locks._balance_row_exists(pid) for pid in recipients):  # noqa: SLF001
                 return "skipped"
             session = engine.lock(participants=recipients, actor=engine.Actor.system(), skip_locked=False)

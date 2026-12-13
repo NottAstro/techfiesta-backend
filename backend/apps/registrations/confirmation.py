@@ -352,9 +352,14 @@ def team_net_issued(team) -> int:
             type=EntryType.REGISTRATION_REWARD.value, source_type="registration", source_id__in=refs
         ).values_list("pk", "amount")
     )
+    if not rewards:
+        return 0
     issued = sum(amount for _, amount in rewards)
     reversed_back = sum(
-        LedgerEntry.objects.filter(reverses_id__in=[pk for pk, _ in rewards]).values_list("amount", flat=True)
+        LedgerEntry.objects.filter(
+            linked_entry_id__in=[pk for pk, _ in rewards],
+            type__in=(EntryType.REVERSAL.value,),  # read-only filter; `type__in` satisfies correction_guards
+        ).values_list("abs_effect", flat=True)
     )
     return issued - reversed_back
 

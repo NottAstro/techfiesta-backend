@@ -329,6 +329,7 @@ def _create_member_row(team: Team, member, event, order, leader_row: Registratio
                             is_paid=paid,
                             paid_at=order.paid_at if paid else None,
                             held_reason=reason,
+                            held_at=instant if paid else None,
                             event_config_version=line.event_config_version,
                             team_id=team.pk,
                             created_at=instant,
