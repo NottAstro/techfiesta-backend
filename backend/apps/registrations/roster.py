@@ -194,6 +194,9 @@ def _invite(
         event = lock_event_for_roster(team.event_id)  # G8
         instant = clock.checkout_instant()
         order = lock_order_for_roster(team.order_id)  # G12
+        team = Team.objects.get(pk=team.pk)
+        if team.leader_id != leader_id:
+            raise not_leader()
         fresh = keys.resolve(resolution.key)  # R-g
         if fresh.signature() != resolution.signature():
             raise locks.StaleLockSet
@@ -328,18 +331,29 @@ def _remove(
         event = lock_event_for_roster(team.event_id)  # G8
         instant = clock.checkout_instant()
         order = lock_order_for_roster(team.order_id)  # G12
+        team = Team.objects.get(pk=team.pk)
+        if team.leader_id != leader_id:
+            raise not_leader()
         slot = TeamMembership.objects.get(pk=plain.pk)
         if slot.account_id != plain.account_id:  # R-g: a binding committed since the plain read
             raise locks.StaleLockSet
         current_row = Registration.objects.get(pk=slot.registration_id) if slot.registration_id else None
         if holds_coins(current_row) != coins_plain:
             raise locks.StaleLockSet  # the member's row was paid or reversed since the plain read
-        if slot.role == TeamRole.LEADER.value:
+        if slot.account_id is not None and slot.account_id == team.leader_id:
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED,
                 LEADER_SLOT_MESSAGE,
                 status=409,
                 errors={"member": LEADER_SLOT_MESSAGE},
+            )
+        if slot.role == TeamRole.LEADER.value:
+            payer_msg = "The paying member holds the team's place; the leader cannot remove them."
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                payer_msg,
+                status=409,
+                errors={"member": payer_msg},
             )
         leader_row = teams.leader_registration(team)
         if (leader_row.state == RegistrationState.CONFIRMED.value) != confirmed_team_plain:

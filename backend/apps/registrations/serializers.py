@@ -139,7 +139,7 @@ def dry_run_json(result: DryRun) -> dict[str, Any]:
 def _registration_team(registration: Registration) -> dict[str, Any] | None:
     if registration.team_id is None:
         return None
-    role = "LEADER" if registration.capacity_reservation_id is not None else "MEMBER"
+    role = "LEADER" if registration.participant_id == registration.team.leader_id else "MEMBER"
     return {"team_id": registration.team.ref, "name": registration.team.name, "role": role}
 
 
@@ -177,6 +177,7 @@ def team_json(team, viewer_id: int, *, now) -> dict[str, Any]:
         "fee": {"type": event.fee_type, "paid": leader_row.is_paid},
         "roster_lock_at": local_iso(event.roster_lock_at),
         "roster_locked": teams.roster_locked(event, now),
+        "roster_locked_at": local_iso(team.locked_at),
         "size": {
             "current": live,
             "min": event.min_team_size,
@@ -185,10 +186,56 @@ def team_json(team, viewer_id: int, *, now) -> dict[str, Any]:
         },
         "members": [member_json(s) for s in shown],
     }
-    if is_leader:
+    if viewer_id == team.order.payer_id:
         body["order_id"] = team.order.ref
+    if is_leader:
         body["blocking"] = readiness.blocking(team, event)
     return body
+
+
+def staff_team_member_json(
+    slot, reg_by_participant: dict[int, Registration], leader_id: int
+) -> dict[str, Any]:
+    """Staff roster entry: name + unique_user_id + states only; zero SAP, email, or mobile (ED-07)."""
+    account = slot.account if slot.account_id is not None else None
+    reg = reg_by_participant.get(slot.account_id) if slot.account_id is not None else None
+    return {
+        "member_id": slot.ref,
+        "name": account.full_name if account is not None else None,
+        "unique_user_id": account.unique_user_id if account is not None else None,
+        "role": slot.role,
+        "is_leader": slot.account_id == leader_id,
+        "account_state": account.state if account is not None else "NOT_ACTIVATED",
+        "invitation_state": slot.state,
+        "registration_id": reg.ref if reg is not None else None,
+        "registration_state": reg.state if reg is not None else None,
+    }
+
+
+def staff_team_json(team) -> dict[str, Any]:
+    """Full staff view of a team and its slots/registrations (`MANAGE_TEAM_ROSTERS`; ED-07 redacted)."""
+    from . import teams
+
+    event = team.event
+    slots = selectors.slots_of(team.pk)
+    regs = {r.participant_id: r for r in Registration.objects.filter(team_id=team.pk).order_by("id")}
+    leader_row = teams.leader_registration(team)
+    leader_slot = next(
+        (s for s in slots if s.account_id == team.leader_id and s.state in teams.LIVE_SLOT_STATES),
+        None,
+    )
+    return {
+        "team_id": team.ref,
+        "name": team.name,
+        "event": {"id": event.pk, "ref": event.ref, "slug": event.slug, "title": event.title},
+        "order_id": team.order.ref,
+        "state": teams.state_of(leader_row),
+        "held_reason": leader_row.held_reason,
+        "roster_locked_at": local_iso(team.locked_at),
+        "leader_changed_at": local_iso(team.leader_changed_at),
+        "leader_member_id": leader_slot.ref if leader_slot is not None else None,
+        "members": [staff_team_member_json(s, regs, team.leader_id) for s in slots],
+    }
 
 
 def invitation_json(slot, *, now, committed: bool) -> dict[str, Any]:

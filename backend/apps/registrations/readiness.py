@@ -99,6 +99,7 @@ def evaluate(
     instant: datetime,
     session_accounts: Collection[int] | None,
     skip_locked: bool = False,
+    bypass_roster_lock: bool = False,
 ) -> HeldReason | None:
     """The full readiness of `team` (see the module text). The caller holds G1/G3, G8 and the order; the
     recipients' confirmed prerequisites are locked `FOR SHARE` here (ED-20). A business condition is a reason,
@@ -108,7 +109,7 @@ def evaluate(
 
     from . import judge, locks
 
-    if event.roster_lock_at is not None and instant >= event.roster_lock_at:
+    if not bypass_roster_lock and event.roster_lock_at is not None and instant >= event.roster_lock_at:
         return HeldReason.ROSTER_LOCKED
     if getattr(event, "cancelled_at", None) is not None or event.archived_at is not None:
         return HeldReason.EVENT_CLOSED

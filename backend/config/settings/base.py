@@ -234,6 +234,8 @@ CELERY_BEAT_SCHEDULE = {
     "reevaluate-held-registrations": {"task": "registrations.reevaluate_held", "schedule": 60.0},
     # 4.6d1 RL-4 (ED-10): end the registrations and unpaid orders of a cancelled event; never waits
     "cancel-event-registrations": {"task": "registrations.cancel_event_registrations", "schedule": 60.0},
+    # 4.6d2 RL-11: lock due team rosters, purge held keys, void incomplete teams; never waits
+    "roster-lock-teams": {"task": "registrations.roster_lock", "schedule": 60.0},
     # 4.5 (FR-PAY-11, review M-4): expire payments past their deadline, and decide verified receipts left in
     # RECEIVED; both never wait (SKIP LOCKED)
     "expire-due-payments": {"task": "payments.expire_due", "schedule": 60.0},

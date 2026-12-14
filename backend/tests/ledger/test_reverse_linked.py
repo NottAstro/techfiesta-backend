@@ -227,11 +227,36 @@ def test_the_sessions_actor_must_be_the_authoritys_admin(world):
     assert ReversalRequest.objects.count() == 0
 
 
-def test_a_system_authority_is_not_built_until_the_ledger_change_of_h_c(world):
-    a, who, reward = world
-    with pytest.raises(LedgerMisuse, match="H-c"):
-        _linked(who, a, reward, authority=Authority.system())
-    assert ReversalRequest.objects.count() == 0
+def test_a_system_authority_inserts_and_replays_a_system_reversal_request(world):
+    a, _who, reward = world
+    with posting([a], Actor.system()) as session:
+        first = corrections.reverse_linked(
+            session=session,
+            target_entry_id=reward.id,
+            authority=Authority.system(),
+            reason="Team voided at roster lock.",
+            request_key="roster-lock-RG-ABCDEFGH",
+            correlation_id=cid(),
+        )
+        second = corrections.reverse_linked(
+            session=session,
+            target_entry_id=reward.id,
+            authority=Authority.system(),
+            reason="Team voided at roster lock.",
+            request_key="roster-lock-RG-ABCDEFGH",
+            correlation_id=cid(),
+        )
+    assert first.already_reversed is False and second.already_reversed is True
+    assert first.reversal_id == second.reversal_id
+    req = ReversalRequest.objects.get()
+    assert (req.requested_by_id, req.requested_role, req.approval_required, req.state, req.decided_by_id) == (
+        None,
+        "SYSTEM",
+        False,
+        RequestState.APPLIED.value,
+        None,
+    )
+    assert LedgerEntry.objects.filter(type="REVERSAL").count() == 1
 
 
 @pytest.mark.parametrize("key", ["reg-cancel:RG-ABCDEFGH", "short", "x" * 65, "has space key", "", None])

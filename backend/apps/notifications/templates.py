@@ -43,6 +43,8 @@ class Template(StrEnum):
     REGISTRATION_CONFIRMED = "registration_confirmed"  # FR-REG-20 (4.6b)
     REGISTRATION_PAYMENT_CONFIRMED = "registration_payment_confirmed"  # 4.6b: the payment was received
     REGISTRATION_CANCELLED = "registration_cancelled"  # FR-CNT-13 "Registration cancelled by Admin" (4.6d1)
+    REGISTRATION_VOIDED = "registration_voided"  # FR-CNT-13 "Registration voided at roster lock" (4.6d2)
+    TEAM_CHANGED_BY_ADMIN = "team_changed_by_admin"  # 4.6d2 RL-18 (ED-09): Admin removal or leader transfer
     EMAIL_CHANGED = "email_changed"  # OD-42 (ED-02): the security notice to the OLD address
     TOPUP_CONFIRMED = "topup_confirmed"  # FR-TOP-12 (4.11a TU-17); spec registered by `apps.topups.emails`
     ANNOUNCEMENT = "announcement"  # 4.7b1 AN-11 (FR-CNT-8, FR-CNT-13): registered by the content app
@@ -419,7 +421,7 @@ FR_CNT_13_TRIGGERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Team invitation accepted or declined (to the leader)", ()),
     ("Removal from a team", ()),
     ("Registration confirmed, with the per-event QR code", ()),
-    ("Registration voided at roster lock", ()),
+    ("Registration voided at roster lock", (str(Template.REGISTRATION_VOIDED),)),  # 4.6d2 RL-18
     ("Registration cancelled by Admin", (str(Template.REGISTRATION_CANCELLED),)),  # 4.6d1
     ("Payment confirmed (registration, top-up or accommodation)", ()),
     ("Top-up confirmed, with terms", (str(Template.TOPUP_CONFIRMED),)),  # 4.11a TU-17

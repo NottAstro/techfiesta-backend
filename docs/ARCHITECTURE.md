@@ -180,7 +180,7 @@ Run by Celery beat and worker (NFR-SYS-1). Every job is idempotent and safe to r
 | Expire capacity reservations and their orders | interval | FR-REG-5c, FR-REG-13 |
 | Expire accommodation provisional holds | interval | FR-ACM-12d (state: OD-19) |
 | Release unconfirmed redemption holds (stock and coins) *(built: 4.4a the ledger side, 4.12a the stock side in the same transaction; never waits, skips every busy row)* | every 60 s | FR-LDG-19, FR-RDM-14 |
-| Roster lock: void unconfirmed team registrations | per event at `roster_lock_at` | FR-TEAM-43, FR-TEAM-44 |
+| Roster lock: void unconfirmed team registrations *(built, slice 4.6d2: `registrations.roster_lock`, every 60 s, `SKIP LOCKED`)* | per event at `roster_lock_at` | FR-TEAM-43, FR-TEAM-44 |
 | Challenge acceptance and completion deadlines | interval | FR-CHL-23, §8.6 |
 | Close prediction markets at close time *(built, slice 4.10: `predictions.close_due_markets`, every 60 s, `SKIP LOCKED`; the event's move to RESULTS_PENDING closes the rest through `events.transition_hooks`)* | every 60 s | FR-PRD-5 |
 | Apply a declared prediction settlement or void, one participant per transaction *(built, slice 4.10: `predictions.apply_resolutions`, every 60 s and on commit of the declaration)* | every 60 s | FR-PRD-15, FR-PRD-18 |

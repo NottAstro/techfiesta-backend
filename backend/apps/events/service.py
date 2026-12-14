@@ -597,6 +597,14 @@ def update_event(
             raise validation.invalid(errors)
 
         changed = {COLUMN_TO_NAME[c] for c, v in parsed.columns.items() if getattr(event, c) != v}
+        if (
+            values["participation_mode"] == "TEAM"
+            and event.state in lifecycle.LIVE_OR_LATER_STATES
+            and "roster_lock_at" in changed
+        ):
+            raise validation.invalid(
+                {"roster_lock_at": "Cannot change the roster lock time once the event is live."}
+            )
         structural = {name for name in STRUCTURAL if name in changed}
         if plan is not None and (plan.deactivated or plan.remove):
             structural.add("options")

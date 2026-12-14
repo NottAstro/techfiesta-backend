@@ -188,8 +188,7 @@ class _RequestBase(models.Model):
         on_delete=models.PROTECT,
         related_name="+",
     )
-    requested_by = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
-    requested_role = models.CharField(max_length=16)  # ADMIN or COIN_MANAGER, read under G1 (AUD-30)
+    requested_role = models.CharField(max_length=16)  # ADMIN, COIN_MANAGER, or SYSTEM (H-c)
     request_key = models.CharField(max_length=64)  # the Idempotency-Key (AJ-12)
     request_hash = models.CharField(max_length=64)  # SHA-256 of the canonical validated body
     correlation_id = models.UUIDField()
@@ -213,6 +212,7 @@ class AdjustmentRequest(_RequestBase):
     direction = models.CharField(max_length=6, null=True)  # noqa: DJ001  (ADJUSTMENT only; NULL = n/a)
     linked_entry = models.ForeignKey(LedgerEntry, null=True, on_delete=models.PROTECT, related_name="+")
     threshold_seen = models.BigIntegerField(null=True)  # NULL = the setting was unset (AJ-6)
+    requested_by = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+")
 
     class Meta:
         constraints = [
@@ -241,11 +241,18 @@ class ReversalRequest(_RequestBase):
     composite foreign key `ledger_revreq_magnitude_fk` proves."""
 
     target_entry = models.ForeignKey(LedgerEntry, on_delete=models.PROTECT, related_name="+")
+    requested_by = models.ForeignKey(Account, null=True, on_delete=models.PROTECT, related_name="+")
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["ref"], name="ledger_revreq_ref_key"),
             models.UniqueConstraint(fields=["requested_by", "request_key"], name="ledger_revreq_request_key"),
+            # 4.6d2 H-c: PostgreSQL treats NULLs as distinct in `ledger_revreq_request_key`.
+            models.UniqueConstraint(
+                fields=["request_key"],
+                condition=Q(requested_by__isnull=True),
+                name="ledger_revreq_system_request_key",
+            ),
             models.UniqueConstraint(
                 fields=["applied_entry"],
                 condition=Q(applied_entry__isnull=False),

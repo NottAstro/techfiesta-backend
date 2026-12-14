@@ -193,6 +193,8 @@ class Team(models.Model):  # noqa: DJ008
     leader = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+", db_index=False)
     name = models.CharField(max_length=60)
     participant_type = models.CharField(max_length=8)  # NMIMS or EXTERNAL, from the leader (FR-TEAM-33)
+    locked_at = models.DateTimeField(null=True)  # 4.6d2 RL-11: stamped once at roster lock
+    leader_changed_at = models.DateTimeField(null=True)  # 4.6d2 RL-14: monotonic on leader transfer
     created_at = models.DateTimeField(db_default=Now())
 
     class Meta:
@@ -203,7 +205,14 @@ class Team(models.Model):  # noqa: DJ008
                 fields=["id", "event", "order"], name="registrations_team_owner_key"
             ),
         ]
-        indexes = [models.Index(fields=["event", "id"], name="registrations_team_event_idx")]
+        indexes = [
+            models.Index(fields=["event", "id"], name="registrations_team_event_idx"),
+            models.Index(
+                fields=["event", "id"],
+                condition=Q(locked_at__isnull=True),
+                name="registrations_team_open_idx",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.ref

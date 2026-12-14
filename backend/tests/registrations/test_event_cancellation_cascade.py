@@ -214,14 +214,27 @@ def test_a_direct_cancel_of_a_row_the_cascade_has_not_listed_is_refused():
     assert refused.value.status == 409 and "being cancelled" in refused.value.errors["registration"]
 
 
-def test_a_team_events_rows_are_blocked_and_listed_never_guessed():
-    event = make_event(fee=10000, participation_mode="TEAM", min_team_size=2, max_team_size=4)
-    row = set_confirmed(make_participant(), event)
+def test_a_team_events_rows_are_cancelled_as_a_unit_returning_place_and_reversing_coins(team_on):
+    from apps.registrations.models import Team, TeamMembership
+    from tests.registrations.test_team_confirmation import build, pay
+
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=30, min_size=2)
+    pay(client, order_ref)
     cancel_event(event)
     result = event_cancellation.run()
-    assert result["blocked"] == 1 and result["cancelled"] == 0 and result["completed"] == 0
-    assert [(u["code"]) for u in event_cancellation.blocked_units(event)] == ["TEAM_ROWS"]
-    assert Registration.objects.get(pk=row.pk).state == "CONFIRMED"
+    assert result["cancelled"] == 3 and result["blocked"] == 0 and result["completed"] == 1
+    assert {r.state for r in Registration.objects.filter(team__ref=team_ref)} == {"CANCELLED"}
+    assert set(TeamMembership.objects.filter(team__ref=team_ref).values_list("state", "expire_reason")) == {
+        ("EXPIRED", "TEAM_CANCELLED")
+    }
+    event.refresh_from_db()
+    assert event.places_taken == 0 and event.cancellation_completed_at is not None
+    assert ReversalRequest.objects.filter(state="APPLIED").count() == 3
+    assert LedgerEntry.objects.filter(type="REVERSAL").count() == 3
+    assert AuditLog.objects.filter(action="registration.team_cancelled", target_id=team_ref).count() == 1
+    assert Team.objects.filter(ref=team_ref).exists()
+    assert verify.problems() == [] and ledger_verify.problems() == []
+    _clean()
 
 
 def test_a_crash_after_the_reversal_rolls_the_unit_back_and_the_rerun_reverses_exactly_once(monkeypatch):
@@ -335,29 +348,35 @@ def test_a_blocked_event_is_judged_once_before_any_lock_and_cannot_starve_the_ne
     assert Registration.objects.get(pk=ok.pk).state == "CANCELLED"  # the blocked event did not take the unit
 
 
-def test_a_team_event_does_not_spend_the_budget_either():
-    team = make_event(fee=10000, participation_mode="TEAM", min_team_size=2, max_team_size=4)
-    set_confirmed(make_participant(), team)
+def test_a_team_unit_spends_one_unit_from_the_cascade_budget(team_on):
+    from tests.registrations.test_team_confirmation import build, pay
+
+    leader, invitees, team, client, order_ref, _team_ref = build(1, reward=20, min_size=2)
+    pay(client, order_ref)
     cancel_event(team)
     solo = _event()
     row = paid(solo)
     cancel_event(solo)
     result = event_cancellation.run(limit=1)
-    assert result["cancelled"] == 1 and result["blocked"] == 1
-    assert Registration.objects.get(pk=row.pk).state == "CANCELLED"
+    assert result["cancelled"] == 2 and result["blocked"] == 0
+    assert Registration.objects.get(pk=row.pk).state == "CONFIRMED"
+    _clean()
 
 
 @pytest.mark.srs("FR-REG-35", scope="infrastructure")
-def test_the_direct_cancel_refuses_a_team_events_row():
+def test_the_direct_cancel_without_scope_team_refuses_a_team_events_row_with_team_details(team_on):
     from apps.core.errors import ApiError
+    from tests.registrations.test_team_confirmation import build, pay
 
-    team = make_event(fee=10000, participation_mode="TEAM", min_team_size=2, max_team_size=4)
-    row = set_confirmed(make_participant(), team)
+    leader, invitees, team, client, order_ref, team_ref = build(1, reward=0, min_size=2)
+    pay(client, order_ref)
+    row = Registration.objects.get(team__ref=team_ref, participant=leader)
     with pytest.raises(ApiError) as refused:
         cancellation.cancel_registration(
             row.ref, {"reason": REASON}, actor=admin(), correlation_id=uuid.uuid4()
         )
-    assert refused.value.status == 409 and "roster tools" in refused.value.errors["registration"]
+    msg = refused.value.errors["registration"]
+    assert refused.value.status == 409 and team_ref in msg and "2 live members" in msg
     assert Registration.objects.get(pk=row.pk).state == "CONFIRMED"
 
 

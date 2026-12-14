@@ -88,6 +88,16 @@ def _cancellation_problems(cursor, found: list[str]) -> None:
         for (ref,) in cursor.fetchall()
     )
     cursor.execute(
+        "SELECT a.target_id FROM audit_auditlog a WHERE a.action = 'registration.team_cancelled' "
+        "AND EXISTS (SELECT 1 FROM registrations_team t "
+        "JOIN registrations_registration g ON g.team_id = t.id "
+        "WHERE t.ref = a.target_id AND g.state IN ('PENDING_TEAM_CONFIRMATION', 'CONFIRMED', 'CHECKED_IN')) "
+        "ORDER BY a.target_id LIMIT 50"
+    )
+    found.extend(
+        f"team {ref}: audited as cancelled but a live registration remains" for (ref,) in cursor.fetchall()
+    )
+    cursor.execute(
         "SELECT e.ref, count(*) FROM events_registerableevent e "
         "JOIN predictions_market m ON m.event_id = e.id "
         "WHERE e.cancelled_at IS NOT NULL AND m.state = 'OPEN' GROUP BY e.ref ORDER BY e.ref"
@@ -223,7 +233,7 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "AND g.void_reason IS DISTINCT FROM 'MEMBER_REMOVED' AND ("
         "NOT g.is_paid OR g.paid_at IS DISTINCT FROM o.paid_at OR (g.state NOT IN "
         "('CONFIRMED', 'PENDING_TEAM_CONFIRMATION', 'CHECKED_IN', 'CANCELLED') AND NOT "
-        "(g.state = 'VOID' AND g.void_reason = 'EVENT_ENDED')))))",
+        "(g.state = 'VOID' AND g.void_reason IN ('EVENT_ENDED', 'ROSTER_LOCK'))))))",
     ),
     (
         "PAID with a total above 0 but not exactly one SUCCESS payment for the total",
@@ -309,6 +319,55 @@ _ORDER_QUERIES: tuple[tuple[str, str], ...] = (
         "JOIN registrations_registration g ON g.order_id = o.id "
         "WHERE o.id = ANY(%s) AND g.state IN ('CANCELLED', 'VOID') AND g.qr_token IS NOT NULL "
         "AND g.qr_invalidated_at IS NULL",
+    ),
+    (
+        "a team's VOID ROSTER_LOCK registration with kept Base Coins has not one applied reversal (RL-19)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_registration g ON g.order_id = o.id "
+        "WHERE o.id = ANY(%s) AND g.state = 'VOID' AND g.void_reason = 'ROSTER_LOCK' "
+        "AND g.base_coins_awarded > 0 AND ("
+        "SELECT count(*) FROM ledger_reversalrequest q JOIN ledger_ledgerentry e ON e.id = q.target_entry_id "
+        "WHERE e.type = 'REGISTRATION_REWARD' AND e.source_type = 'registration' AND e.source_id = g.ref "
+        "AND q.state = 'APPLIED') <> 1",
+    ),
+    (
+        "a locked team still holds an INVITED slot or held SAP ID (RL-19)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_team t ON t.order_id = o.id "
+        "JOIN registrations_teammembership m ON m.team_id = t.id "
+        "WHERE o.id = ANY(%s) AND t.locked_at IS NOT NULL "
+        "AND (m.state = 'INVITED' OR m.held_sap_id IS NOT NULL)",
+    ),
+    (
+        "a live team's leader has no ACCEPTED membership slot (RL-19)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_team t ON t.order_id = o.id "
+        "JOIN registrations_registration r ON r.team_id = t.id "
+        "WHERE o.id = ANY(%s) "
+        "AND r.state IN ('PENDING_PAYMENT', 'PENDING_TEAM_CONFIRMATION', 'CONFIRMED', 'CHECKED_IN') "
+        "AND NOT EXISTS (SELECT 1 FROM registrations_teammembership m "
+        "WHERE m.team_id = t.id AND m.account_id = t.leader_id AND m.state = 'ACCEPTED')",
+    ),
+    (
+        f"a team is unlocked or held more than {STUCK_MINUTES} minutes past roster_lock_at (RL-19)",
+        "SELECT DISTINCT o.ref FROM registrations_registrationorder o "
+        "JOIN registrations_team t ON t.order_id = o.id "
+        "JOIN events_registerableevent e ON e.id = t.event_id "
+        "WHERE o.id = ANY(%s) AND e.cancelled_at IS NULL "
+        "AND e.roster_lock_at IS NOT NULL "
+        "AND e.roster_lock_at < statement_timestamp() - interval '10 minutes' "
+        "AND ((t.locked_at IS NULL AND ("
+        "EXISTS (SELECT 1 FROM registrations_teammembership m "
+        "WHERE m.team_id = t.id AND m.state = 'INVITED') "
+        "OR EXISTS (SELECT 1 FROM registrations_registration r WHERE r.team_id = t.id "
+        "AND r.state IN ('PENDING_TEAM_CONFIRMATION', 'CONFIRMED', 'CHECKED_IN')))) "
+        "OR EXISTS (SELECT 1 FROM registrations_registration r "
+        "WHERE r.team_id = t.id AND r.state = 'PENDING_TEAM_CONFIRMATION')) "
+        "AND NOT EXISTS (SELECT 1 FROM registrations_registration r "
+        "JOIN ledger_ledgerentry en ON en.type = 'REGISTRATION_REWARD' AND en.source_type = 'registration' "
+        "AND en.source_id = r.ref AND en.participant_id = r.participant_id "
+        "JOIN ledger_reversalrequest q ON q.target_entry_id = en.id AND q.state = 'PENDING_APPROVAL' "
+        "WHERE r.team_id = t.id)",
     ),
     (
         "no history row for the current state",

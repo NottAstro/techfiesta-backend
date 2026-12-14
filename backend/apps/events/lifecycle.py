@@ -22,7 +22,6 @@ import uuid
 from datetime import datetime
 
 from django.db import connection, transaction
-from django.utils import timezone
 
 from apps.accounts.models import Account, Role
 from apps.audit import service as audit
@@ -78,6 +77,7 @@ ARCHIVABLE_STATES = frozenset({S.DRAFT, S.PUBLISHED})
 OPEN_OR_LATER_STATES = frozenset(
     {S.REGISTRATION_OPEN, S.REGISTRATION_CLOSED, S.LIVE, S.RESULTS_PENDING, S.ADMIN_FINALIZED, S.SETTLED}
 )
+LIVE_OR_LATER_STATES = frozenset({S.LIVE, S.RESULTS_PENDING, S.ADMIN_FINALIZED, S.SETTLED})
 UNANNOUNCED_PREREQUISITE_MESSAGE = (
     "A prerequisite event is not announced yet. Publish it first, or remove it as a prerequisite."
 )
@@ -146,13 +146,28 @@ def _open_problems(event: RegisterableEvent, now: datetime) -> dict[str, str]:
     return problems
 
 
+def _db_now() -> datetime:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT statement_timestamp()")
+        return cursor.fetchone()[0]
+
+
+def _live_problems(event: RegisterableEvent, now: datetime) -> dict[str, str]:
+    """4.6d2 RL-26 (4.6e B-4): a TEAM event cannot go LIVE before its roster lock has passed."""
+    if event.participation_mode == "TEAM" and (event.roster_lock_at is None or now < event.roster_lock_at):
+        return {"to": "The roster lock time has not passed."}
+    return {}
+
+
 def readiness(event: RegisterableEvent, to: str, now: datetime) -> dict[str, str]:
     """The refusals for a forward move into `to`, keyed to the field to fix (empty = ready)."""
     if to == S.PUBLISHED:
         return _publish_problems(event)
     if to == S.REGISTRATION_OPEN:
         return _open_problems(event, now)
-    return {}  # -> REGISTRATION_CLOSED, -> LIVE: no extra guard (O-3); backward moves need none
+    if to == S.LIVE:
+        return _live_problems(event, now)
+    return {}  # -> REGISTRATION_CLOSED; backward moves need none
 
 
 # --- The transition ----------------------------------------------------------------------------------------
@@ -219,12 +234,11 @@ def transition(
             raise refusal
         if to not in TRANSITIONS.get(source, frozenset()):
             raise validation.field_error("to", f"An event cannot move from {source} to {to}.")
-        now = timezone.now()
-        forward = to in (S.PUBLISHED, S.REGISTRATION_OPEN) and source in (
-            S.DRAFT,
-            S.PUBLISHED,
-            S.REGISTRATION_CLOSED,
-        )
+        now = _db_now()
+        forward = (
+            to in (S.PUBLISHED, S.REGISTRATION_OPEN)
+            and source in (S.DRAFT, S.PUBLISHED, S.REGISTRATION_CLOSED)
+        ) or (source == S.REGISTRATION_CLOSED and to == S.LIVE)
         if forward:
             not_ready = readiness(event, to, now)
             if not_ready:

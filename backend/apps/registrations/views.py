@@ -17,12 +17,25 @@ from apps.core.db.snapshot import read_snapshot
 from apps.core.errors import ApiError, ErrorCode
 from apps.core.pagination import EnvelopePageNumberPagination
 
-from . import cancellation, checkout, features, invitations, lookup, roster, selectors, serializers, staff
+from . import (
+    cancellation,
+    checkout,
+    features,
+    intervention,
+    invitations,
+    lookup,
+    roster,
+    selectors,
+    serializers,
+    staff,
+)
 from . import selection as payload
+from .models import Team
 
 CanRegister = requires(Capability.REGISTER_FOR_EVENTS, "Only a participant may register for events.")
 CanViewStaff = requires(Capability.VIEW_EVENTS, "Only an Admin or an Event Coordinator may do this.")
 CanCancel = requires(Capability.CANCEL_REGISTRATIONS, "Only an Admin may cancel a registration.")
+CanManageRosters = requires(Capability.MANAGE_TEAM_ROSTERS, "Only an Admin may manage team rosters.")
 CanViewOwn = requires(Capability.VIEW_OWN_REGISTRATIONS, "Only a participant has registrations.")
 KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$", re.ASCII)
 KEY_MESSAGE = "An Idempotency-Key of 8 to 64 letters, digits, - or _ is required."
@@ -376,3 +389,77 @@ class StaffRegistrationView(APIView):
             history = selectors.history_of(registration.order_id)
             body = serializers.staff_detail_json(registration, item, history)
         return Response({"ok": True, "registration": body})
+
+
+class StaffTeamCancelView(APIView):
+    """`POST /api/admin/teams/<TM-ref>/cancel` (4.6d2 RL-12; FR-REG-36 (7); CANCEL_REGISTRATIONS)."""
+
+    permission_classes = [IsAuthenticated, CanCancel]
+
+    def post(self, request, ref: str):
+        outcome = intervention.cancel_team(
+            ref,
+            request.data,
+            actor=request.user,
+            correlation_id=audit.new_correlation_id(),
+            source_address=audit.client_address(request),
+        )
+        reversal = outcome.reversal
+        with read_snapshot():
+            team = Team.objects.select_related("event", "order").get(pk=outcome.team.pk)
+            body = serializers.staff_team_json(team)
+        return Response(
+            {
+                "ok": True,
+                "replayed": outcome.replayed,
+                "team": body,
+                "reversal": None
+                if reversal is None
+                else {
+                    "reversal_id": reversal.reversal_id,
+                    "amount": reversal.amount,
+                    "recovered": reversal.recovered,
+                    "shortfall": reversal.shortfall,
+                },
+                "place_returned": outcome.place_returned,
+            }
+        )
+
+
+class StaffTeamMemberRemoveView(APIView):
+    """`POST /api/admin/teams/<TM-ref>/members/<IV-ref>/remove` (4.6d2 RL-13; MANAGE_TEAM_ROSTERS)."""
+
+    permission_classes = [IsAuthenticated, CanManageRosters]
+
+    def post(self, request, ref: str, member: str):
+        outcome = intervention.remove_member(
+            ref,
+            member,
+            request.data,
+            actor=request.user,
+            correlation_id=audit.new_correlation_id(),
+            source_address=audit.client_address(request),
+        )
+        with read_snapshot():
+            team = Team.objects.select_related("event", "order").get(pk=outcome.team.pk)
+            body = serializers.staff_team_json(team)
+        return Response({"ok": True, "replayed": outcome.replayed, "team": body})
+
+
+class StaffTeamLeaderView(APIView):
+    """`POST /api/admin/teams/<TM-ref>/leader` (4.6d2 RL-14; MANAGE_TEAM_ROSTERS, Admin only)."""
+
+    permission_classes = [IsAuthenticated, CanManageRosters]
+
+    def post(self, request, ref: str):
+        outcome = intervention.transfer_leader(
+            ref,
+            request.data,
+            actor=request.user,
+            correlation_id=audit.new_correlation_id(),
+            source_address=audit.client_address(request),
+        )
+        with read_snapshot():
+            team = Team.objects.select_related("event", "order").get(pk=outcome.team.pk)
+            body = serializers.staff_team_json(team)
+        return Response({"ok": True, "replayed": outcome.replayed, "team": body})

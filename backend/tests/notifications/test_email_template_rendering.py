@@ -180,8 +180,35 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             + "A winner reward of 30 coins has been added to your coin balance."
             + chr(10)
         )
+    if key == "team_changed_by_admin":  # 4.6d2 ED-09: Admin roster change notice
+        nl = chr(10)
+        return "Techfiesta: your team was updated by the organisers", nl.join(
+            [
+                greeting,
+                "",
+                "The team leader was changed by the organisers.",
+                "",
+                f"Team: {row.purpose} (Walk Team Event)",
+                "Reason: Leader stepped down.",
+                "",
+            ]
+        )
     if key.startswith("registration_"):  # 4.6b: new texts, written out here line by line
         nl = chr(10)
+        if key == "registration_voided":  # 4.6d2 RL-11: registration voided at roster lock
+            return "Techfiesta: your team registration was voided", nl.join(
+                [
+                    greeting,
+                    "",
+                    f"Your registration {row.purpose} for Walk Event is now void.",
+                    "",
+                    "Reason: The team did not complete confirmation before the roster lock.",
+                    "",
+                    "If you had an entry QR code for it, it no longer works. Any Base Coins previously "
+                    "awarded for this registration have been reversed, and no fee refund is issued.",
+                    "",
+                ]
+            )
         if key == "registration_cancelled":  # 4.6d1: the Admin's reason is shown (B-5)
             return "Techfiesta: your registration was cancelled", nl.join(
                 [

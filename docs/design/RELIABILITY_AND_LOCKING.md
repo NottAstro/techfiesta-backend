@@ -94,6 +94,15 @@ A top-up is a payable on the 4.5 seam, so its placement is G1, G3, G12, in that 
 4. **The ED-11 posting guard (RF-13):** a correction that names an entry (a reversal request or its approval, an adjustment linked to an entry, 4.6d1's `reverse_linked`) resolves the entry's event through the resolver its source type registered (`ledger.sources.register_event_resolver`), takes the event row `FOR SHARE` after G1 and G3 and before G12, and refuses when it is SETTLED. Settle holds the event `FOR NO KEY UPDATE`, so exactly one of the two wins (committed race R-8). The ledger imports nothing from `events`.
 5. **Payment initiation** is a creator of the `results.open_orders` blocker: it takes each event's gate `FOR SHARE` (ascending) and refuses once the event is RESULTS_PENDING or later (R-11).
 
+### 2.2d Roster lock, SYSTEM reversals and Admin team interventions (slice 4.6d2)
+
+Every team write acquires `G1` + `G3` -> `G8` -> `G12` with `R-g` re-read guards:
+
+1. **SYSTEM reversals (`ledger.0008_system_reversals`, H-c):** `corrections.reverse_linked(..., authority=Authority.system())` inserts an applied `ReversalRequest` (`requested_by_id=NULL`, `requested_role="SYSTEM"`, `decided_by_id=NULL`, `approval_required=False`) inside the caller's `Actor.system()` ledger session (`ledger_revreq_system_request_key` partial unique index).
+2. **`roster_lock` job:** `SKIP LOCKED` at `G1`/`G3` (`ledger_balance` probe waits once only when accounts lack a balance row), `G8` (`FOR NO KEY UPDATE`), and `G12` (order). Runs `reevaluation.run` pre-pass first (`ED-C20`), expires `INVITED` slots (`ROSTER_LOCK`), voids `PENDING_TEAM_CONFIRMATION` rows reversing kept Base Coins as `SYSTEM` (rolling back cleanly on `ReversalPending`, `B-7`), leaves `CONFIRMED` rows untouched, stamps `Team.locked_at` once. Post-lock payment capture (`confirmation._team_line`, `H-b`/`B-2`) voids waiting rows immediately as `ROSTER_LOCK`.
+3. **Admin team interventions (`MANAGE_TEAM_ROSTERS` / `CANCEL_REGISTRATIONS`):** lock `G1`/`G3` (Admin `FOR SHARE`, all bound team accounts + leader + order payer `FOR KEY SHARE` ascending), `G8` (`FOR NO KEY UPDATE` on team cancel, `FOR SHARE` on member removal / leader transfer), `G12` (order), restarting up to 3 times if `_team_accounts` grows (`R-g`). Database triggers enforce `locked_at` immutability, advancing `leader_changed_at`, and deferred leader-membership invariants.
+4. **Event-cancellation team unit:** `_cancel_team_unit` takes the same `G1`+`G3` (marker Admin `FOR SHARE`, team accounts `FOR KEY SHARE`) -> `G8` -> `G12` order with `SKIP LOCKED` and delegates to `intervention.cancel_team_locked`.
+
 ### 2.3 Dependencies and test design
 - **OD-05 (hold accounting) must be decided first.** The balance row's meaning depends on it.
 - **Tests:** two real connections or threads race for the last place, last stock unit and same balance (AT-REG-03f, AT-RDM-09, AT-PAY-10); an advisory-locked job refuses a second concurrent run; deadlock retry converges; `lock_timeout` surfaces as a clean error.
