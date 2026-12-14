@@ -42,7 +42,7 @@ from apps.ledger.types import EntryType
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 
-from . import cancellation, capacity, qr, readiness, team_end
+from . import cancellation, capacity, qr, readiness, roster_lock, team_end
 from .models import (
     CapacityReservation,
     OrderLineItem,
@@ -54,6 +54,7 @@ from .models import (
 from .types import (
     ActorType,
     ExpireReason,
+    HeldReason,
     HistoryCause,
     OrderState,
     RegistrationState,
@@ -346,6 +347,19 @@ def _team_line(
             base=base,
         )
         return done, 0
+    if reason == HeldReason.ROSTER_LOCKED:  # 4.6d2 (B-2 / H-b): post-lock first capture voids immediately
+        roster_lock.void_team_locked(
+            team=team,
+            event=event,
+            order=fresh,
+            session=session,
+            instant=instant,
+            held_reason=HeldReason.ROSTER_LOCKED,
+            audit_actor=audit_actor,
+            correlation_id=correlation_id,
+            include_pending_payment=True,
+        )
+        return 0, 0
     return 0, hold_team_locked(
         team=team,
         event=event,

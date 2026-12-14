@@ -107,6 +107,11 @@ class AuditAction(StrEnum):
     # a direct cancel or by the event-cancellation cascade; and the cascade's end.
     REGISTRATION_CANCELLED = "registration.cancelled"
     EVENT_CANCELLATION_COMPLETED = "config.event_cancellation_completed"
+    # 4.6d2 (RL-17; FR-AUD-1 "Registration: roster change, lock, ... cancellation"): lock pass and Admin team
+    # interventions.
+    REGISTRATION_TEAM_LOCKED = "registration.team_locked"
+    REGISTRATION_TEAM_CANCELLED = "registration.team_cancelled"
+    REGISTRATION_TEAM_LEADER_TRANSFERRED = "registration.team_leader_transferred"
     # 4.6b1 CF-19: payment confirmation. Never a name, e-mail, SAP ID, QR token or payload.
     REGISTRATION_ORDER_PAID = "registration.order_paid"
     REGISTRATION_CONFIRMED = "registration.confirmed"

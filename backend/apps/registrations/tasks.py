@@ -84,3 +84,11 @@ def reevaluate_held(limit: int = reevaluation.BATCH) -> dict[str, int]:
     """4.6c1 TM-18: bind held slots, then confirm the held registrations whose recipients are active again.
     Never waits (every lock is `SKIP LOCKED`)."""
     return reevaluation.run(limit)
+
+
+@shared_task(name="registrations.roster_lock")
+def roster_lock(limit: int = 200) -> dict[str, int]:
+    """4.6d2 RL-11: lock rosters due at `roster_lock_at`, expire INVITED slots, void incomplete teams."""
+    from . import roster_lock as job
+
+    return job.run(limit)

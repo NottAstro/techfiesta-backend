@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 from apps.accounts.models import Account
-from apps.ledger.models import LedgerEntry
+from apps.ledger.models import LedgerEntry, ReversalRequest
 from apps.payments.models import Payment
 from apps.registrations import readiness, reevaluation, reversals, verify
 from apps.registrations.models import Registration, RegistrationOrder, TeamMembership
@@ -232,28 +232,26 @@ def test_a_confirmed_team_below_its_minimum_returns_to_pending_and_reconfirms_wi
 
 
 @pytest.mark.srs("ED-C19", scope="infrastructure")
-def test_removing_a_member_who_holds_coins_waits_for_the_reversal_and_posts_it_when_the_adapter_exists(
+def test_removing_a_member_who_holds_coins_posts_the_system_reversal_and_keeps_others(
     monkeypatch,
 ):
     leader, invitees, event, client, order_ref, team_ref = build(2, reward=30, min_size=3)
     pay(client, order_ref)
     victim = invitees[0]
     slot = slot_of_ref(team_ref, victim)
-    refused = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}")
-    assert refused.status_code == 409 and "Base Coins" in refused.json()["errors"]["team"]
-    assert Registration.objects.get(participant=victim).state == "CONFIRMED"  # nothing changed
-    calls = []
-    monkeypatch.setattr(reversals, "available", lambda: True)
-    monkeypatch.setattr(reversals, "reverse_reward", lambda **kw: calls.append(kw["entry"].source_id))
+    assert reversals.available() is True
     done = send(client, "DELETE", f"/api/teams/{team_ref}/members/{slot.ref}")
     assert done.status_code == 200, done.content
-    assert calls == [
-        Registration.objects.get(participant=victim).ref
-    ]  # only the removed member's entry (ED-37)
+    victim_reg = Registration.objects.get(participant=victim)
+    assert (victim_reg.state, victim_reg.void_reason) == ("VOID", "MEMBER_REMOVED")
+    req = ReversalRequest.objects.get()
+    assert (req.requested_by_id, req.requested_role, req.state) == (None, "SYSTEM", "APPLIED")
+    assert LedgerEntry.objects.filter(type="REVERSAL").count() == 1
     others = Registration.objects.filter(order__ref=order_ref).exclude(participant=victim)
     assert {r.state for r in others} == {"PENDING_TEAM_CONFIRMATION"} and {
         r.base_coins_awarded for r in others
     } == {10}
+    assert verify.problems() == []
 
 
 def test_a_failed_payment_ends_the_team_and_voids_the_member_rows_with_the_member_as_participant():

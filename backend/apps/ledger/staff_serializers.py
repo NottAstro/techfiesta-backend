@@ -84,9 +84,9 @@ def request_payload(row: AdjustmentRequest | ReversalRequest, kind: Kind, *, ent
         "state": row.state,
         "approval_required": row.approval_required,
         "requested_by": {
-            "name": row.requested_by.full_name,
+            "name": "System" if row.requested_by_id is None else row.requested_by.full_name,
             "role_at_request": row.requested_role,
-            "still_permitted": _still_permitted(row.requested_by),
+            "still_permitted": False if row.requested_by_id is None else _still_permitted(row.requested_by),
         },
         "created_at": _when(row.created_at),
         "decided_by": None if row.decided_by_id is None else row.decided_by.full_name,

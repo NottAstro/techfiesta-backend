@@ -60,15 +60,13 @@ def test_the_admin_cancel_routes_are_exactly_the_event_and_the_one_registration_
     names = {name for route, name in _routes() if "cancel" in f"{route.url} {name}".lower()}
     # The two coin-request cancels are a requester withdrawing their own pending coin request (4.4b), not a
     # registration; they are Admin routes too (the first test).
-    assert (
-        names - {"admin-coins-adjustment-cancel", "admin-coins-reversal-cancel"}
-        == {
-            "admin-event-cancel",
-            "admin-event-cancellation",
-            "admin-registration-cancel",  # the one registration route, Admin only (the first test checks /api/admin/)
-        }
-    )
-    assert [n for n in names if "order" in n or "team" in n] == []
+    assert names - {"admin-coins-adjustment-cancel", "admin-coins-reversal-cancel"} == {
+        "admin-event-cancel",
+        "admin-event-cancellation",
+        "admin-registration-cancel",  # the registration route, Admin only (the first test checks /api/admin/)
+        "admin-team-cancel",  # 4.6d2 whole-team cancel, Admin only
+    }
+    assert [n for n in names if "order" in n] == []
 
 
 @pytest.mark.srs("AT-REG-16", "FR-REG-33", scope="infrastructure")

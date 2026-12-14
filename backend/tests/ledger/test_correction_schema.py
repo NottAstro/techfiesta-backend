@@ -206,6 +206,16 @@ def test_each_reversal_check_refuses_its_probe_by_name_including_the_null_varian
         "ledger_revreq_approval_rule": [
             {"requested_role": "ADMIN"},  # an Admin's reversal never waits
             {"requested_role": "VOLUNTEER"},
+            {"requested_by_id": None, "requested_role": "COIN_MANAGER"},  # H-c: NULL requester is SYSTEM only
+            {
+                "requested_role": "SYSTEM",
+                "requested_by_id": w["cm"].pk,
+                "approval_required": False,
+                "state": "APPLIED",
+                "applied_entry_id": e,
+                "decided_at": NOW,
+            },
+            {"requested_role": "SYSTEM", "requested_by_id": None, "approval_required": True},
             # a Coin Manager's reversal always waits, whatever the amount: no threshold branch exists
             {"approval_required": False, "state": "APPLIED", "applied_entry_id": e, "decided_at": NOW},
         ],
@@ -226,6 +236,25 @@ def test_each_reversal_check_refuses_its_probe_by_name_including_the_null_varian
         for override in overrides:
             assert _insert(REV, _rev(w, **override)) == name, (name, override)
     assert _insert(REV, _rev(w)) is None
+    # H-c: valid SYSTEM-authored applied reversal (no requester, no decider, approval_required False).
+    assert (
+        _insert(
+            REV,
+            _rev(
+                w,
+                target_entry_id=w["f"].id,
+                requested_by_id=None,
+                requested_role="SYSTEM",
+                approval_required=False,
+                state="APPLIED",
+                applied_entry_id=w["f"].id,
+                decided_by_id=None,
+                decided_at=NOW,
+                amount=7,
+            ),
+        )
+        is None
+    )
 
 
 # --- Unique keys and the partial indexes ----------------------------------------------------------
@@ -256,6 +285,44 @@ def test_every_unique_key_refuses_by_name_and_a_null_applied_entry_is_not_a_dupl
     assert _insert(
         REV, _rev(w, request_key=reversal["request_key"], target_entry_id=w["f"].id, amount=7)
     ) == ("ledger_revreq_request_key")
+    # H-c: duplicate SYSTEM request_key refused by partial unique index.
+    sys_key = f"sys-{uuid.uuid4().hex[:16]}"
+    assert (
+        _insert(
+            REV,
+            _rev(
+                w,
+                request_key=sys_key,
+                requested_by_id=None,
+                requested_role="SYSTEM",
+                approval_required=False,
+                state="APPLIED",
+                applied_entry_id=w["f"].id,
+                decided_by_id=None,
+                decided_at=NOW,
+                target_entry_id=w["f"].id,
+                amount=7,
+            ),
+        )
+        is None
+    )
+    assert _insert(
+        REV,
+        _rev(
+            w,
+            request_key=sys_key,
+            participant_id=w["q"].pk,
+            requested_by_id=None,
+            requested_role="SYSTEM",
+            approval_required=False,
+            state="APPLIED",
+            applied_entry_id=w["qe"].id,
+            decided_by_id=None,
+            decided_at=NOW,
+            target_entry_id=w["qe"].id,
+            amount=50,
+        ),
+    ) == ("ledger_revreq_system_request_key")
 
 
 @pytest.mark.srs("FR-LDG-17", scope="infrastructure")

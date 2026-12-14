@@ -15,6 +15,8 @@ the image, and "Payment confirmed" is shared with top-up (4.11a).
 
 from __future__ import annotations
 
+from apps.audit.actions import AuditAction
+from apps.audit.models import AuditLog
 from apps.notifications import rendering
 from apps.notifications.service import CredentialNotCurrent
 from apps.notifications.templates import (
@@ -30,7 +32,7 @@ from apps.notifications.templates import (
     register,
 )
 
-from .models import OrderLineItem, Registration, RegistrationOrder
+from .models import OrderLineItem, Registration, RegistrationOrder, Team, TeamMembership
 
 REGISTRATION_REF = Placeholder(
     "registration_ref", "The registration reference.", "RG-SAMPLE01", required=True
@@ -185,5 +187,148 @@ CANCELLED = register(
         subject="Techfiesta: your registration was cancelled",
         body=CANCELLED_BODY,
         providers=CANCELLED_PROVIDERS,
+    )
+)
+
+TEAM_REF = Placeholder("team_ref", "The team reference.", "TM-SAMPLE01", required=True)
+SUMMARY = Placeholder(
+    "summary",
+    "What the Admin changed on the team.",
+    "The team leader was changed by the organisers.",
+    required=True,
+)
+
+_HELD_REASON_TEXT = {
+    "OUTSTANDING_INVITATIONS": "Some team invitations were not accepted before the roster lock.",
+    "TEAM_SIZE": "The team did not meet the required minimum size at the roster lock.",
+    "ACCOUNT_NOT_ACTIVE": "A team member's account was not active at the roster lock.",
+    "INELIGIBLE": "The team did not meet the event's eligibility requirements at the roster lock.",
+    "ROSTER_LOCKED": "Payment settled after the roster lock time had passed.",
+    "LOCK_SET_STALE": "The team had not completed confirmation before the roster lock.",
+    "EVENT_CLOSED": "The event was no longer open when roster lock arrived.",
+}
+_DEFAULT_VOIDED_REASON = "The team did not complete confirmation before the roster lock."
+
+
+def _voided(ctx: RenderContext) -> Registration:
+    registration = ctx.once(
+        "voided",
+        lambda: (
+            Registration.objects.select_related("event")
+            .filter(ref=ctx.row.purpose, participant_id=ctx.row.account_id, state="VOID")
+            .first()
+        ),
+    )
+    if registration is None:
+        raise CredentialNotCurrent  # no longer VOID: not sent
+    return registration  # type: ignore[return-value]
+
+
+def _voided_reason(ctx: RenderContext) -> str:
+    reg = _voided(ctx)
+    row = (
+        AuditLog.objects.filter(
+            correlation_id=ctx.row.correlation_id,
+            action=AuditAction.REGISTRATION_VOIDED,
+            target_id=reg.ref,
+        )
+        .order_by("created_at")
+        .first()
+    )
+    held = (row.metadata or {}).get("held_reason") if row else None
+    if isinstance(held, str) and held in _HELD_REASON_TEXT:
+        return _HELD_REASON_TEXT[held]
+    if reg.void_reason == "EVENT_ENDED":
+        return "The event ended before the registration was confirmed."
+    return _DEFAULT_VOIDED_REASON
+
+
+def _team_change(ctx: RenderContext) -> tuple[Team, str, str]:
+    cached = ctx.once(
+        "team_change",
+        lambda: _load_team_change(ctx),
+    )
+    if cached is None:
+        raise CredentialNotCurrent
+    return cached  # type: ignore[return-value]
+
+
+def _load_team_change(ctx: RenderContext) -> tuple[Team, str, str] | None:
+    team = Team.objects.select_related("event").filter(ref=ctx.row.purpose).first()
+    if team is None:
+        return None
+    if not TeamMembership.objects.filter(team_id=team.pk, account_id=ctx.row.account_id).exists():
+        return None
+    row = (
+        AuditLog.objects.filter(
+            correlation_id=ctx.row.correlation_id,
+            action__in=(
+                AuditAction.REGISTRATION_TEAM_MEMBER_REMOVED,
+                AuditAction.REGISTRATION_TEAM_LEADER_TRANSFERRED,
+            ),
+        )
+        .order_by("-created_at")
+        .first()
+    )
+    if row is None:
+        return (team, "The organisers updated the team roster.", "Updated by the organisers.")
+    if row.action == AuditAction.REGISTRATION_TEAM_LEADER_TRANSFERRED:
+        summary = "The team leader was changed by the organisers."
+    else:
+        summary = "A team member was removed by the organisers."
+    cleaned = rendering.clean_value(row.reason or "")
+    if not cleaned.strip() or rendering.link_finding(cleaned):
+        cleaned = "Please check your team page for details."
+    return team, summary, cleaned
+
+
+VOIDED_BODY = (
+    "{{ greeting }}\n\n"
+    "Your registration {{ registration_ref }} for {{ event_title }} is now void.\n\n"
+    "Reason: {{ reason }}\n\n"
+    "If you had an entry QR code for it, it no longer works. Any Base Coins previously awarded "
+    "for this registration have been reversed, and no fee refund is issued.\n"
+)
+VOIDED_PROVIDERS: dict[str, Provider] = {
+    **COMMON,
+    "registration_ref": lambda ctx: _voided(ctx).ref,
+    "event_title": lambda ctx: rendering.safe_name(_voided(ctx).event.title) or "your event",
+    "reason": _voided_reason,
+}
+
+TEAM_CHANGED_BODY = (
+    "{{ greeting }}\n\n{{ summary }}\n\nTeam: {{ team_ref }} ({{ event_title }})\nReason: {{ reason }}\n"
+)
+TEAM_CHANGED_PROVIDERS: dict[str, Provider] = {
+    **COMMON,
+    "team_ref": lambda ctx: _team_change(ctx)[0].ref,
+    "event_title": lambda ctx: rendering.safe_name(_team_change(ctx)[0].event.title) or "your event",
+    "summary": lambda ctx: _team_change(ctx)[1],
+    "reason": lambda ctx: _team_change(ctx)[2],
+}
+
+VOIDED = register(
+    TemplateSpec(
+        key=str(Template.REGISTRATION_VOIDED),
+        label="Registration voided at roster lock",
+        trigger="Team registration voided at roster lock or post-lock capture (FR-TEAM-44)",
+        kind=Kind.NOTICE,
+        placeholders=(GREETING, NAME, REGISTRATION_REF, EVENT_TITLE, REASON),
+        subject="Techfiesta: your team registration was voided",
+        body=VOIDED_BODY,
+        providers=VOIDED_PROVIDERS,
+    )
+)
+
+TEAM_CHANGED = register(
+    TemplateSpec(
+        key=str(Template.TEAM_CHANGED_BY_ADMIN),
+        label="Team changed by an Admin",
+        trigger="Admin removed a team member or transferred team leadership (ED-09)",
+        kind=Kind.NOTICE,
+        placeholders=(GREETING, NAME, TEAM_REF, EVENT_TITLE, SUMMARY, REASON),
+        subject="Techfiesta: your team was updated by the organisers",
+        body=TEAM_CHANGED_BODY,
+        providers=TEAM_CHANGED_PROVIDERS,
     )
 )

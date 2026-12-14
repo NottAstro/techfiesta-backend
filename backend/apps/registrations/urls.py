@@ -63,4 +63,12 @@ urlpatterns = [
         views.StaffRegistrationCancelView.as_view(),
         name="admin-registration-cancel",
     ),
+    # 4.6d2 (RL-12..RL-14): Admin whole-team cancel, member removal, leadership transfer.
+    path("admin/teams/<tmref:ref>/cancel", views.StaffTeamCancelView.as_view(), name="admin-team-cancel"),
+    path(
+        "admin/teams/<tmref:ref>/members/<ivref:member>/remove",
+        views.StaffTeamMemberRemoveView.as_view(),
+        name="admin-team-member-remove",
+    ),
+    path("admin/teams/<tmref:ref>/leader", views.StaffTeamLeaderView.as_view(), name="admin-team-leader"),
 ]

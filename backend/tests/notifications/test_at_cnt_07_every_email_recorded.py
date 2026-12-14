@@ -97,6 +97,8 @@ STALE = {
     "registration_confirmed": lambda target: _cancel_registration(target),
     "registration_payment_confirmed": None,
     "registration_cancelled": None,  # 4.6d1: CANCELLED is terminal, so the notice can never go stale
+    "registration_voided": None,  # 4.6d2: VOID is terminal, so the notice can never go stale
+    "team_changed_by_admin": None,  # 4.6d2: team admin change notice never goes stale
     # 4.6f RF-17: the winner email is stale once its finalisation was reversed (`not-current`).
     "event_winner": lambda target: _reverse_finalisation(target),
     "email_changed": None,  # OD-42: never stale (not a credential or decision template)

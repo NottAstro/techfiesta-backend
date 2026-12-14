@@ -14,9 +14,9 @@ from apps.events.blockers import MAX_REFS, Blocker
 from apps.events.models import RegisterableEvent
 from apps.ledger.models import Balance
 
-from . import capacity, locks
-from .models import CapacityReservation, OrderLineItem, Registration
-from .types import OrderState, RegistrationState, ReservationState, VoidReason
+from . import capacity, locks, team_end
+from .models import CapacityReservation, OrderLineItem, Registration, Team
+from .types import ExpireReason, OrderState, RegistrationState, ReservationState, VoidReason
 
 
 def payment_path_registered() -> bool:
@@ -66,6 +66,7 @@ def cancellation_counts(event: RegisterableEvent) -> dict:
     return {
         "registrations": by_state,
         "participants": live.values("participant_id").distinct().count(),
+        "teams": live.filter(team_id__isnull=False).values("team_id").distinct().count(),
         "open_orders": open_orders,
         "coins_to_reverse": coins,
         "expected_shortfall_participants": shortfall,
@@ -144,7 +145,11 @@ def void_held_at_end(event: RegisterableEvent) -> None:
         return
     if any(row.base_coins_awarded for row in rows):
         raise RuntimeError("A held registration carries an unreversed reward; cancel it first.")
-    for participant_id in sorted({row.participant_id for row in rows}):
+    team_ids = sorted({row.team_id for row in rows if row.team_id is not None})
+    participant_ids = {row.participant_id for row in rows}
+    if team_ids:
+        participant_ids.update(Team.objects.filter(pk__in=team_ids).values_list("leader_id", flat=True))
+    for participant_id in sorted(participant_ids):
         if not locks._lock_one(Account._meta.db_table, participant_id, locks.KEY_SHARE, skip_locked=True):
             message = "A participant of a held registration is busy; try the move again."
             raise ApiError(ErrorCode.VALIDATION_FAILED, message, status=409, errors={"event": message})
@@ -194,4 +199,17 @@ def void_held_at_end(event: RegisterableEvent) -> None:
                 "void_reason": VoidReason.EVENT_ENDED.value,
                 "place_returned": returned,
             },
+        )
+    for team_id in team_ids:
+        still_live = Registration.objects.filter(team_id=team_id, state__in=LIVE_STATES).exists()
+        if still_live:
+            continue
+        team = Team.objects.select_related("event", "order").get(pk=team_id)
+        team_end.end_team(
+            team=team,
+            order=team.order,
+            reason=ExpireReason.ROSTER_LOCK,
+            instant=instant,
+            correlation_id=correlation_id,
+            leader=Account.objects.get(pk=team.leader_id),
         )

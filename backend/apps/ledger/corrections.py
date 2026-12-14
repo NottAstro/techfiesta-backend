@@ -417,7 +417,7 @@ def _record(
     kind: Kind,
     verb: str,
     *,
-    actor: Account,
+    actor: Account | audit._NonAccountActor,
     participant: Account,
     row,
     correlation_id: uuid.UUID,
@@ -445,7 +445,7 @@ def _record(
 @dataclass(frozen=True)
 class _New:
     kind: Kind
-    actor_id: int
+    actor_id: int | None
     participant_id: int
     amount: int
     reason: str
@@ -589,7 +589,9 @@ def _create(new: _New) -> Outcome:
         return Outcome(row, 202 if approval_required else 201, entry=entry)
 
 
-def _insert(new: _New, ref: str, actor: Account, session, version, threshold, approval_required, entry):
+def _insert(
+    new: _New, ref: str, actor: Account | None, session, version, threshold, approval_required, entry
+):
     """The request row: PENDING_APPROVAL, or APPLIED with its entry when no approval is needed. Explicit
     columns throughout (no `**`)."""
     applied = entry is not None
@@ -601,8 +603,8 @@ def _insert(new: _New, ref: str, actor: Account, session, version, threshold, ap
         "state": (RequestState.APPLIED if applied else RequestState.PENDING_APPROVAL).value,
         "approval_required": approval_required,
         "settings_version_id": version,
-        "requested_by_id": actor.pk,
-        "requested_role": actor.role,
+        "requested_by_id": None if actor is None else actor.pk,
+        "requested_role": "SYSTEM" if actor is None else actor.role,
         "request_key": new.request_key,
         "request_hash": new.request_hash,
         "correlation_id": new.correlation_id,
@@ -945,6 +947,11 @@ class Reversed:
     entry_ref: str
 
 
+def system_authority() -> Authority:
+    """Authority for SYSTEM-initiated linked reversals (`roster_lock`, ED-C19 member removal; H-c)."""
+    return Authority.system()
+
+
 # The RF-13 posting guard (ED-11), delegating to `event_guard` (4.6f H-3).
 SETTLED_MESSAGE = event_guard.SETTLED_MESSAGE
 
@@ -954,16 +961,14 @@ def guard_event_not_settled(target: LedgerEntry | engine.Entry) -> None:
     event_guard.refuse_if_settled(target.source_type, target.source_id)
 
 
-def _admin_of(session: engine.Session, authority: Authority) -> Account:
-    """The authority's Admin, as stored under the session's G1 lock (AUD-30). The caller must have opened the
-    session with `Actor.staff(<that Admin>, roles={ADMIN})`, so `lock()` took the Admin `FOR SHARE` in the
-    same ascending pass and the audit row's actor is a held lock (R-f)."""
+def _resolve_authority(session: engine.Session, authority: Authority) -> Account | None:
+    """The authority's Admin (as stored under G1) or None for SYSTEM (4.6d2 H-c)."""
     if not isinstance(authority, Authority):
         raise LedgerMisuse("reverse_linked needs an Authority.")
     if authority.kind == "SYSTEM":
-        raise LedgerMisuse(
-            "A SYSTEM reversal needs a request with no requester (4.6c1b handover H-c); it is not built."
-        )
+        if session.actor.kind != engine.SYSTEM or session.actor_account is not None:
+            raise LedgerMisuse("A SYSTEM authority requires a SYSTEM ledger session.")
+        return None
     if authority.kind != "ADMIN" or authority.admin_id is None:
         raise LedgerMisuse("An Admin authority names its Admin.")
     if (
@@ -1029,7 +1034,7 @@ def reverse_linked(
     The only poster of a correction type stays this module (AST guard, `ledger_verify` M-3)."""
     if not connection.in_atomic_block:
         raise LedgerMisuse("reverse_linked runs inside the caller's transaction.")
-    admin = _admin_of(session, authority)
+    admin = _resolve_authority(session, authority)
     if not isinstance(request_key, str) or not REQUEST_KEY_DB_PATTERN.fullmatch(request_key):
         raise LedgerMisuse("A linked reversal's request key is 8 to 64 letters, digits, - or _.")
     text = _clean_text(reason, required=True)
@@ -1045,12 +1050,17 @@ def reverse_linked(
     obstacle = reversal_obstacle(target) or open_obstacle(target.pk)
     if obstacle:
         raise _conflict("transaction_id", OBSTACLE_MESSAGES[obstacle])
-    if ReversalRequest.objects.filter(requested_by_id=admin.pk, request_key=request_key).exists():
+    key_filter = (
+        {"requested_by__isnull": True, "request_key": request_key}
+        if admin is None
+        else {"requested_by_id": admin.pk, "request_key": request_key}
+    )
+    if ReversalRequest.objects.filter(**key_filter).exists():
         raise LedgerMisuse("A linked reversal's request key was already used for another entry.")
     version, threshold = _rule_inputs()
     new = _New(
         kind=Kind.REVERSAL,
-        actor_id=admin.pk,
+        actor_id=None if admin is None else admin.pk,
         participant_id=target.participant_id,
         amount=target.abs_effect,
         reason=text,
@@ -1078,7 +1088,7 @@ def reverse_linked(
     _record(
         Kind.REVERSAL,
         "requested",
-        actor=admin,
+        actor=audit.SYSTEM if admin is None else admin,
         participant=session.accounts[target.participant_id],
         row=row,
         correlation_id=correlation_id,

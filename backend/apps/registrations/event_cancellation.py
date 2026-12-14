@@ -45,13 +45,13 @@ from apps.core.db.retry import retry_on_conflict
 from apps.core.errors import ApiError
 from apps.events.models import ParticipationMode, RegisterableEvent
 from apps.ledger import engine
-from apps.ledger.models import ReversalRequest
+from apps.ledger.models import Balance, ReversalRequest
 from apps.ledger.types import RequestState
 from apps.payments import api
 from apps.payments.payables import PaymentBusy, Purpose, TargetType, target_locked
 
 from . import cancellation, clock, failure, locks
-from .models import OrderLineItem, OrderStateChange, Registration
+from .models import OrderLineItem, OrderStateChange, Registration, RegistrationOrder, Team
 from .types import HistoryCause, OrderState, RegistrationState
 
 logger = logging.getLogger(__name__)
@@ -60,11 +60,9 @@ LIMIT = 200  # units per run
 EVENTS_PER_RUN = 50
 AUTHORITY_INACTIVE = "AUTHORITY_INACTIVE"
 REVERSAL_PENDING = "REVERSAL_PENDING"
-TEAM_ROWS = "TEAM_ROWS"
 BLOCK_MESSAGES = {
     AUTHORITY_INACTIVE: "The Admin who cancelled the event is no longer an active Admin. Cancel directly.",
     REVERSAL_PENDING: "A reversal request for this reward is pending; approve or reject it first.",
-    TEAM_ROWS: "A team's registration is ended with the roster tools (a later release).",
 }
 LIVE = cancellation.CANCELLABLE
 TARGET = TargetType.REGISTRATION_ORDER.value
@@ -112,8 +110,6 @@ def blocked_reason(
     `admin_ok` lets a caller that judges many rows check the marker's Admin once."""
     if row.state not in LIVE:
         return None
-    if event.participation_mode == ParticipationMode.TEAM:
-        return TEAM_ROWS
     if admin_ok is None:
         admin_ok = _admin_state(event.cancelled_by_id) is not None
     if not admin_ok:
@@ -125,9 +121,7 @@ def blocked_reason(
 
 def event_block(event: RegisterableEvent) -> str | None:
     """A reason that blocks EVERY unit of the event, judged once before any lock is taken (review M1): the
-    event is a TEAM event (4.6d2), or the marker's Admin is no longer an active Admin."""
-    if event.participation_mode == ParticipationMode.TEAM:
-        return TEAM_ROWS
+    marker's Admin is no longer an active Admin."""
     if _admin_state(event.cancelled_by_id) is None:
         return AUTHORITY_INACTIVE
     return None
@@ -229,8 +223,9 @@ def _cancel_row(row_id: int, correlation_id: uuid.UUID) -> tuple[str, str]:
     if pre is None or pre.state not in LIVE:
         return "skipped", ""
     event = pre.event
-    if event.participation_mode == ParticipationMode.TEAM:
-        return "blocked", TEAM_ROWS
+    if event.participation_mode == ParticipationMode.TEAM and pre.team_id is not None:
+        outcome, code, _ = _cancel_team_unit(pre.team_id, correlation_id)
+        return outcome, code
     try:
         with transaction.atomic():
             admin_id = event.cancelled_by_id
@@ -293,6 +288,112 @@ def _cancel_row(row_id: int, correlation_id: uuid.UUID) -> tuple[str, str]:
     except ApiError as refused:
         if refused.status == 403:  # `ledger.lock` re-read the Admin: no longer an Admin
             return "blocked", AUTHORITY_INACTIVE
+        raise
+
+
+def _cancel_team_unit(team_id: int, correlation_id: uuid.UUID) -> tuple[str, str, int]:
+    """Cancel one live team of a cancelled event (RL-12; G1+G3 -> G8 -> G12, SKIP LOCKED)."""
+    from . import intervention
+
+    pre_team = Team.objects.select_related("event", "order").filter(pk=team_id).first()
+    if pre_team is None:
+        return "skipped", "", 0
+    event = pre_team.event
+    live_count = Registration.objects.filter(team_id=team_id, state__in=LIVE).count()
+    if live_count == 0:
+        return "skipped", "", 0
+    admin_id = event.cancelled_by_id
+    if admin_id is None:
+        return "blocked", AUTHORITY_INACTIVE, live_count
+    accounts_set = intervention._team_accounts(team_id)  # noqa: SLF001
+    participant_ids = sorted(accounts_set)
+    existing = set(
+        Balance.objects.filter(participant_id__in=participant_ids).values_list("participant_id", flat=True)
+    )
+    modes = {pid: (locks.KEY_SHARE if pid in existing else "FOR UPDATE") for pid in participant_ids}
+    modes[admin_id] = locks.SHARE_MODE
+    try:
+        with transaction.atomic():
+            if not locks.lock_account_modes(modes, skip_locked=True):
+                transaction.set_rollback(True)
+                return "skipped", "", 0
+            held = tuple(sorted(modes))
+            actor = engine.Actor.staff(admin_id, roles={Role.ADMIN})
+            session = engine.lock(
+                participants=participant_ids,
+                actor=actor,
+                skip_locked=True,
+                held_for_update=held,
+            )
+            if session is None:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT count(*) FROM ledger_balance WHERE participant_id = ANY(%s)",
+                        [participant_ids],
+                    )
+                    total = cursor.fetchone()[0]
+                    cursor.execute(
+                        "SELECT count(*) FROM (SELECT 1 FROM ledger_balance WHERE participant_id = ANY(%s) "
+                        "FOR NO KEY UPDATE SKIP LOCKED) locked",
+                        [participant_ids],
+                    )
+                    lockable = cursor.fetchone()[0]
+                if lockable < total:
+                    transaction.set_rollback(True)
+                    return "skipped", "", 0
+                missing_now = set(participant_ids) - set(
+                    Balance.objects.filter(participant_id__in=participant_ids).values_list(
+                        "participant_id", flat=True
+                    )
+                )
+                if missing_now and not locks.lock_account_modes(
+                    {pid: "FOR UPDATE" for pid in sorted(missing_now)}, skip_locked=True
+                ):
+                    transaction.set_rollback(True)
+                    return "skipped", "", 0
+                session = engine.lock(
+                    participants=participant_ids,
+                    actor=actor,
+                    skip_locked=False,
+                    held_for_update=held,
+                )
+            if not locks.lock_event_skip_locked(event.pk):
+                transaction.set_rollback(True)
+                return "skipped", "", 0
+            if not locks.lock_order(pre_team.order_id, skip_locked=True):
+                transaction.set_rollback(True)
+                return "skipped", "", 0
+            if intervention._team_accounts(team_id) - accounts_set:  # noqa: SLF001
+                transaction.set_rollback(True)
+                return "skipped", "", 0
+            admin = session.actor_account
+            if admin is None or _admin_state(admin.pk) is None:
+                transaction.set_rollback(True)
+                return "blocked", AUTHORITY_INACTIVE, live_count
+            live_rows = list(Registration.objects.filter(team_id=team_id, state__in=LIVE).order_by("id"))
+            if not live_rows:
+                return "skipped", "", 0
+            fresh = RegisterableEvent.objects.get(pk=event.pk)
+            team = Team.objects.get(pk=team_id)
+            order = RegistrationOrder.objects.get(pk=pre_team.order_id)
+            intervention.cancel_team_locked(
+                team=team,
+                session=session,
+                admin=admin,
+                event=fresh,
+                order=order,
+                reason=fresh.cancel_reason or "The event was cancelled.",
+                instant=clock.checkout_instant(),
+                correlation_id=correlation_id,
+                cause=cancellation.CAUSE_EVENT,
+            )
+            after_unit()
+            return "cancelled", "", len(live_rows)
+    except cancellation.ReversalBlocked:
+        return "blocked", REVERSAL_PENDING, live_count
+    except ApiError as refused:
+        if refused.status == 403:
+            return "blocked", AUTHORITY_INACTIVE, live_count
         raise
 
 
@@ -409,26 +510,82 @@ def run(limit: int = LIMIT) -> dict[str, int]:
                 tally["errors"] += 1
                 continue
             tally["orders_closed" if outcome == "closed" else outcome] += 1
-        for row in live.order_by("id").iterator():
-            if cancellation.pending_reversal_ref(row) is not None:
-                tally["blocked"] += 1  # judged without a lock and without spending a unit
-                continue
-            if _recently_failed(row.pk):
-                tally["errors"] += 1  # failed on a recent run: counted, not retried yet, no unit spent
-                continue
-            if budget <= 0:
-                return tally
-            budget -= 1
-            try:
-                outcome, _ = retry_on_conflict(lambda r=row.pk: _cancel_row(r, uuid.uuid4()))
-            except Exception:
-                logger.exception(
-                    "Cancelling registration %s of cancelled event %s failed.", row.ref, event_id
-                )
-                _FAILED[row.pk] = time.monotonic()
-                tally["errors"] += 1
-                continue
-            tally["cancelled" if outcome == "cancelled" else outcome] += 1
+        if event.participation_mode == ParticipationMode.TEAM:
+            by_team: dict[int, list[Registration]] = {}
+            orphans: list[Registration] = []
+            for row in live.order_by("id").iterator():
+                if row.team_id is None:
+                    orphans.append(row)
+                else:
+                    by_team.setdefault(row.team_id, []).append(row)
+            for row in orphans:
+                if cancellation.pending_reversal_ref(row) is not None:
+                    tally["blocked"] += 1
+                    continue
+                if _recently_failed(row.pk):
+                    tally["errors"] += 1
+                    continue
+                if budget <= 0:
+                    return tally
+                budget -= 1
+                try:
+                    outcome, _ = retry_on_conflict(lambda r=row.pk: _cancel_row(r, uuid.uuid4()))
+                except Exception:
+                    logger.exception(
+                        "Cancelling registration %s of cancelled event %s failed.", row.ref, event_id
+                    )
+                    _FAILED[row.pk] = time.monotonic()
+                    tally["errors"] += 1
+                    continue
+                tally["cancelled" if outcome == "cancelled" else outcome] += 1
+            for team_id, team_rows in sorted(by_team.items()):
+                if any(cancellation.pending_reversal_ref(r) is not None for r in team_rows):
+                    tally["blocked"] += len(team_rows)
+                    continue
+                if any(_recently_failed(r.pk) for r in team_rows):
+                    tally["errors"] += len(team_rows)
+                    continue
+                if budget <= 0:
+                    return tally
+                budget -= 1
+                try:
+                    outcome, _, count = retry_on_conflict(
+                        lambda t=team_id: _cancel_team_unit(t, uuid.uuid4())
+                    )
+                except Exception:
+                    logger.exception("Cancelling team %s of cancelled event %s failed.", team_id, event_id)
+                    now_fail = time.monotonic()
+                    for r in team_rows:
+                        _FAILED[r.pk] = now_fail
+                    tally["errors"] += len(team_rows)
+                    continue
+                if outcome == "cancelled":
+                    tally["cancelled"] += count
+                elif outcome == "blocked":
+                    tally["blocked"] += count
+                else:
+                    tally["skipped"] += len(team_rows)
+        else:
+            for row in live.order_by("id").iterator():
+                if cancellation.pending_reversal_ref(row) is not None:
+                    tally["blocked"] += 1  # judged without a lock and without spending a unit
+                    continue
+                if _recently_failed(row.pk):
+                    tally["errors"] += 1  # failed on a recent run: counted, not retried yet, no unit spent
+                    continue
+                if budget <= 0:
+                    return tally
+                budget -= 1
+                try:
+                    outcome, _ = retry_on_conflict(lambda r=row.pk: _cancel_row(r, uuid.uuid4()))
+                except Exception:
+                    logger.exception(
+                        "Cancelling registration %s of cancelled event %s failed.", row.ref, event_id
+                    )
+                    _FAILED[row.pk] = time.monotonic()
+                    tally["errors"] += 1
+                    continue
+                tally["cancelled" if outcome == "cancelled" else outcome] += 1
         if budget > 0:
             try:
                 if retry_on_conflict(lambda e=event_id: _complete(e)):

@@ -141,4 +141,10 @@ def slot_for_invitation(slot_id: int) -> TeamMembership:
 
 
 def line_item_of_registration(registration_id: int) -> OrderLineItem:
-    return OrderLineItem.objects.get(registration_id=registration_id)
+    item = OrderLineItem.objects.filter(registration_id=registration_id).first()
+    if item is not None:
+        return item
+    reg = Registration.objects.get(pk=registration_id)
+    if reg.team_id is not None:
+        return OrderLineItem.objects.get(order_id=reg.order_id, team_id=reg.team_id)
+    raise OrderLineItem.DoesNotExist(f"OrderLineItem matching registration {registration_id} does not exist.")

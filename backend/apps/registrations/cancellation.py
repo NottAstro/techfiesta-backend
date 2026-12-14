@@ -425,11 +425,25 @@ def cancel_registration(
     """`POST /api/admin/registrations/<RG>/cancel` (FR-REG-35). Idempotent by state: the same reason again
     is a 200 replay, another reason a 409."""
     reason, team = _parse(data)
-    pre = Registration.objects.filter(ref=ref).select_related("event", "order").first()
+    pre = Registration.objects.filter(ref=ref).select_related("event", "order", "team").first()
     if pre is None:
         raise validation.not_found(NOT_FOUND)
     if team:
-        raise validation.field_error("scope", TEAM_MESSAGE, status=409)
+        if pre.team_id is None:
+            raise validation.field_error("scope", "Only a team registration supports scope TEAM.", status=409)
+        from . import intervention
+
+        out = intervention.cancel_team(
+            pre.team.ref,
+            {"reason": reason},
+            actor=actor,
+            correlation_id=correlation_id,
+            source_address=source_address,
+        )
+        row = Registration.objects.select_related("event", "order", "option", "participant", "team").get(
+            pk=pre.pk
+        )
+        return Outcome(row, out.replayed, reversal_of(row), out.place_returned)
     return retry_on_conflict(lambda: _cancel_once(pre, reason, actor, correlation_id, source_address))
 
 
@@ -464,10 +478,12 @@ def _cancel_once(
             raise _conflict(ENDED_MESSAGE)
         if event.state in FINAL_EVENT_STATES:
             raise _conflict(FINAL_MESSAGE)
-        if (
-            event.participation_mode == ParticipationMode.TEAM
-        ):  # RL-9: a team row is ended with the roster tools
-            raise _conflict(TEAM_MESSAGE)
+        if event.participation_mode == ParticipationMode.TEAM and row.team_id is not None:  # RL-9
+            size = Registration.objects.filter(team_id=row.team_id, state__in=CANCELLABLE).count()
+            raise _conflict(
+                f"Team registration belongs to team {row.team.ref} ({size} live members); "
+                "pass scope='TEAM' or use team cancellation."
+            )
         if event.cancelled_at is not None and blocked_reason(row, event) is None:
             raise _conflict(CASCADE_MESSAGE)
         try:

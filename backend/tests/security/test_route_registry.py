@@ -64,6 +64,10 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-event-cancellation": frozenset({"GET"}),
     # 4.6d1 (RL-9): +1 admin route, one registration's cancellation; Admin only, non-public.
     "admin-registration-cancel": frozenset({"POST"}),
+    # 4.6d2 (RL-12..RL-14): +3 admin routes, team cancel, member removal, leadership transfer.
+    "admin-team-cancel": frozenset({"POST"}),
+    "admin-team-member-remove": frozenset({"POST"}),
+    "admin-team-leader": frozenset({"POST"}),
     # Deliberate change (4.7a plan §12.1, §6): +6 admin routes (5 template, 1 email log), all non-public.
     "admin-email-templates": frozenset({"GET"}),
     "admin-email-template": frozenset({"GET", "PUT"}),

@@ -30,6 +30,7 @@ BUILT_IN_4_7A = {
 # the `content` app registers.
 BUILT_IN_4_7B1 = {"Announcements marked for email"}
 BUILT_IN_4_6D1 = {"Registration cancelled by Admin"}  # 4.6d1: the Admin's cancellation email
+BUILT_IN_4_6D2 = {"Registration voided at roster lock"}  # 4.6d2: roster-lock void email
 # Deliberate change (4.6f RF-17): "Winner notification on finalisation" maps to `event_winner`, which the
 # `results` app registers.
 BUILT_IN_4_6F = {"Winner notification on finalisation"}
@@ -55,7 +56,7 @@ def test_the_mapping_has_one_entry_per_srs_trigger_row_in_order():
 @pytest.mark.srs("FR-CNT-13", scope="infrastructure")
 def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_those_built_so_far():
     built = {trigger for trigger, names in FR_CNT_13_TRIGGERS if names}
-    assert built == BUILT_IN_4_7A | BUILT_IN_4_7B1 | BUILT_IN_4_6D1 | BUILT_IN_4_6F
+    assert built == BUILT_IN_4_7A | BUILT_IN_4_7B1 | BUILT_IN_4_6D1 | BUILT_IN_4_6D2 | BUILT_IN_4_6F
     for trigger, names in FR_CNT_13_TRIGGERS:
         for name in names:
             assert name in REGISTRY, (trigger, name)
@@ -75,9 +76,10 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_tho
         "reconciliation_closeout_notice",  # 4.14b1 RC-8: a security notice to the other Admin
         "registration_confirmed",
         "registration_payment_confirmed",
+        "team_changed_by_admin",  # 4.6d2 ED-09: Admin team intervention notice (outside FR-CNT-13)
     }
     # Deliberate change (4.13a, 4.11a plan section 13.3, 4.7b1): 13 -> 10 empty rows, the accommodation,
     # top-up and announcement emails are built (4.6b adds no row). Deliberate change (4.6d1): 10 -> 9, the
     # "Registration cancelled by Admin" email is built. Deliberate change (4.6f RF-17): 9 -> 8 empty rows,
-    # the winner email is built.
-    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 8  # arrive with their slices
+    # the winner email is built. Deliberate change (4.6d2 RL-11): 8 -> 7 empty rows, voided at lock built.
+    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 7  # arrive with their slices

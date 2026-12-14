@@ -144,6 +144,51 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
 
         target = person(name=name, role=Role.PARTICIPANT)
         return target, finalised_winner(target)
+    if template == Template.TEAM_CHANGED_BY_ADMIN:  # 4.6d2 ED-09: Admin removed member or changed leader
+        from apps.audit import service as audit
+        from apps.audit.actions import AuditAction
+        from apps.registrations import checkout, features
+        from apps.registrations import selection as reg_selection
+        from apps.registrations.models import Team
+        from tests.registrations.helpers import make_participant
+        from tests.registrations.team_world import team_event
+
+        target = make_participant(sap_id=f"{90000000 + next(_ids)}", full_name=name)
+        mate = make_participant(sap_id=f"{90000000 + next(_ids)}")
+        event = team_event(title="Walk Team Event", fee=10000)
+        prev = features.TEAM_CHECKOUT_ENABLED
+        features.TEAM_CHECKOUT_ENABLED = True
+        try:
+            entries = reg_selection.parse(
+                {
+                    "events": [
+                        {
+                            "event": event.slug,
+                            "team": {"name": "Walk Team", "members": [{"key": mate.sap_id}]},
+                        }
+                    ]
+                },
+                require_total=False,
+            )
+            outcome = checkout.submit(
+                payer_id=target.pk,
+                entries=entries,
+                request_key=f"tpl-team-{next(_ids)}",
+                correlation_id=CID,
+            )
+        finally:
+            features.TEAM_CHECKOUT_ENABLED = prev
+        team = Team.objects.get(order=outcome.order)
+        audit.record(
+            AuditAction.REGISTRATION_TEAM_LEADER_TRANSFERRED,
+            actor=admin(),
+            correlation_id=CID,
+            participant=target,
+            target=("team", team.ref),
+            event_ref=event.ref,
+            reason="Leader stepped down.",
+        )
+        return target, queue(target, template, purpose=team.ref)
     if str(template).startswith(
         "registration_"
     ):  # 4.6b: the email reads the registration or order at send time
@@ -166,9 +211,26 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
                     )
                 ]
             )
+        elif template == Template.REGISTRATION_VOIDED:  # 4.6d2: it reads a VOID registration
+            from tests.registrations.helpers import planted
+
+            planted(
+                [
+                    (
+                        "UPDATE registrations_registration SET state = 'VOID', voided_at = now(), "
+                        "void_reason = 'ROSTER_LOCK' WHERE id = %s",
+                        [registration.pk],
+                    )
+                ]
+            )
         purpose = (
             registration.ref
-            if template in (Template.REGISTRATION_CONFIRMED, Template.REGISTRATION_CANCELLED)
+            if template
+            in (
+                Template.REGISTRATION_CONFIRMED,
+                Template.REGISTRATION_CANCELLED,
+                Template.REGISTRATION_VOIDED,
+            )
             else registration.order.ref
         )
         return target, queue(target, template, purpose=purpose)

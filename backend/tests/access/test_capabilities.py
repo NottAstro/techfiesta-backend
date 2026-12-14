@@ -84,6 +84,8 @@ SRS_2_4 = {
     # Deliberate change (4.6d1 plan RL-16; §2.4 "Cancel a registration: Admin Y, everyone else -"; ED-35,
     # ED-C16): only an Admin cancels a registration.
     Capability.CANCEL_REGISTRATIONS: {ADMIN},
+    # Deliberate change (4.6d2 plan RL-15; ED-08, ED-09, ED-35): Admin only manages team rosters.
+    Capability.MANAGE_TEAM_ROSTERS: {ADMIN},
     # Deliberate change (4.11b plan section 4; FR-TOP-20, FR-TOP-20a; ED-C6, ED-C1, ED-35): coin expiry
     # cohorts, their dry run, apply and the run list are Admin only; a Coin Manager must not apply an expiry.
     Capability.MANAGE_COIN_EXPIRY: {ADMIN},

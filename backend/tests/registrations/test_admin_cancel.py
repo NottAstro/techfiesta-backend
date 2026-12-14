@@ -340,11 +340,11 @@ def test_every_malformed_input_is_a_400_naming_the_field_and_writes_nothing(boss
     assert Registration.objects.get(pk=row.pk).state == "CONFIRMED" and not ReversalRequest.objects.exists()
 
 
-def test_a_team_scope_is_409_until_the_roster_tools_exist(boss):
+def test_team_scope_on_solo_registration_is_409(boss):
     _, client = boss
     row = paid(rewarded_event())
     body = refused(send(client, "POST", _url(row), {"reason": REASON, "scope": "TEAM"}), 409)
-    assert "roster tools" in body["errors"]["scope"]
+    assert "team registration" in body["errors"]["scope"]
 
 
 def test_an_unknown_reference_is_404_and_a_malformed_one_reaches_the_catch_all(boss):

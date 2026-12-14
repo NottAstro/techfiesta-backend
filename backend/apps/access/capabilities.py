@@ -66,6 +66,9 @@ class Capability(StrEnum):
     # Slice 4.6d1 (RL-16; SRS §2.4 "Cancel a registration: Admin Y, everyone else -"; ED-35, ED-C16). No named
     # permission confers it.
     CANCEL_REGISTRATIONS = "CANCEL_REGISTRATIONS"
+    # Slice 4.6d2 (RL-16; FR-TEAM-42 "Admin may still intervene"; ED-09, ED-35, ED-C16): remove a member,
+    # transfer leadership. Admin only; no named permission confers it.
+    MANAGE_TEAM_ROSTERS = "MANAGE_TEAM_ROSTERS"
     # Slice 4.10 (PR-18; SRS §2.4 "Change coin rules", §2.2.2 "Coin Manager may not change prediction bonuses
     # without Admin approval"; FR-PRD-3). Admin runs every market route; a participant stakes and reads their
     # own. A Coin Manager has neither (AT-PRD-13).
@@ -152,6 +155,7 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.MANAGE_ACCOMMODATION: _ADMIN,
     Capability.MAKE_PAYMENTS: frozenset({Role.PARTICIPANT}),  # 4.5; staff are refused
     Capability.CANCEL_REGISTRATIONS: _ADMIN,  # 4.6d1
+    Capability.MANAGE_TEAM_ROSTERS: _ADMIN,  # 4.6d2
     # Slice 4.10 (PR-18). No named permission confers either (FR-RBAC-3a).
     Capability.MANAGE_PREDICTIONS: _ADMIN,
     Capability.PLACE_PREDICTIONS: frozenset({Role.PARTICIPANT}),

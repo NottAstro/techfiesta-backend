@@ -741,10 +741,9 @@ HELD_PARTIAL: dict[str, str] = {
         "period are 4.15b (SD-94)."
     ),
     "FR-CNT-13": (
-        "4.7a ET-19, 4.11a TU-17: the templates and registry for six of the 18 trigger rows exist (OTP for "
-        "signup, OTP for password reset, password changed, staff initial credentials, external approval or "
-        "rejection, top-up confirmed with terms), and 4.6d1 adds 'Registration cancelled by Admin'; the other "
-        "triggers arrive with their slices (AT-CNT-05 is 4.6b's). Released when every row of "
+        "4.7a ET-19, 4.11a TU-17, 4.6d1, 4.6f, 4.6d2: templates and registry cover OTP, password changed, "
+        "staff credentials, external decision, accommodation, top-up, announcements, Admin cancel, winner, and "
+        "roster-lock void; the remaining rows arrive with their slices. Released when every row of "
         "FR_CNT_13_TRIGGERS names a registered template."
     ),
     "FR-CNT-8": (
