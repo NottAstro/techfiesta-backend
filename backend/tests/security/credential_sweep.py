@@ -473,6 +473,7 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "body": FREE,
         "severity": FIXED,
         "audience": FIXED,
+        "event_id": FIXED,
         "state": FIXED,
     },
     # 4.8a (deliberate addition, plan A.12, TD-38 pattern): the SideQuest tables. References, states and

@@ -207,26 +207,36 @@ def test_email_needs_the_acknowledgement_and_an_event_scope_refuses_it():
     assert payload["announcement"]["email"]["state"] == "WAITING"
 
 
-@pytest.mark.srs("FR-CNT-8")
-def test_email_on_an_event_scoped_announcement_is_refused_until_4_7b2(event):
+@pytest.mark.srs("FR-CNT-8", "FR-CNT-9")
+def test_email_on_an_event_scoped_announcement_is_accepted_when_provider_is_registered_and_refused_without_one(
+    event, monkeypatch
+):
+    from apps.content import audiences
+
     client = admin_client()
+    ok = create(client, event_id=event.pk, email_dispatch=True, acknowledge_email_irrevocable=True)
+    assert ok.status_code == 201, ok.content
+    row = ok.json()["announcement"]
+    assert row["event"]["id"] == event.pk and row["event"]["slug"] == event.slug
+    assert row["email_dispatch"] is True
+    assert row["email"]["audience"] == "EVENT_CONFIRMED"
+
+    monkeypatch.setattr(audiences, "_provider", None)
     errors = refused(
         create(client, event_id=event.pk, email_dispatch=True, acknowledge_email_irrevocable=True)
     )["errors"]
-    assert errors["email_dispatch"] == "Email for event announcements is not available yet."
-    assert not Announcement.objects.exists()
-    # An event-scoped announcement without email is fine, and email cannot be added to it later.
-    row = create(client, event_id=event.pk).json()["announcement"]
-    assert row["event"]["id"] == event.pk and row["event"]["slug"] == event.slug
+    assert errors["email_dispatch"] == "Email for event announcements is not available."
+
+    plain = create(client, event_id=event.pk).json()["announcement"]
     errors = refused(
         send(
             client,
             "PATCH",
-            url(row),
+            url(plain),
             {"version": 1, "email_dispatch": True, "acknowledge_email_irrevocable": True},
         )
     )["errors"]
-    assert "email_dispatch" in errors
+    assert errors["email_dispatch"] == "Email for event announcements is not available."
 
 
 @pytest.mark.srs("FR-CNT-7")

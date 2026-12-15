@@ -16,11 +16,7 @@ FIELD_BY_CONSTRAINT: dict[str, tuple[str, str]] = {
     "content_tier_name_ci_key": ("name", "A sponsor tier with this name already exists."),
     "content_sponsor_name_ci_key": ("name", "A sponsor with this name already exists."),
     # 4.7b1: the announcement CHECKs that a service rule also covers; the database is the last layer
-    # (AN-7, AN-8).
-    "content_ann_email_scope_4_7b1": (
-        "email_dispatch",
-        "Email for event announcements is not available yet.",
-    ),
+    # (AN-7; `content_ann_email_scope_4_7b1` was dropped in 4.7b2).
     "content_ann_email_ack": (
         "acknowledge_email_irrevocable",
         "Confirm that email cannot be recalled once sent.",

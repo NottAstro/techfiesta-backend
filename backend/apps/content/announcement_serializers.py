@@ -16,7 +16,7 @@ from apps.notifications.service import CANCELLED, NOT_CURRENT
 
 from . import announcements
 from .announcement_public import event_map, local_iso, public_item
-from .models import Announcement, AnnouncementDispatch
+from .models import Announcement, AnnouncementDispatch, DispatchAudience
 
 
 def email_blocks(rows: list[Announcement]) -> dict[int, dict[str, Any] | None]:
@@ -53,6 +53,11 @@ def email_blocks(rows: list[Announcement]) -> dict[int, dict[str, Any] | None]:
         if d is None:
             result[a.pk] = {
                 "state": "WAITING",
+                "audience": (
+                    DispatchAudience.EVENT_CONFIRMED.value
+                    if a.event_id is not None
+                    else DispatchAudience.ALL_PARTICIPANTS.value
+                ),
                 "recipients": 0,
                 "suppressed": 0,
                 "sent": 0,
@@ -67,6 +72,7 @@ def email_blocks(rows: list[Announcement]) -> dict[int, dict[str, Any] | None]:
         c = counts.get(d.correlation_id, {"sent": 0, "pending": 0, "failed": 0, "cancelled": 0})
         result[a.pk] = {
             "state": d.state,
+            "audience": d.audience,
             "recipients": d.queued_count,
             "suppressed": d.suppressed_count,
             **c,

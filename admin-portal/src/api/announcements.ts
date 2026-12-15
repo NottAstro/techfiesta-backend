@@ -12,8 +12,12 @@ export const STATES = ['DRAFT', 'SCHEDULED', 'LIVE', 'EXPIRED', 'UNPUBLISHED'] a
 export type AnnouncementState = (typeof STATES)[number]
 export const ANNOUNCEMENT_REF = /^AN-[0-9A-HJKMNP-TV-Z]{8}$/
 
+export const DISPATCH_AUDIENCES = ['ALL_PARTICIPANTS', 'EVENT_CONFIRMED'] as const
+export type DispatchAudience = (typeof DISPATCH_AUDIENCES)[number]
+
 export interface EmailBlock {
   state: 'WAITING' | 'FANNING_OUT' | 'QUEUED' | 'CANCELLED'
+  audience: DispatchAudience
   recipients: number
   suppressed: number
   sent: number

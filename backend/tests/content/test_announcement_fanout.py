@@ -206,17 +206,25 @@ def test_a_scheduled_announcement_is_emailed_when_it_goes_live_not_when_it_is_sa
 
 
 @pytest.mark.srs("FR-CNT-9", "FR-CNT-8")
-def test_an_event_scoped_announcement_is_never_emailed_even_if_marked(event):
-    """AN-8: the CHECK refuses the combination, and the job also skips an event scope. Mutation caught: the
-    scope refusal removed everywhere (N-6): an event announcement would mail everyone."""
+def test_an_event_scoped_announcement_skips_if_event_hidden_or_no_provider_registered(
+    event, public_event, monkeypatch, caplog
+):
+    """V-3 & V-7: a hidden event waits until published; missing provider fails closed (skips & logs ERROR)."""
+    from apps.content import audiences
+
     make_participant()
-    scoped = make_announcement(event=event)
-    with pytest.raises(IntegrityError), transaction.atomic():
-        Announcement.objects.filter(pk=scoped.pk).update(
-            email_dispatch=True, email_acknowledged_at=timezone.now(), version=2
-        )
+    make_announcement(event=event, email=True)
     assert fanout.due_announcement_ids(timezone.now()) == []
     assert not EmailLog.objects.filter(template="announcement").exists()
+
+    visible = make_announcement(event=public_event, email=True)
+    assert fanout.due_announcement_ids(timezone.now()) == [visible.pk]
+    monkeypatch.setattr(audiences, "_provider", None)
+    with caplog.at_level("ERROR", logger="apps.content.fanout"):
+        summary = fanout.run()
+    assert summary["started"] == 0
+    assert not AnnouncementDispatch.objects.exists()
+    assert visible.ref in caplog.text
 
 
 @pytest.mark.srs("FR-CNT-11")

@@ -39,7 +39,7 @@ from apps.ledger.keys import ALPHABET, LENGTH, MAX_ATTEMPTS
 from apps.notifications import service as email_service
 from apps.notifications.models import EmailLog, EmailState
 
-from . import integrity
+from . import audiences, integrity
 from .models import (
     ANNOUNCEMENT_REF_PREFIX,
     MAX_ANNOUNCEMENT_BODY,
@@ -84,7 +84,7 @@ CAN_NOT_RECALL = (
     "Email cannot be recalled once sent. "
     "Editing or unpublishing later will not change emails already delivered."
 )
-EMAIL_NOT_AVAILABLE = "Email for event announcements is not available yet."
+EMAIL_NOT_AVAILABLE = "Email for event announcements is not available."
 TERMINAL_MESSAGE = "This announcement was unpublished."
 
 # States (AN-3).
@@ -278,8 +278,9 @@ def _expiry(expires_at: datetime | None, *, start: datetime | None, now: datetim
 def _check_email(
     *, email_dispatch: bool, event_id: int | None, was_on: bool, acknowledged: bool | None, dispatched: bool
 ) -> None:
-    """AN-7, AN-8: email needs the acknowledgement (when turned on) and no event scope (until 4.7b2)."""
-    if email_dispatch and event_id is not None:
+    """AN-7, V-3: email needs the acknowledgement (when turned on) and a registered audience provider when
+    scoped to an event."""
+    if email_dispatch and event_id is not None and audiences.get_event_audience() is None:
         raise v.field_error("email_dispatch", EMAIL_NOT_AVAILABLE)
     if email_dispatch and not was_on and acknowledged is not True:
         raise v.field_error(

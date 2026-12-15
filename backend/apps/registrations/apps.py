@@ -51,4 +51,12 @@ class RegistrationsConfig(AppConfig):
 
         sources.register("registration", "An event registration's Base Coin reward (4.6b)")
         transitions.install()
-        from . import emails  # noqa: F401  (registers the email templates, ET-1, ET-17)
+        # 4.7b2 (V-2; FR-CNT-9): confirmed-registration audience for event-scoped announcement emails.
+        from apps.content import audiences
+
+        from . import (
+            audience,
+            emails,  # noqa: F401  (registers the email templates, ET-1, ET-17)
+        )
+
+        audiences.register_event_audience(audience.EventAudience())

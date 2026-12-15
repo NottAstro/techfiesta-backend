@@ -31,7 +31,8 @@ from apps.notifications.templates import (
     TemplateSpec,
 )
 
-from .models import Announcement, AnnouncementDispatch, DispatchState
+from . import audiences
+from .models import Announcement, AnnouncementDispatch, DispatchAudience, DispatchState
 
 SEVERITY_LABELS = {"INFO": "Notice", "IMPORTANT": "Important", "URGENT": "Urgent"}
 HINT = (
@@ -81,6 +82,12 @@ def is_current(row: Any) -> bool:
     account = row.account
     if account is None or account.state != AccountState.ACTIVE or account.role != Role.PARTICIPANT:
         return False
+    if dispatch.audience == DispatchAudience.EVENT_CONFIRMED:
+        provider = audiences.get_event_audience()
+        if provider is None or dispatch.event_id is None or row.account_id is None:
+            return False
+        if not provider.is_confirmed(event_id=dispatch.event_id, account_id=row.account_id):
+            return False
     return not NotificationPreference.objects.filter(
         account_id=row.account_id, announcement_email=False
     ).exists()
@@ -143,16 +150,30 @@ def register() -> None:
 # --- the caller's own status on the dashboard (AN-16) -----------------------------------------------------
 
 
-def email_status(account_id: int, announcements: Iterable[Announcement]) -> dict[int, str | None]:
+def email_status(
+    account_id: int,
+    announcements: Iterable[Announcement],
+    *,
+    confirmed_event_ids: set[int] | None = None,
+) -> dict[int, str | None]:
     """`SENT`, `PENDING`, `NOT_SENT`, `SUPPRESSED`, or None (not emailed) for each announcement, for one
     participant. Reads only the caller's own rows."""
     rows = list(announcements)
-    wanted = [a.pk for a in rows if a.email_dispatch]
+    wanted = [a for a in rows if a.email_dispatch]
     result: dict[int, str | None] = {a.pk: None for a in rows}
     if not wanted:
         return result
+    if confirmed_event_ids is None:
+        event_ids = {a.event_id for a in wanted if a.event_id is not None}
+        provider = audiences.get_event_audience() if event_ids else None
+        confirmed_event_ids = (
+            provider.confirmed_event_ids(account_id=account_id, event_ids=event_ids)
+            if provider is not None
+            else set()
+        )
     dispatches = {
-        d.announcement_id: d for d in AnnouncementDispatch.objects.filter(announcement_id__in=wanted)
+        d.announcement_id: d
+        for d in AnnouncementDispatch.objects.filter(announcement_id__in=[a.pk for a in wanted])
     }
     mine = {
         row["correlation_id"]: row["state"]
@@ -165,10 +186,14 @@ def email_status(account_id: int, announcements: Iterable[Announcement]) -> dict
     opted_out = NotificationPreference.objects.filter(
         account_id=account_id, announcement_email=False
     ).exists()
-    for announcement_id in wanted:
+    for announcement in wanted:
+        announcement_id = announcement.pk
         dispatch = dispatches.get(announcement_id)
         if dispatch is None:
-            result[announcement_id] = "PENDING"  # live, marked, the fan-out has not started yet
+            if announcement.event_id is not None and announcement.event_id not in confirmed_event_ids:
+                result[announcement_id] = "NOT_SENT"
+            else:
+                result[announcement_id] = "PENDING"  # live, marked, the fan-out has not started yet
             continue
         state = mine.get(dispatch.correlation_id)
         if state == EmailState.SENT:
@@ -176,6 +201,11 @@ def email_status(account_id: int, announcements: Iterable[Announcement]) -> dict
         elif state == EmailState.PENDING:
             result[announcement_id] = "PENDING"
         elif state is not None:
+            result[announcement_id] = "NOT_SENT"
+        elif (
+            dispatch.audience == DispatchAudience.EVENT_CONFIRMED
+            and dispatch.event_id not in confirmed_event_ids
+        ):
             result[announcement_id] = "NOT_SENT"
         elif opted_out:
             result[announcement_id] = "SUPPRESSED"

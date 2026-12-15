@@ -334,8 +334,10 @@ def test_every_constraint_the_integrity_map_and_the_services_rely_on_exists_by_n
         present = {row[0] for row in cursor.fetchall()}
     assert expected <= present, sorted(expected - present)
     # 28 model constraints, the keyword CHECK and the two indexes; deliberate change (4.7b1 plan 4): the
-    # announcement tables add 12 model constraints and 3 indexes (content.0002), 31 -> 46.
-    assert len(expected) == 46
+    # announcement tables add 12 model constraints and 3 indexes (content.0002), 31 -> 46. Deliberate
+    # change (4.7b2 §B.2): content.0003 drops content_ann_email_scope_4_7b1 and adds content_ann_id_event_key
+    # and content_dispatch_audience_event, 46 -> 47.
+    assert len(expected) == 47
 
 
 def _migrate(targets) -> None:
