@@ -36,6 +36,8 @@ REQUEST_KEYS = (
     "decision_reason",
     "transaction_id",
     "shortfall",
+    "gateway_reason",
+    "evidence_payment",
 )
 
 
@@ -94,6 +96,8 @@ def request_payload(row: AdjustmentRequest | ReversalRequest, kind: Kind, *, ent
         "decision_reason": row.decision_reason,
         "transaction_id": None if applied is None else applied.ref,
         "shortfall": None if applied is None else applied.shortfall,
+        "gateway_reason": None if kind == Kind.ADJUSTMENT else row.gateway_reason,
+        "evidence_payment": None if kind == Kind.ADJUSTMENT else row.evidence_ref,
     }
 
 

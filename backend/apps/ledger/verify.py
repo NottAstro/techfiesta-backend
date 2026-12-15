@@ -411,6 +411,7 @@ CORRECTION_TYPES = (
     EntryType.MANUAL_DEBIT.value,
     EntryType.ADJUSTMENT.value,
     EntryType.REVERSAL.value,
+    EntryType.TOPUP_REVERSAL.value,
 )
 
 
@@ -508,13 +509,16 @@ def _threshold_problems(where: str, seen, has_history: bool, snapshot) -> list[s
 
 
 def _reversal_requests(cursor, ids: list[int]) -> list[str]:
-    """AJ-20 for the reversal table: an APPLIED request's entry is a REVERSAL linked to its target."""
+    """AJ-20 for the reversal table: an APPLIED request's entry is a REVERSAL (or TOPUP_REVERSAL for a
+    TOPUP_CREDIT) linked to its target."""
     cursor.execute(
         """
         SELECT r.id, r.participant_id, r.state, r.target_entry_id, r.applied_entry_id, a.type,
-               a.linked_entry_id, r.approval_required, r.requested_by_id, r.decided_by_id, a.actor_id
+               a.linked_entry_id, r.approval_required, r.requested_by_id, r.decided_by_id, a.actor_id,
+               t.type
           FROM ledger_reversalrequest r
           LEFT JOIN ledger_ledgerentry a ON a.id = r.applied_entry_id
+          LEFT JOIN ledger_ledgerentry t ON t.id = r.target_entry_id
          WHERE r.participant_id = ANY(%s)
         """,
         [ids],
@@ -532,15 +536,21 @@ def _reversal_requests(cursor, ids: list[int]) -> list[str]:
         requester,
         decider,
         a_actor,
+        t_type,
     ) in cursor.fetchall():
         where = f"reversal request {rid} (participant {pid})"
         if state != RequestState.APPLIED.value:
             if applied is not None:
                 out.append(f"{where}: {state} but it names an applied entry")
             continue
+        expected_type = (
+            EntryType.TOPUP_REVERSAL.value
+            if t_type == EntryType.TOPUP_CREDIT.value
+            else EntryType.REVERSAL.value
+        )
         if applied is None or a_type is None:
             out.append(f"{where}: APPLIED with no applied entry")
-        elif a_type != EntryType.REVERSAL.value or a_linked != target:
+        elif a_type != expected_type or a_linked != target:
             out.append(f"{where}: the applied entry is not a reversal of its target")
         else:
             out.extend(_actor_problems(where, needed_approval, requester, decider, a_actor))

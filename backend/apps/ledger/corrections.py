@@ -41,6 +41,7 @@ import hashlib
 import json
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -61,12 +62,14 @@ from .engine import _clean_reason as clean_reason
 from .errors import LedgerMisuse, LedgerRefusal, Refusal
 from .models import AdjustmentRequest, LedgerEntry, ReversalRequest
 from .sources import Source
-from .types import AdjustmentKind, Direction, EntryType, RequestState
+from .types import AdjustmentKind, Direction, EntryType, GatewayReason, RequestState
 
 SOURCE_TYPE = "coin_adjustment"
 MAX_AMOUNT = engine.MAX_AMOUNT
 KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$", re.ASCII)
 TX_PATTERN = re.compile(r"^TX-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII)
+PY_PATTERN = re.compile(r"^PY-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII)
+NOT_ACCEPTED = "This field is not accepted."
 
 _REQUESTERS = frozenset({Role.ADMIN, Role.COIN_MANAGER})  # who may request (and cancel their own)
 _APPROVERS = frozenset({Role.ADMIN})  # who may approve or reject (FR-LDG-17; AT-PAY-16)
@@ -102,7 +105,7 @@ _ACTIONS = {
 # lookup as `not_reversible_because`.
 OBSTACLE_MESSAGES = {
     "REVERSAL": "A reversal cannot be reversed.",
-    "TOPUP_LATER": "A top-up is reversed through the top-up process, not here.",
+    "TOPUP_LATER": "A top-up reversal is corrected by an adjustment.",
     "EXPIRY_LATER": "An expiry entry cannot be reversed; restore the coins with a manual credit.",
     "NO_BALANCE_EFFECT": "That transaction moved no coins.",
     "ALREADY_REVERSED": "That transaction was already reversed.",
@@ -110,10 +113,22 @@ OBSTACLE_MESSAGES = {
 }
 _NEVER_HERE = {
     EntryType.REVERSAL.value: "REVERSAL",
-    EntryType.TOPUP_CREDIT.value: "TOPUP_LATER",
     EntryType.TOPUP_REVERSAL.value: "TOPUP_LATER",
     EntryType.EXPIRY.value: "EXPIRY_LATER",
 }
+
+EvidenceChecker = Callable[[LedgerEntry, str], bool]
+_EVIDENCE_REQUIRED_TYPES = frozenset({EntryType.TOPUP_CREDIT.value})
+_EVIDENCE_CHECKERS: dict[str, EvidenceChecker] = {}
+
+
+def register_reversal_evidence(entry_type: EntryType | str, checker: EvidenceChecker) -> None:
+    """Register the evidence checker for a reversal target type (4.11a2 X-2, `releasers.register` pattern)."""
+    _EVIDENCE_CHECKERS[EntryType(entry_type).value] = checker
+
+
+def unregister_reversal_evidence(entry_type: EntryType | str) -> None:
+    _EVIDENCE_CHECKERS.pop(EntryType(entry_type).value, None)
 
 
 @dataclass(frozen=True)
@@ -195,6 +210,22 @@ def clean_unique_user_id(raw: object, *, field: str = "unique_user_id") -> str:
 def _clean_transaction_id(raw: object, field: str) -> str:
     if not isinstance(raw, str) or not TX_PATTERN.fullmatch(raw):
         raise _invalid({field: "A transaction ID looks like TX-XXXXXXXX."})
+    return raw
+
+
+def _clean_gateway_reason(raw: object) -> str | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or raw not in {r.value for r in GatewayReason}:
+        raise _invalid({"gateway_reason": "Use DUPLICATE_CHARGE, CHARGEBACK or GATEWAY_REVERSAL."})
+    return raw
+
+
+def _clean_evidence_payment(raw: object) -> str | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or not PY_PATTERN.fullmatch(raw):
+        raise _invalid({"evidence_payment": "A payment reference looks like PY-XXXXXXXX."})
     return raw
 
 
@@ -291,6 +322,8 @@ def reversal_obstacle(target: LedgerEntry | engine.Entry) -> str | None:
     obstacle = _NEVER_HERE.get(target.type)
     if obstacle:
         return obstacle
+    if target.type in _EVIDENCE_REQUIRED_TYPES and target.type not in _EVIDENCE_CHECKERS:
+        return "TOPUP_LATER"
     if target.balance_effect == 0:
         return "NO_BALANCE_EFFECT"
     return None
@@ -410,6 +443,9 @@ def _metadata(kind: Kind, row, *, entry: engine.Entry | None, extra: dict | None
             "transaction_id": ref,
             "shortfall": shortfall,
         }
+        if row.gateway_reason is not None:
+            data["gateway_reason"] = row.gateway_reason
+            data["evidence_payment"] = row.evidence_ref
     return {**data, **(extra or {})}
 
 
@@ -456,6 +492,9 @@ class _New:
     direction: str | None = None
     linked_entry_id: int | None = None
     target_entry_id: int | None = None
+    target_entry_type: str | None = None
+    gateway_reason: str | None = None
+    evidence_ref: str | None = None
 
 
 def _find_by_key(model, actor_id: int, request_key: str):
@@ -481,8 +520,16 @@ def _post(session: engine.Session, new: _New, ref: str) -> engine.Entry:
     source = Source(SOURCE_TYPE, ref)
     try:
         if new.kind == Kind.REVERSAL:
+            reversal_type = (
+                EntryType.TOPUP_REVERSAL
+                if new.target_entry_type == EntryType.TOPUP_CREDIT.value
+                else EntryType.REVERSAL
+            )
             entry = session.reverse(
-                entry_id=new.target_entry_id, correlation_id=new.correlation_id, reason=new.reason
+                entry_id=new.target_entry_id,
+                correlation_id=new.correlation_id,
+                reason=new.reason,
+                type=reversal_type,
             )
         elif new.adjustment_kind == AdjustmentKind.MANUAL_CREDIT.value:
             entry = session.credit(
@@ -663,6 +710,8 @@ def _create_reversal(common: dict, new: _New) -> ReversalRequest:
         decided_at=common["decided_at"],
         decision_reason="",
         applied_entry_id=common["applied_entry_id"],
+        gateway_reason=new.gateway_reason,
+        evidence_ref=new.evidence_ref,
     )
 
 
@@ -715,12 +764,19 @@ def request_adjustment(
 
 
 def request_reversal(
-    *, actor_id: int, transaction_id: str, reason: str, request_key: str, correlation_id: uuid.UUID
+    *,
+    actor_id: int,
+    transaction_id: str,
+    reason: str,
+    request_key: str,
+    correlation_id: uuid.UUID,
+    gateway_reason: str | None = None,
+    evidence_payment: str | None = None,
 ) -> Outcome:
-    """A reversal of one settled entry (FR-LDG-14, 17). An Admin's applies at once (201); a Coin Manager's
-    always waits for an Admin (202)."""
+    """A reversal of one settled entry (FR-LDG-14, 17; FR-TOP-15). An Admin's applies at once (201); a Coin
+    Manager's always waits for an Admin (202)."""
     errors: dict[str, str] = {}
-    tx = clean_reason_text = None
+    tx = clean_reason_text = clean_gateway_reason = clean_evidence = None
     try:
         tx = _clean_transaction_id(transaction_id, "transaction_id")
     except ApiError as refused:
@@ -729,10 +785,45 @@ def request_reversal(
         clean_reason_text = _clean_text(reason, required=True)
     except ApiError as refused:
         errors.update(refused.errors)
+    try:
+        clean_gateway_reason = _clean_gateway_reason(gateway_reason)
+    except ApiError as refused:
+        errors.update(refused.errors)
+    try:
+        clean_evidence = _clean_evidence_payment(evidence_payment)
+    except ApiError as refused:
+        errors.update(refused.errors)
     if errors:
         raise _invalid(errors)
     key = clean_request_key(request_key)
     target = _entry_by_ref(tx, "transaction_id")
+    obstacle = reversal_obstacle(target)  # from the entry's own columns (and checker registration): AJ-11
+    if obstacle:
+        raise _conflict("transaction_id", OBSTACLE_MESSAGES[obstacle])
+    is_topup = target.type == EntryType.TOPUP_CREDIT.value
+    if is_topup:
+        missing: dict[str, str] = {}
+        if clean_gateway_reason is None:
+            missing["gateway_reason"] = "A gateway reason is required for a top-up reversal."
+        if clean_evidence is None:
+            missing["evidence_payment"] = "An evidence payment reference is required for a top-up reversal."
+        if missing:
+            raise _invalid(missing)
+    else:
+        rejected: dict[str, str] = {}
+        if clean_gateway_reason is not None:
+            rejected["gateway_reason"] = NOT_ACCEPTED
+        if clean_evidence is not None:
+            rejected["evidence_payment"] = NOT_ACCEPTED
+        if rejected:
+            raise _invalid(rejected)
+    checker = _EVIDENCE_CHECKERS.get(target.type)
+    if checker is not None and not checker(target, clean_evidence):
+        raise _conflict("evidence_payment", "That payment is not a successful payment of this top-up.")
+    hash_body: dict[str, object] = {"op": "reverse", "transaction_id": tx, "reason": clean_reason_text}
+    if is_topup:
+        hash_body["gateway_reason"] = clean_gateway_reason
+        hash_body["evidence_payment"] = clean_evidence
     new = _New(
         kind=Kind.REVERSAL,
         actor_id=actor_id,
@@ -740,13 +831,13 @@ def request_reversal(
         amount=target.abs_effect,
         reason=clean_reason_text,
         request_key=key,
-        request_hash=_digest({"op": "reverse", "transaction_id": tx, "reason": clean_reason_text}),
+        request_hash=_digest(hash_body),
         correlation_id=correlation_id,
         target_entry_id=target.pk,
+        target_entry_type=target.type,
+        gateway_reason=clean_gateway_reason if is_topup else None,
+        evidence_ref=clean_evidence if is_topup else None,
     )
-    obstacle = reversal_obstacle(target)  # from the entry's own columns: refuse before any lock (AJ-11)
-    if obstacle:
-        raise _conflict("transaction_id", OBSTACLE_MESSAGES[obstacle])
     return engine.run(lambda: _create(new))
 
 
@@ -790,8 +881,11 @@ def _approve(
         _require_pending(row)
         if row.requested_by_id == decider.pk:  # AJ-8: never the requester (a Coin Manager promoted later)
             raise ApiError(ErrorCode.FORBIDDEN, "You may not decide your own request.", status=403)
+        target_entry_type = None
         if table == Kind.REVERSAL:
-            _check_reversal_target(LedgerEntry.objects.get(pk=row.target_entry_id), own_request_id=row.pk)
+            target = LedgerEntry.objects.get(pk=row.target_entry_id)
+            _check_reversal_target(target, own_request_id=row.pk)
+            target_entry_type = target.type
         elif _is_debit(row.kind, row.direction):
             _check_funds(participant_id, row.amount)  # with authority, now (AJ-10)
         new = _New(
@@ -807,6 +901,9 @@ def _approve(
             direction=getattr(row, "direction", None),
             linked_entry_id=getattr(row, "linked_entry_id", None),
             target_entry_id=getattr(row, "target_entry_id", None),
+            target_entry_type=target_entry_type,
+            gateway_reason=getattr(row, "gateway_reason", None),
+            evidence_ref=getattr(row, "evidence_ref", None),
         )
         entry = _post(session, new, ref)
         changed = model.objects.filter(pk=row.pk, state=RequestState.PENDING_APPROVAL.value).update(
@@ -1044,6 +1141,8 @@ def reverse_linked(
     if target.participant_id not in session.participants:
         raise LedgerMisuse("The target's participant is not in the ledger session.")
     guard_event_not_settled(target)  # RF-13: after G1 and G3, before the request row
+    if target.type == EntryType.TOPUP_CREDIT.value:
+        raise _conflict("transaction_id", "A top-up is reversed through the top-up process, not here.")
     answered = _answer_open(target.pk)
     if answered is not None:
         return answered

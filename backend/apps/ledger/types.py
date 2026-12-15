@@ -74,6 +74,14 @@ class AdjustmentKind(StrEnum):
     ADJUSTMENT = "ADJUSTMENT"
 
 
+class GatewayReason(StrEnum):
+    """4.11a2 (FR-TOP-15): gateway-side reasons required on a top-up reversal request."""
+
+    DUPLICATE_CHARGE = "DUPLICATE_CHARGE"
+    CHARGEBACK = "CHARGEBACK"
+    GATEWAY_REVERSAL = "GATEWAY_REVERSAL"
+
+
 class Mode(StrEnum):
     CREDIT = "CREDIT"
     DEBIT = "DEBIT"

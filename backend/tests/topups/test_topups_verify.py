@@ -230,3 +230,67 @@ def test_check_7_a_recorded_topup_not_awaiting_outcome_is_found_and_only_by_chec
     assert any(
         payment.ref in line and shown["id"] in line and "TOPUP_NOT_AWAITING" in line for line in found
     ), found
+
+
+@pytest.mark.srs("FR-TOP-15", "FR-TOP-9", "infrastructure", scope="infrastructure")
+def test_check_9_orphan_or_bad_evidence_topup_reversal_is_found():
+    from apps.ledger import corrections
+    from apps.ledger.models import LedgerEntry, ReversalRequest
+    from tests.festival.fest_helpers import make_account
+    from tests.ledger.helpers import Actor, cid, credit
+
+    account, _, shown, payment = _credited()
+    admin_acc = make_account("ADMIN")
+    topup_row = tw.topup(shown["id"])
+    credit_entry = LedgerEntry.objects.get(pk=topup_row.credit_entry_id)
+
+    outcome = corrections.request_reversal(
+        actor_id=admin_acc.pk,
+        transaction_id=credit_entry.ref,
+        reason="Chargeback evidence verify test",
+        request_key=tw.new_key(),
+        correlation_id=uuid.uuid4(),
+        gateway_reason="CHARGEBACK",
+        evidence_payment=payment.ref,
+    )
+    assert outcome.status == 201 and verify.problems() == []
+
+    # Plant a bad evidence_ref on the APPLIED ReversalRequest (using owner trigger bypass)
+    other_account = tw.participant()
+    other_payment = tw.paying(
+        tw.signed_in(other_account), tw.started(tw.signed_in(other_account), 10000)["id"]
+    )
+    all_immediate()
+    with connection.cursor() as cursor:
+        cursor.execute("ALTER TABLE ledger_reversalrequest DISABLE TRIGGER USER")
+        cursor.execute(
+            "UPDATE ledger_reversalrequest SET evidence_ref = %s WHERE id = %s",
+            [other_payment.ref, outcome.request.pk],
+        )
+        cursor.execute("ALTER TABLE ledger_reversalrequest ENABLE TRIGGER USER")
+    found = verify.problems()
+    assert any("lacks an APPLIED request with a linked SUCCESS payment" in line for line in found), found
+
+    # Restore valid evidence_ref and plant an orphan TOPUP_REVERSAL against a TOPUP_CREDIT with no CREDITED top-up
+    all_immediate()
+    with connection.cursor() as cursor:
+        cursor.execute("ALTER TABLE ledger_reversalrequest DISABLE TRIGGER USER")
+        cursor.execute(
+            "UPDATE ledger_reversalrequest SET evidence_ref = %s WHERE id = %s",
+            [payment.ref, outcome.request.pk],
+        )
+        cursor.execute("ALTER TABLE ledger_reversalrequest ENABLE TRIGGER USER")
+    assert verify.problems() == []
+
+    orphan_credit = credit(account, 100, EntryType.TOPUP_CREDIT)
+    with transaction.atomic():
+        session = engine.lock(participants=[account.pk], actor=Actor.system())
+        orphan = session.reverse(
+            entry_id=orphan_credit.id,
+            correlation_id=cid(),
+            reason="Orphan reversal",
+            type=EntryType.TOPUP_REVERSAL,
+        )
+    assert ReversalRequest.objects.filter(applied_entry_id=orphan.id).count() == 0
+    found = verify.problems()
+    assert any(orphan.ref in line and "without a CREDITED top-up" in line for line in found), found

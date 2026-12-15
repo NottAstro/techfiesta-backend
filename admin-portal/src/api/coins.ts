@@ -8,6 +8,7 @@ import type { Page } from './types'
 export type RequestTable = 'adjustments' | 'reversals'
 export type RequestKind = 'MANUAL_CREDIT' | 'MANUAL_DEBIT' | 'ADJUSTMENT'
 export type RequestState = 'PENDING_APPROVAL' | 'APPLIED' | 'REJECTED' | 'CANCELLED'
+export type GatewayReason = 'DUPLICATE_CHARGE' | 'CHARGEBACK' | 'GATEWAY_REVERSAL'
 
 export interface ParticipantRef {
   unique_user_id: string
@@ -35,6 +36,8 @@ export interface CorrectionRequest {
   decision_reason: string
   transaction_id: string | null
   shortfall: number | null
+  gateway_reason?: GatewayReason | null
+  evidence_payment?: string | null
 }
 
 export interface RequestWrite {
@@ -112,7 +115,14 @@ export interface AdjustBody {
 export const createAdjustment = (body: AdjustBody, idempotencyKey: string) =>
   api.post<RequestWrite>('/admin/coins/adjust', body, { 'Idempotency-Key': idempotencyKey })
 
-export const createReversal = (body: { transaction_id: string; reason: string }, idempotencyKey: string) =>
+export interface ReversalBody {
+  transaction_id: string
+  reason: string
+  gateway_reason?: GatewayReason
+  evidence_payment?: string
+}
+
+export const createReversal = (body: ReversalBody, idempotencyKey: string) =>
   api.post<RequestWrite>('/admin/coins/reversals', body, { 'Idempotency-Key': idempotencyKey })
 
 export const listRequests = (table: RequestTable, state: RequestState | '', page: number, pageSize: number) =>

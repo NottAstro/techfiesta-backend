@@ -9,11 +9,14 @@ order); it calls no handler back.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
+
+from django.db.models import Count
 
 from apps.accounts.models import Account
 
 from . import locking, registry, state
-from .models import Payment
+from .models import Payment, WebhookReceipt
 from .payables import (
     ClosedPayments,
     CloseReason,
@@ -24,8 +27,9 @@ from .payables import (
     PaymentView,
     Purpose,
     TargetLock,
+    TargetType,
 )
-from .types import OPEN_STATES, Reason, Source
+from .types import OPEN_STATES, AppliedOutcome, Reason, ReceiptOutcome, Source
 from .types import State as PayState
 
 _CLOSE_REASON = {"EXPIRED": "TARGET_EXPIRED", "CANCELLED": "TARGET_CLOSED"}
@@ -134,3 +138,55 @@ def payments_for_target(*, target_type: str, target_id: int) -> tuple[PaymentVie
     """S-11. Every payment the target has had, newest first. A plain read."""
     rows = Payment.objects.filter(target_type=str(target_type), target_id=target_id).order_by("-id")
     return tuple(state.payment_view(row) for row in rows)
+
+
+def payments_for_targets(
+    *, target_type: str, target_ids: Collection[int]
+) -> dict[int, tuple[PaymentView, ...]]:
+    """4.11a2 review fix: batched `payments_for_target` across a page of targets, newest first per target."""
+    ids = [int(tid) for tid in target_ids]
+    grouped: dict[int, list[PaymentView]] = {tid: [] for tid in ids}
+    if not ids:
+        return {}
+    rows = Payment.objects.filter(target_type=str(target_type), target_id__in=ids).order_by("-id")
+    for row in rows:
+        grouped.setdefault(row.target_id, []).append(state.payment_view(row))
+    return {tid: tuple(items) for tid, items in grouped.items()}
+
+
+def receipt_outcome_counts(*, payment_ids: Collection[int]) -> dict[int, dict[str, int]]:
+    """4.11a2 (X-4): receipt counts grouped by payment id and outcome. A plain read, no lock, no write."""
+    ids = [int(pid) for pid in payment_ids]
+    if not ids:
+        return {}
+    rows = (
+        WebhookReceipt.objects.filter(payment_id__in=ids)
+        .values("payment_id", "outcome")
+        .annotate(total=Count("id"))
+    )
+    out: dict[int, dict[str, int]] = {}
+    for row in rows:
+        out.setdefault(row["payment_id"], {})[row["outcome"]] = row["total"]
+    return out
+
+
+def target_ids_with_outcome(
+    *, target_type: str | TargetType, outcome: str | ReceiptOutcome
+) -> frozenset[int]:
+    """4.11a2 (X-4): distinct target ids for `target_type` that carry `outcome` (a `ReceiptOutcome` or
+    `SUCCESS_NOT_APPLIED`). A plain read, no lock, no write."""
+    resolved_type = TargetType(str(target_type)).value
+    if outcome == "SUCCESS_NOT_APPLIED":
+        ids = Payment.objects.filter(
+            target_type=resolved_type,
+            state=PayState.SUCCESS.value,
+            applied_outcome=AppliedOutcome.NOT_APPLIED.value,
+        ).values_list("target_id", flat=True)
+        return frozenset(ids)
+    resolved_outcome = ReceiptOutcome(str(outcome)).value
+    ids = (
+        WebhookReceipt.objects.filter(payment__target_type=resolved_type, outcome=resolved_outcome)
+        .values_list("payment__target_id", flat=True)
+        .distinct()
+    )
+    return frozenset(ids)

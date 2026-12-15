@@ -151,10 +151,11 @@ def test_the_linked_entry_and_the_participant_are_checked_before_anything_is_wri
 
 @pytest.mark.srs("FR-LDG-13", "FR-LDG-17", "FR-LDG-18", scope="infrastructure")
 def test_only_entries_that_moved_coins_through_the_ordinary_path_can_be_reversed_here():
-    """AJ-11. A top-up, an expiry, a reversal and a zero-effect entry are refused with 409 and
+    """AJ-11. A top-up reversal, an expiry, a reversal and a zero-effect entry are refused with 409 and
     `errors.transaction_id`; none of them is reversed (and `reverse()` would have replayed, review L-3)."""
     participant = make_participant()
     topup = credit(participant, 100)
+    credit(participant, 50)
     with posting([participant], Actor.system()) as session:
         expiry = session.debit(
             participant=participant.pk,
@@ -163,13 +164,19 @@ def test_only_entries_that_moved_coins_through_the_ordinary_path_can_be_reversed
             source=src(),
             correlation_id=cid(),
         )
+        topup_reversal = session.reverse(
+            entry_id=topup.id,
+            correlation_id=cid(),
+            reason="Chargeback",
+            type=EntryType.TOPUP_REVERSAL,
+        )
     placed = hold(participant, 10, HoldKind.REDEMPTION)
     reversed_once = credit(participant, 9, EntryType.WINNER_REWARD)
     boss = admin()
     done = reverse(boss, reversed_once.ref)
     nothing = Snapshot(participant)
     for ref in (
-        topup.ref,
+        topup_reversal.ref,
         expiry.ref,
         done.entry.ref,
         LedgerEntry.objects.get(pk=placed.hold_entry_id).ref,

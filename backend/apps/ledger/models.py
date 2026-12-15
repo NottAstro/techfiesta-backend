@@ -242,6 +242,8 @@ class ReversalRequest(_RequestBase):
 
     target_entry = models.ForeignKey(LedgerEntry, on_delete=models.PROTECT, related_name="+")
     requested_by = models.ForeignKey(Account, null=True, on_delete=models.PROTECT, related_name="+")
+    gateway_reason = models.CharField(max_length=16, null=True)  # noqa: DJ001  (4.11a2: top-up reversals)
+    evidence_ref = models.CharField(max_length=11, null=True)  # noqa: DJ001  (PY- ref; no FK to payments)
 
     class Meta:
         constraints = [

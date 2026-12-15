@@ -55,6 +55,9 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-coins-participant": {"GET": ADMIN_COIN},
     "admin-coins-participant-history": {"GET": ADMIN_COIN},
     "admin-coins-entry": {"GET": ADMIN_COIN},
+    # 4.11a2 (FR-TOP-15, §2.2.2): Coin Manager and Admin view top-up exceptions (VIEW_COIN_LEDGER).
+    "admin-topups": {"GET": ADMIN_COIN},
+    "admin-topup": {"GET": ADMIN_COIN},
     # 4.11b (FR-TOP-20, FR-TOP-20a; ED-C6, ED-35): the coin expiry routes are Admin only; a Coin
     # Manager is refused.
     "admin-coin-expiry-cohorts": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
