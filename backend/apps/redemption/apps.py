@@ -25,3 +25,10 @@ class RedemptionConfig(AppConfig):
 
         sources.register(SOURCE_TYPE, "A coin redemption at a stall (4.12a)")
         releasers.register(SOURCE_TYPE, release_expired_redemption)
+
+        # 4.12b2 (O-9, plan §D.4): end live operator assignments when a Volunteer's role changes.
+        from apps.accounts.services import role_change_releasers
+
+        from .services.operators import end_assignments_on_role_change
+
+        role_change_releasers.register("redemption.stall_operators", end_assignments_on_role_change)

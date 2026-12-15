@@ -838,6 +838,8 @@ KNOWN_CREATION_CALLS = {
         "FlagResolution.objects.create",
         "ReviewDecision.objects.create",
     },
+    # Slice 4.12b2 (operators.py): StallOperator assignments for Volunteers; no Account is made.
+    "redemption/services/operators.py": {"StallOperator.objects.create"},
 }
 
 

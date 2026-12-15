@@ -360,6 +360,11 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "request_key": FIXED,
         "request_hash": FIXED,
     },
+    "redemption.StallOperator": {
+        "ref": FIXED,
+        "assign_reason": FREE,
+        "end_reason": FREE,
+    },
     # 4.5 (deliberate addition, plan section 12.2, TD-38 pattern): the payment tables. Every text column is a
     # vocabulary, a format-checked reference or a gateway identifier (CHECK constraints): none is free
     # text, and

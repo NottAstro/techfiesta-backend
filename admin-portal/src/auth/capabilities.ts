@@ -13,7 +13,7 @@ export function can(role: Role, capability: Capability): boolean {
 export interface NavItem {
   label: string
   to: string
-  capability: Capability | null
+  capability: Capability | readonly Capability[] | null
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -39,9 +39,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Coin requests', to: '/coins/requests', capability: 'ADJUST_COINS' },
   // Slice 4.10 (plan section 12): the Admin's prediction markets (MANAGE_PREDICTIONS, Admin only: AT-PRD-13).
   { label: 'Predictions', to: '/predictions', capability: 'MANAGE_PREDICTIONS' },
-  // Slice 4.12a (plan 4.12 section 14): the stall screen (Vendor), Inventory and Vendors. The Vendors list is
-  // readable with MANAGE_INVENTORY (GET) and writable with MANAGE_VENDORS (Admin only), as the API is.
-  { label: 'Stall', to: '/stall', capability: 'OPERATE_STALL' },
+  // Slice 4.12a / 4.12b2: the stall screen (Vendor, or Volunteer with live assignment), Inventory and Vendors.
+  { label: 'Stall', to: '/stall', capability: ['OPERATE_STALL', 'OPERATE_ASSIGNED_STALL'] },
   { label: 'Inventory', to: '/inventory', capability: 'MANAGE_INVENTORY' },
   { label: 'Vendors', to: '/vendors', capability: 'MANAGE_INVENTORY' },
   // Slice 4.12b1: settlement and reconciliation (MANAGE_INVENTORY, as the API); the exports on it need MANAGE_VENDORS.
@@ -62,5 +61,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
 ]
 
 export function navItemsFor(role: Role): NavItem[] {
-  return NAV_ITEMS.filter((item) => item.capability === null || can(role, item.capability))
+  return NAV_ITEMS.filter((item) => {
+    if (item.capability === null) return true
+    return Array.isArray(item.capability)
+      ? item.capability.some((cap) => can(role, cap))
+      : can(role, item.capability as Capability)
+  })
 }

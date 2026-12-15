@@ -69,6 +69,8 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-vendor": {"GET": ADMIN_COIN, "PATCH": ADMIN_ONLY},
     "admin-vendor-state": {"POST": ADMIN_ONLY},
     "admin-vendor-qr-rotate": {"POST": ADMIN_ONLY},
+    "admin-vendor-operators": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},  # 4.12b2 O-2
+    "admin-vendor-operator-end": {"POST": ADMIN_ONLY},
     "admin-inventory-items": {"GET": ADMIN_COIN, "POST": ADMIN_COIN},
     "admin-inventory-item": {"GET": ADMIN_COIN, "PATCH": ADMIN_COIN},
     "admin-inventory-item-vendors": {"PUT": ADMIN_ONLY},

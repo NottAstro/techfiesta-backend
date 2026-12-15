@@ -98,10 +98,12 @@ def test_the_settlement_body_holds_no_participant_value():
 
 @pytest.mark.srs("FR-RDM-12d", scope="infrastructure")
 def test_without_a_shift_the_stall_account_alone_is_recorded():
-    """FR-RDM-12d's stated fallback: no operator is recorded or invented (the shift is 4.12b2)."""
+    """FR-RDM-5 / FR-RDM-12d (4.12b2): PRIMARY Vendor confirmation records the stall account as operator."""
     scene = make_scene()
     row = hand_over(scene)
-    assert row.confirmed_by_id == scene.vendor.account_id and row.operator_account_id is None
+    assert (
+        row.confirmed_by_id == scene.vendor.account_id and row.operator_account_id == scene.vendor.account_id
+    )
 
 
 @pytest.mark.srs("FR-RDM-26")

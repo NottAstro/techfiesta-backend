@@ -958,6 +958,14 @@ Read-only reports over the redemption data; nothing here changes stock or coins.
 
 Anonymous 401; any other role 403 before any lookup.
 
+### 9q.1. Stall operator assignments and redemptions history (slice 4.12b2) — LIVE-PENDING (plan `docs/phase-4/SMALL-SLICES-4.6b2-4.7b2-4.11a2-4.12b2-CP0-PLAN.md` §D; ED-C16, O-1..O-9)
+| Route | Who / Capability | Notes |
+|---|---|---|
+| `GET`, `POST /api/admin/vendors/<ref>/operators` | `MANAGE_VENDORS` (Admin only) | Lists live & ended `SO-` assignments newest first (`ended_at` null when live); `POST {account_id, reason}` assigns a non-deleted `VOLUNTEER` (max one live stall per Volunteer; audited `redemption.operator_assigned`). |
+| `POST /api/admin/vendors/<ref>/operators/<op>/end` | `MANAGE_VENDORS` (Admin only) | `{reason}`; ends live assignment immediately (replay `200 replayed: true`; audited `redemption.operator_ended` with `cause: "admin"`). |
+| `GET /api/vendor/redemptions?state=&method=&page=` | `OPERATE_STALL` (Vendor) or `OPERATE_ASSIGNED_STALL` (assigned Volunteer) | Participant name & item only (`AT-RDM-11`, `FR-RDM-17`; no email, phone, SAP ID, UID or balance). Vendor sees full stall history + `operator.name`; assigned Volunteer sees ONLY own `CONFIRMED` rows since current `assigned_at` (`state` other than `CONFIRMED` -> `400 NOT_ACCEPTED`, `operator` omitted). |
+| `GET /api/vendor/stall`, `/vendor/holds`, `/vendor/inventory`, `POST /vendor/redemptions/lookup`, `/vendor/redemptions/confirm` | Vendor or assigned Volunteer | Volunteer sees stall without `qr_rotated_at`; confirmations record `confirmed_by = vendor.account` and `operator_account = caller`. `GET /api/vendor/stall/qr.svg` & `GET /api/vendor/settlement` remain Vendor-only (`403` for Volunteers). |
+
 ## 9z. SideQuest flags, review and rewards (slice 4.8c) — LIVE-PENDING (plan `docs/phase-4/4.8a-c-SIDEQUEST-CP0-PLAN.md` §C)
 | Route | Who / Capability | Notes |
 |---|---|---|

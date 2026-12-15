@@ -23,6 +23,7 @@ _TABLES = {
     "item": "redemption_inventoryitem",
     "allocation": "redemption_allocation",
     "redemption": "redemption_redemption",
+    "operator": "redemption_stalloperator",
 }
 
 
@@ -41,6 +42,10 @@ def _lock(kind: str, pk: int, mode: str, *, skip_locked: bool) -> bool:
     with connection.cursor() as cursor:
         cursor.execute(f"SELECT id FROM {_TABLES[kind]} WHERE id = %s {mode}{suffix}", [pk])  # noqa: S608
         return cursor.fetchone() is not None
+
+
+def lock_operator(pk: int, mode: str = SHARE, *, skip_locked: bool = False) -> bool:
+    return _lock("operator", pk, mode, skip_locked=skip_locked)
 
 
 def lock_vendor(pk: int, mode: str = SHARE, *, skip_locked: bool = False) -> bool:

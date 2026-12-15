@@ -30,7 +30,7 @@ import urllib.error
 import urllib.request
 import zipfile
 import zlib
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 FAILURES: list[str] = []
@@ -43,7 +43,9 @@ class Client:
         self.base = base.rstrip("/")
         self.label = label
         self.jar = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self.jar)
+        )
 
     def cookie(self, name: str) -> str | None:
         return next((c.value for c in self.jar if c.name == name), None)
@@ -65,7 +67,9 @@ class Client:
     ) -> tuple[int, dict, dict[str, str]]:
         """Like call(), with extra request headers, and the response headers returned with lower-case names."""
         data = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(f"{self.base}/api{path}", data=data, method=method)
+        request = urllib.request.Request(
+            f"{self.base}/api{path}", data=data, method=method
+        )
         request.add_header("Accept", "application/json")
         if data is not None:
             request.add_header("Content-Type", "application/json")
@@ -81,7 +85,9 @@ class Client:
                     _json(response.read()),
                     {k.lower(): v for k, v in response.headers.items()},
                 )
-        except urllib.error.HTTPError as error:  # urllib raises for every non-2xx status, 304 included
+        except (
+            urllib.error.HTTPError
+        ) as error:  # urllib raises for every non-2xx status, 304 included
             return (
                 error.code,
                 _json(error.read()),
@@ -93,7 +99,9 @@ class Client:
     ) -> tuple[int, bytes, dict[str, str]]:
         """A request whose answer may be a file (4.13b): the raw bytes and the lower-cased response headers."""
         data = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(f"{self.base}/api{path}", data=data, method=method)
+        request = urllib.request.Request(
+            f"{self.base}/api{path}", data=data, method=method
+        )
         request.add_header("Accept", "*/*")
         if data is not None:
             request.add_header("Content-Type", "application/json")
@@ -131,7 +139,12 @@ def tiny_png() -> bytes:
     """A 1 x 1 PNG built with the standard library (the server never decodes an image: structure only)."""
 
     def chunk(kind: bytes, body: bytes = b"") -> bytes:
-        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+        return (
+            struct.pack(">I", len(body))
+            + kind
+            + body
+            + struct.pack(">I", zlib.crc32(kind + body))
+        )
 
     header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
     return (
@@ -158,7 +171,9 @@ def upload_file(
         + b"\r\n"
     )
     body = b"".join(parts) + f"--{boundary}--\r\n".encode()
-    request = urllib.request.Request(f"{client.base}/api{path}", data=body, method="PUT")
+    request = urllib.request.Request(
+        f"{client.base}/api{path}", data=body, method="PUT"
+    )
     request.add_header("Accept", "application/json")
     request.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
     request.add_header("X-CSRFToken", client.cookie("csrftoken") or "")
@@ -169,14 +184,18 @@ def upload_file(
         return error.code, _json(error.read())
 
 
-def xlsx_bytes(rows: list[list[str]], *, extra: dict[str, bytes] | None = None) -> bytes:
+def xlsx_bytes(
+    rows: list[list[str]], *, extra: dict[str, bytes] | None = None
+) -> bytes:
     """A minimal clean `.xlsx` built with the standard library (4.8b walk): inline strings only."""
     ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
     rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     pkg = "http://schemas.openxmlformats.org/package/2006/relationships"
 
     def cell(column: int, row: int, text: str) -> str:
-        return f'<c r="{chr(64 + column)}{row}" t="inlineStr"><is><t>{text}</t></is></c>'
+        return (
+            f'<c r="{chr(64 + column)}{row}" t="inlineStr"><is><t>{text}</t></is></c>'
+        )
 
     sheet = "".join(
         f'<row r="{n}">' + "".join(cell(c, n, v) for c, v in enumerate(r, 1)) + "</row>"
@@ -236,7 +255,9 @@ def post_multipart(
         return error.code, _json(error.read())
 
 
-def raw_get(client: Client, path: str, headers: dict | None = None) -> tuple[int, bytes, dict[str, str]]:
+def raw_get(
+    client: Client, path: str, headers: dict | None = None
+) -> tuple[int, bytes, dict[str, str]]:
     """GET a binary body (an image) with the response headers returned with lower-case names."""
     request = urllib.request.Request(f"{client.base}/api{path}", method="GET")
     for name, value in (headers or {}).items():
@@ -259,12 +280,16 @@ def raw_get(client: Client, path: str, headers: dict | None = None) -> tuple[int
 def check(step: str, ok: bool, status: int, payload: dict, expect: str) -> None:
     code = payload.get("code", "")
     result = "PASS" if ok else "FAIL"
-    print(f"{result}  {step}  [HTTP {status}{' ' + code if code else ''}; expected {expect}]")
+    print(
+        f"{result}  {step}  [HTTP {status}{' ' + code if code else ''}; expected {expect}]"
+    )
     if not ok:
         FAILURES.append(step)
 
 
-def expect(step: str, response: tuple[int, dict], status: int, code: str | None = None) -> dict:
+def expect(
+    step: str, response: tuple[int, dict], status: int, code: str | None = None
+) -> dict:
     got_status, payload = response
     ok = got_status == status and (code is None or payload.get("code") == code)
     check(step, ok, got_status, payload, f"{status}{' ' + code if code else ''}")
@@ -281,10 +306,17 @@ class Mailbox:
     def __init__(self, path: str):
         self.path = path
 
-    def _latest(self, address: str, pattern: re.Pattern, after: int) -> tuple[str | None, int]:
+    def _latest(
+        self, address: str, pattern: re.Pattern, after: int
+    ) -> tuple[str | None, int]:
         with open(self.path, encoding="utf-8", errors="replace") as handle:
             text = handle.read()
-        headers = [m.end() for m in re.finditer(r"To: " + re.escape(address) + r"\b", text, re.IGNORECASE)]
+        headers = [
+            m.end()
+            for m in re.finditer(
+                r"To: " + re.escape(address) + r"\b", text, re.IGNORECASE
+            )
+        ]
         headers = [h for h in headers if h > after]
         if not headers:
             return None, after
@@ -297,19 +329,25 @@ class Mailbox:
         with open(self.path, encoding="utf-8", errors="replace") as handle:
             return len(handle.read())
 
-    def has_text(self, address: str, needle: str, since: int, timeout: float = 45.0) -> bool:
+    def has_text(
+        self, address: str, needle: str, since: int, timeout: float = 45.0
+    ) -> bool:
         """True once an email to `address` that contains `needle` was logged after position `since`."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             with open(self.path, encoding="utf-8", errors="replace") as handle:
                 text = handle.read()[since:]
-            for header in re.finditer(r"To: " + re.escape(address) + r"\b", text, re.IGNORECASE):
+            for header in re.finditer(
+                r"To: " + re.escape(address) + r"\b", text, re.IGNORECASE
+            ):
                 if needle in text[header.end() :]:
                     return True
             time.sleep(0.5)
         return False
 
-    def wait(self, address: str, kind: str, after: int = 0, timeout: float = 45.0) -> tuple[str, int]:
+    def wait(
+        self, address: str, kind: str, after: int = 0, timeout: float = 45.0
+    ) -> tuple[str, int]:
         pattern = self.CODE if kind == "code" else self.TOKEN
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -331,7 +369,7 @@ def qr_payload(vendor_ref: str) -> str:
         f"print(tokens.sign(Vendor.objects.get(ref={vendor_ref!r}).qr_token))"
     )
     backend = Path(__file__).resolve().parents[1] / "backend"
-    done = subprocess.run(  # noqa: S603  (fixed command; the interpreter running this walk)
+    done = subprocess.run(
         [sys.executable, "manage.py", "shell", "-c", code],
         cwd=backend,
         capture_output=True,
@@ -348,7 +386,7 @@ def qr_payload(vendor_ref: str) -> str:
 def run_django(code: str) -> str:
     """Run a snippet in the walk's own application and database (as `qr_payload` does); its last output line."""
     backend = Path(__file__).resolve().parents[1] / "backend"
-    done = subprocess.run(  # noqa: S603  (fixed command; the interpreter running this walk)
+    done = subprocess.run(
         [sys.executable, "manage.py", "shell", "-c", code],
         cwd=backend,
         capture_output=True,
@@ -366,7 +404,7 @@ def settle(base: str, payment_ref: str, outcome: str) -> bool:
     """Plays the fake gateway: posts a signed webhook through the application's own command (slice 4.5). Used with
     the walk's database and webhook settings; nothing is printed."""
     backend = Path(__file__).resolve().parents[1] / "backend"
-    done = subprocess.run(  # noqa: S603  (fixed command; the interpreter running this walk)
+    done = subprocess.run(
         [
             sys.executable,
             "manage.py",
@@ -405,7 +443,9 @@ def main() -> int:
     no_cookie = Client(args.base, "no-csrf")
     expect(
         "an unsafe request without a CSRF token is refused (NFR-SEC-7, I-3)",
-        no_cookie.call("POST", "/auth/login", {"id": "x@example.test", "password": "x"}, csrf=False),
+        no_cookie.call(
+            "POST", "/auth/login", {"id": "x@example.test", "password": "x"}, csrf=False
+        ),
         403,
     )
     check(
@@ -461,7 +501,9 @@ def main() -> int:
     participant.bootstrap()
     expect(
         "wrong password: 401 INVALID_CREDENTIALS",
-        participant.call("POST", "/auth/login", {"id": email, "password": password + "x"}),
+        participant.call(
+            "POST", "/auth/login", {"id": email, "password": password + "x"}
+        ),
         401,
         "INVALID_CREDENTIALS",
     )
@@ -498,7 +540,9 @@ def main() -> int:
         participant.bootstrap()
         expect(
             f"POST /auth/login by {label}: 200",
-            participant.call("POST", "/auth/login", {"id": identifier, "password": password}),
+            participant.call(
+                "POST", "/auth/login", {"id": identifier, "password": password}
+            ),
             200,
         )
         participant.call("POST", "/auth/logout")
@@ -520,7 +564,9 @@ def main() -> int:
     code, mark = mail.wait(email, "code", after=mark)
     body = expect(
         "POST /auth/password/reset/verify with the emailed code: 200",
-        resetter.call("POST", "/auth/password/reset/verify", {"id": email, "otp": code}),
+        resetter.call(
+            "POST", "/auth/password/reset/verify", {"id": email, "otp": code}
+        ),
         200,
     )
     new_password = f"Walk-{secrets.token_urlsafe(9)}"
@@ -579,7 +625,9 @@ def main() -> int:
     admin.bootstrap()
     expect(
         "Admin signs in: 200",
-        admin.call("POST", "/auth/login", {"id": args.admin_email, "password": admin_password}),
+        admin.call(
+            "POST", "/auth/login", {"id": args.admin_email, "password": admin_password}
+        ),
         200,
     )
     status, me = admin.call("GET", "/auth/me")
@@ -651,7 +699,9 @@ def main() -> int:
         "the edited marker in the email to the participant",
     )
 
-    print("== festival calendar: the public payload before and after an Admin sets the dates (slice 4.1)")
+    print(
+        "== festival calendar: the public payload before and after an Admin sets the dates (slice 4.1)"
+    )
     public = Client(args.base, "public")
     status, fest, headers = public.call_full("GET", "/fest")
     payload = fest.get("fest", {})
@@ -662,7 +712,8 @@ def main() -> int:
         and payload.get("day_count") is None
         and payload.get("days") == []
         and any(
-            c.get("name") == args.campus and isinstance(c.get("id"), int) for c in payload.get("campuses", [])
+            c.get("name") == args.campus and isinstance(c.get("id"), int)
+            for c in payload.get("campuses", [])
         )
         and "set-cookie" not in headers,
         status,
@@ -693,7 +744,8 @@ def main() -> int:
         status == 200
         and fest.get("fest", {}).get("day_count") == 4
         and [d.get("day") for d in days] == [1, 2, 3, 4]
-        and [d.get("date") for d in days] == ["2027-02-18", "2027-02-19", "2027-02-20", "2027-02-21"]
+        and [d.get("date") for d in days]
+        == ["2027-02-18", "2027-02-19", "2027-02-20", "2027-02-21"]
         and [d.get("label") for d in days] == labels
         and re.fullmatch(r'"[0-9a-f]{32}"', headers.get("etag", "")) is not None
         and "no-cache" in headers.get("cache-control", ""),
@@ -701,7 +753,9 @@ def main() -> int:
         fest,
         "200, day_count 4, days 1-4, ETag, Cache-Control no-cache",
     )
-    status, _, again = public.call_full("GET", "/fest", headers={"If-None-Match": headers.get("etag", "")})
+    status, _, again = public.call_full(
+        "GET", "/fest", headers={"If-None-Match": headers.get("etag", "")}
+    )
     check(
         "GET /api/fest with the matching If-None-Match: 304 with the same ETag",
         status == 304 and again.get("etag") == headers.get("etag"),
@@ -751,7 +805,7 @@ def main() -> int:
         "FORBIDDEN",
     )
     status, config = admin.call("GET", "/admin/config")
-    past = (datetime.now(timezone.utc) - timedelta(hours=1)).replace(microsecond=0).isoformat()
+    past = (datetime.now(UTC) - timedelta(hours=1)).replace(microsecond=0).isoformat()
     expect(
         "Admin sets a coin expiry one hour ago: 200 (FR-TOP-20, FR-TOP-20b)",
         admin.call(
@@ -792,7 +846,9 @@ def main() -> int:
     status, balance = coin_user.call("GET", "/coins/balance")
     check(
         "GET /api/coins/balance: spending_closed false again, expiry null",
-        status == 200 and balance.get("spending_closed") is False and balance.get("coin_expiry_at") is None,
+        status == 200
+        and balance.get("spending_closed") is False
+        and balance.get("coin_expiry_at") is None,
         status,
         balance,
         "200, spending_closed false",
@@ -804,7 +860,9 @@ def main() -> int:
     status, config = admin.call("GET", "/admin/config")
     check(
         "the manual-adjustment threshold is unset by default (SD-114 (3))",
-        status == 200 and config.get("config", {}).get("manual_adjustment_approval_threshold") is None,
+        status == 200
+        and config.get("config", {}).get("manual_adjustment_approval_threshold")
+        is None,
         status,
         config,
         "200, threshold null",
@@ -849,7 +907,9 @@ def main() -> int:
     coin_manager.bootstrap()
     expect(
         "the Coin Manager signs in: 200",
-        coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}),
+        coin_manager.call(
+            "POST", "/auth/login", {"id": cm_email, "password": cm_password}
+        ),
         200,
     )
     small = {
@@ -858,7 +918,9 @@ def main() -> int:
         "amount": 50,
         "reason": "Runtime walk: goodwill credit",
     }
-    key_small, key_large, key_reversal = (f"walk-{name}-{run}" for name in ("small", "large", "reversal"))
+    key_small, key_large, key_reversal = (
+        f"walk-{name}-{run}" for name in ("small", "large", "reversal")
+    )
     status, small_body, _ = coin_manager.call_full(
         "POST", "/admin/coins/adjust", small, headers={"Idempotency-Key": key_small}
     )
@@ -876,7 +938,8 @@ def main() -> int:
         "the same key and body replays the stored request: 201, replayed true (FR-API-6)",
         status == 201
         and again.get("replayed") is True
-        and again.get("request", {}).get("id") == small_body.get("request", {}).get("id"),
+        and again.get("request", {}).get("id")
+        == small_body.get("request", {}).get("id"),
         status,
         again,
         "201 replayed",
@@ -898,14 +961,18 @@ def main() -> int:
     status, balance = coin_user.call("GET", "/coins/balance")
     check(
         "the waiting credit moved nothing: the balance is 50",
-        status == 200 and balance.get("confirmed_balance") == 50 and balance.get("available_balance") == 50,
+        status == 200
+        and balance.get("confirmed_balance") == 50
+        and balance.get("available_balance") == 50,
         status,
         balance,
         "200, balance 50",
     )
     expect(
         "the Coin Manager cannot approve: 403 FORBIDDEN (AT-PAY-16)",
-        coin_manager.call("POST", f"/admin/coins/adjustments/{waiting.get('id')}/approve", {}),
+        coin_manager.call(
+            "POST", f"/admin/coins/adjustments/{waiting.get('id')}/approve", {}
+        ),
         403,
         "FORBIDDEN",
     )
@@ -921,7 +988,9 @@ def main() -> int:
     check(
         "  the request is APPLIED with a transaction id",
         approved.get("request", {}).get("state") == "APPLIED"
-        and str(approved.get("request", {}).get("transaction_id", "")).startswith("TX-"),
+        and str(approved.get("request", {}).get("transaction_id", "")).startswith(
+            "TX-"
+        ),
         200,
         approved,
         "APPLIED TX-",
@@ -974,7 +1043,9 @@ def main() -> int:
         balance,
         "200, balance 200",
     )
-    status, staff_history = admin.call("GET", f"/admin/coins/participants/{uid}/history")
+    status, staff_history = admin.call(
+        "GET", f"/admin/coins/participants/{uid}/history"
+    )
     rows = staff_history.get("results", [])
     check(
         "the staff history shows both credits, newest first, with public references only (AJ-14, review L-2)",
@@ -1043,7 +1114,9 @@ def main() -> int:
     vendor.bootstrap()
     expect(
         "the Vendor signs in: 200",
-        vendor.call("POST", "/auth/login", {"id": vendor_email, "password": vendor_password}),
+        vendor.call(
+            "POST", "/auth/login", {"id": vendor_email, "password": vendor_password}
+        ),
         200,
     )
     stall = expect(
@@ -1089,7 +1162,8 @@ def main() -> int:
     check(
         "Admin assigns the item to the stall: 200",
         status == 200
-        and [v.get("ref") for v in assigned.get("item", {}).get("vendors", [])] == [stall.get("ref")],
+        and [v.get("ref") for v in assigned.get("item", {}).get("vendors", [])]
+        == [stall.get("ref")],
         status,
         assigned,
         "200 assigned",
@@ -1138,7 +1212,8 @@ def main() -> int:
     )
     check(
         "  the stall offers the item, in stock, with no counts",
-        [(i.get("ref"), i.get("in_stock")) for i in scanned.get("items", [])] == [(item.get("ref"), True)],
+        [(i.get("ref"), i.get("in_stock")) for i in scanned.get("items", [])]
+        == [(item.get("ref"), True)],
         200,
         scanned,
         "item in stock",
@@ -1152,7 +1227,9 @@ def main() -> int:
     redemption = started.get("redemption", {})
     check(
         "the participant starts a redemption: 201 PENDING with a six-character code (FR-RDM-11)",
-        status == 201 and redemption.get("state") == "PENDING" and len(redemption.get("code") or "") == 6,
+        status == 201
+        and redemption.get("state") == "PENDING"
+        and len(redemption.get("code") or "") == 6,
         status,
         started,
         "201 PENDING code",
@@ -1175,14 +1252,18 @@ def main() -> int:
     status, balance = coin_user.call("GET", "/coins/balance")
     check(
         "the 70 coins are held, not spent: balance 200, available 130 (OD-05 (a))",
-        status == 200 and balance.get("confirmed_balance") == 200 and balance.get("available_balance") == 130,
+        status == 200
+        and balance.get("confirmed_balance") == 200
+        and balance.get("available_balance") == 130,
         status,
         balance,
         "200 / 130",
     )
     found = expect(
         "the stall looks the code up: 200 with the participant's name and the item only",
-        vendor.call("POST", "/vendor/redemptions/lookup", {"code": redemption.get("code")}),
+        vendor.call(
+            "POST", "/vendor/redemptions/lookup", {"code": redemption.get("code")}
+        ),
         200,
     )
     check(
@@ -1249,7 +1330,9 @@ def main() -> int:
     status, balance = coin_user.call("GET", "/coins/balance")
     check(
         "the 70 coins are now spent: balance 130, nothing held (FR-RDM-13)",
-        status == 200 and balance.get("confirmed_balance") == 130 and balance.get("available_balance") == 130,
+        status == 200
+        and balance.get("confirmed_balance") == 130
+        and balance.get("available_balance") == 130,
         status,
         balance,
         "130 / 130",
@@ -1257,7 +1340,8 @@ def main() -> int:
     status, inventory, _ = vendor.call_full("GET", "/vendor/inventory")
     check(
         "the stall's inventory shows 2 free units",
-        status == 200 and [r.get("stock_remaining") for r in inventory.get("results", [])] == [2],
+        status == 200
+        and [r.get("stock_remaining") for r in inventory.get("results", [])] == [2],
         status,
         inventory,
         "200, 2 free",
@@ -1267,7 +1351,10 @@ def main() -> int:
         "the Admin's stock view shows the pool with its flags and a summary",
         status == 200
         and "summary" in stock
-        and any(r.get("item", {}).get("ref") == item.get("ref") for r in stock.get("results", [])),
+        and any(
+            r.get("item", {}).get("ref") == item.get("ref")
+            for r in stock.get("results", [])
+        ),
         status,
         stock,
         "200 with summary",
@@ -1290,7 +1377,11 @@ def main() -> int:
         "200, 1 / 70 / 1",
     )
     status, recon, _ = coin_manager.call_full("GET", "/admin/redemption/reconciliation")
-    mine = [r for r in recon.get("results", []) if (r.get("stall") or {}).get("ref") == stall.get("ref")]
+    mine = [
+        r
+        for r in recon.get("results", [])
+        if (r.get("stall") or {}).get("ref") == stall.get("ref")
+    ]
     check(
         "the Coin Manager reconciles: this stall's coins equal its stock at the price, no divergence (FR-RDM-27, FR-ANL-18)",
         status == 200
@@ -1340,6 +1431,177 @@ def main() -> int:
         {},
         "200 text/csv with this item",
     )
+
+    print(
+        "== redemption operators: Admin assigns a Volunteer; operator confirms and role change ends assignment (slice 4.12b2)"
+    )
+    op_email = f"walk-op-{run}@example.test"
+    op_body = expect(
+        "Admin creates a Volunteer account for stall duty: 201",
+        admin.call(
+            "POST",
+            "/admin/accounts",
+            {"name": "Walk Operator", "email": op_email, "role": "VOLUNTEER"},
+        ),
+        201,
+    )
+    op_account_id = op_body.get("account", {}).get("id")
+    op_token, _ = mail.wait(op_email, "token")
+    op_password = f"Walk-{secrets.token_urlsafe(9)}"
+    op_setup = Client(args.base, "op-setup")
+    op_setup.bootstrap()
+    op_setup.call(
+        "POST",
+        "/auth/password/setup",
+        {
+            "setup_token": op_token,
+            "new_password": op_password,
+            "new_password_confirm": op_password,
+        },
+    )
+    op_client = Client(args.base, "op")
+    op_client.bootstrap()
+    expect(
+        "the Volunteer signs in: 200",
+        op_client.call(
+            "POST", "/auth/login", {"id": op_email, "password": op_password}
+        ),
+        200,
+    )
+    op_assigned = expect(
+        "Admin assigns the Volunteer to the stall with a reason: 201",
+        admin.call(
+            "POST",
+            f"/admin/vendors/{stall.get('ref')}/operators",
+            {"account_id": op_account_id, "reason": "Runtime walk shift"},
+        ),
+        201,
+    ).get("operator", {})
+    status, op_started, _ = coin_user.call_full(
+        "POST",
+        "/redemptions",
+        {"token": payload, "item": item.get("ref")},
+        headers={"Idempotency-Key": f"walk-op-start-{run}"},
+    )
+    op_rdm_ref = op_started.get("redemption", {}).get("ref")
+    check(
+        "participant starts a waiting redemption for operator handover: 201",
+        status == 201 and bool(op_rdm_ref),
+        status,
+        op_started,
+        "201 PENDING",
+    )
+    holds_op = expect(
+        "the assigned Volunteer reads waiting holds: 200",
+        op_client.call("GET", "/vendor/holds"),
+        200,
+    )
+    check(
+        "  the waiting redemption appears in holds",
+        any(r.get("redemption") == op_rdm_ref for r in holds_op.get("results", [])),
+        200,
+        holds_op,
+        "redemption in holds",
+    )
+    status, op_conf, _ = op_client.call_full(
+        "POST",
+        "/vendor/redemptions/confirm",
+        {"redemption": op_rdm_ref},
+        headers={"Idempotency-Key": f"walk-op-conf-{run}"},
+    )
+    check(
+        "the Volunteer confirms by selection: 200 CONFIRMED",
+        status == 200 and op_conf.get("redemption", {}).get("state") == "CONFIRMED",
+        status,
+        op_conf,
+        "200 CONFIRMED",
+    )
+    expect(
+        "the Volunteer gets 403 on stall QR (Vendor only)",
+        op_client.call("GET", "/vendor/stall/qr.svg"),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "the Volunteer gets 403 on stall settlement (Vendor only)",
+        op_client.call("GET", "/vendor/settlement"),
+        403,
+        "FORBIDDEN",
+    )
+    op_hist = expect(
+        "the Volunteer reads own redemptions history: 200",
+        op_client.call("GET", "/vendor/redemptions"),
+        200,
+    )
+    v_hist = expect(
+        "the Vendor reads full redemptions history: 200",
+        vendor.call("GET", "/vendor/redemptions"),
+        200,
+    )
+    check(
+        "O-5a: Volunteer sees own selection confirmation only; Vendor sees operator name",
+        [r.get("redemption") for r in op_hist.get("results", [])] == [op_rdm_ref]
+        and "operator" not in (op_hist.get("results") or [{}])[0]
+        and any(
+            r.get("redemption") == op_rdm_ref
+            and (r.get("operator") or {}).get("name") == "Walk Operator"
+            for r in v_hist.get("results", [])
+        ),
+        200,
+        {"op": op_hist, "vendor": v_hist},
+        "scoped O-5a + operator.name",
+    )
+    expect(
+        "Admin ends the Volunteer operator assignment: 200",
+        admin.call(
+            "POST",
+            f"/admin/vendors/{stall.get('ref')}/operators/{op_assigned.get('ref')}/end",
+            {"reason": "Runtime walk shift ended"},
+        ),
+        200,
+    )
+    expect(
+        "the Volunteer immediately loses vendor-holds access: 403",
+        op_client.call("GET", "/vendor/holds"),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "Admin re-assigns the Volunteer for role-change releaser check: 201",
+        admin.call(
+            "POST",
+            f"/admin/vendors/{stall.get('ref')}/operators",
+            {"account_id": op_account_id, "reason": "Runtime walk shift 2"},
+        ),
+        201,
+    )
+    expect(
+        "Admin changes Volunteer role -> ends assignment and sessions (O-9): 200",
+        admin.call(
+            "POST",
+            f"/admin/accounts/{op_account_id}/role",
+            {"role": "EVENT_COORDINATOR", "reason": "Runtime walk promotion"},
+        ),
+        200,
+    )
+    listed_ops = expect(
+        "Admin operators list shows the ended role-change assignment: 200",
+        admin.call("GET", f"/admin/vendors/{stall.get('ref')}/operators"),
+        200,
+    )
+    check(
+        "  every assignment for that stall is ended",
+        len(listed_ops.get("operators", [])) == 2
+        and all(o.get("ended_at") is not None for o in listed_ops.get("operators", [])),
+        200,
+        listed_ops,
+        "2 ended rows",
+    )
+    expect(
+        "the former Volunteer's session was invalidated on role change: 401",
+        op_client.call("GET", "/auth/me"),
+        401,
+    )
     expect(
         "Admin rotates the QR with a reason: 200",
         admin.call(
@@ -1359,8 +1621,10 @@ def main() -> int:
     coin_manager.call("POST", "/auth/logout")
     coin_user.call("POST", "/auth/logout")
 
-    print("== events: a Coordinator edits the schedule; the Admin takes the event live (slice 4.3)")
-    later = lambda days: (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()  # noqa: E731
+    print(
+        "== events: a Coordinator edits the schedule; the Admin takes the event live (slice 4.3)"
+    )
+    later = lambda days: (datetime.now(UTC) + timedelta(days=days)).isoformat()
     body = expect(
         "Admin adds an event category: 201",
         admin.call(
@@ -1387,14 +1651,15 @@ def main() -> int:
     check(
         "  the event is a DRAFT with an immutable EV- reference (E-5)",
         event.get("state") == "DRAFT"
-        and re.fullmatch(r"EV-[0-9A-HJKMNP-TV-Z]{8}", event.get("ref") or "") is not None,
+        and re.fullmatch(r"EV-[0-9A-HJKMNP-TV-Z]{8}", event.get("ref") or "")
+        is not None,
         201,
         body,
         "DRAFT EV-...",
     )
-    other = admin.call("POST", "/admin/events", {"title": "Walk Other", "slug": f"walk-other-{run}"})[1].get(
-        "event", {}
-    )
+    other = admin.call(
+        "POST", "/admin/events", {"title": "Walk Other", "slug": f"walk-other-{run}"}
+    )[1].get("event", {})
 
     coord_email = f"walk-coordinator-{run}@example.test"
     body = expect(
@@ -1428,12 +1693,16 @@ def main() -> int:
     coordinator.bootstrap()
     expect(
         "Coordinator signs in: 200",
-        coordinator.call("POST", "/auth/login", {"id": coord_email, "password": coord_password}),
+        coordinator.call(
+            "POST", "/auth/login", {"id": coord_email, "password": coord_password}
+        ),
         200,
     )
     expect(
         "Admin assigns the Coordinator to the event: 201",
-        admin.call("POST", f"/admin/events/{event.get('id')}/staff", {"account_id": coord_id}),
+        admin.call(
+            "POST", f"/admin/events/{event.get('id')}/staff", {"account_id": coord_id}
+        ),
         201,
     )
     status, current = coordinator.call("GET", f"/admin/events/{event.get('id')}")
@@ -1459,7 +1728,8 @@ def main() -> int:
     status, listed = public.call("GET", "/events")
     check(
         "anonymous GET /api/events: 200, the DRAFT event is not listed (4.2b EF-2)",
-        status == 200 and not any(e.get("slug") == event_slug for e in listed.get("results", [])),
+        status == 200
+        and not any(e.get("slug") == event_slug for e in listed.get("results", [])),
         status,
         listed,
         "200 without the draft",
@@ -1494,7 +1764,9 @@ def main() -> int:
         event = body.get("event", event)
         if target == "PUBLISHED":
             status, listed = public.call("GET", "/events")
-            status_detail, detail, detail_headers = public.call_full("GET", f"/events/{event_slug}")
+            status_detail, detail, detail_headers = public.call_full(
+                "GET", f"/events/{event_slug}"
+            )
             row = next(
                 (e for e in listed.get("results", []) if e.get("slug") == event_slug),
                 {},
@@ -1505,7 +1777,8 @@ def main() -> int:
                 status == 200
                 and status_detail == 200
                 and row == shown
-                and re.fullmatch(r"EV-[0-9A-HJKMNP-TV-Z]{8}", shown.get("id") or "") is not None
+                and re.fullmatch(r"EV-[0-9A-HJKMNP-TV-Z]{8}", shown.get("id") or "")
+                is not None
                 and shown.get("slots", [{}])[0].get("end") is None
                 and shown.get("slots", [{}])[0].get("ends_at") is None,
                 status_detail,
@@ -1565,7 +1838,8 @@ def main() -> int:
     )
     check(
         "Coordinator changes the schedule once the event is LIVE: 400 on slots, Admin only (SD-106 (4), plan 6.1)",
-        status == 400 and "Only an Admin" in str(body.get("errors", {}).get("slots", "")),
+        status == 400
+        and "Only an Admin" in str(body.get("errors", {}).get("slots", "")),
         status,
         body,
         "400 errors.slots 'Only an Admin ...'",
@@ -1587,7 +1861,9 @@ def main() -> int:
             {"label": "Walk Beta", "bonus_rate": "2.00"},
         ],
     }
-    status, market_created = admin.call("POST", "/admin/predictions/markets", market_body)
+    status, market_created = admin.call(
+        "POST", "/admin/predictions/markets", market_body
+    )
     market = market_created.get("market", {})
     check(
         "Admin creates a prediction market on the live event: 201 DRAFT (FR-PRD-2)",
@@ -1622,7 +1898,8 @@ def main() -> int:
     status, listed = coin_user.call("GET", "/predictions/markets")
     check(
         "the participant sees the open market (FR-PRD-21)",
-        status == 200 and market_ref in [row.get("id") for row in listed.get("results", [])],
+        status == 200
+        and market_ref in [row.get("id") for row in listed.get("results", [])],
         status,
         listed,
         "200, the market listed",
@@ -1756,7 +2033,8 @@ def main() -> int:
     check(
         "the stake came back in full: confirmed and held as before the stake (AT-PRD-09)",
         status == 200
-        and (balance.get("confirmed_balance"), balance.get("active_holds")) == (pre_conf, pre_held),
+        and (balance.get("confirmed_balance"), balance.get("active_holds"))
+        == (pre_conf, pre_held),
         status,
         balance,
         f"200, {pre_conf}/{pre_held}",
@@ -1764,7 +2042,8 @@ def main() -> int:
     status, mine = coin_user.call("GET", "/predictions/mine?state=settled")
     check(
         "the stake reads RETURNED in the participant's own list (FR-PRD-21)",
-        status == 200 and [r.get("state") for r in mine.get("results", [])] == ["RETURNED"],
+        status == 200
+        and [r.get("state") for r in mine.get("results", [])] == ["RETURNED"],
         status,
         mine,
         "200, RETURNED",
@@ -1857,7 +2136,9 @@ def main() -> int:
         200,
     )
     selection = {"events": [{"event": paid_slug}], "expected_total_amount": 25000}
-    status, dry = coin_user.call("POST", "/registrations/validate", {"events": [{"event": paid_slug}]})
+    status, dry = coin_user.call(
+        "POST", "/registrations/validate", {"events": [{"event": paid_slug}]}
+    )
     check(
         "participant validates the selection: 200, allowed, total 25000, 5 places",
         status == 200
@@ -1918,7 +2199,8 @@ def main() -> int:
     status, detail = coin_user.call("GET", f"/orders/{order.get('order_id')}")
     check(
         "the order detail has its history and the child states",
-        status == 200 and detail["order"]["state_history"][0]["to"] == "AWAITING_PAYMENT",
+        status == 200
+        and detail["order"]["state_history"][0]["to"] == "AWAITING_PAYMENT",
         status,
         detail,
         "200 history",
@@ -1932,7 +2214,9 @@ def main() -> int:
     status, feed = public.call("GET", f"/events/{paid_slug}")
     check(
         "the public feed shows one place fewer (4 of 5) and the option fields",
-        status == 200 and feed["event"]["places_remaining"] == 4 and feed["event"]["options"] == [],
+        status == 200
+        and feed["event"]["places_remaining"] == 4
+        and feed["event"]["options"] == [],
         status,
         feed,
         "200 4 left",
@@ -1965,7 +2249,8 @@ def main() -> int:
     )
     check(
         "registration_confirmed template preview shows the QR attachment note (4.6b2)",
-        status == 200 and "[QR code attached]" in qr_preview.get("preview", {}).get("body", ""),
+        status == 200
+        and "[QR code attached]" in qr_preview.get("preview", {}).get("body", ""),
         status,
         qr_preview,
         "200 [QR code attached]",
@@ -2007,7 +2292,9 @@ def main() -> int:
         paid_order,
         "PAID/CONFIRMED",
     )
-    status, mine = coin_user.call("GET", f"/registrations/{child.get('registration_id')}")
+    status, mine = coin_user.call(
+        "GET", f"/registrations/{child.get('registration_id')}"
+    )
     registration = mine.get("registration", {})
     check(
         "the registration shows its QR payload, 40 Base Coins and is_paid",
@@ -2151,7 +2438,10 @@ def main() -> int:
             (failing_pay.get("payment") or {}).get("id", "PY-00000000"),
             "failed",
         )
-        and coin_user.call("GET", f"/orders/{failing_ref}")[1].get("order", {}).get("state") == "FAILED",
+        and coin_user.call("GET", f"/orders/{failing_ref}")[1]
+        .get("order", {})
+        .get("state")
+        == "FAILED",
         200,
         failing,
         "FAILED",
@@ -2168,7 +2458,9 @@ def main() -> int:
         "RESERVATION_EXPIRED",
     )
 
-    print("== registration cancellation: an Admin cancels one registration, then a whole event (slice 4.6d1)")
+    print(
+        "== registration cancellation: an Admin cancels one registration, then a whole event (slice 4.6d1)"
+    )
     status, before = coin_user.call("GET", "/coins/balance")
     coins_before = before.get("confirmed_balance")
     expect(
@@ -2183,7 +2475,9 @@ def main() -> int:
     )
     expect(
         "a cancel without a reason: 400",
-        admin.call("POST", f"/admin/registrations/{child.get('registration_id')}/cancel", {}),
+        admin.call(
+            "POST", f"/admin/registrations/{child.get('registration_id')}/cancel", {}
+        ),
         400,
         "VALIDATION_FAILED",
     )
@@ -2204,13 +2498,16 @@ def main() -> int:
         cancelled_one,
         "200 CANCELLED",
     )
-    status, mine = coin_user.call("GET", f"/registrations/{child.get('registration_id')}")
+    status, mine = coin_user.call(
+        "GET", f"/registrations/{child.get('registration_id')}"
+    )
     check(
         "the participant sees it CANCELLED with the reason and no QR",
         status == 200
         and mine["registration"]["state"] == "CANCELLED"
         and mine["registration"].get("qr") is None
-        and mine["registration"].get("cancellation_reason") == "Disqualified for plagiarism.",
+        and mine["registration"].get("cancellation_reason")
+        == "Disqualified for plagiarism.",
         status,
         mine,
         "no QR",
@@ -2270,14 +2567,18 @@ def main() -> int:
     second_code, _ = mail.wait(second_email, "code")
     expect(
         "the second participant verifies the code: 200",
-        anon.call("POST", "/auth/otp/verify", {"email": second_email, "otp": second_code}),
+        anon.call(
+            "POST", "/auth/otp/verify", {"email": second_email, "otp": second_code}
+        ),
         200,
     )
     second = Client(args.base, "second")
     second.bootstrap()
     expect(
         "the second participant signs in: 200",
-        second.call("POST", "/auth/login", {"id": second_email, "password": second_password}),
+        second.call(
+            "POST", "/auth/login", {"id": second_email, "password": second_password}
+        ),
         200,
     )
     status, made, _ = second.call_full(
@@ -2304,9 +2605,9 @@ def main() -> int:
         started,
         "settled",
     )
-    confirmed_ref = second.call("GET", f"/orders/{confirmed_order}")[1]["order"]["line_items"][0][
-        "registration_id"
-    ]
+    confirmed_ref = second.call("GET", f"/orders/{confirmed_order}")[1]["order"][
+        "line_items"
+    ][0]["registration_id"]
     status, base_balance = second.call("GET", "/coins/balance")
     participant_coins = base_balance.get("confirmed_balance")
     status, waiting, _ = coin_user.call_full(
@@ -2323,7 +2624,9 @@ def main() -> int:
         waiting,
         "201 AWAITING",
     )
-    status, preview = admin.call("POST", f"/admin/events/{cancel_id}/cancel", {"dry_run": True})
+    status, preview = admin.call(
+        "POST", f"/admin/events/{cancel_id}/cancel", {"dry_run": True}
+    )
     counts = preview.get("counts") or {}
     check(
         "the dry run counts one confirmed registration, one open order and 10 coins",
@@ -2419,7 +2722,8 @@ def main() -> int:
     )
     check(
         "a checkout of the cancelled event: 409 CHECKOUT_BLOCKED, REGISTRATION_CLOSED",
-        status == 409 and blocked_checkout["blocking"][0]["code"] == "REGISTRATION_CLOSED",
+        status == 409
+        and blocked_checkout["blocking"][0]["code"] == "REGISTRATION_CLOSED",
         status,
         blocked_checkout,
         "409",
@@ -2441,7 +2745,9 @@ def main() -> int:
     status, feed = public.call("GET", f"/events/{cancel_slug}")
     check(
         "the public feed shows the event cancelled with its registration off",
-        status == 200 and feed["event"]["cancelled"] is True and feed["event"]["registration_open"] is False,
+        status == 200
+        and feed["event"]["cancelled"] is True
+        and feed["event"]["registration_open"] is False,
         status,
         feed,
         "cancelled",
@@ -2465,12 +2771,16 @@ def main() -> int:
         {"events": [{"event": ci_slug}], "expected_total_amount": 0},
         headers={"Idempotency-Key": f"walk-key-{run}-0005"},
     )
-    ci_registration = (ci_order.get("order", {}).get("line_items") or [{}])[0].get("registration_id", "")
+    ci_registration = (ci_order.get("order", {}).get("line_items") or [{}])[0].get(
+        "registration_id", ""
+    )
     status, mine = coin_user.call("GET", f"/registrations/{ci_registration}")
     ci_payload = ((mine.get("registration") or {}).get("qr") or {}).get("payload", "")
     check(
         "the free registration is CONFIRMED and shows its QR payload to its own participant",
-        status == 200 and mine["registration"]["state"] == "CONFIRMED" and ci_payload.startswith("R1."),
+        status == 200
+        and mine["registration"]["state"] == "CONFIRMED"
+        and ci_payload.startswith("R1."),
         status,
         {"state": (mine.get("registration") or {}).get("state")},
         "CONFIRMED with a payload",
@@ -2543,7 +2853,8 @@ def main() -> int:
     status, listed = ci_vol.call("GET", "/staff/checkin/events")
     check(
         "the LIVE event is the Volunteer's one check-in event",
-        status == 200 and [e["ref"] for e in listed.get("results", [])] == [ci_event.get("ref")],
+        status == 200
+        and [e["ref"] for e in listed.get("results", [])] == [ci_event.get("ref")],
         status,
         listed,
         "one event",
@@ -2566,7 +2877,8 @@ def main() -> int:
         "the same scan again is ALREADY_CHECKED_IN with the first record",
         status == 200
         and again.get("outcome") == "ALREADY_CHECKED_IN"
-        and (again.get("card") or {}).get("attendance", {}).get("record") == first.get("record"),
+        and (again.get("card") or {}).get("attendance", {}).get("record")
+        == first.get("record"),
         status,
         again,
         "ALREADY_CHECKED_IN",
@@ -2582,7 +2894,8 @@ def main() -> int:
     status, balance_after = coin_user.call("GET", "/coins/balance")
     check(
         "check-in moves no coins",
-        balance_before.get("confirmed_balance") == balance_after.get("confirmed_balance"),
+        balance_before.get("confirmed_balance")
+        == balance_after.get("confirmed_balance"),
         status,
         balance_after,
         "unchanged",
@@ -2628,7 +2941,9 @@ def main() -> int:
         403,
         "FORBIDDEN",
     )
-    status, attendance = admin.call("GET", f"/admin/events/{ci_event.get('id')}/attendance")
+    status, attendance = admin.call(
+        "GET", f"/admin/events/{ci_event.get('id')}/attendance"
+    )
     check(
         "the Admin's attendance counts: one checked in, by QR",
         status == 200
@@ -2645,7 +2960,9 @@ def main() -> int:
         "FORBIDDEN",
     )
     # Step 11 (plan 4.6e, slice 4.6d1): the event is cancelled; the desk refuses it, the record is kept.
-    status, preview = admin.call("POST", f"/admin/events/{ci_event.get('id')}/cancel", {"dry_run": True})
+    status, preview = admin.call(
+        "POST", f"/admin/events/{ci_event.get('id')}/cancel", {"dry_run": True}
+    )
     check(
         "the check-in event's dry run counts one checked-in registration",
         status == 200 and preview["counts"]["registrations"]["CHECKED_IN"] == 1,
@@ -2653,7 +2970,9 @@ def main() -> int:
         preview,
         "1 checked in",
     )
-    ci_version = admin.call("GET", f"/admin/events/{ci_event.get('id')}")[1]["event"]["version"]
+    ci_version = admin.call("GET", f"/admin/events/{ci_event.get('id')}")[1]["event"][
+        "version"
+    ]
     status, ci_marker = admin.call(
         "POST",
         f"/admin/events/{ci_event.get('id')}/cancel",
@@ -2669,7 +2988,9 @@ def main() -> int:
     status, refused_scan = ci_vol.call("POST", "/staff/checkin/scan", scan)
     check(
         "the desk now refuses the event: 409 This event has been cancelled.",
-        status == 409 and refused_scan.get("errors", {}).get("event") == "This event has been cancelled.",
+        status == 409
+        and refused_scan.get("errors", {}).get("event")
+        == "This event has been cancelled.",
         status,
         refused_scan,
         "409 cancelled",
@@ -2682,13 +3003,17 @@ def main() -> int:
         listed,
         "empty",
     )
-    run_django("from apps.registrations import event_cancellation; print(event_cancellation.run())")
+    run_django(
+        "from apps.registrations import event_cancellation; print(event_cancellation.run())"
+    )
     status, kept = admin.call("GET", f"/admin/events/{ci_event.get('id')}/attendance")
     check(
         "the cascade cancels the registration and the attendance record is kept",
         status == 200
         and kept["counts"]["checked_in"] == 1
-        and coin_user.call("GET", f"/registrations/{ci_registration}")[1]["registration"]["state"]
+        and coin_user.call("GET", f"/registrations/{ci_registration}")[1][
+            "registration"
+        ]["state"]
         == "CANCELLED",
         status,
         kept,
@@ -2732,7 +3057,9 @@ def main() -> int:
         {"events": [{"event": res_slug}], "expected_total_amount": 0},
         headers={"Idempotency-Key": f"walk-key-{run}-0008"},
     )
-    res_registration = (res_order.get("order", {}).get("line_items") or [{}])[0].get("registration_id", "")
+    res_registration = (res_order.get("order", {}).get("line_items") or [{}])[0].get(
+        "registration_id", ""
+    )
     for target, was in (
         ("REGISTRATION_CLOSED", "REGISTRATION_OPEN"),
         ("LIVE", "REGISTRATION_CLOSED"),
@@ -2782,7 +3109,9 @@ def main() -> int:
     )
     expect(
         "results without a reason: 400",
-        admin.call("POST", results_path, {k: v for k, v in submission.items() if k != "reason"}),
+        admin.call(
+            "POST", results_path, {k: v for k, v in submission.items() if k != "reason"}
+        ),
         400,
         "VALIDATION_FAILED",
     )
@@ -2823,7 +3152,9 @@ def main() -> int:
     }
     expect(
         "a participant finalising: 403",
-        coin_user.call("POST", f"/admin/events/{res_event.get('id')}/finalize", finalise_body),
+        coin_user.call(
+            "POST", f"/admin/events/{res_event.get('id')}/finalize", finalise_body
+        ),
         403,
         "FORBIDDEN",
     )
@@ -2839,7 +3170,9 @@ def main() -> int:
     )
     body = expect(
         "Admin finalises: 200",
-        admin.call("POST", f"/admin/events/{res_event.get('id')}/finalize", finalise_body),
+        admin.call(
+            "POST", f"/admin/events/{res_event.get('id')}/finalize", finalise_body
+        ),
         200,
     )
     check(
@@ -2854,7 +3187,9 @@ def main() -> int:
     )
     body = expect(
         "the same finalisation again is a replay: 200",
-        admin.call("POST", f"/admin/events/{res_event.get('id')}/finalize", finalise_body),
+        admin.call(
+            "POST", f"/admin/events/{res_event.get('id')}/finalize", finalise_body
+        ),
         200,
     )
     check(
@@ -2866,7 +3201,9 @@ def main() -> int:
         body,
         "replayed, still +30",
     )
-    status, listed = admin.call("GET", f"/admin/events/{res_event.get('id')}/blockers?target=SETTLED")
+    status, listed = admin.call(
+        "GET", f"/admin/events/{res_event.get('id')}/blockers?target=SETTLED"
+    )
     check(
         "nothing blocks the settlement",
         status == 200 and listed.get("blockers") == [],
@@ -2876,7 +3213,9 @@ def main() -> int:
     )
     expect(
         "a participant settling: 403",
-        coin_user.call("POST", f"/admin/events/{res_event.get('id')}/settle", {"reason": "x"}),
+        coin_user.call(
+            "POST", f"/admin/events/{res_event.get('id')}/settle", {"reason": "x"}
+        ),
         403,
         "FORBIDDEN",
     )
@@ -2929,7 +3268,10 @@ def main() -> int:
     reversed_balance = second.call("GET", "/coins/balance")[1].get("confirmed_balance")
     check(
         "Admin unfinalises: 200 with the award reversed, or 409 REVERSAL_UNAVAILABLE until the cancellation release (4.6d1) is merged",
-        (status == 200 and reversed_balance == balance_before_win.get("confirmed_balance"))
+        (
+            status == 200
+            and reversed_balance == balance_before_win.get("confirmed_balance")
+        )
         or (
             status == 409
             and undone.get("reason") == "REVERSAL_UNAVAILABLE"
@@ -2964,7 +3306,8 @@ def main() -> int:
     sponsor = body.get("sponsor", {})
     check(
         "  the sponsor is a draft and its website is stored with a lower-case scheme and host (review M-3)",
-        sponsor.get("is_active") is False and sponsor.get("website_url") == "https://walk.example/Sponsor",
+        sponsor.get("is_active") is False
+        and sponsor.get("website_url") == "https://walk.example/Sponsor",
         201,
         body,
         "is_active false, https://walk.example/Sponsor",
@@ -3019,7 +3362,9 @@ def main() -> int:
     )
     status, body, headers = anonymous.call_full("GET", "/sponsors")
     etag = headers.get("etag", "")
-    names = [s_.get("name") for t in body.get("tiers", []) for s_ in t.get("sponsors", [])]
+    names = [
+        s_.get("name") for t in body.get("tiers", []) for s_ in t.get("sponsors", [])
+    ]
     check(
         "anonymous GET /api/sponsors: 200, the sponsor under its tier, a strong ETag, Cache-Control no-cache, no cookie",
         status == 200
@@ -3031,7 +3376,9 @@ def main() -> int:
         body,
         "200, strong ETag, no-cache",
     )
-    status, _, headers_304 = anonymous.call_full("GET", "/sponsors", headers={"If-None-Match": etag})
+    status, _, headers_304 = anonymous.call_full(
+        "GET", "/sponsors", headers={"If-None-Match": etag}
+    )
     check(
         "conditional GET with the ETag: 304 (FR-API-10)",
         status == 304 and headers_304.get("etag") == etag,
@@ -3084,7 +3431,10 @@ def main() -> int:
     check(
         "the draft entry is not public: GET /api/faq",
         status == 200
-        and not any(f"Walk question {run}?" == r.get("question") for r in body.get("results", [])),
+        and not any(
+            f"Walk question {run}?" == r.get("question")
+            for r in body.get("results", [])
+        ),
         status,
         body,
         "200 without the draft",
@@ -3099,7 +3449,11 @@ def main() -> int:
         200,
     )
     status, body = anonymous.call("GET", "/faq")
-    rows = [r for r in body.get("results", []) if r.get("question") == f"Walk question {run}?"]
+    rows = [
+        r
+        for r in body.get("results", [])
+        if r.get("question") == f"Walk question {run}?"
+    ]
     check(
         "anonymous GET /api/faq returns the answer and the keywords in stored order (AT-CNT-09)",
         status == 200
@@ -3151,10 +3505,14 @@ def main() -> int:
     staff.bootstrap()
     expect(
         "Volunteer signs in: 200",
-        staff.call("POST", "/auth/login", {"id": staff_email, "password": staff_password}),
+        staff.call(
+            "POST", "/auth/login", {"id": staff_email, "password": staff_password}
+        ),
         200,
     )
-    expect("Volunteer session works: GET /auth/me 200", staff.call("GET", "/auth/me"), 200)
+    expect(
+        "Volunteer session works: GET /auth/me 200", staff.call("GET", "/auth/me"), 200
+    )
     expect(
         "Admin forces a password reset on the Volunteer: 200",
         admin.call(
@@ -3174,7 +3532,9 @@ def main() -> int:
     restricted.bootstrap()
     expect(
         "Volunteer can still sign in (restricted session): 200",
-        restricted.call("POST", "/auth/login", {"id": staff_email, "password": staff_password}),
+        restricted.call(
+            "POST", "/auth/login", {"id": staff_email, "password": staff_password}
+        ),
         200,
     )
     expect(
@@ -3221,17 +3581,22 @@ def main() -> int:
         404,
         "NOT_FOUND",
     )
-    gateway = Client(args.base, "gateway")  # no session, no CSRF cookie: a gateway carries neither
+    gateway = Client(
+        args.base, "gateway"
+    )  # no session, no CSRF cookie: a gateway carries neither
     expect(
         "a forged webhook (no signature): 400 VALIDATION_FAILED",
-        gateway.call("POST", "/webhooks/payment", {"event": "payment.captured"}, csrf=False),
+        gateway.call(
+            "POST", "/webhooks/payment", {"event": "payment.captured"}, csrf=False
+        ),
         400,
         "VALIDATION_FAILED",
     )
     status, config = admin.call("GET", "/admin/config")
     check(
         "the payment pending timeout defaults to 30",
-        status == 200 and config.get("config", {}).get("payment_pending_timeout_minutes") == 30,
+        status == 200
+        and config.get("config", {}).get("payment_pending_timeout_minutes") == 30,
         status,
         config,
         "30",
@@ -3415,7 +3780,9 @@ def main() -> int:
     )
     check(
         "the same key and body replays: 200 replayed",
-        status == 200 and again.get("replayed") is True and again["application"]["ref"] == ref,
+        status == 200
+        and again.get("replayed") is True
+        and again["application"]["ref"] == ref,
         status,
         again,
         "200 replayed",
@@ -3453,7 +3820,8 @@ def main() -> int:
     )
     check(
         "Admin welfare read with a purpose: 200, the declaration",
-        status == 200 and read["welfare"][0]["emergency_contact"]["name"] == "Walk Contact",
+        status == 200
+        and read["welfare"][0]["emergency_contact"]["name"] == "Walk Contact",
         status,
         read,
         "200 welfare",
@@ -3486,7 +3854,7 @@ def main() -> int:
     print(
         "== top-ups: the rate is unset, the Admin sets it, a participant buys coins and they are credited only by the verified payment (slice 4.11a1a)"
     )
-    topup_headers = lambda name: {"Idempotency-Key": f"walk-{name}-{run}"}  # noqa: E731
+    topup_headers = lambda name: {"Idempotency-Key": f"walk-{name}-{run}"}
     backend_dir = Path(__file__).resolve().parents[1] / "backend"
     status, shown = coin_user.call("GET", "/topups/terms")
     topups = shown.get("topups", {})
@@ -3510,7 +3878,9 @@ def main() -> int:
     }
     expect(
         "POST /api/topups/initiate while the rate is unset: 409 (AT-TOP-01)",
-        coin_user.call_full("POST", "/topups/initiate", ack, headers=topup_headers("unset"))[:2],
+        coin_user.call_full(
+            "POST", "/topups/initiate", ack, headers=topup_headers("unset")
+        )[:2],
         409,
         "VALIDATION_FAILED",
     )
@@ -3532,7 +3902,9 @@ def main() -> int:
     )
     expect(
         "the Coin Manager signs in again: 200",
-        coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}),
+        coin_manager.call(
+            "POST", "/auth/login", {"id": cm_email, "password": cm_password}
+        ),
         200,
     )
     expect(
@@ -3592,7 +3964,9 @@ def main() -> int:
         409,
         "VALIDATION_FAILED",
     )
-    status, started, _ = coin_user.call_full("POST", "/topups/initiate", ack, headers=topup_headers("start"))
+    status, started, _ = coin_user.call_full(
+        "POST", "/topups/initiate", ack, headers=topup_headers("start")
+    )
     topup = started.get("topup", {})
     check(
         "POST /api/topups/initiate: 201 AWAITING_PAYMENT, 1000 coins, no payment yet (AT-TOP-02, FR-API-26)",
@@ -3606,10 +3980,14 @@ def main() -> int:
         "201 AWAITING_PAYMENT",
     )
     topup_ref = topup.get("id", "")
-    status, again, _ = coin_user.call_full("POST", "/topups/initiate", ack, headers=topup_headers("start"))
+    status, again, _ = coin_user.call_full(
+        "POST", "/topups/initiate", ack, headers=topup_headers("start")
+    )
     check(
         "the same Idempotency-Key replays the same top-up: replayed true (FR-API-6)",
-        status == 201 and again.get("replayed") is True and again.get("topup", {}).get("id") == topup_ref,
+        status == 201
+        and again.get("replayed") is True
+        and again.get("topup", {}).get("id") == topup_ref,
         status,
         again,
         "201 replayed",
@@ -3617,7 +3995,8 @@ def main() -> int:
     status, after = coin_user.call("GET", "/coins/balance")
     check(
         "the balance is unchanged by a started top-up (AT-TOP-02)",
-        status == 200 and after.get("confirmed_balance") == before.get("confirmed_balance"),
+        status == 200
+        and after.get("confirmed_balance") == before.get("confirmed_balance"),
         status,
         after,
         "balance unchanged",
@@ -3650,7 +4029,9 @@ def main() -> int:
     payment_ref = paid.get("payment", {}).get("id", "")
     check(
         "POST /api/payments/initiate for the top-up: 201 with a PY- payment and a checkout (TU-9)",
-        status == 201 and payment_ref.startswith("PY-") and paid.get("checkout") is not None,
+        status == 201
+        and payment_ref.startswith("PY-")
+        and paid.get("checkout") is not None,
         status,
         paid,
         "201 PY- + checkout",
@@ -3675,7 +4056,9 @@ def main() -> int:
         "--url",
         f"{args.base}/api/webhooks/payment",
     ]
-    settled = subprocess.run(settle_cmd, cwd=backend_dir, capture_output=True, text=True, check=False)  # noqa: S603  (fixed command)
+    settled = subprocess.run(
+        settle_cmd, cwd=backend_dir, capture_output=True, text=True, check=False
+    )
     check(
         "the development gateway posts the SIGNED capture webhook: accepted (FR-PAY-6)",
         settled.returncode == 0,
@@ -3698,7 +4081,8 @@ def main() -> int:
     status, after = coin_user.call("GET", "/coins/balance")
     check(
         "the balance rose by exactly the stored 1000 coins (FR-TOP-11)",
-        status == 200 and after.get("confirmed_balance") == before.get("confirmed_balance", 0) + 1000,
+        status == 200
+        and after.get("confirmed_balance") == before.get("confirmed_balance", 0) + 1000,
         status,
         after,
         "balance + 1000",
@@ -3719,11 +4103,14 @@ def main() -> int:
         {},
         "email logged",
     )
-    subprocess.run(settle_cmd, cwd=backend_dir, capture_output=True, text=True, check=False)  # noqa: S603  (the same capture again)
+    subprocess.run(
+        settle_cmd, cwd=backend_dir, capture_output=True, text=True, check=False
+    )
     status, twice = coin_user.call("GET", "/coins/balance")
     check(
         "a second capture of the same payment credits nothing more (AT-TOP-04)",
-        status == 200 and twice.get("confirmed_balance") == after.get("confirmed_balance"),
+        status == 200
+        and twice.get("confirmed_balance") == after.get("confirmed_balance"),
         status,
         twice,
         "balance unchanged",
@@ -3746,7 +4133,8 @@ def main() -> int:
     status, listed_tu = coin_manager.call("GET", "/admin/topups?state=CREDITED")
     check(
         "GET /api/admin/topups?state=CREDITED lists the walk's top-up without PII (FR-TOP-15, X-9)",
-        status == 200 and any(row.get("ref") == topup_ref for row in listed_tu.get("results", [])),
+        status == 200
+        and any(row.get("ref") == topup_ref for row in listed_tu.get("results", [])),
         status,
         listed_tu,
         f"list contains {topup_ref}",
@@ -3774,12 +4162,16 @@ def main() -> int:
     rv_ref = (cm_rev.get("request") or {}).get("id", "")
     check(
         "Coin Manager requests a top-up reversal with CHARGEBACK + PY- evidence: 202 PENDING_APPROVAL",
-        status == 202 and rv_ref.startswith("RV-") and cm_rev["request"].get("state") == "PENDING_APPROVAL",
+        status == 202
+        and rv_ref.startswith("RV-")
+        and cm_rev["request"].get("state") == "PENDING_APPROVAL",
         status,
         cm_rev,
         "202 PENDING_APPROVAL",
     )
-    status, approved_rev = admin.call("POST", f"/admin/coins/reversals/{rv_ref}/approve", {"note": "Walk OK"})
+    status, approved_rev = admin.call(
+        "POST", f"/admin/coins/reversals/{rv_ref}/approve", {"note": "Walk OK"}
+    )
     check(
         "Admin approves the waiting top-up reversal: 200 APPLIED (FR-TOP-15, FR-LDG-17)",
         status == 200 and (approved_rev.get("request") or {}).get("state") == "APPLIED",
@@ -3804,7 +4196,9 @@ def main() -> int:
     rev_summary = (after_rev_det.get("topup") or {}).get("reversal") or {}
     check(
         "GET /api/admin/topups/<ref> shows reversal APPLIED with shortfall",
-        status == 200 and rev_summary.get("state") == "APPLIED" and rev_summary.get("shortfall") == 0,
+        status == 200
+        and rev_summary.get("state") == "APPLIED"
+        and rev_summary.get("shortfall") == 0,
         status,
         after_rev_det,
         "APPLIED + shortfall 0",
@@ -3842,7 +4236,8 @@ def main() -> int:
         )
     check(
         "restore +1000 coin balance after top-up reversal walk",
-        status in (200, 201) and (adj_body.get("request") or {}).get("state") == "APPLIED",
+        status in (200, 201)
+        and (adj_body.get("request") or {}).get("state") == "APPLIED",
         status,
         adj_body,
         "APPLIED +1000",
@@ -3875,7 +4270,7 @@ def main() -> int:
     # sends them; the participant turns announcement email off and a second announcement is suppressed for them;
     # an unpublish states what cannot be recalled and removes it from the public list.
     anonymous = Client(args.base, "announcements-public")
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
     created = expect(
         "Admin publishes an announcement with email and the acknowledgement: 201",
         admin.call(
@@ -3911,7 +4306,8 @@ def main() -> int:
     status, listing = anonymous.call("GET", "/announcements")
     check(
         "the public list shows it",
-        status == 200 and any(r.get("id") == first.get("id") for r in listing.get("results", [])),
+        status == 200
+        and any(r.get("id") == first.get("id") for r in listing.get("results", [])),
         status,
         listing,
         "the announcement listed",
@@ -3921,7 +4317,8 @@ def main() -> int:
         "the participant's dashboard shows it (email PENDING)",
         status == 200
         and any(
-            r.get("id") == first.get("id") and r.get("email") == "PENDING" for r in feed.get("results", [])
+            r.get("id") == first.get("id") and r.get("email") == "PENDING"
+            for r in feed.get("results", [])
         ),
         status,
         feed,
@@ -3941,20 +4338,28 @@ def main() -> int:
     )
     for _ in range(20):  # the worker records SENT just after it prints the email
         status, feed = coin_user.call("GET", "/dashboard/announcements")
-        if any(r.get("id") == first.get("id") and r.get("email") == "SENT" for r in feed.get("results", [])):
+        if any(
+            r.get("id") == first.get("id") and r.get("email") == "SENT"
+            for r in feed.get("results", [])
+        ):
             break
         time.sleep(0.5)
     check(
         "the dashboard now shows email SENT",
         status == 200
-        and any(r.get("id") == first.get("id") and r.get("email") == "SENT" for r in feed.get("results", [])),
+        and any(
+            r.get("id") == first.get("id") and r.get("email") == "SENT"
+            for r in feed.get("results", [])
+        ),
         status,
         feed,
         "email SENT",
     )
     expect(
         "the participant turns announcement email off: 200",
-        coin_user.call("PUT", "/notifications/preferences", {"announcement_email": False}),
+        coin_user.call(
+            "PUT", "/notifications/preferences", {"announcement_email": False}
+        ),
         200,
     )
     second_notice = expect(
@@ -3966,7 +4371,7 @@ def main() -> int:
                 "title": "Walk notice two",
                 "body": "Walk body two.",
                 "severity": "INFO",
-                "published_at": datetime.now(timezone.utc).isoformat(),
+                "published_at": datetime.now(UTC).isoformat(),
                 "email_dispatch": True,
                 "acknowledge_email_irrevocable": True,
             },
@@ -3974,7 +4379,9 @@ def main() -> int:
         201,
     ).get("announcement", {})
     run_django("from apps.content import fanout; print(fanout.run())")
-    status, detail = admin.call("GET", f"/admin/announcements/{second_notice.get('id')}")
+    status, detail = admin.call(
+        "GET", f"/admin/announcements/{second_notice.get('id')}"
+    )
     email_state = detail.get("announcement", {}).get("email") or {}
     check(
         "the second announcement shows the opt-out as suppressed",
@@ -3983,11 +4390,16 @@ def main() -> int:
         detail,
         "suppressed >= 1",
     )
-    status, deliveries = admin.call("GET", f"/admin/announcements/{second_notice.get('id')}/deliveries")
+    status, deliveries = admin.call(
+        "GET", f"/admin/announcements/{second_notice.get('id')}/deliveries"
+    )
     check(
         "the opted-out participant has no delivery row",
         status == 200
-        and not any(r.get("recipient", {}).get("email") == email for r in deliveries.get("results", [])),
+        and not any(
+            r.get("recipient", {}).get("email") == email
+            for r in deliveries.get("results", [])
+        ),
         status,
         deliveries,
         "no row for the participant",
@@ -4011,7 +4423,8 @@ def main() -> int:
     status, listing = anonymous.call("GET", "/announcements")
     check(
         "the public list no longer shows it",
-        status == 200 and not any(r.get("id") == first.get("id") for r in listing.get("results", [])),
+        status == 200
+        and not any(r.get("id") == first.get("id") for r in listing.get("results", [])),
         status,
         listing,
         "the announcement gone",
@@ -4023,10 +4436,14 @@ def main() -> int:
         "FORBIDDEN",
     )
 
-    print("== event-scoped announcements: confirmed audience, deliveries, for_my_events & ?mine=true (4.7b2)")
+    print(
+        "== event-scoped announcements: confirmed audience, deliveries, for_my_events & ?mine=true (4.7b2)"
+    )
     expect(
         "the walk participant turns announcement email back on for event-scoped email: 200",
-        coin_user.call("PUT", "/notifications/preferences", {"announcement_email": True}),
+        coin_user.call(
+            "PUT", "/notifications/preferences", {"announcement_email": True}
+        ),
         200,
     )
     scoped = expect(
@@ -4039,7 +4456,7 @@ def main() -> int:
                 "body": "Walk event body.",
                 "severity": "URGENT",
                 "event_id": free_ev.get("id"),
-                "published_at": datetime.now(timezone.utc).isoformat(),
+                "published_at": datetime.now(UTC).isoformat(),
                 "email_dispatch": True,
                 "acknowledge_email_irrevocable": True,
             },
@@ -4065,11 +4482,17 @@ def main() -> int:
         {},
         "scoped email delivered",
     )
-    status, deliveries = admin.call("GET", f"/admin/announcements/{scoped.get('id')}/deliveries")
-    delivered_emails = {r.get("recipient", {}).get("email") for r in deliveries.get("results", [])}
+    status, deliveries = admin.call(
+        "GET", f"/admin/announcements/{scoped.get('id')}/deliveries"
+    )
+    delivered_emails = {
+        r.get("recipient", {}).get("email") for r in deliveries.get("results", [])
+    }
     check(
         "deliveries lists the confirmed participant and excludes an unregistered participant",
-        status == 200 and email in delivered_emails and second_email not in delivered_emails,
+        status == 200
+        and email in delivered_emails
+        and second_email not in delivered_emails,
         status,
         deliveries,
         "confirmed participant only",
@@ -4089,7 +4512,10 @@ def main() -> int:
     status, other_mine = second.call("GET", "/dashboard/announcements?mine=true")
     check(
         "an unregistered participant's ?mine=true excludes that event's announcement",
-        status == 200 and not any(r.get("id") == scoped.get("id") for r in other_mine.get("results", [])),
+        status == 200
+        and not any(
+            r.get("id") == scoped.get("id") for r in other_mine.get("results", [])
+        ),
         status,
         other_mine,
         "excluded for unregistered participant",
@@ -4097,7 +4523,8 @@ def main() -> int:
     status, config = admin.call("GET", "/admin/config")
     check(
         "the announcement email rate defaults to 60",
-        status == 200 and config.get("config", {}).get("announcement_emails_per_minute") == 60,
+        status == 200
+        and config.get("config", {}).get("announcement_emails_per_minute") == 60,
         status,
         config,
         "60",
@@ -4167,12 +4594,15 @@ def main() -> int:
         and "Warden export" in sheet_names
         and "Application ID" in sheet_text
         and "Applicant / group leader" in sheet_text
-        and not any(word in sheet_text.lower() for word in ("medical", "accessib", "emergency", "welfare")),
+        and not any(
+            word in sheet_text.lower()
+            for word in ("medical", "accessib", "emergency", "welfare")
+        ),
         status,
         {"bytes": len(content), "headers": headers},
         "200 xlsx",
     )
-    since = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+    since = (datetime.now(UTC) - timedelta(minutes=30)).isoformat()
     status, content, headers = admin.call_bytes(
         "POST",
         export,
@@ -4243,7 +4673,9 @@ def main() -> int:
         {"bytes": len(content), "headers": headers},
         "200 csv",
     )
-    status, audit_page = admin.call("GET", "/admin/audit?action=reconciliation.exported&page=1&page_size=10")
+    status, audit_page = admin.call(
+        "GET", "/admin/audit?action=reconciliation.exported&page=1&page_size=10"
+    )
     check(
         "the export is audited",
         status == 200 and audit_page.get("count", 0) >= 1,
@@ -4251,7 +4683,9 @@ def main() -> int:
         audit_page,
         "an audited export",
     )
-    status, started = admin.call_full("POST", rec + "/runs", {"flow": "TOPUP", "scope": "FULL"})[:2]
+    status, started = admin.call_full(
+        "POST", rec + "/runs", {"flow": "TOPUP", "scope": "FULL"}
+    )[:2]
     check(
         "Admin starts a TOPUP run: 202 queued",
         status == 202 and started.get("run", {}).get("state") == "QUEUED",
@@ -4259,7 +4693,9 @@ def main() -> int:
         started,
         "202",
     )
-    status, again = admin.call("POST", rec + "/runs", {"flow": "TOPUP", "scope": "FULL"})
+    status, again = admin.call(
+        "POST", rec + "/runs", {"flow": "TOPUP", "scope": "FULL"}
+    )
     check(
         "a second run of the flow while one is active: 409 RUN_ACTIVE or the first already ended",
         status in (202, 409),
@@ -4370,7 +4806,9 @@ def main() -> int:
     print("== roster lock and Admin team interventions (4.6d2; RL-12..14, RL-26)")
     expect(
         "a non-Admin (Coin Manager) is refused on Admin team cancel: 403 FORBIDDEN",
-        coin_manager.call("POST", "/admin/teams/TM-00000000/cancel", {"reason": "Walk."}),
+        coin_manager.call(
+            "POST", "/admin/teams/TM-00000000/cancel", {"reason": "Walk."}
+        ),
         403,
         "FORBIDDEN",
     )
@@ -4412,7 +4850,9 @@ def main() -> int:
     cohort_name = f"Walk NMIMS {run}"
     expect(
         "the Coin Manager signs in again (an earlier step ended that session): 200",
-        coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}),
+        coin_manager.call(
+            "POST", "/auth/login", {"id": cm_email, "password": cm_password}
+        ),
         200,
     )
     expect(
@@ -4555,7 +4995,9 @@ def main() -> int:
         time.sleep(1)
     check(
         "the worker finishes the run: DONE with counts (ED-C6)",
-        final_state == "DONE" and found["run"]["affected_count"] >= 1 and found["run"]["total_expired"] >= 1,
+        final_state == "DONE"
+        and found["run"]["affected_count"] >= 1
+        and found["run"]["total_expired"] >= 1,
         200,
         found,
         "DONE",
@@ -4663,7 +5105,9 @@ def main() -> int:
     )
     expect(
         "a period over 31 days: 400",
-        admin.call("GET", "/admin/analytics/staff-activity?from=2026-01-01&to=2026-06-01"),
+        admin.call(
+            "GET", "/admin/analytics/staff-activity?from=2026-01-01&to=2026-06-01"
+        ),
         400,
         "VALIDATION_FAILED",
     )
@@ -4705,7 +5149,9 @@ def main() -> int:
         client.bootstrap()
         expect(
             f"{label} signs in: 200",
-            client.call("POST", "/auth/login", {"id": address, "password": password_for_staff}),
+            client.call(
+                "POST", "/auth/login", {"id": address, "password": password_for_staff}
+            ),
             200,
         )
         client.account_id = made.get("account", {}).get("id")  # type: ignore[attr-defined]
@@ -4774,7 +5220,9 @@ def main() -> int:
     for terminal_code in ("LAB-A-01", "LAB-A-02"):
         expect(
             f"W-a2: SideQuest Manager adds terminal {terminal_code}: 201",
-            sq_manager.call("POST", "/admin/sidequest/terminals", {"code": terminal_code}),
+            sq_manager.call(
+                "POST", "/admin/sidequest/terminals", {"code": terminal_code}
+            ),
             201,
         )
     expect(
@@ -4940,7 +5388,9 @@ def main() -> int:
         sq_settings,
         ">= 8",
     )
-    run_django("from django.core.management import call_command; call_command('sidequest_verify')")
+    run_django(
+        "from django.core.management import call_command; call_command('sidequest_verify')"
+    )
 
     # Slice 4.8b (SideQuest result import; plan B.7). W-b1 to W-b4 (two rows match and bind) need an attempt, so
     # they wait with W-a7 for a real CONFIRMED SideQuest registration; what needs no attempt runs here.
@@ -4956,7 +5406,9 @@ def main() -> int:
         "Difficulty Level",
         "Time Taken",
     ]
-    no_accuracy = xlsx_bytes([header, ["walk_handle", "TF26-ABCDEFGH", "Fake", "EV", "1", "1", "EASY", "61"]])
+    no_accuracy = xlsx_bytes(
+        [header, ["walk_handle", "TF26-ABCDEFGH", "Fake", "EV", "1", "1", "EASY", "61"]]
+    )
     expect(
         "W-b5: a participant's upload is refused before the body is read: 403",
         post_multipart(
@@ -5013,7 +5465,8 @@ def main() -> int:
     )
     check(
         "a clean workbook missing the Accuracy column is refused naming it: 400 MISSING_COLUMNS",
-        missing[0] == 400 and missing[1].get("details", {}).get("columns") == ["Accuracy"],
+        missing[0] == 400
+        and missing[1].get("details", {}).get("columns") == ["Accuracy"],
         missing[0],
         missing[1],
         "400 MISSING_COLUMNS [Accuracy]",
@@ -5144,7 +5597,9 @@ def main() -> int:
     sq_p2.bootstrap()
     expect(
         "sq_p2 signs in for 4.8c walk: 200",
-        sq_p2.call("POST", "/auth/login", {"id": second_email, "password": second_password}),
+        sq_p2.call(
+            "POST", "/auth/login", {"id": second_email, "password": second_password}
+        ),
         200,
     )
     expect(
@@ -5283,14 +5738,17 @@ def main() -> int:
         imp_status == 201
         and len(imp_body.get("rows", [])) == 3
         and all(
-            r.get("outcome") in ("APPLIED", "REVIEW_REQUIRED") and bool(r.get("attempt_ref"))
+            r.get("outcome") in ("APPLIED", "REVIEW_REQUIRED")
+            and bool(r.get("attempt_ref"))
             for r in imp_body.get("rows", [])
         ),
         imp_status,
         imp_body,
         "201, 3 matched rows",
     )
-    jpg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00walk"
+    jpg_bytes = (
+        b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00walk"
+    )
     f1_status, f1_body = post_multipart(
         sq_volunteer,
         f"/staff/sidequest/attempts/{a1_meta['ref']}/flag",
@@ -5308,7 +5766,9 @@ def main() -> int:
     ev_refs = f1_body.get("flag", {}).get("evidence_refs", [])
     check(
         "W-c1: Proctor flags attempt with JPEG evidence -> FLAGGED: 201",
-        f1_status == 201 and f1_body.get("attempt", {}).get("state") == "FLAGGED" and len(ev_refs) == 1,
+        f1_status == 201
+        and f1_body.get("attempt", {}).get("state") == "FLAGGED"
+        and len(ev_refs) == 1,
         f1_status,
         f1_body,
         "201 FLAGGED with 1 evidence ref",
@@ -5334,7 +5794,9 @@ def main() -> int:
         403,
         "FORBIDDEN",
     )
-    ev_st, ev_body, ev_hdr = sq_manager.call_bytes("GET", f"/staff/sidequest/evidence/{ev_refs[0]}")
+    ev_st, ev_body, ev_hdr = sq_manager.call_bytes(
+        "GET", f"/staff/sidequest/evidence/{ev_refs[0]}"
+    )
     check(
         "W-c3b: SideQuest Manager downloads exact evidence bytes with safe attachment headers: 200",
         ev_st == 200
@@ -5347,11 +5809,16 @@ def main() -> int:
         {},
         "200 exact bytes + attachment headers",
     )
-    b_st, b_body = admin.call("GET", f"/admin/events/{sq_event.get('id')}/blockers?target=ADMIN_FINALIZED")
+    b_st, b_body = admin.call(
+        "GET", f"/admin/events/{sq_event.get('id')}/blockers?target=ADMIN_FINALIZED"
+    )
     check(
         "W-c4: ADMIN_FINALIZED blocker lists sidequest.unresolved_flags while open flag exists",
         b_st == 200
-        and any(b.get("kind") == "sidequest.unresolved_flags" for b in b_body.get("blockers", [])),
+        and any(
+            b.get("kind") == "sidequest.unresolved_flags"
+            for b in b_body.get("blockers", [])
+        ),
         b_st,
         b_body,
         "unresolved_flags blocker present",
@@ -5379,7 +5846,9 @@ def main() -> int:
         fs_body,
         "REJECTED + blocker cleared",
     )
-    _, a2_det_pre, _ = sq_manager.call_full("GET", f"/staff/sidequest/attempts/{a2_meta['ref']}")
+    _, a2_det_pre, _ = sq_manager.call_full(
+        "GET", f"/staff/sidequest/attempts/{a2_meta['ref']}"
+    )
     a2_ver = a2_det_pre.get("attempt", {}).get("version", 2)
     _, pre_bal = sq_p1.call("GET", "/coins/balance")
     rev_body = expect(
@@ -5396,7 +5865,8 @@ def main() -> int:
         "  tier reward (5) + first completion (25) credited to participant balance",
         rev_body.get("attempt", {}).get("state") == "REWARDED"
         and bool(rev_body.get("attempt", {}).get("first_completion_entry_ref"))
-        and post_bal.get("confirmed_balance") == pre_bal.get("confirmed_balance", 0) + 30,
+        and post_bal.get("confirmed_balance")
+        == pre_bal.get("confirmed_balance", 0) + 30,
         200,
         rev_body,
         "+30 confirmed coins",
@@ -5461,7 +5931,9 @@ def main() -> int:
     )
     expect(
         "Coin Manager logs in for 4.8c reversal filing: 200",
-        coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}),
+        coin_manager.call(
+            "POST", "/auth/login", {"id": cm_email, "password": cm_password}
+        ),
         200,
     )
     for idx, d in enumerate(dues):
@@ -5522,9 +5994,13 @@ def main() -> int:
             "FORBIDDEN",
         )
 
-    run_django("from django.core.management import call_command; call_command('sidequest_verify')")
+    run_django(
+        "from django.core.management import call_command; call_command('sidequest_verify')"
+    )
 
-    print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
+    print(
+        f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}"
+    )
     return 1 if FAILURES else 0
 
 

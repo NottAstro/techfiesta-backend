@@ -219,3 +219,31 @@ class StockMovement(models.Model):
 
     def __str__(self) -> str:
         return self.ref
+
+
+class StallOperator(models.Model):
+    """Admin-made, stall-scoped Volunteer operator assignment (4.12b2 §D.2; ED-C16, O-2, O-9)."""
+
+    ref = models.CharField(max_length=11)  # SO-XXXXXXXX
+    vendor = models.ForeignKey(Vendor, on_delete=models.PROTECT, related_name="+")
+    account = models.ForeignKey(_ACCOUNT, on_delete=models.PROTECT, related_name="+")
+    assigned_by = models.ForeignKey(_ACCOUNT, on_delete=models.PROTECT, related_name="+")
+    assigned_at = models.DateTimeField()
+    assign_reason = models.TextField()
+    ended_at = models.DateTimeField(null=True)
+    ended_by = models.ForeignKey(_ACCOUNT, null=True, on_delete=models.PROTECT, related_name="+")
+    end_reason = models.TextField(null=True)  # noqa: DJ001
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="redemption_operator_ref_key"),
+            models.UniqueConstraint(
+                fields=["account"], condition=Q(ended_at__isnull=True), name="redemption_operator_one_live"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["vendor", "ended_at"], name="redemption_operator_vendor_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return self.ref

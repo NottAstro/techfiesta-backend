@@ -50,12 +50,55 @@ describe('navigation per role', () => {
     expect(await screen.findByText(/Swag Corner, Hall A/)).toBeInTheDocument()
   })
 
-  it.each(['ADMIN', 'COIN_MANAGER', 'VOLUNTEER'] as Role[])('%s sees "No access" and no stall request', async (role) => {
+  it.each(['ADMIN', 'COIN_MANAGER'] as Role[])('%s sees "No access" and no stall request', async (role) => {
     setCsrfCookie('tok')
     const { calls } = installFetch({ 'GET /api/auth/me': meAs(role) })
     renderApp('/stall')
     expect(await screen.findByRole('heading', { name: 'No access' })).toBeInTheDocument()
     expect(calls.some((c) => c.path.includes('/vendor'))).toBe(false)
+  })
+
+  it('a Volunteer without a live assignment sees the 403 refusal and sends no holds or inventory requests', async () => {
+    setCsrfCookie('tok')
+    const { calls } = installFetch({
+      'GET /api/auth/me': meAs('VOLUNTEER'),
+      'GET /api/vendor/stall': { status: 403, json: envelope('FORBIDDEN', 'This Volunteer has no live stall assignment.') },
+    })
+    renderApp('/stall')
+    expect(await screen.findByText(/no live stall assignment/i)).toBeInTheDocument()
+    expect(calls.some((c) => c.path.includes('/vendor/holds') || c.path.includes('/vendor/inventory'))).toBe(false)
+  })
+
+  it('an assigned Volunteer sees Desk and Redemptions (scoped), with QR and settlement hidden', async () => {
+    setCsrfCookie('tok')
+    const opRedemptions = [
+      {
+        redemption: 'RD-7K2M9QXA',
+        participant_name: 'Fake Person',
+        item: { ref: 'IT-ABCD2345', name: 'Fake T-shirt', category: 'MERCHANDISE' },
+        price_coins: 150,
+        state: 'CONFIRMED',
+        created_at: '2026-12-11T10:00:00+05:30',
+        confirmed_at: '2026-12-11T10:02:00+05:30',
+        method: 'SELECTION',
+      },
+    ]
+    const { user, calls } = await open(
+      {
+        'GET /api/vendor/stall': { json: { ok: true, stall: { ref: 'VN-ABCD2345', stall_name: 'Swag Corner', location: 'Hall A', operating_hours: '10:00 to 18:00', state: 'ACTIVE' } } },
+        'GET /api/vendor/redemptions?state=CONFIRMED&page=1': { json: { ok: true, count: 1, next: null, previous: null, results: opRedemptions } },
+      },
+      'VOLUNTEER',
+    )
+    expect(await screen.findByText(/Swag Corner, Hall A/)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Show QR' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: /QR code/ })).not.toBeInTheDocument()
+    expect(calls.some((c) => c.path.includes('/vendor/settlement'))).toBe(false)
+
+    await user.click(screen.getByRole('tab', { name: 'Redemptions' }))
+    const table = await screen.findByRole('table', { name: 'Stall redemptions' })
+    expect(within(table).getByText('Fake Person')).toBeInTheDocument()
+    expect(within(table).queryByText('Operator')).not.toBeInTheDocument()
   })
 })
 
@@ -226,5 +269,28 @@ describe('the stall reads its own settlement (4.12b1, FR-RDM-26)', () => {
     await open({ 'GET /api/vendor/settlement': { status: 403, json: envelope('FORBIDDEN', 'This account has no stall.') } })
     expect(await screen.findByText(/no stall/)).toBeInTheDocument()
     expect(screen.getByLabelText('Collection code')).toBeInTheDocument()
+  })
+
+  it('a Vendor can open the Redemptions tab and see operator names', async () => {
+    const vendorRows = [
+      {
+        redemption: 'RD-7K2M9QXA',
+        participant_name: 'Fake Person',
+        item: { ref: 'IT-ABCD2345', name: 'Fake T-shirt', category: 'MERCHANDISE' },
+        price_coins: 150,
+        state: 'CONFIRMED',
+        created_at: '2026-12-11T10:00:00+05:30',
+        confirmed_at: '2026-12-11T10:02:00+05:30',
+        method: 'CODE',
+        operator: { name: 'Fake Vol Operator' },
+      },
+    ]
+    const { user } = await open({
+      'GET /api/vendor/redemptions?page=1': { json: { ok: true, count: 1, next: null, previous: null, results: vendorRows } },
+    })
+    await user.click(screen.getByRole('tab', { name: 'Redemptions' }))
+    const table = await screen.findByRole('table', { name: 'Stall redemptions' })
+    expect(within(table).getByText('Fake Vol Operator')).toBeInTheDocument()
+    expect(within(table).getByText('Operator')).toBeInTheDocument()
   })
 })

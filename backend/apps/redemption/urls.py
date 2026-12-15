@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import admin_views, settlement_views, views
+from . import admin_views, operator_views, settlement_views, views
 
 urlpatterns = [
     path("redemptions/scan", views.ScanView.as_view(), name="redemptions-scan"),
@@ -13,6 +13,7 @@ urlpatterns = [
     path("vendor/holds", views.HoldsView.as_view(), name="vendor-holds"),
     path("vendor/redemptions/lookup", views.LookupView.as_view(), name="vendor-redemption-lookup"),
     path("vendor/redemptions/confirm", views.ConfirmView.as_view(), name="vendor-redemption-confirm"),
+    path("vendor/redemptions", views.VendorRedemptionsView.as_view(), name="vendor-redemptions"),
     path("vendor/inventory", views.InventoryView.as_view(), name="vendor-inventory"),
     path("vendor/settlement", settlement_views.VendorSettlementView.as_view(), name="vendor-settlement"),
     path(
@@ -42,6 +43,16 @@ urlpatterns = [
         "admin/vendors/<str:ref>/qr/rotate",
         admin_views.VendorQrRotateView.as_view(),
         name="admin-vendor-qr-rotate",
+    ),
+    path(
+        "admin/vendors/<str:ref>/operators",
+        operator_views.AdminVendorOperatorsView.as_view(),
+        name="admin-vendor-operators",
+    ),
+    path(
+        "admin/vendors/<str:ref>/operators/<str:operator_ref>/end",
+        operator_views.AdminVendorOperatorEndView.as_view(),
+        name="admin-vendor-operator-end",
     ),
     path("admin/inventory/items", admin_views.ItemsView.as_view(), name="admin-inventory-items"),
     path("admin/inventory/items/<str:ref>", admin_views.ItemView.as_view(), name="admin-inventory-item"),

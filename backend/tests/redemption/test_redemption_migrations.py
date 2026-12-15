@@ -149,7 +149,9 @@ def test_0001_runs_back_and_forward_twice_leaving_the_triggers_in_place():
                     "SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
                     "WHERE c.relname LIKE 'redemption\\_%' AND NOT t.tgisinternal"
                 )
-                assert cursor.fetchone()[0] == 5 + 5  # one row guard per table, one TRUNCATE guard per table
+                assert (
+                    cursor.fetchone()[0] == 6 + 6
+                )  # one row guard and one TRUNCATE guard per table (0001 + 0003)
     finally:
         _restore_leaf(executor)
 

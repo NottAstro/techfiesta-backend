@@ -57,6 +57,7 @@ def debit_without_dispense(world) -> None:
         debit_entry_id=entries["debit"],
         settlement_entry_id=entries["settlement"],
         confirmed_by_id=world.vendor.account_id,
+        operator_account_id=world.vendor.account_id,
         confirm_method="CODE",
         confirm_key=new_key(),
         confirmed_at="2026-12-11T00:00:00Z",

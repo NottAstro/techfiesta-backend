@@ -33,6 +33,31 @@ def stall_of(account_id: int) -> Vendor | None:
     return Vendor.objects.filter(account_id=account_id).first()
 
 
+def vendor_redemptions(
+    vendor_id: int,
+    *,
+    state: str | None = None,
+    method: str | None = None,
+    operator_account_id: int | None = None,
+    since: datetime | None = None,
+):
+    """Paged vendor redemptions queryset (`O-5a` scoping when `operator_account_id` + `since` are given)."""
+    qs = (
+        Redemption.objects.select_related("participant", "item", "operator_account")
+        .filter(vendor_id=vendor_id)
+        .order_by("-created_at", "-id")
+    )
+    if state is not None:
+        qs = qs.filter(state=state)
+    if method is not None:
+        qs = qs.filter(confirm_method=method)
+    if operator_account_id is not None:
+        qs = qs.filter(state="CONFIRMED", operator_account_id=operator_account_id)
+    if since is not None:
+        qs = qs.filter(confirmed_at__gte=since)
+    return qs
+
+
 def pool_remaining(item: InventoryItem, allocation: Allocation) -> int:
     """Free units in the pool a start draws on: the item's for PLATFORM stock, the stall's for PER_VENDOR."""
     return allocation.stock_remaining if item.stock_scope == "PER_VENDOR" else item.stock_remaining

@@ -10,10 +10,10 @@ a participant identifier, a QR or a token (FR-RDM-8): the stall sees a code or i
 from __future__ import annotations
 
 from django.http import HttpResponse
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.access.capabilities import Capability
+from apps.access.capabilities import Capability, role_has
 from apps.access.permissions import requires
 from apps.audit import service as audit
 from apps.core.db.snapshot import read_snapshot
@@ -28,6 +28,26 @@ from .services import flow
 
 RedeemCoins = requires(Capability.REDEEM_COINS, "Only a participant may redeem coins.")
 OperateStall = requires(Capability.OPERATE_STALL, "Only a stall account may do this.")
+
+
+class OperateAnyStall(BasePermission):
+    """Admits the stall's Vendor account (`OPERATE_STALL`) or a Volunteer (`OPERATE_ASSIGNED_STALL`); the
+    service still enforces a live operator assignment before any lookup (O-3, O-4)."""
+
+    message = "Only a stall account or an assigned Volunteer may do this."
+
+    def has_permission(self, request, view) -> bool:
+        account = request.user
+        return bool(
+            account
+            and account.is_authenticated
+            and (
+                role_has(account.role, Capability.OPERATE_STALL)
+                or role_has(account.role, Capability.OPERATE_ASSIGNED_STALL)
+            )
+        )
+
+
 IDEMPOTENCY_HEADER = "Idempotency-Key"
 
 
@@ -138,18 +158,24 @@ def flow_ref(ref: str) -> str:
 
 
 class StallView(APIView):
-    """`GET /api/vendor/stall`: the stall's own details. The QR token never appears in JSON."""
+    """`GET /api/vendor/stall`: the stall's own details. The QR token never appears in JSON; `qr_rotated_at`
+    is omitted for assigned Volunteer operators (§D.3)."""
 
-    permission_classes = [IsAuthenticated, OperateStall]
+    permission_classes = [IsAuthenticated, OperateAnyStall]
 
     def get(self, request):
-        vendor = flow.stall_for(request.user)
-        return ok({"stall": payloads.vendor_own(vendor)})
+        ctx = flow.stall_context(request.user)
+        body = (
+            payloads.vendor_operator_own(ctx.vendor)
+            if ctx.role == ctx.OPERATOR
+            else payloads.vendor_own(ctx.vendor)
+        )
+        return ok({"stall": body})
 
 
 class StallQrView(APIView):
     """`GET /api/vendor/stall/qr.svg`: the stall's QR as an SVG, for a plain `<img src>` with the session
-    cookie (no custom header). Never cached, never sniffed. A suspended stall shows nothing (409)."""
+    cookie (no custom header). Never cached, never sniffed. Vendor-only (§2.4, O-5)."""
 
     permission_classes = [IsAuthenticated, OperateStall]
 
@@ -166,7 +192,7 @@ class StallQrView(APIView):
 class HoldsView(APIView):
     """`GET /api/vendor/holds`: the waiting redemptions at this stall (polled; nothing is pushed, B-27)."""
 
-    permission_classes = [IsAuthenticated, OperateStall]
+    permission_classes = [IsAuthenticated, OperateAnyStall]
 
     def get(self, request):
         return ok({"results": flow.holds(stall_account=request.user)})
@@ -175,7 +201,7 @@ class HoldsView(APIView):
 class LookupView(APIView):
     """`POST /api/vendor/redemptions/lookup {code}`: name, item and reference. Writes nothing."""
 
-    permission_classes = [IsAuthenticated, OperateStall]
+    permission_classes = [IsAuthenticated, OperateAnyStall]
 
     def post(self, request):
         data = body_of(request, frozenset({"code"}))
@@ -187,7 +213,7 @@ class LookupView(APIView):
 class ConfirmView(APIView):
     """`POST /api/vendor/redemptions/confirm {redemption, code?}`. `Idempotency-Key` is required."""
 
-    permission_classes = [IsAuthenticated, OperateStall]
+    permission_classes = [IsAuthenticated, OperateAnyStall]
 
     def post(self, request):
         data = body_of(request, frozenset({"redemption", "code"}))
@@ -212,10 +238,63 @@ class ConfirmView(APIView):
         )
 
 
+class VendorRedemptionsView(APIView):
+    """`GET /api/vendor/redemptions?state=&method=&page=`: full stall list for Vendor (PRIMARY), own
+    confirmations under the current assignment only for an assigned Volunteer (OPERATOR; O-5a)."""
+
+    permission_classes = [IsAuthenticated, OperateAnyStall]
+
+    def get(self, request):
+        ctx = flow.stall_context(request.user)
+        state = request.query_params.get("state")
+        if state == "":
+            state = None
+        method = request.query_params.get("method")
+        if method == "":
+            method = None
+        for field, val in (("state", state), ("method", method)):
+            if val is not None and "\x00" in val:
+                raise invalid(field, "Null bytes are not allowed.")
+        if ctx.role == ctx.OPERATOR:
+            if state is not None and state != "CONFIRMED":
+                raise ApiError(
+                    ErrorCode.VALIDATION_FAILED,
+                    "An assigned operator may only filter by CONFIRMED redemptions.",
+                    status=400,
+                    errors={"state": "Only CONFIRMED is accepted for stall operators."},
+                    extra={"reason": "NOT_ACCEPTED"},
+                )
+        elif state is not None and state not in ("PENDING", "CONFIRMED", "CANCELLED", "EXPIRED"):
+            raise invalid("state", "Use PENDING, CONFIRMED, CANCELLED or EXPIRED.")
+        if method is not None and method not in ("CODE", "SELECTION"):
+            raise invalid("method", "Use CODE or SELECTION.")
+
+        if ctx.role == ctx.OPERATOR:
+            if ctx.assignment is None:
+                raise ApiError(ErrorCode.FORBIDDEN, "No live stall assignment.", status=403)
+            qs = selectors.vendor_redemptions(
+                ctx.vendor.pk,
+                state="CONFIRMED",
+                method=method,
+                operator_account_id=request.user.pk,
+                since=ctx.assignment.assigned_at,
+            )
+            include_operator = False
+        else:
+            qs = selectors.vendor_redemptions(ctx.vendor.pk, state=state, method=method)
+            include_operator = True
+
+        paginator = EnvelopePageNumberPagination()
+        with read_snapshot():
+            page = paginator.paginate_queryset(qs, request, view=self)
+            rows = [payloads.vendor_redemption_row(row, include_operator=include_operator) for row in page]
+        return paginator.get_paginated_response(rows)
+
+
 class InventoryView(APIView):
     """`GET /api/vendor/inventory`: this stall's items and their free and reserved counts."""
 
-    permission_classes = [IsAuthenticated, OperateStall]
+    permission_classes = [IsAuthenticated, OperateAnyStall]
 
     def get(self, request):
         vendor = flow.stall_for(request.user)

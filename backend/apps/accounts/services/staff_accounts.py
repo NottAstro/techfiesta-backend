@@ -282,4 +282,16 @@ def change_role(
         access_services.revoke_ineligible_grants(
             target, actor=actor, correlation_id=correlation_id, reason=reason, source_address=source_address
         )
+        # O-9 (4.12b2 §D.4): end any downstream role-dependent assignments in the same transaction.
+        from . import role_change_releasers
+
+        role_change_releasers.run_all(
+            target,
+            previous_role=previous,
+            new_role=role,
+            actor=actor,
+            correlation_id=correlation_id,
+            reason=reason,
+            source_address=source_address,
+        )
     return target

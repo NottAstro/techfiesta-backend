@@ -909,10 +909,7 @@ HELD_PARTIAL_ATS: dict[str, str] = {
         "4.12a plan section 1: lookup returns name, item and reference and writes nothing, and confirm needs "
         "the reference; 'the preview comes before Confirm' is the portal's, proven by Vitest."
     ),
-    "AT-RDM-19": (
-        "4.12a plan section 1: selection and code give identical entries and state, and the stall account is "
-        "recorded; the operating staff member's own identity is slice 4.12b's (FR-RDM-12d)."
-    ),
+    # 4.12b2: AT-RDM-19 released from HELD_PARTIAL_ATS (verified by test_at_rdm_19_operator.py).
     "AT-RDM-20": (
         "4.12a plan section 1: no route takes a client time or a batch; 'Not confirmed' with nothing kept for "
         "later is the portal's, proven by Vitest, which srs_trace does not read."

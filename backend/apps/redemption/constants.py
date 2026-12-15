@@ -21,8 +21,9 @@ REF_PATTERNS = {
     "redemption": re.compile(r"^RD-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII),
     "item": re.compile(r"^IT-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII),
     "vendor": re.compile(r"^VN-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII),
+    "operator": re.compile(r"^SO-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII),
 }
-PREFIX = {"redemption": "RD-", "item": "IT-", "vendor": "VN-", "movement": "MV-"}
+PREFIX = {"redemption": "RD-", "item": "IT-", "vendor": "VN-", "movement": "MV-", "operator": "SO-"}
 
 CATEGORIES = ("MERCHANDISE", "SWAG", "FOOD_COUPON", "OTHER")
 SCOPES = ("PLATFORM", "PER_VENDOR")

@@ -33,7 +33,7 @@ const cases: Array<[Role, string[]]> = [
   ['EVENT_COORDINATOR', [...BASIC, 'Events', 'Check-in', 'SideQuest']],
   ['SIDEQUEST_MANAGER', [...BASIC, 'SideQuest']],
   ['COIN_MANAGER', [...BASIC, 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Settlement']], // slice 4.4b plan section 11.3
-  ['VOLUNTEER', [...BASIC, 'Check-in', 'SideQuest']],
+  ['VOLUNTEER', [...BASIC, 'Check-in', 'SideQuest', 'Stall']],
   ['VENDOR', [...BASIC, 'Stall']], // slice 4.12a
 ]
 

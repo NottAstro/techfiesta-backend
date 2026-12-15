@@ -75,6 +75,28 @@ def vendor_own(vendor: Vendor) -> dict:
     return {**stall_public(vendor), "state": vendor.state, "qr_rotated_at": iso(vendor.qr_rotated_at)}
 
 
+def vendor_operator_own(vendor: Vendor) -> dict:
+    """Stall summary for an assigned Volunteer: never reveals `qr_rotated_at` (§D.3)."""
+    return {**stall_public(vendor), "state": vendor.state}
+
+
+def vendor_redemption_row(row: Redemption, *, include_operator: bool) -> dict:
+    """Participant name and item only (FR-RDM-17, AT-RDM-11); `operator` is omitted for OPERATOR callers."""
+    body = {
+        "redemption": row.ref,
+        "participant_name": row.participant.full_name,
+        "item": {"ref": row.item.ref, "name": row.item.name, "category": row.item.category},
+        "price_coins": row.price_coins,
+        "state": row.state,
+        "created_at": iso(row.created_at),
+        "confirmed_at": iso(row.confirmed_at),
+        "method": row.confirm_method,
+    }
+    if include_operator:
+        body["operator"] = None if row.operator_account is None else {"name": row.operator_account.full_name}
+    return body
+
+
 def low_stock(remaining: int, threshold: int) -> bool:
     return remaining < threshold
 
