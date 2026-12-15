@@ -67,11 +67,20 @@ export function isBackendErrorCode(value: unknown): value is BackendErrorCode {
   return typeof value === 'string' && KNOWN.has(value)
 }
 
+export interface ApiBlocker {
+  kind: string
+  count: number
+  message: string
+  refs: string[]
+  link: string | null
+}
+
 export interface ApiErrorInit {
   status: number
   code: ErrorCode
   message: string
   errors?: Record<string, string>
+  blockers?: ApiBlocker[]
   retryAfter?: number
   csrfFailure?: boolean
 }
@@ -80,6 +89,8 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: ErrorCode
   readonly errors: Record<string, string>
+  /** Blocker records attached to a 409/400 BLOCKED or PLACEMENT_NOT_LIVE refusal, when present. */
+  readonly blockers: ApiBlocker[] | undefined
   /** Seconds from a Retry-After header, when the response carried one. */
   readonly retryAfter: number | undefined
   /** True for a 403 that Django refused on CSRF grounds (A-11). */
@@ -91,6 +102,7 @@ export class ApiError extends Error {
     this.status = init.status
     this.code = init.code
     this.errors = init.errors ?? {}
+    this.blockers = init.blockers
     this.retryAfter = init.retryAfter
     this.csrfFailure = init.csrfFailure ?? false
   }

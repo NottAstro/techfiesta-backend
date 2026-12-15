@@ -210,9 +210,10 @@ export interface Blocker {
   link: string | null
 }
 
-/** `target` defaults to ADMIN_FINALIZED on the server, so the portal sends none. */
-export const getBlockers = async (id: number): Promise<{ target: string; blockers: Blocker[] }> => {
-  const r = await api.get<{ ok: true; target: string; blockers: Blocker[] }>(`/admin/events/${pathId(id)}/blockers`)
+/** `target` defaults to ADMIN_FINALIZED on the server when omitted. */
+export const getBlockers = async (id: number, target?: 'ADMIN_FINALIZED' | 'SETTLED'): Promise<{ target: string; blockers: Blocker[] }> => {
+  const qs = target ? `?target=${target}` : ''
+  const r = await api.get<{ ok: true; target: string; blockers: Blocker[] }>(`/admin/events/${pathId(id)}/blockers${qs}`)
   return { target: r.target, blockers: r.blockers }
 }
 

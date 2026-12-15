@@ -830,19 +830,18 @@ HELD_PARTIAL: dict[str, str] = {
         "4.6e plan section 1 (TD-24): the check-in degraded mode (key lookup and key check-in) is proven; "
         "the lab, attempt and redemption degraded modes are 4.8 and 4.12."
     ),
-    # Slice 4.6f (plan section 1, TD-24): held where a half of the requirement belongs to a later slice.
-    # (FR-REG-43 released: 4.6d1 `corrections.reverse_linked` is integrated and the test double deleted.)
-    "FR-REG-38": (
-        "4.6f plan section 1 (TD-24): results for solo events are proven; 'placed teams' needs teams (4.6c1), "
-        "and a TEAM event's submission is refused until 4.6f CP-5."
-    ),
+    # Slice 4.6f (plan section 1, TD-24): held where a half of the requirement belongs to 4.8c.
+    # (FR-REG-43 released: 4.6d1 `corrections.reverse_linked` is integrated; FR-REG-38 released: 4.6f CP-5
+    # TEAM placement submission & results verified with 4.6c1 teams.)
     "FR-REG-42": (
-        "4.6f plan section 1 (TD-24): the blocker run at the real finalisation edge is proven with probe "
-        "providers; the pending-team-confirmation provider is 4.6d's and the flagged-attempt provider is 4.8c's."
+        "4.6f plan section 1 (TD-24): the blocker run at real submit/finalisation/settle edges is proven for "
+        "results providers and 4.6d's pending-team-confirmation/held-row providers; the flagged-attempt provider "
+        "is 4.8c's."
     ),
     "FR-CFG-17": (
-        "4.6f plan section 1 (TD-24): the providers run at the real ADMIN_FINALIZED and SETTLED edges; the "
-        "pending-team-confirmation provider is 4.6d's and the flagged-attempt provider is 4.8c's (AT-CFG-11)."
+        "4.6f plan section 1 (TD-24): the providers run at the real RESULTS_PENDING, ADMIN_FINALIZED and SETTLED "
+        "edges for results and 4.6d's pending-team-confirmation/held-row providers; the flagged-attempt provider "
+        "is 4.8c's (AT-CFG-11)."
     ),
     "FR-LDG-9": (
         "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "

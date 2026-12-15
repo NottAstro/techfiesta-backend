@@ -1,11 +1,9 @@
 # ruff: noqa: S101, S608, E501  (test assertions; fixed SQL text; long lines)
-"""Results, finalisation and settlement under concurrency (plan 4.6f section 9, races R-1, R-2, R-4 to R-9, R-11),
+"""Results, finalisation and settlement under concurrency (plan 4.6f section 9, races R-1 to R-11),
 on real worker connections that commit. Run as its own session: `pytest tests_committed`.
 
 Not here: R-3 (submission against a check-in) is 4.6e's R-3 with the real edge now present (its probe takes the same
-locks); R-10 (finalise against an Admin cancellation of a placed registration) waits for 4.6d1's cancellation and
-4.6f CP-5. The unfinalisation races use the TEST DOUBLE of 4.6d1's `reverse_linked` (installed on `corrections`
-for the test) until that branch is merged.
+locks).
 
 Every race builds NEW participants and events (results, registration, ledger and audit rows can never be deleted).
 The file sorts after the event, prediction and registration race files, whose clean-up deletes event rows.
@@ -490,3 +488,107 @@ def test_race_R11_a_submission_holding_the_gate_refuses_a_waiting_payment_initia
         == 0
     )
     assert state_of_event(observer, w) == "RESULTS_PENDING"
+
+
+def test_race_R10_finalise_against_admin_cancellation_never_rewards_a_cancelled_entrant(
+    monkeypatch, observer
+):
+    """R-10 (CP-5 + 4.6d): finalise holding G8 vs Admin direct cancellation of the placed 1st-place
+    registration serialise cleanly: either finalise wins and the cancellation is refused 409, or the
+    cancellation commits first and finalise refuses 409 PLACEMENT_NOT_LIVE with zero WINNER_REWARD."""
+    from apps.registrations import cancellation
+
+    w = world()
+    committed(submit(w))
+    winner_ref = w["refs"][0]
+
+    def cancel_winner():
+        return cancellation.cancel_registration(
+            winner_ref,
+            {"reason": "Disqualified"},
+            actor=Account.objects.get(pk=w["admin"]),
+            correlation_id=cid(),
+        )
+
+    results = pause_race(
+        monkeypatch, observer, cancel_winner, finalise(w), owner=cancellation, name="after_row_read"
+    )
+    assert results["first"][0] == "ok", results
+    assert results["second"][0] == "refused", results
+    assert award_entries(observer, w) == 0
+    assert (
+        scalar(observer, "SELECT state FROM registrations_registration WHERE ref = %s", [winner_ref])
+        == "CANCELLED"
+    )
+    assert state_of_event(observer, w) == "RESULTS_PENDING"
+    assert ledger_clean(w)
+
+
+def test_race_R10_team_submit_against_admin_team_cancellation_serialises_at_event(monkeypatch, observer):
+    """R-10 (TEAM): submitting results holding G8 vs Admin whole-team cancellation on a TEAM event serialise:
+    submit moves the event to RESULTS_PENDING and cancel_team refuses 409 RESULTS_PENDING."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.registrations import features, intervention, invitations, keys
+    from apps.registrations.models import Team, TeamMembership
+
+    monkeypatch.setattr(features, "TEAM_CHECKOUT_ENABLED", True)
+
+    def make_team_world():
+        with transaction.atomic():
+            event = make_event(
+                fee=0,
+                winner_coin_reward=40,
+                participation_mode="TEAM",
+                min_team_size=2,
+                max_team_size=4,
+                roster_lock_at=timezone.now() + timedelta(days=2),
+            )
+            leader = make_participant(sap_id=f"9{uuid.uuid4().int % 10_000_000:07d}")
+            member = make_participant(sap_id=f"8{uuid.uuid4().int % 10_000_000:07d}")
+        spec = selection.TeamSpec("RaceTeam", (keys.parse(member.sap_id),))
+        res = checkout.submit(
+            payer_id=leader.pk,
+            entries=selection.Selection((selection.Entry(event.slug, None, spec),), 0),
+            request_key=f"race-{uuid.uuid4().hex[:20]}",
+            correlation_id=cid(),
+        )
+        team = Team.objects.get(order_id=res.order.pk)
+        slot = TeamMembership.objects.get(team=team, account=member)
+        invitations.accept(account_id=member.pk, ref=slot.ref, correlation_id=cid())
+        lock_at = timezone.now() - timedelta(minutes=5)
+        RegisterableEvent.objects.filter(pk=event.pk).update(state="LIVE", roster_lock_at=lock_at)
+        Team.objects.filter(pk=team.pk).update(locked_at=lock_at)
+        return {"event": event.pk, "team_ref": team.ref, "people": [leader.pk, member.pk]}
+
+    w = committed(make_team_world)
+    w["admin"] = active_admin()
+
+    def sub():
+        return service.submit(
+            actor_id=w["admin"],
+            event_id=w["event"],
+            body={
+                "expected_revision": 0,
+                "placements": [{"position": 1, "team": w["team_ref"]}],
+                "notes": "",
+                "reason": "Team race",
+            },
+            ctx=ctx(),
+        )
+
+    def cancel():
+        return intervention.cancel_team(
+            w["team_ref"],
+            {"reason": "Team race cancel"},
+            actor=Account.objects.get(pk=w["admin"]),
+            correlation_id=cid(),
+        )
+
+    results = pause_race(monkeypatch, observer, sub, cancel, owner=service, name="after_event_locked")
+    assert results["first"][0] == "ok", results
+    assert results["second"][:2] == ("refused", 409), results
+    assert state_of_event(observer, w) == "RESULTS_PENDING"
+    assert ledger_clean(w)

@@ -47,8 +47,8 @@ def reason(raw: Any) -> str:
 
 
 def submit_body(data: Any) -> dict:
-    """`expected_revision` (0 for the first submission), `placements` (at most 50 `{position, registration}`),
-    optional `notes`, and `reason` (required on every revision, SD-106 (6))."""
+    """`expected_revision` (0 for the first submission), `placements` (at most 50 `{position, registration}`
+    or `{position, team}`), optional `notes`, and `reason` (required on every revision, SD-106 (6))."""
     body = _only(data, {"expected_revision", "placements", "notes", "reason"})
     problems = events_validation.Problems()
     parsed: dict = {}
@@ -68,9 +68,9 @@ def submit_body(data: Any) -> dict:
         for index, item in enumerate(raw):
             path = f"placements[{index}]"
             if not isinstance(item, Mapping):
-                problems.add(path, "Send an object with a position and a registration.")
+                problems.add(path, "Send an object with a position and an entrant.")
                 continue
-            unknown = sorted(set(item) - {"position", "registration"})
+            unknown = sorted(set(item) - {"position", "registration", "team"})
             for name in unknown:
                 problems.add(f"{path}.{name}", events_validation.NOT_ACCEPTED)
             position = item.get("position")
@@ -80,10 +80,20 @@ def submit_body(data: Any) -> dict:
                 or not 1 <= position <= MAX_PLACEMENTS
             ):
                 problems.add(f"{path}.position", f"Must be a whole number from 1 to {MAX_PLACEMENTS}.")
-            ref = item.get("registration")
-            if not isinstance(ref, str) or not registration_refs.REGISTRATION_PATTERN.fullmatch(ref):
-                problems.add(f"{path}.registration", "A valid registration reference is required.")
-            placements.append({"position": position, "registration": ref})
+            has_reg = "registration" in item
+            has_team = "team" in item
+            if has_reg and has_team:
+                problems.add(path, "Send either a registration or a team reference, not both.")
+            elif has_team:
+                ref = item.get("team")
+                if not isinstance(ref, str) or not registration_refs.TEAM_PATTERN.fullmatch(ref):
+                    problems.add(f"{path}.team", "A valid team reference is required.")
+                placements.append({"position": position, "team": ref})
+            else:
+                ref = item.get("registration")
+                if not isinstance(ref, str) or not registration_refs.REGISTRATION_PATTERN.fullmatch(ref):
+                    problems.add(f"{path}.registration", "A valid registration reference is required.")
+                placements.append({"position": position, "registration": ref})
     try:
         notes_raw = body.get("notes", "")
         parsed["notes"] = (
@@ -96,11 +106,15 @@ def submit_body(data: Any) -> dict:
     except ApiError as refused:
         problems.add("reason", refused.errors["reason"])
     problems.check()
-    # Shape-level rules that need no read (B-1, B-2): positions unique and contiguous from 1, an entrant once.
+    # Shape-level rules that need no read (B-1, B-2): positions unique and contiguous from 1, homogeneous
+    # entrant kind, and each entrant appears only once.
     positions = sorted(p["position"] for p in placements)
     if positions != list(range(1, len(placements) + 1)):
         problems.add("placements", "Positions must be unique and run 1, 2, 3 ... with no gap (no ties).")
-    refs = [p["registration"] for p in placements]
+    kinds = {"team" if "team" in p else "registration" for p in placements}
+    if len(kinds) > 1:
+        problems.add("placements", "Placements cannot mix registrations and teams.")
+    refs = [p.get("team") or p.get("registration") for p in placements]
     if len(set(refs)) != len(refs):
         problems.add("placements", "An entrant may appear only once.")
     if not placements and not parsed["notes"].strip():

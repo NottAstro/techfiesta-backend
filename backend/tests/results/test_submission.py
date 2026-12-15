@@ -165,18 +165,48 @@ def test_a_cancelled_event_refuses_a_submission():
     assert _rows(event) == (0, 0) and _state(event) == "LIVE"
 
 
-def test_a_team_event_is_refused_until_the_team_half_arrives():
-    event = live_event(participation_mode="TEAM", min_team_size=2, max_team_size=4)
-    body = _problem(submit(_admin_client(), event, []), 409) if False else None  # an empty list needs a note
-    body = _problem(
+def test_a_mismatched_or_mixed_entrant_shape_is_refused():
+    solo = live_event()
+    _, reg = confirmed_in(solo)
+    team_ev = live_event(participation_mode="TEAM", min_team_size=2, max_team_size=4)
+    client = _admin_client()
+    # Team key on a SOLO event -> 400
+    body_solo = _problem(
         post(
-            _admin_client(),
-            url(event),
-            {"expected_revision": 0, "placements": [], "notes": "n", "reason": "r"},
+            client,
+            url(solo),
+            {"expected_revision": 0, "placements": [{"position": 1, "team": "TM-AAAAAAAA"}], "reason": "r"},
         ),
-        409,
+        400,
     )
-    assert body["reason"] == "TEAM_RESULTS_NOT_BUILT"
+    assert "placements[0].registration" in body_solo["errors"]
+    # Registration key on a TEAM event -> 400
+    body_team = _problem(
+        post(
+            client,
+            url(team_ev),
+            {"expected_revision": 0, "placements": [{"position": 1, "registration": reg.ref}], "reason": "r"},
+        ),
+        400,
+    )
+    assert "placements[0].team" in body_team["errors"]
+    # Mixing team and registration in one submission -> 400 before DB read
+    mixed = _problem(
+        post(
+            client,
+            url(solo),
+            {
+                "expected_revision": 0,
+                "placements": [
+                    {"position": 1, "registration": reg.ref},
+                    {"position": 2, "team": "TM-AAAAAAAA"},
+                ],
+                "reason": "r",
+            },
+        ),
+        400,
+    )
+    assert "placements" in mixed["errors"]
 
 
 # --- T-3 ---------------------------------------------------------------------------------------------------

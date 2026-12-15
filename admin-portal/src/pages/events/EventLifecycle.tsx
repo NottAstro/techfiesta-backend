@@ -169,7 +169,19 @@ function LifecycleBody({ ctx }: { ctx: EventContext }) {
           </button>
         )}
       </p>
-      {moves.length === 0 && event.archived_at === null && !cancelled && <p>No further moves are available here. Results, finalisation and settlement arrive with a later release.</p>}
+      {moves.length === 0 && event.archived_at === null && !cancelled && (
+        <p>
+          {event.state === 'LIVE' ? (
+            <>
+              No further lifecycle transitions are available here. <Link to={`/events/${event.id}/results`}>Submit results</Link> when ready.
+            </>
+          ) : (
+            <>
+              Results, finalisation and settlement are managed on <Link to={`/events/${event.id}/results`}>Results</Link>.
+            </>
+          )}
+        </p>
+      )}
       <Toast message={toast} />
       <CancelEventDialog
         event={event}

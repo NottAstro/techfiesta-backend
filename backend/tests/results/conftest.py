@@ -23,3 +23,11 @@ def settled():
     """Every deferred trigger fires at the end of the test body, inside the rolled-back transaction."""
     yield
     all_immediate()
+
+
+@pytest.fixture
+def team_on(monkeypatch):
+    """Enable team checkout inside the test scope only (TEAM_CHECKOUT_ENABLED stays False in production)."""
+    from apps.registrations import features
+
+    monkeypatch.setattr(features, "TEAM_CHECKOUT_ENABLED", True)

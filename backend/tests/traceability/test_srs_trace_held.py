@@ -125,9 +125,8 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-ANL-6",
         "FR-ANL-12",
         "FR-SEC-2",
-        # Deliberate addition (4.6f plan section 1, TD-24): the halves that belong to 4.6c1, 4.6d and 4.8c
-        # (FR-REG-43 released: 4.6d1 `corrections.reverse_linked` is integrated).
-        "FR-REG-38",
+        # Deliberate addition (4.6f plan section 1, TD-24): the halves that belong to 4.8c
+        # (FR-REG-43 released in 4.6d1; FR-REG-38 released with 4.6f CP-5 team results).
         "FR-REG-42",
         "FR-CFG-17",
     }

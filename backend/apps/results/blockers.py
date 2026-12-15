@@ -16,6 +16,7 @@ from django.db import connection
 
 from apps.events.blockers import MAX_REFS, Blocker
 from apps.events.models import RegisterableEvent
+from apps.registrations import confirmation
 
 from .resolvers import ENTRY_OF_EVENT_SQL
 
@@ -96,11 +97,27 @@ def winner_rewards_incomplete(event: RegisterableEvent) -> list[Blocker]:
         """,
         {"event": event.pk},
     )
+    team_rows = _rows(
+        """
+        SELECT f.ref, a.position, a.team_size, f.reward, a.share
+        FROM results_finalisationaward a
+        JOIN results_eventfinalisation f ON f.id = a.finalisation_id
+        WHERE f.event_id = %(event)s AND a.team_size > 1
+        ORDER BY f.ref, a.position, a.registration_id
+        """,
+        {"event": event.pk},
+    )
+    grouped: dict[tuple[str, int, int, int], list[int]] = {}
+    for f_ref, pos, size, reward, share in team_rows:
+        grouped.setdefault((f_ref, pos, size, reward), []).append(share)
+    refs = [ref for (ref,) in rows]
+    for (f_ref, _pos, size, reward), shares in grouped.items():
+        if f_ref not in refs and (len(shares) != size or shares != confirmation.split_pool(reward, size)):
+            refs.append(f_ref)
     live = _rows(
         "SELECT 1 FROM results_eventfinalisation WHERE event_id = %(event)s AND reversed_at IS NULL",
         {"event": event.pk},
     )
-    refs = [ref for (ref,) in rows]
     if not live and event.state == "ADMIN_FINALIZED":
         refs.append("no live finalisation")
     if not refs:

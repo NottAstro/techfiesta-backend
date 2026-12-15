@@ -98,6 +98,7 @@ def pending_team_confirmations(event: RegisterableEvent) -> list[Blocker]:
             message=f"{count} registration{'s are' if count != 1 else ' is'} still waiting for confirmation. "
             "Cancel each one first.",
             refs=_refs(rows),
+            link=f"/events/{event.pk}/registrations",
         )
     ]
 
@@ -120,6 +121,7 @@ def held_rows_with_rewards(event: RegisterableEvent) -> list[Blocker]:
             message=f"{count} held registration{'s carry' if count != 1 else ' carries'} a Base Coin reward. "
             "Cancel each one first.",
             refs=_refs(rows),
+            link=f"/events/{event.pk}/registrations",
         )
     ]
 
