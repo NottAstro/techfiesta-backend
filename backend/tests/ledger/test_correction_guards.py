@@ -21,7 +21,7 @@ import pytest
 from django.conf import settings
 
 APPS = Path(settings.BASE_DIR) / "apps"
-CORRECTION_TYPES = frozenset({"MANUAL_CREDIT", "MANUAL_DEBIT", "ADJUSTMENT", "REVERSAL"})
+CORRECTION_TYPES = frozenset({"MANUAL_CREDIT", "MANUAL_DEBIT", "ADJUSTMENT", "REVERSAL", "TOPUP_REVERSAL"})
 POSTING_METHODS = frozenset({"credit", "debit", "reverse", "adjust"})
 ALLOWED = frozenset({"ledger/corrections.py", "ledger/engine.py"})
 

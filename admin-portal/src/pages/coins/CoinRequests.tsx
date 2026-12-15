@@ -15,7 +15,7 @@ import { Pagination } from '../../components/Pagination'
 import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { resultText } from './AdjustForm'
-import { KIND_LABEL, STATE_LABEL, StaleNotice } from './coinShared'
+import { GATEWAY_REASON_LABEL, KIND_LABEL, STATE_LABEL, StaleNotice } from './coinShared'
 import type { RequestKind } from '../../api/coins'
 import { RequestDecisionForm } from './RequestDecisionForm'
 
@@ -134,7 +134,7 @@ function RequestList({ table, title, isAdmin, notify }: { table: RequestTable; t
 
   const kindText = (r: CorrectionRequest) =>
     r.target_transaction_id !== null
-      ? `Reversal of ${r.target_transaction_id}`
+      ? `Reversal of ${r.target_transaction_id}${r.gateway_reason && r.evidence_payment ? ` (${GATEWAY_REASON_LABEL[r.gateway_reason]}, ${r.evidence_payment})` : ''}`
       : `${r.kind !== null && r.kind in KIND_LABEL ? KIND_LABEL[r.kind as RequestKind] : 'Correction'}${r.direction ? ` (${r.direction === 'CREDIT' ? 'credit' : 'debit'})` : ''}${r.linked_transaction_id ? `, linked to ${r.linked_transaction_id}` : ''}`
 
   return (

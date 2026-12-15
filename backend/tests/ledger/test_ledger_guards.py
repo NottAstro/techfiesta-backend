@@ -100,3 +100,22 @@ def test_no_other_model_carries_a_coin_balance_column():
             continue
         found += [f"{label}.{f.name}" for f in model._meta.concrete_fields if pattern.search(f.name)]
     assert set(found) == configuration  # a new configuration amount must be added to this allowlist
+
+
+@pytest.mark.srs("FR-LDG-1", scope="infrastructure")
+def test_ledger_imports_nothing_from_topups_or_payments():
+    """4.11a2 X-2: `ledger` stays independent of `topups` and `payments` (dependency direction)."""
+    offenders = []
+    for rel, text in _apps_files():
+        if not rel.startswith("ledger/"):
+            continue
+        tree = ast.parse(text)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                if node.module.startswith(("apps.topups", "apps.payments")):
+                    offenders.append((rel, node.module))
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.startswith(("apps.topups", "apps.payments")):
+                        offenders.append((rel, alias.name))
+    assert offenders == []

@@ -732,15 +732,15 @@ HELD_PARTIAL: dict[str, str] = {
         "'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read."
     ),
     "FR-RBAC-4": (
-        "4.4b plan section 1 (TD-24): every 4.4b Coin Manager action is audited with the five facts; 4.12a "
-        "audits every stock adjustment with its actor, reason, counters and time; the pool (4.9) and top-up "
-        "exception (4.11a) actions are still to come and must each re-prove it."
+        "4.4b plan section 1 (TD-24), updated by 4.11a2: every 4.4b Coin Manager action is audited with the "
+        "five facts, 4.12a audits every stock adjustment, and 4.11a2 proves the top-up exception view and "
+        "top-up reversal actions; the Challenges pool actions (4.9) are still to come."
     ),
     "FR-RBAC-5": (
-        "4.4b review M-3: both halves are proven for the manual credit, debit, adjustment and reversal paths, "
-        "and an AST guard plus the ledger_verify converse check confine correction postings to the approval "
-        "workflow; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up reversals) add reversal paths that "
-        "must each go through it before the requirement is Tested."
+        "4.4b review M-3, updated by 4.11a2: both halves are proven for manual credit, debit, adjustment, "
+        "regular reversal and top-up reversal paths (`TOPUP_REVERSAL` via `4.11a2`), and an AST guard plus "
+        "the ledger_verify converse check confine correction postings to the approval workflow; remains held "
+        "until any remaining module reversal paths complete."
     ),
     "FR-PAY-7": (
         "4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one "
@@ -764,9 +764,9 @@ HELD_PARTIAL: dict[str, str] = {
         "email are proven; 'the top-up screen must state' is Team A's screen (Phase 5)."
     ),
     "FR-LDG-17": (
-        "4.4b review M-3: a Coin Manager's reversal is held for an Admin and a direct reversal is refused "
-        "(AT-PAY-16), proven for the 4.4b paths; slice 4.8 (flag-raised reversals) and slice 4.11a (top-up "
-        "reversals) add reversal paths that must each re-prove it."
+        "4.4b review M-3, updated by 4.11a2: a Coin Manager's reversal is held for an Admin and a direct "
+        "reversal is refused (AT-PAY-16), now proven for 4.4b paths and top-up reversals (4.11a2; "
+        "AT-TOP-08); remains held while remaining module reversal paths complete."
     ),
     "FR-REG-4": (
         "4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per "

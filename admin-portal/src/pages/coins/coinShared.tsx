@@ -1,7 +1,20 @@
 import { useEffect, useRef } from 'react'
-import type { NotReversibleBecause, RequestKind, RequestState } from '../../api/coins'
+import type { GatewayReason, NotReversibleBecause, RequestKind, RequestState } from '../../api/coins'
 
-// Slice 4.4b (plan sections 6 and 12; owner answer SD-116).
+// Slice 4.4b + 4.11a2 (plan sections 6 and 12; owner answer SD-116).
+
+export const GATEWAY_REASON_OPTIONS: ReadonlyArray<{ value: '' | GatewayReason; label: string }> = [
+  { value: '', label: 'Select a gateway reason…' },
+  { value: 'DUPLICATE_CHARGE', label: 'Duplicate charge' },
+  { value: 'CHARGEBACK', label: 'Chargeback' },
+  { value: 'GATEWAY_REVERSAL', label: 'Gateway reversal' },
+]
+
+export const GATEWAY_REASON_LABEL: Record<GatewayReason, string> = {
+  DUPLICATE_CHARGE: 'Duplicate charge',
+  CHARGEBACK: 'Chargeback',
+  GATEWAY_REVERSAL: 'Gateway reversal',
+}
 
 /** SD-116: the staff reason on a correction entry is shown to the participant, so every reason field says so. */
 export const PARTICIPANT_SEES_REASON = 'The participant sees this reason'
@@ -29,7 +42,7 @@ export const KIND_LABEL: Record<RequestKind, string> = {
 export const NOT_REVERSIBLE: Record<NotReversibleBecause, string> = {
   REVERSAL: 'This entry is itself a reversal.',
   NO_BALANCE_EFFECT: 'This entry did not change the balance.',
-  TOPUP_LATER: 'Top-up entries are reversed through the top-up exception path, which is not available yet.',
+  TOPUP_LATER: 'A top-up reversal cannot itself be reversed; use an adjustment to correct it.',
   EXPIRY_LATER: 'Expiry entries cannot be reversed yet.',
   REVERSAL_OPEN: 'A reversal request for this entry is already waiting for approval.',
   ALREADY_REVERSED: 'This entry has already been reversed.',
