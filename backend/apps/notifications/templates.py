@@ -60,10 +60,21 @@ class Kind(StrEnum):
 
 
 @dataclass(frozen=True)
+class Attachment:
+    filename: str
+    content: bytes
+    mimetype: str
+
+
+AttachmentProvider = Callable[["RenderContext"], tuple[Attachment, ...]]
+
+
+@dataclass(frozen=True)
 class Rendered:
     subject: str
     body: str
     template_version: int | None = None  # the version in effect for this rendering (ET-14)
+    attachments: tuple[Attachment, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -109,6 +120,8 @@ class TemplateSpec:
     subject: str  # the built-in subject
     body: str  # the built-in body
     providers: dict[str, Provider] = field(default_factory=dict)
+    attachments: AttachmentProvider | None = None
+    attachment_note: str | None = None
     # ET-17: later slices add checks, each `(spec, subject, body) -> {field: message}`.
     extra_checks: tuple[Callable[[TemplateSpec, str, str], dict[str, str]], ...] = ()
     # 4.7b1 AN-14: `current(row)` is called by `deliver()` inside its savepoint, with plain reads; False
@@ -420,10 +433,17 @@ FR_CNT_13_TRIGGERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Team invitation", ()),
     ("Team invitation accepted or declined (to the leader)", ()),
     ("Removal from a team", ()),
-    ("Registration confirmed, with the per-event QR code", ()),
+    ("Registration confirmed, with the per-event QR code", (str(Template.REGISTRATION_CONFIRMED),)),
     ("Registration voided at roster lock", (str(Template.REGISTRATION_VOIDED),)),  # 4.6d2 RL-18
     ("Registration cancelled by Admin", (str(Template.REGISTRATION_CANCELLED),)),  # 4.6d1
-    ("Payment confirmed (registration, top-up or accommodation)", ()),
+    (
+        "Payment confirmed (registration, top-up or accommodation)",
+        (
+            str(Template.REGISTRATION_PAYMENT_CONFIRMED),
+            str(Template.TOPUP_CONFIRMED),
+            str(Template.ACCOMMODATION_PAID),
+        ),
+    ),
     ("Top-up confirmed, with terms", (str(Template.TOPUP_CONFIRMED),)),  # 4.11a TU-17
     # 4.13a (adoption L-5): the "Payment confirmed" row stays empty, because registration and top-up have no
     # such email yet; `accommodation_paid` exists but does not claim the shared row.
@@ -487,10 +507,12 @@ def render_selection(row, selection: Selection) -> Rendered:
         return spec.providers[name](ctx)
 
     multiline = frozenset(p.name for p in spec.placeholders if p.multiline)  # 4.7b1 AN-12: the body only
+    attachments = spec.attachments(ctx) if spec.attachments is not None else ()
     return Rendered(
         rendering.substitute(selection.subject, value),
         rendering.substitute(selection.body, value, multiline=multiline),
         selection.version,
+        attachments,
     )
 
 

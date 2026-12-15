@@ -17,7 +17,7 @@ class TopupsConfig(AppConfig):
         from apps.ledger import sources
         from apps.payments import api
 
-        from . import emails
+        from . import emails, reversal_evidence
         from .constants import SOURCE_TYPE
         from .payable import TopupPayable
 
@@ -30,3 +30,4 @@ class TopupsConfig(AppConfig):
         sources.register(SOURCE_TYPE, "A coin top-up (4.11a)")
         api.register(TopupPayable())  # S-1
         emails.register()  # TU-17: the template of the confirmation email
+        reversal_evidence.register()  # 4.11a2 X-2: evidence checker for top-up reversals

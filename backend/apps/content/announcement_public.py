@@ -12,6 +12,7 @@ No payload carries an internal id, a version or a creator."""
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from django.db.models import Q, QuerySet
@@ -24,6 +25,7 @@ from apps.events.models import RegisterableEvent
 from apps.events.public import publicly_visible, resolve_public_slug
 from apps.festival.registry import ValueProblems
 
+from . import audiences
 from .models import Announcement, AnnouncementSeverity
 
 
@@ -60,6 +62,29 @@ def parse_severity_filter(raw: str | None) -> str | None:
     if raw not in AnnouncementSeverity.values:
         raise ValueProblems({"severity": f"Must be one of: {', '.join(AnnouncementSeverity.values)}."})
     return raw
+
+
+def parse_mine_filter(raw: str | None) -> bool:
+    """`?mine=`: `true` or `false` (default False), else `ValueProblems` (400 `errors.mine`)."""
+    if raw is None:
+        return False
+    if raw == "true":
+        return True
+    if raw == "false":
+        return False
+    raise ValueProblems({"mine": "Must be true or false."})
+
+
+def confirmed_event_ids_for(account_id: int, event_ids: Iterable[int]) -> set[int]:
+    """Which of `event_ids` the participant holds a confirmed registration for (fail-closed: empty without a
+    registered audience provider)."""
+    ids = {eid for eid in event_ids if eid is not None}
+    if not ids:
+        return set()
+    provider = audiences.get_event_audience()
+    if provider is None:
+        return set()
+    return provider.confirmed_event_ids(account_id=account_id, event_ids=ids)
 
 
 def local_iso(moment) -> str | None:

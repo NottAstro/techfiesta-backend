@@ -1953,8 +1953,24 @@ def main() -> int:
     )
 
     print(
-        "== registration confirmation: pay, the webhook, PAID, the QR, Base Coins, zero total, failure (slice 4.6b1)"
+        "== registration confirmation: pay, the webhook, PAID, the QR, Base Coins, zero total, failure (slice 4.6b1 / 4.6b2)"
     )
+    status, qr_preview = admin.call(
+        "POST",
+        "/admin/email-templates/registration_confirmed/preview",
+        {
+            "subject": "Techfiesta for {{ name }}",
+            "body": "{{ greeting }}\n\nRegistration {{ registration_ref }} for {{ event_title }}.",
+        },
+    )
+    check(
+        "registration_confirmed template preview shows the QR attachment note (4.6b2)",
+        status == 200 and "[QR code attached]" in qr_preview.get("preview", {}).get("body", ""),
+        status,
+        qr_preview,
+        "200 [QR code attached]",
+    )
+    reg_mail_since = mail.size()
     status, started, _ = coin_user.call_full(
         "POST",
         "/payments/initiate",
@@ -2003,6 +2019,13 @@ def main() -> int:
         status,
         {"state": registration.get("state")},
         "QR present",
+    )
+    check(
+        "the confirmation email carries the per-event qr-<RG-ref>.png attachment (AT-CNT-05; 4.6b2)",
+        mail.has_text(email, f"qr-{child.get('registration_id')}.png", reg_mail_since),
+        200,
+        {"registration": child.get("registration_id")},
+        f"qr-{child.get('registration_id')}.png",
     )
     status, balance = coin_user.call("GET", "/coins/balance")
     check(
@@ -2067,7 +2090,7 @@ def main() -> int:
         return made
 
     free_slug = f"walk-free-{run}"
-    open_event(free_slug, 0, 15)
+    free_ev = open_event(free_slug, 0, 15)
     status, free_order, _ = coin_user.call_full(
         "POST",
         "/registrations",
@@ -3716,6 +3739,114 @@ def main() -> int:
         409,
         "VALIDATION_FAILED",
     )
+
+    print(
+        "== top-up exceptions & reversal: Coin Manager view, request -> Admin approve -> TOPUP_REVERSAL (slice 4.11a2)"
+    )
+    status, listed_tu = coin_manager.call("GET", "/admin/topups?state=CREDITED")
+    check(
+        "GET /api/admin/topups?state=CREDITED lists the walk's top-up without PII (FR-TOP-15, X-9)",
+        status == 200 and any(row.get("ref") == topup_ref for row in listed_tu.get("results", [])),
+        status,
+        listed_tu,
+        f"list contains {topup_ref}",
+    )
+    status, detail_tu = coin_manager.call("GET", f"/admin/topups/{topup_ref}")
+    rev_tx_id = (detail_tu.get("topup") or {}).get("transaction_id", "")
+    check(
+        "GET /api/admin/topups/<ref>: 200 with TX- entry and payment details",
+        status == 200 and str(rev_tx_id).startswith("TX-"),
+        status,
+        detail_tu,
+        "200 topup detail",
+    )
+    status, cm_rev, _ = coin_manager.call_full(
+        "POST",
+        "/admin/coins/reversals",
+        {
+            "transaction_id": rev_tx_id,
+            "reason": "Runtime walk chargeback",
+            "gateway_reason": "CHARGEBACK",
+            "evidence_payment": payment_ref,
+        },
+        headers=topup_headers("cm-rev"),
+    )
+    rv_ref = (cm_rev.get("request") or {}).get("id", "")
+    check(
+        "Coin Manager requests a top-up reversal with CHARGEBACK + PY- evidence: 202 PENDING_APPROVAL",
+        status == 202 and rv_ref.startswith("RV-") and cm_rev["request"].get("state") == "PENDING_APPROVAL",
+        status,
+        cm_rev,
+        "202 PENDING_APPROVAL",
+    )
+    status, approved_rev = admin.call("POST", f"/admin/coins/reversals/{rv_ref}/approve", {"note": "Walk OK"})
+    check(
+        "Admin approves the waiting top-up reversal: 200 APPLIED (FR-TOP-15, FR-LDG-17)",
+        status == 200 and (approved_rev.get("request") or {}).get("state") == "APPLIED",
+        status,
+        approved_rev,
+        "200 APPLIED",
+    )
+    status, rev_history = coin_user.call("GET", "/coins/history")
+    rev_kinds = [row.get("type") for row in rev_history.get("results", [])]
+    status_bal, rev_bal = coin_user.call("GET", "/coins/balance")
+    check(
+        "participant history shows TOPUP_REVERSAL and balance is >= 0 (FR-TOP-16)",
+        status == 200
+        and "TOPUP_REVERSAL" in rev_kinds
+        and status_bal == 200
+        and rev_bal.get("confirmed_balance", -1) >= 0,
+        status,
+        rev_history,
+        "TOPUP_REVERSAL + non-negative balance",
+    )
+    status, after_rev_det = coin_manager.call("GET", f"/admin/topups/{topup_ref}")
+    rev_summary = (after_rev_det.get("topup") or {}).get("reversal") or {}
+    check(
+        "GET /api/admin/topups/<ref> shows reversal APPLIED with shortfall",
+        status == 200 and rev_summary.get("state") == "APPLIED" and rev_summary.get("shortfall") == 0,
+        status,
+        after_rev_det,
+        "APPLIED + shortfall 0",
+    )
+    expect(
+        "participant POST to /admin/coins/reversals is 403 FORBIDDEN (AT-TOP-08)",
+        coin_user.call_full(
+            "POST",
+            "/admin/coins/reversals",
+            {"transaction_id": rev_tx_id, "reason": "No access"},
+            headers=topup_headers("p-rev"),
+        )[:2],
+        403,
+        "FORBIDDEN",
+    )
+    # Restore +1000 coins for coin_user (without burning participant payment-order rate limits) so net balance
+    # before leaving top-ups matches pre-4.11a2 for downstream expiry walk checks.
+    status, adj_body, _ = coin_manager.call_full(
+        "POST",
+        "/admin/coins/adjust",
+        {
+            "unique_user_id": uid,
+            "kind": "MANUAL_CREDIT",
+            "amount": 1000,
+            "reason": "Runtime walk: restore balance after reversal",
+        },
+        headers=topup_headers("restore-adj"),
+    )
+    if status == 202:
+        adj_id = (adj_body.get("request") or {}).get("id", "")
+        status, adj_body = admin.call(
+            "POST",
+            f"/admin/coins/adjustments/{adj_id}/approve",
+            {"note": "Runtime walk balance restore"},
+        )
+    check(
+        "restore +1000 coin balance after top-up reversal walk",
+        status in (200, 201) and (adj_body.get("request") or {}).get("state") == "APPLIED",
+        status,
+        adj_body,
+        "APPLIED +1000",
+    )
     status, config = admin.call("GET", "/admin/config")
     expect(
         "Admin clears the rate with a reason: 200",
@@ -3826,7 +3957,7 @@ def main() -> int:
         coin_user.call("PUT", "/notifications/preferences", {"announcement_email": False}),
         200,
     )
-    second = expect(
+    second_notice = expect(
         "Admin publishes a second email-marked announcement: 201",
         admin.call(
             "POST",
@@ -3843,7 +3974,7 @@ def main() -> int:
         201,
     ).get("announcement", {})
     run_django("from apps.content import fanout; print(fanout.run())")
-    status, detail = admin.call("GET", f"/admin/announcements/{second.get('id')}")
+    status, detail = admin.call("GET", f"/admin/announcements/{second_notice.get('id')}")
     email_state = detail.get("announcement", {}).get("email") or {}
     check(
         "the second announcement shows the opt-out as suppressed",
@@ -3852,7 +3983,7 @@ def main() -> int:
         detail,
         "suppressed >= 1",
     )
-    status, deliveries = admin.call("GET", f"/admin/announcements/{second.get('id')}/deliveries")
+    status, deliveries = admin.call("GET", f"/admin/announcements/{second_notice.get('id')}/deliveries")
     check(
         "the opted-out participant has no delivery row",
         status == 200
@@ -3890,6 +4021,78 @@ def main() -> int:
         coin_user.call("GET", "/admin/announcements"),
         403,
         "FORBIDDEN",
+    )
+
+    print("== event-scoped announcements: confirmed audience, deliveries, for_my_events & ?mine=true (4.7b2)")
+    expect(
+        "the walk participant turns announcement email back on for event-scoped email: 200",
+        coin_user.call("PUT", "/notifications/preferences", {"announcement_email": True}),
+        200,
+    )
+    scoped = expect(
+        "Admin publishes an event-scoped, email-marked announcement: 201 EVENT_CONFIRMED",
+        admin.call(
+            "POST",
+            "/admin/announcements",
+            {
+                "title": "Walk scoped event notice",
+                "body": "Walk event body.",
+                "severity": "URGENT",
+                "event_id": free_ev.get("id"),
+                "published_at": datetime.now(timezone.utc).isoformat(),
+                "email_dispatch": True,
+                "acknowledge_email_irrevocable": True,
+            },
+        ),
+        201,
+    ).get("announcement", {})
+    check(
+        "the Admin item reports audience EVENT_CONFIRMED",
+        (scoped.get("email") or {}).get("audience") == "EVENT_CONFIRMED",
+        201,
+        scoped,
+        "EVENT_CONFIRMED",
+    )
+    ev_mail_since = mail.size()
+    run_django("from apps.content import fanout; print(fanout.run())")
+    run_django(
+        "from apps.notifications.tasks import retry_pending_emails; retry_pending_emails.delay(); print('queued')"
+    )
+    check(
+        "the worker emails the confirmed participant for the scoped event",
+        mail.has_text(email, "Walk event body.", ev_mail_since),
+        200,
+        {},
+        "scoped email delivered",
+    )
+    status, deliveries = admin.call("GET", f"/admin/announcements/{scoped.get('id')}/deliveries")
+    delivered_emails = {r.get("recipient", {}).get("email") for r in deliveries.get("results", [])}
+    check(
+        "deliveries lists the confirmed participant and excludes an unregistered participant",
+        status == 200 and email in delivered_emails and second_email not in delivered_emails,
+        status,
+        deliveries,
+        "confirmed participant only",
+    )
+    status, mine_feed = coin_user.call("GET", "/dashboard/announcements?mine=true")
+    check(
+        "participant dashboard ?mine=true includes the scoped announcement with for_my_events=true (FR-CNT-9)",
+        status == 200
+        and any(
+            r.get("id") == scoped.get("id") and r.get("for_my_events") is True
+            for r in mine_feed.get("results", [])
+        ),
+        status,
+        mine_feed,
+        "for_my_events=true",
+    )
+    status, other_mine = second.call("GET", "/dashboard/announcements?mine=true")
+    check(
+        "an unregistered participant's ?mine=true excludes that event's announcement",
+        status == 200 and not any(r.get("id") == scoped.get("id") for r in other_mine.get("results", [])),
+        status,
+        other_mine,
+        "excluded for unregistered participant",
     )
     status, config = admin.call("GET", "/admin/config")
     check(

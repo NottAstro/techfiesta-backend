@@ -26,7 +26,7 @@ const announcement = (over: Partial<Announcement> = {}): Announcement => ({
   unpublished_at: null, unpublish_reason: null, version: 3, ...over,
 })
 const emailBlock = (over: Partial<NonNullable<Announcement['email']>> = {}) => ({
-  state: 'QUEUED' as const, recipients: 4, suppressed: 1, sent: 2, pending: 1, failed: 1, cancelled: 0,
+  state: 'QUEUED' as const, audience: 'ALL_PARTICIPANTS' as const, recipients: 4, suppressed: 1, sent: 2, pending: 1, failed: 1, cancelled: 0,
   started_at: '2027-02-18T09:00:00+05:30', fanned_out_at: '2027-02-18T09:01:00+05:30', rate_per_minute: 60, ...over,
 })
 const write = (a: Announcement, status = 200, extra: Record<string, unknown> = {}) => ({ status, json: { ok: true, announcement: a, ...extra } })
@@ -109,6 +109,7 @@ describe('create', () => {
     await user.click(screen.getByRole('button', { name: 'Save announcement' }))
     const dialog = await screen.findByRole('dialog', { name: 'Send this announcement by email?' })
     expect(within(dialog).getByText(EMAIL_WARNING)).toBeInTheDocument()
+    expect(within(dialog).queryByText(/confirmed registration for/)).toBeNull()
     expect(calls.some((c) => c.method === 'POST')).toBe(false) // nothing is saved before the confirmation
     await user.click(within(dialog).getByRole('button', { name: 'Save and send by email' }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === LIST)).toBe(true))
@@ -128,15 +129,49 @@ describe('create', () => {
     expect(calls.some((c) => c.method === 'POST')).toBe(false)
   })
 
-  it('choosing an event turns email off and says it is not available yet', async () => {
-    const { user } = await openAt('/announcements/new', base(), 'Create an announcement')
-    await screen.findByRole('option', { name: /Code Relay|Test/ }).catch(() => undefined)
+  it('event-scoped announcement allows email, adds confirmed-registration wording to dialog, and sends exact POST body', async () => {
+    const ev = fakeEvent()
+    const created = announcement({
+      event: { id: ev.id, slug: ev.slug, title: ev.title },
+      email_dispatch: true,
+      email: { ...emailBlock(), state: 'WAITING', audience: 'EVENT_CONFIRMED', recipients: 0, sent: 0, pending: 0, failed: 0, suppressed: 0 },
+    })
+    const { user, calls } = await openAt(
+      '/announcements/new',
+      base({ [`POST ${LIST}`]: write(created, 201, { email_warning: EMAIL_WARNING }), [`GET ${PATH}`]: { json: { ok: true, announcement: created } } }),
+      'Create an announcement',
+    )
     const select = screen.getByLabelText('Event (optional)')
-    const option = within(select).getAllByRole('option')[1]
-    expect(option).toBeDefined()
-    await user.selectOptions(select, option as HTMLElement)
-    expect(screen.getByLabelText('Also send by email')).toBeDisabled()
-    expect(screen.getByText('Email for event announcements is not available yet.')).toBeInTheDocument()
+    await screen.findByRole('option', { name: `${ev.title} (${ev.ref})` })
+    await user.selectOptions(select, String(ev.id))
+    const emailBox = screen.getByLabelText('Also send by email')
+    expect(emailBox).toBeEnabled()
+    expect(screen.getByText(/Only participants with a confirmed registration for Code Relay will receive it\./)).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Title'), 'Event room change')
+    await user.type(screen.getByLabelText('Text'), 'Meet in Lab 1.')
+    await user.click(emailBox)
+    await user.click(screen.getByRole('button', { name: 'Save announcement' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Send this announcement by email?' })
+    expect(within(dialog).getByText(EMAIL_WARNING)).toBeInTheDocument()
+    expect(within(dialog).getByText('Only participants with a confirmed registration for Code Relay will receive it.')).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save and send by email' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === LIST)).toBe(true))
+    const post = calls.find((c) => c.method === 'POST' && c.path === LIST)
+    expect(post?.body).toEqual({
+      title: 'Event room change',
+      body: 'Meet in Lab 1.',
+      severity: 'INFO',
+      event_id: ev.id,
+      published_at: null,
+      expires_at: null,
+      is_pinned: false,
+      email_dispatch: true,
+      acknowledge_email_irrevocable: true,
+    })
   })
 
   it('shows a field error from the server on its field', async () => {
@@ -202,9 +237,42 @@ describe('detail and unpublish', () => {
     })
     const counts = await screen.findByRole('list', { hidden: true }).catch(() => null)
     expect(counts === null || counts !== undefined).toBe(true)
+    expect(screen.getByLabelText('Email counts')).toHaveTextContent('AudienceEveryone')
     expect(screen.getByLabelText('Email counts')).toHaveTextContent('Recipients4')
     expect(await screen.findByRole('table', { name: 'Deliveries' })).toBeInTheDocument()
     expect(screen.getByText('SMTPException')).toBeInTheDocument()
+  })
+
+  it('shows Confirmed for <event title> audience for QUEUED event-scoped email', async () => {
+    const ev = fakeEvent()
+    const queued = announcement({
+      event: { id: ev.id, slug: ev.slug, title: ev.title },
+      email_dispatch: true,
+      email: emailBlock({ audience: 'EVENT_CONFIRMED' }),
+    })
+    await detail(queued, { [`GET ${PATH}/deliveries?page=1&page_size=25`]: { json: page([]) } })
+    expect(screen.getByLabelText('Email counts')).toHaveTextContent('AudienceConfirmed for Code Relay')
+  })
+
+  it('shows Confirmed for <event title> audience for WAITING event-scoped email', async () => {
+    const ev = fakeEvent()
+    await openAt(
+      `/announcements/${REF}`,
+      base({
+        [`GET ${PATH}`]: {
+          json: {
+            ok: true,
+            announcement: announcement({
+              event: { id: ev.id, slug: ev.slug, title: ev.title },
+              email_dispatch: true,
+              email: emailBlock({ state: 'WAITING', audience: 'EVENT_CONFIRMED' }),
+            }),
+          },
+        },
+      }),
+      `Announcement ${REF}`,
+    )
+    expect(screen.getByLabelText('Email audience')).toHaveTextContent('AudienceConfirmed for Code Relay')
   })
 
   it('unpublish needs a reason, sends the exact body, and shows the server notice verbatim', async () => {

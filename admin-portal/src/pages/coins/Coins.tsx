@@ -14,15 +14,19 @@ import { useApiForm } from '../../hooks/useApiForm'
 import { can } from '../../auth/capabilities'
 import { AdjustForm, resultText } from './AdjustForm'
 import { ReversalForm } from './ReversalForm'
+import { TopUpsTab } from './topups/TopUpsTab'
 
-// Slice 4.4b (plan section 12): the Coins screen for Admin and Coin Manager (VIEW_COIN_LEDGER). Corrections need
+// Slice 4.4b + 4.11a2: the Coins screen for Admin and Coin Manager (VIEW_COIN_LEDGER). Corrections need
 // ADJUST_COINS. Only public references are shown.
+
+type Tab = 'ledger' | 'topups'
 
 export function Coins() {
   return <NavGate path="/coins">{(role) => <CoinsPage canAdjust={can(role, 'ADJUST_COINS')} isAdmin={can(role, 'APPROVE_COIN_ADJUSTMENTS')} />}</NavGate>
 }
 
 function CoinsPage({ canAdjust, isAdmin }: { canAdjust: boolean; isAdmin: boolean }) {
+  const [tab, setTab] = useState<Tab>('ledger')
   const [uid, setUid] = useState('')
   const [uidError, setUidError] = useState<string | undefined>()
   const [view, setView] = useState<ParticipantView | null>(null)
@@ -99,7 +103,32 @@ function CoinsPage({ canAdjust, isAdmin }: { canAdjust: boolean; isAdmin: boolea
       )}
       <Toast message={entry === null ? toast : ''} />
 
-      <section aria-labelledby="coins-participant-h">
+      <div role="tablist" aria-label="Coins sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'ledger'}
+          className={tab === 'ledger' ? '' : 'button-secondary'}
+          onClick={() => setTab('ledger')}
+        >
+          Lookup &amp; adjustments
+        </button>{' '}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'topups'}
+          className={tab === 'topups' ? '' : 'button-secondary'}
+          onClick={() => setTab('topups')}
+        >
+          Top-ups
+        </button>
+      </div>
+
+      {tab === 'topups' ? (
+        <TopUpsTab canAdjust={canAdjust} isAdmin={isAdmin} />
+      ) : (
+        <>
+          <section aria-labelledby="coins-participant-h">
         <h2 id="coins-participant-h">Participant</h2>
         <form ref={lookup.formRef} onSubmit={onLookup} noValidate aria-label="Participant lookup">
           <Field id="coins-uid" label="Unique User ID" value={uid} onChange={setUid} error={uidError ?? lookup.fieldErrors.unique_user_id} autoComplete="off" />
@@ -143,6 +172,8 @@ function CoinsPage({ canAdjust, isAdmin }: { canAdjust: boolean; isAdmin: boolea
             </p>
           </form>
         </section>
+      )}
+        </>
       )}
       <Dialog open={entry !== null} title={entry ? `Reverse ${entry.transaction_id}` : ''} onClose={() => { if (!busy) setEntry(null) }} dismissOnBackdrop={!busy} dismissOnEscape={!busy}>
         {entry && <ReversalForm entry={entry} isAdmin={isAdmin} onBusy={setBusy} onCancel={() => setEntry(null)} onResult={done} />}

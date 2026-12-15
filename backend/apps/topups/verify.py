@@ -28,6 +28,7 @@ from __future__ import annotations
 from django.db import connection
 
 from apps.core.db.snapshot import read_snapshot
+from apps.ledger.types import EntryType
 from apps.payments.payables import TargetType
 
 from .constants import SOURCE_TYPE
@@ -35,6 +36,7 @@ from .crediting import CREDIT, PENDING
 from .payable import NOT_AWAITING, SPENDING_CLOSED
 
 STALE_MINUTES = 10  # check 6
+REVERSAL_TYPE = EntryType.TOPUP_REVERSAL.value
 
 
 def problems() -> list[str]:
@@ -166,6 +168,47 @@ def problems() -> list[str]:
         found += [
             f"payment {pref}: its payer or amount differs from top-up {tref}"
             for pref, tref in cursor.fetchall()
+        ]
+        # 9. every TOPUP_REVERSAL links a TOPUP_CREDIT of a CREDITED top-up and has an APPLIED request whose
+        #    evidence_ref is a SUCCESS payment linked to that top-up (4.11a2 §C.2)
+        cursor.execute(
+            """
+            SELECT e.ref FROM ledger_ledgerentry e
+            LEFT JOIN ledger_ledgerentry c ON c.id = e.linked_entry_id AND c.type = %s
+            LEFT JOIN topups_topup t
+              ON t.credit_entry_id = c.id AND t.state = 'CREDITED' AND t.payer_id = e.participant_id
+            WHERE e.type = %s AND (c.id IS NULL OR t.id IS NULL)
+            ORDER BY e.id
+            """,
+            [CREDIT, REVERSAL_TYPE],
+        )
+        found += [
+            f"ledger entry {ref}: a top-up reversal without a CREDITED top-up" for (ref,) in cursor.fetchall()
+        ]
+        cursor.execute(
+            """
+            SELECT e.ref FROM ledger_ledgerentry e
+            JOIN ledger_ledgerentry c ON c.id = e.linked_entry_id AND c.type = %s
+            JOIN topups_topup t
+              ON t.credit_entry_id = c.id AND t.state = 'CREDITED' AND t.payer_id = e.participant_id
+            WHERE e.type = %s
+              AND NOT EXISTS (
+                  SELECT 1 FROM ledger_reversalrequest r
+                  JOIN topups_topuppayment l ON l.topup_id = t.id
+                  JOIN payments_payment p ON p.id = l.payment_id
+                  WHERE r.applied_entry_id = e.id
+                    AND r.state = 'APPLIED'
+                    AND r.target_entry_id = c.id
+                    AND p.ref = r.evidence_ref
+                    AND p.state = 'SUCCESS'
+              )
+            ORDER BY e.id
+            """,
+            [CREDIT, REVERSAL_TYPE],
+        )
+        found += [
+            f"ledger entry {ref}: top-up reversal lacks an APPLIED request with a linked SUCCESS payment"
+            for (ref,) in cursor.fetchall()
         ]
     return found
 

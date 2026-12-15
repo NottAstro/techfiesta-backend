@@ -319,6 +319,8 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "request_hash": FIXED,
         "reason": FREE,
         "decision_reason": FREE,
+        "gateway_reason": FIXED,
+        "evidence_ref": FIXED,
     },
     # 4.12a (deliberate addition, plan section 13.2): the redemption tables. References, states, kinds, the
     # redemption code, the QR token, keys and hashes are fixed-vocabulary or format-checked values (CHECK
@@ -473,6 +475,7 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "body": FREE,
         "severity": FIXED,
         "audience": FIXED,
+        "event_id": FIXED,
         "state": FIXED,
     },
     # 4.8a (deliberate addition, plan A.12, TD-38 pattern): the SideQuest tables. References, states and

@@ -42,7 +42,7 @@ ApproveAdjustments = requires(Capability.APPROVE_COIN_ADJUSTMENTS, "Only an Admi
 ADJUST_FIELDS = frozenset(
     {"unique_user_id", "kind", "amount", "reason", "direction", "linked_transaction_id"}
 )
-REVERSAL_FIELDS = frozenset({"transaction_id", "reason"})
+REVERSAL_FIELDS = frozenset({"transaction_id", "reason", "gateway_reason", "evidence_payment"})
 IDEMPOTENCY_HEADER = "Idempotency-Key"
 
 
@@ -132,6 +132,8 @@ class ReversalListCreateView(APIView):
             actor_id=request.user.pk,
             transaction_id=data.get("transaction_id"),
             reason=data.get("reason"),
+            gateway_reason=data.get("gateway_reason"),
+            evidence_payment=data.get("evidence_payment"),
             request_key=request.headers.get(IDEMPOTENCY_HEADER),
             correlation_id=audit.new_correlation_id(),
         )
