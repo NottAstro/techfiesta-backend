@@ -1953,8 +1953,24 @@ def main() -> int:
     )
 
     print(
-        "== registration confirmation: pay, the webhook, PAID, the QR, Base Coins, zero total, failure (slice 4.6b1)"
+        "== registration confirmation: pay, the webhook, PAID, the QR, Base Coins, zero total, failure (slice 4.6b1 / 4.6b2)"
     )
+    status, qr_preview = admin.call(
+        "POST",
+        "/admin/email-templates/registration_confirmed/preview",
+        {
+            "subject": "Techfiesta for {{ name }}",
+            "body": "{{ greeting }}\n\nRegistration {{ registration_ref }} for {{ event_title }}.",
+        },
+    )
+    check(
+        "registration_confirmed template preview shows the QR attachment note (4.6b2)",
+        status == 200 and "[QR code attached]" in qr_preview.get("preview", {}).get("body", ""),
+        status,
+        qr_preview,
+        "200 [QR code attached]",
+    )
+    reg_mail_since = mail.size()
     status, started, _ = coin_user.call_full(
         "POST",
         "/payments/initiate",
@@ -2003,6 +2019,13 @@ def main() -> int:
         status,
         {"state": registration.get("state")},
         "QR present",
+    )
+    check(
+        "the confirmation email carries the per-event qr-<RG-ref>.png attachment (AT-CNT-05; 4.6b2)",
+        mail.has_text(email, f"qr-{child.get('registration_id')}.png", reg_mail_since),
+        200,
+        {"registration": child.get("registration_id")},
+        f"qr-{child.get('registration_id')}.png",
     )
     status, balance = coin_user.call("GET", "/coins/balance")
     check(

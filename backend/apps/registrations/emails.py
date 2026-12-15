@@ -23,6 +23,7 @@ from apps.notifications.templates import (
     COMMON,
     GREETING,
     NAME,
+    Attachment,
     Kind,
     Placeholder,
     Provider,
@@ -32,6 +33,7 @@ from apps.notifications.templates import (
     register,
 )
 
+from . import qr
 from .models import OrderLineItem, Registration, RegistrationOrder, Team, TeamMembership
 
 REGISTRATION_REF = Placeholder(
@@ -151,6 +153,20 @@ CANCELLED_PROVIDERS: dict[str, Provider] = {
     "reason": lambda ctx: _reason(_cancelled(ctx)),
 }
 
+
+def _qr_attachments(ctx: RenderContext) -> tuple[Attachment, ...]:
+    reg = _registration(ctx)
+    if reg.qr_token is None or reg.qr_invalidated_at is not None:
+        raise CredentialNotCurrent
+    return (
+        Attachment(
+            filename=f"qr-{reg.ref}.png",
+            content=qr.render_png(event_ref=reg.event.ref, token=reg.qr_token),
+            mimetype="image/png",
+        ),
+    )
+
+
 CONFIRMED = register(
     TemplateSpec(
         key=str(Template.REGISTRATION_CONFIRMED),
@@ -161,6 +177,8 @@ CONFIRMED = register(
         subject="Techfiesta: your registration is confirmed",
         body=CONFIRMED_BODY,
         providers=CONFIRMED_PROVIDERS,
+        attachments=_qr_attachments,
+        attachment_note="QR code attached",
     )
 )
 PAYMENT = register(

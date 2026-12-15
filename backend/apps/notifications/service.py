@@ -214,9 +214,12 @@ def deliver(email_id: int, *, now=None) -> str | None:
                 selection = templates.select(template)
                 selected_version = selection.version
                 message = templates.render_selection(row, selection)
-                EmailMessage(
+                email = EmailMessage(
                     message.subject, message.body, settings.DEFAULT_FROM_EMAIL, [row.recipient]
-                ).send(fail_silently=False)
+                )
+                for attachment in message.attachments:
+                    email.attach(attachment.filename, attachment.content, attachment.mimetype)
+                email.send(fail_silently=False)
         except CredentialNotCurrent:
             row.state = EmailState.FAILED
             row.last_error = NOT_CURRENT

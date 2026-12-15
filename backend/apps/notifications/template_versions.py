@@ -124,6 +124,8 @@ def preview(key: str, subject, body) -> dict[str, str]:
     spec = spec_for(key)
     subject, body = checked(spec, subject, body)
     shown_subject, shown_body = rendering.sample_render(spec, subject, body)
+    if spec.attachment_note:
+        shown_body = f"{shown_body}\n\n[{spec.attachment_note}]"
     return {"subject": shown_subject, "body": shown_body}
 
 

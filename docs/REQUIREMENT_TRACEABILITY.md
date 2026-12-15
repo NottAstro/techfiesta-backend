@@ -24,7 +24,7 @@
 | **Held at Partial: FR-TEAM-18** | AUD-08: the SRS gives it no acceptance test. The only full-scope evidence (the AT-ACC-15 test in test_profile_reverification.py, which also cites FR-TEAM-18) proves the Unique User ID stays the same through an email change. 'Displayed on the participant's dashboard' (Team A) and 'safe to share with a team leader' are not yet proven. |
 | **Held at Partial: FR-RBAC-6** | 4.3 plan H M-4: AT-RBAC-02 proves a Coordinator cannot view or modify foreign events on the event, schedule, staff and blocker routes; the registrations view (4.6a), check-in (4.6e), results (4.6f) and exports (4.14, FR-ANL-23) must each re-prove it before it is Tested. |
 | **Held at Partial: NFR-PRIV-3** | 4.15a (RT-13): retention jobs SD-90/SD-92 built in 4.15a; export, purge and the Admin-configurable period are 4.15b (SD-94). |
-| **Held at Partial: FR-CNT-13** | 4.7a ET-19, 4.11a TU-17, 4.6d1, 4.6f, 4.6d2: templates and registry cover OTP, password changed, staff credentials, external decision, accommodation, top-up, announcements, Admin cancel, winner, and roster-lock void; the remaining rows arrive with their slices. Released when every row of FR_CNT_13_TRIGGERS names a registered template. |
+| **Held at Partial: FR-CNT-13** | 4.7a ET-19, 4.11a TU-17, 4.6d1, 4.6f, 4.6d2, 4.6b2: templates and registry cover OTP, password changed, staff credentials, external decision, accommodation, top-up, announcements, Admin cancel, winner, roster-lock void, registration confirmed (with QR), and payment confirmed; the remaining rows arrive with their slices. Released when every row of FR_CNT_13_TRIGGERS names a registered template. |
 | **Held at Partial: FR-CNT-8** | 4.7b1 (plan section 1): the public list, the dashboard feed and the platform-wide email to every ACTIVE participant are proven; email for an event-scoped announcement (FR-CNT-9) is slice 4.7b2 and is refused until then. Released when 4.7b2 proves it. |
 | **Held at Partial: FR-API-10** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the schedule included, is cacheable with strong ETags and 304s; announcements joined it in 4.7b1, and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6). |
 | **Held at Partial: FR-LDG-8** | 4.4a LG-23 (TD-24): the engine proves its own postings are atomic with their audit row (AT-PAY-09 at the engine); 4.12a re-proves 'one transaction' for redemption (hold, reserve, settle and expiry); the other consumer slices (4.9 to 4.11) must each re-prove it (4.6b1a proves it for the registration confirmation: AT-PAY-09 with a real event), so the requirement is not yet fully evidenced. |
@@ -78,7 +78,7 @@
 | **Held at Partial (acceptance test): AT-ANL-07** | 4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23). |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 375 `Tested`; 155 `Partial`; 122 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 377 `Tested`; 154 `Partial`; 121 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -281,9 +281,9 @@
 | FR-REG-17 | 5.5 (L1273) | Each member's share must be a separate ledger entry against that member's own balance, sharing one correlation ID, so that every participant's history shows their own… | — | Registration | LedgerEntry (REGISTRATION_REWARD), Registration (base_coins_awarded) | — | System | AT-REG-06 | Tested |
 | FR-REG-18 | 5.5 (L1275) | Base Coins must not be credited to a registration that is `PENDING_PAYMENT`, `PENDING_TEAM_CONFIRMATION`, `CANCELLED` or `VOID`. | — | Registration | LedgerEntry (REGISTRATION_REWARD), Registration (base_coins_awarded) | — | System | AT-REG-04 | Tested |
 | FR-REG-19 | 5.6 (L1279) | On confirmation, the system must issue a QR code per registration. | A-24 | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Tested |
-| FR-REG-20 | 5.6 (L1281) | Each QR must be delivered both to the participant's dashboard (via API) and by email. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | AT-CNT-05 | Pending |
+| FR-REG-20 | 5.6 (L1281) | Each QR must be delivered both to the participant's dashboard (via API) and by email. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | AT-CNT-05 | Tested |
 | FR-REG-21 | 5.6 (L1283) | A QR must encode an opaque, signed, single-purpose token identifying the registration. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Tested |
-| FR-REG-22 | 5.6 (L1285) | A QR must be scoped to its own event. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Partial |
+| FR-REG-22 | 5.6 (L1285) | A QR must be scoped to its own event. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Tested |
 | FR-REG-23 | 5.6 (L1287) | A QR must be invalidated when its registration is cancelled or voided, and must be reissued if the registration is subsequently reinstated. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Tested |
 | FR-REG-24 | 5.6 (L1289) | For a team registration, each member receives their own QR for that event. | — | Registration | Registration (qr_token, qr_invalidated_at) | GET /api/registrations; GET /api/registrations/:id; confirmation email | Participant (own) | No SRS AT | Pending |
 | FR-REG-25 | 5.7 (L1293) | An Event Coordinator assigned to an event, or a Volunteer the Coordinator has assigned to it, must be able to scan a participant's QR for that event. | — | Registration | Registration; PROPOSED: AttendanceRecord fields (TB-08) | POST /api/staff/checkin/scan; POST /api/staff/checkin/manual | Admin; Event Coord (S); Volunteer (S) (§2.4 Scan QR for check-in) | No SRS AT | Partial |
@@ -1189,7 +1189,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-CNT-02 | L4153 | Event-scoped announcement emailed | FR-CNT-9 | Pending |
 | AT-CNT-03 | L4154 | Announcement unpublished after email was sent | FR-CNT-10 | Tested |
 | AT-CNT-04 | L4155 | SMS or push notification sought | FR-CNT-12 | Tested |
-| AT-CNT-05 | L4156 | Registration confirmed | FR-CNT-13, FR-REG-20 | Pending |
+| AT-CNT-05 | L4156 | Registration confirmed | FR-CNT-13, FR-REG-20 | Tested |
 | AT-CNT-06 | L4157 | Participant disables announcement email | FR-CNT-16 | Tested |
 | AT-CNT-07 | L4158 | Every email sent | FR-CNT-14 | Tested |
 | AT-CNT-08 | L4159 | Sponsors API called | FR-CNT-19 | Tested |
