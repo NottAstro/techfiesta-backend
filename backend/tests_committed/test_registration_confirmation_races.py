@@ -572,3 +572,54 @@ def test_race_R12_a_lock_timeout_behind_a_held_event_row_is_a_503_and_the_receip
         == "PAID"
     )
     clean()
+
+
+def test_race_R13_concurrent_delivery_of_confirmation_email_sends_once_with_qr_attachment(
+    monkeypatch, observer
+):
+    """4.6b2 R13: two email workers racing to deliver the same `registration_confirmed` row send one
+    message with its PNG QR attachment and mark `EmailLog` `SENT` once (`attempts = 1`)."""
+    from django.core import mail
+
+    from apps.notifications import service as notifications_service
+    from apps.notifications import tasks as notifications_tasks
+
+    monkeypatch.setattr(notifications_tasks.dispatch_email, "delay", lambda *a, **kw: None)
+    payer, slugs = make_world()
+    order, payment = ordered(payer, slugs, 10000)
+    assert committed(deliver(capture(payment))) == 200
+
+    row = observer.execute(
+        "SELECT id, state FROM notifications_emaillog "
+        "WHERE account_id = %s AND template = 'registration_confirmed'",
+        [payer],
+    ).fetchone()
+    assert row is not None and row[1] == "PENDING"
+    email_id = row[0]
+
+    barrier = threading.Barrier(2)
+    outcomes: list = []
+
+    def worker():
+        try:
+            barrier.wait(timeout=10)
+            outcomes.append(notifications_service.deliver(email_id))
+        finally:
+            connections.close_all()
+
+    mail.outbox.clear()
+    threads = [threading.Thread(target=worker), threading.Thread(target=worker)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert len(outcomes) == 2
+    assert sorted(o for o in outcomes if o is not None) == ["SENT"]
+    assert len(mail.outbox) == 1
+    assert len(mail.outbox[0].attachments) == 1
+    filename, content, mimetype = mail.outbox[0].attachments[0]
+    assert filename.startswith("qr-RG-") and filename.endswith(".png") and mimetype == "image/png"
+    assert content.startswith(b"\x89PNG\r\n\x1a\n")
+    assert scalar(observer, "SELECT state FROM notifications_emaillog WHERE id = %s", [email_id]) == "SENT"
+    assert scalar(observer, "SELECT attempts FROM notifications_emaillog WHERE id = %s", [email_id]) == 1
+    clean()
