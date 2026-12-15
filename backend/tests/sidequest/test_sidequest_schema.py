@@ -97,11 +97,11 @@ def test_every_catalogue_write_bumps_the_counter_and_writes_one_snapshot(world):
 
 def test_the_attempt_guard_refuses_a_skipped_edge_an_identity_change_and_a_delete(world):
     attempt, _ = a_started_attempt(world)
-    for state in ("SUBMITTED", "REWARDED", "UNDER_REVIEW", "FLAGGED"):
-        assert (
-            sqlstate(raw("UPDATE sidequest_attempt SET state = %s WHERE id = %s", [state, attempt.pk]))
-            == "23001"
-        ), state
+    # 4.8c allows STARTED -> FLAGGED (with completed_at); skipped edges to result/review states are still refused.
+    for state in ("SUBMITTED", "REWARDED", "UNDER_REVIEW", "APPROVED", "DISQUALIFIED"):
+        assert sqlstate(
+            raw("UPDATE sidequest_attempt SET state = %s WHERE id = %s", [state, attempt.pk])
+        ) in ("23001", "23514"), state
     assert (
         sqlstate(raw("UPDATE sidequest_attempt SET festival_day = 2 WHERE id = %s", [attempt.pk])) == "23001"
     )

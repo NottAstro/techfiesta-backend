@@ -56,6 +56,7 @@ class SideQuestSettings(models.Model):
     result_file_max_bytes = models.IntegerField(default=2 * 1024 * 1024)  # 4.8b
     result_file_max_rows = models.IntegerField(default=500)  # 4.8b
     evidence_max_bytes = models.IntegerField(default=5 * 1024 * 1024)  # 4.8c
+    first_completion_reward_coins = models.IntegerField(default=0)  # 4.8c Admin-only (SQC-3)
     version = models.IntegerField(default=1)
 
     class Meta:
@@ -73,6 +74,7 @@ class SideQuestSettings(models.Model):
                 & Q(result_file_max_bytes__gte=1)
                 & Q(result_file_max_rows__gte=1)
                 & Q(evidence_max_bytes__gte=1)
+                & Q(first_completion_reward_coins__gte=0, first_completion_reward_coins__lte=1_000_000)
                 & Q(version__gte=1),
                 name="sidequest_settings_positive",
             ),

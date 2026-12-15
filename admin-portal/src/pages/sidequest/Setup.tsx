@@ -371,15 +371,17 @@ function SettingsForm({ s, admin, onSaved }: { s: sq.SideQuestSettings; admin: b
   const [cap, setCap] = useState(s.festival_total_cap === null ? '' : String(s.festival_total_cap))
   const [upload, setUpload] = useState(String(s.result_upload_window_minutes))
   const [lookups, setLookups] = useState(String(s.lookup_limit_per_window))
+  const [firstReward, setFirstReward] = useState(String(s.first_completion_reward_coins ?? 0))
   const act = useAction()
-  // The limits, the upload window and the lookup limit are the Admin's (SQB-5, ED-C17, SQ-8): a SideQuest Manager
-  // sees them and proposes a limit on the Limits tab.
+  // The limits, the upload window, first-completion bonus and the lookup limit are the Admin's (SQB-5, ED-C17, SQ-8, SQC-3):
+  // a SideQuest Manager sees them and proposes a limit on the Limits tab.
   return (
-    <form aria-label="SideQuest settings" onSubmit={(e: FormEvent) => { e.preventDefault(); void act.run(async () => { await sq.patchSettings({ version: s.version, default_daily_limit: whole(daily), result_upload_window_minutes: whole(upload), lookup_limit_per_window: whole(lookups), festival_total_cap: nullableWhole(cap) }); onSaved() }) }}>
+    <form aria-label="SideQuest settings" onSubmit={(e: FormEvent) => { e.preventDefault(); void act.run(async () => { await sq.patchSettings({ version: s.version, default_daily_limit: whole(daily), result_upload_window_minutes: whole(upload), lookup_limit_per_window: whole(lookups), festival_total_cap: nullableWhole(cap), first_completion_reward_coins: whole(firstReward) }); onSaved() }) }}>
       <Field id="sq-set-daily" label="Default attempts per participant per day" value={daily} onChange={setDaily} inputMode="numeric" readOnly={!admin} />
       <Field id="sq-set-cap" label="Festival total cap (blank for none)" value={cap} onChange={setCap} inputMode="numeric" readOnly={!admin} />
       <Field id="sq-set-upload" label="Result upload window after a session closes (minutes)" value={upload} onChange={setUpload} inputMode="numeric" readOnly={!admin} />
       <Field id="sq-set-lookups" label="Lookups per operator per window" value={lookups} onChange={setLookups} inputMode="numeric" readOnly={!admin} />
+      <Field id="sq-set-first" label="First-completion bonus (Base Coins)" value={firstReward} onChange={setFirstReward} inputMode="numeric" readOnly={!admin} />
       <p className="hint">{admin ? `Configuration version ${s.config_version}.` : 'Only an Admin changes these. Propose a limit on the Limits tab.'}</p>
       <FormError message={act.error} />
       {admin && <button type="submit" disabled={act.busy}>Save settings</button>}

@@ -34,6 +34,10 @@ import { Retrospective } from './pages/sidequest/Retrospective'
 import { ResultFileDetail, ResultFiles } from './pages/sidequest/results/ResultFiles'
 import { ResultUpload } from './pages/sidequest/results/ResultUpload'
 import { Unmatched } from './pages/sidequest/results/Unmatched'
+import { AttemptDetailPage } from './pages/sidequest/review/AttemptDetailPage'
+import { ReversalsDue } from './pages/sidequest/review/ReversalsDue'
+import { ReviewQueue } from './pages/sidequest/review/ReviewQueue'
+import { UnresolvedFlags } from './pages/sidequest/review/UnresolvedFlags'
 import { Setup } from './pages/sidequest/Setup'
 import { SideQuestHome } from './pages/sidequest/SideQuestHome'
 import { Inventory } from './pages/inventory/Inventory'
@@ -179,6 +183,10 @@ export function App() {
           <Route path="/sidequest/results/upload" element={<ResultUpload />} />
           <Route path="/sidequest/results/unmatched" element={<Unmatched />} />
           <Route path="/sidequest/results/file/:ref" element={<ResultFileDetail />} />
+          <Route path="/sidequest/review" element={<ReviewQueue />} />
+          <Route path="/sidequest/attempts/:ref" element={<AttemptDetailPage />} />
+          <Route path="/sidequest/flags/unresolved" element={<UnresolvedFlags />} />
+          <Route path="/sidequest/reversals-due" element={<ReversalsDue />} />
           <Route path="/stall" element={<Stall />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/vendors" element={<Vendors />} />

@@ -81,3 +81,20 @@ def lock_terminal(terminal_id: int, mode: str = NO_KEY_UPDATE) -> Terminal | Non
     if not event_locks.lock_rows(Terminal, [terminal_id], mode):
         return None
     return Terminal.objects.get(pk=terminal_id)
+
+
+def lock_flag_share(flag_id: int):
+    """Read an append-only ProctorFlag under the caller's exclusive Attempt `FOR NO KEY UPDATE` lock.
+    Avoids `SELECT ... FOR SHARE/UPDATE` because PostgreSQL requires `UPDATE` privilege for all row
+    locking clauses, whereas `sidequest_proctorflag` revokes `UPDATE` from runtime roles."""
+    from .models import ProctorFlag
+
+    return ProctorFlag.objects.get(pk=flag_id)
+
+
+def lock_open_flags_share(attempt_id: int) -> list:
+    """Read open ProctorFlag rows ascending under the caller's exclusive Attempt `FOR NO KEY UPDATE`
+    lock (no `FOR SHARE/UPDATE` so `techfiesta_app`'s `REVOKE UPDATE` remains intact)."""
+    from .models import ProctorFlag
+
+    return list(ProctorFlag.objects.filter(attempt_id=attempt_id, resolution__isnull=True).order_by("id"))

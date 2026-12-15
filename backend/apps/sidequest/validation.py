@@ -66,6 +66,45 @@ def result_file_ref_or_404(raw: str) -> str:
     return raw
 
 
+def flag_ref_or_404(raw: str) -> str:
+    if not isinstance(raw, str) or not refs.FLAG_PATTERN.fullmatch(raw):
+        raise not_found("There is no such flag.")
+    return raw
+
+
+def reversal_due_ref_or_404(raw: str) -> str:
+    if not isinstance(raw, str) or not refs.REVERSAL_DUE_PATTERN.fullmatch(raw):
+        raise not_found("There is no such reversal-due record.")
+    return raw
+
+
+def stored_file_ref_or_404(raw: str) -> str:
+    from apps.files.service import REF_PATTERN
+
+    if not isinstance(raw, str) or not REF_PATTERN.fullmatch(raw):
+        raise not_found("There is no such evidence file.")
+    return raw
+
+
+def attempt_version(data: dict, header_value: str | None, *, required: bool = False) -> int | None:
+    """Parse optimistic attempt version from body `version` and/or HTTP `If-Match` header."""
+    body_ver = whole("version", data["version"], low=1, high=MAX_INT) if "version" in data else None
+    header_ver: int | None = None
+    if header_value is not None and header_value.strip():
+        cleaned = header_value.strip()
+        if cleaned.startswith('"') and cleaned.endswith('"') and len(cleaned) >= 2:
+            cleaned = cleaned[1:-1]
+        if not cleaned.isdigit():
+            raise invalid("version", "If-Match must be a positive integer attempt version.")
+        header_ver = whole("version", int(cleaned), low=1, high=MAX_INT)
+    if body_ver is not None and header_ver is not None and body_ver != header_ver:
+        raise invalid("version", "Body version and If-Match header do not match.")
+    resolved = body_ver if body_ver is not None else header_ver
+    if required and resolved is None:
+        raise invalid("version", "Send version or an If-Match header.")
+    return resolved
+
+
 def checkin_ref(raw: Any, *, field: str = "checkin") -> str:
     if not isinstance(raw, str) or not refs.CHECKIN_PATTERN.fullmatch(raw):
         raise invalid(field, "Send a check-in reference, for example LC-ABCD1234.")

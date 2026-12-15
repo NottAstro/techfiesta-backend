@@ -1,6 +1,6 @@
 """`from apps.sidequest.models import Attempt` always works (IC-1): every model is re-exported here."""
 
-from .attempts import Attempt, AttemptState
+from .attempts import Attempt, AttemptState, ReviewDecisionKind
 from .config import (
     AttemptLimitRule,
     AttemptOverride,
@@ -21,10 +21,23 @@ from .config import (
     TerminalStatus,
 )
 from .imports import ResultFile, ResultRow, RowOutcome, SourceKind
+from .review import (
+    AttemptNote,
+    FirstCompletion,
+    FlagObservation,
+    FlagResolution,
+    NoteKind,
+    ProctorFlag,
+    RecommendedOutcome,
+    ResolutionKind,
+    ReversalDue,
+    ReviewDecision,
+)
 
 __all__ = [
     "Attempt",
     "AttemptLimitRule",
+    "AttemptNote",
     "AttemptOverride",
     "AttemptState",
     "ConfigCounter",
@@ -32,15 +45,25 @@ __all__ = [
     "Dimension",
     "DifficultyTier",
     "ExternalHandle",
+    "FirstCompletion",
+    "FlagObservation",
+    "FlagResolution",
     "LabCheckIn",
     "LabDayWindow",
     "LabSession",
+    "NoteKind",
     "ParticipantLimitLock",
+    "ProctorFlag",
     "ProposalState",
     "QuestActivity",
     "QuestType",
+    "RecommendedOutcome",
+    "ResolutionKind",
     "ResultFile",
     "ResultRow",
+    "ReversalDue",
+    "ReviewDecision",
+    "ReviewDecisionKind",
     "RowOutcome",
     "SideQuestSettings",
     "SourceKind",

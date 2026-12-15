@@ -71,6 +71,31 @@ def effective_completed_at(attempt: Attempt, time_taken_ms: int, *, started_at: 
     return attempt.completed_at or started_at + timedelta(milliseconds=time_taken_ms)
 
 
+def evaluate_thresholds(
+    tier: DifficultyTier,
+    *,
+    accuracy: Decimal | None,
+    score: Decimal | None,
+    speed: Decimal | None,
+) -> tuple[str | None, list[str]]:
+    """Evaluate tier thresholds (`accuracy`, `score`, `speed`) once (4.8b import & 4.8c approval). Returns
+    `(first_unmet_field, uncheckable_fields)`."""
+    unmet: str | None = None
+    uncheckable: list[str] = []
+    for name, minimum, value in (
+        ("accuracy", tier.min_accuracy, accuracy),
+        ("score", tier.min_score, score),
+        ("speed", tier.min_speed, speed),
+    ):
+        if minimum is None:
+            continue
+        if value is None:
+            uncheckable.append(name)
+        elif Decimal(value) < Decimal(minimum) and unmet is None:
+            unmet = name
+    return unmet, uncheckable
+
+
 def decide(
     *,
     attempt: Attempt,
@@ -105,18 +130,11 @@ def decide(
     elif now > completed_at + timedelta(minutes=window_minutes):
         reasons.append(LATE_UPLOAD)
 
-    unmet: str | None = None
-    for name, minimum, value in (
-        ("accuracy", tier.min_accuracy, parsed.accuracy),
-        ("score", tier.min_score, parsed.score),
-        ("speed", tier.min_speed, parsed.speed),
-    ):
-        if minimum is None:
-            continue
-        if value is None:  # a threshold that cannot be judged is never a rejection
-            reasons.append(f"{THRESHOLD_UNCHECKABLE}:{name}")
-        elif Decimal(value) < Decimal(minimum) and unmet is None:
-            unmet = name
+    unmet, missing_thresholds = evaluate_thresholds(
+        tier, accuracy=parsed.accuracy, score=parsed.score, speed=parsed.speed
+    )
+    for name in missing_thresholds:  # a threshold that cannot be judged is never a rejection
+        reasons.append(f"{THRESHOLD_UNCHECKABLE}:{name}")
 
     if attempt.state == AttemptState.FLAGGED:
         return Decision(RowOutcome.REVIEW_REQUIRED, None, reasons, FLAGGED_ATTEMPT, MESSAGES[FLAGGED_ATTEMPT])

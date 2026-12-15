@@ -267,6 +267,23 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "staff-sidequest-result-row-bind": frozenset({"POST"}),
     "staff-sidequest-result": frozenset({"GET"}),
     "staff-sidequest-result-download": frozenset({"GET"}),
+    # Deliberate change (4.8c plan C.3, C.12): +14 names, all non-public: attempt flags, post-reward
+    # resolutions, notes, evidence attachment download, review queue/decisions, bulk approve, Admin
+    # force-settle and reversals due.
+    "staff-sidequest-attempt": frozenset({"GET"}),
+    "staff-sidequest-attempt-flag": frozenset({"POST"}),
+    "staff-sidequest-attempt-notes": frozenset({"POST"}),
+    "staff-sidequest-attempt-review": frozenset({"POST"}),
+    "staff-sidequest-attempt-force-settle": frozenset({"POST"}),
+    "staff-sidequest-review": frozenset({"GET"}),
+    "staff-sidequest-review-bulk-approve": frozenset({"POST"}),
+    "staff-sidequest-flags-unresolved": frozenset({"GET"}),
+    "staff-sidequest-flags-decided": frozenset({"GET"}),
+    "staff-sidequest-flag-resolve": frozenset({"POST"}),
+    "staff-sidequest-reversals-due": frozenset({"GET"}),
+    "staff-sidequest-reversal-due-file": frozenset({"POST"}),
+    "staff-sidequest-reversal-due-waive": frozenset({"POST"}),
+    "staff-sidequest-evidence-download": frozenset({"GET"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),

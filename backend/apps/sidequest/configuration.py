@@ -62,11 +62,12 @@ SETTINGS_BOUNDS: dict[str, tuple[int, int]] = {
     "result_file_max_bytes": (1024, 50 * 1024 * 1024),
     "result_file_max_rows": (1, 100000),
     "evidence_max_bytes": (1024, 50 * 1024 * 1024),
+    "first_completion_reward_coins": (0, 1_000_000),
 }
 SETTINGS_NULLABLE = frozenset({"festival_total_cap"})
-# The limits (SQB-5), the PROCTOR upload window (ED-C17: modifying Proctor authority is Admin only) and
-# the lookup
-# rate limit (SQ-8) are the Admin's; a SideQuest Manager proposes limits through the approval queue.
+# The limits (SQB-5), the PROCTOR upload window (ED-C17: modifying Proctor authority is Admin only),
+# first-completion rewards (SQC-3) and the lookup rate limit (SQ-8) are the Admin's; a SideQuest Manager
+# proposes limits through the approval queue.
 ADMIN_ONLY_SETTINGS = frozenset(
     {
         "default_daily_limit",
@@ -74,6 +75,7 @@ ADMIN_ONLY_SETTINGS = frozenset(
         "result_upload_window_minutes",
         "lookup_limit_per_window",
         "lookup_window_minutes",
+        "first_completion_reward_coins",
     }
 )
 ADMIN_ONLY_REWARD = "Only an Admin sets reward values, thresholds and a tier's daily limit."

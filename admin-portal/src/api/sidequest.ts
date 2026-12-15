@@ -20,6 +20,7 @@ export interface SideQuestSettings {
   result_file_max_bytes: number
   result_file_max_rows: number
   evidence_max_bytes: number
+  first_completion_reward_coins: number
   version: number
   config_version: number
 }
@@ -246,3 +247,262 @@ export const bindRow = (id: number, attempt: string, reason: string) =>
   api.post<{ ok: true; row: ResultRow; attempt: { ref: string; state: string } }>(`${S}/results/rows/${id}/bind`, { attempt, reason })
 /** The raw file is downloaded by the browser as an attachment; it is never rendered in the portal (FR-SQ-33). */
 export const resultDownloadUrl = (ref: string) => `/api${S}/results/${ref}/download`
+
+// Slice 4.8c contract: flags, notes, evidence, review, force-settle and reversals due.
+export const ATTEMPT_REF = /^AT-[0-9A-HJKMNP-TV-Z]{8}$/
+export const FLAG_REF = /^PF-[0-9A-HJKMNP-TV-Z]{8}$/
+export const REVERSAL_DUE_REF = /^RD-[0-9A-HJKMNP-TV-Z]{8}$/
+export const OBSERVATIONS = [
+  'PHONE',
+  'SECOND_PERSON',
+  'CHANGED_TERMINAL',
+  'SHARED_TERMINAL',
+  'SWAPPED_SEATS',
+  'OUTSIDE_ASSISTANCE',
+  'OTHER',
+] as const
+export type FlagObservation = (typeof OBSERVATIONS)[number]
+export type ReviewDecisionKind = 'APPROVE' | 'REJECT' | 'DISQUALIFY' | 'ESCALATE'
+export type NoteKind = 'NOTE' | 'EVIDENCE' | 'REASON_CODE' | 'TERMINAL_INFO' | 'OBSERVED_BEHAVIOUR'
+
+export interface FlagItem {
+  ref: string
+  attempt_ref: string
+  attempt_state: string
+  event_ref: string
+  session_ref: string | null
+  day_number: number
+  observation: FlagObservation
+  reason: string
+  recommended_outcome: 'DISQUALIFY' | null
+  terminal_code: string
+  is_post_reward: boolean
+  created_at: string | null
+  resolved: boolean
+  evidence_refs?: string[]
+}
+
+export interface ReviewQueueItem {
+  ref: string
+  state: string
+  version: number
+  event_ref: string
+  session_ref: string | null
+  festival_day: number
+  attempt_number_for_day: number
+  tier: string
+  tier_label: string
+  terminal: string
+  terminal_reported: string | null
+  review_reason: string | null
+  review_reasons: string[]
+  open_flags: number
+  escalated: boolean
+  is_retrospective: boolean
+  accuracy: string | null
+  time_taken_ms: number | null
+  score: string | null
+  speed: string | null
+  started_at: string
+  completed_at: string | null
+  submitted_at: string | null
+}
+
+export interface AttemptDetailFlag {
+  ref: string
+  observation: FlagObservation
+  reason: string
+  recommended_outcome: 'DISQUALIFY' | null
+  terminal_code: string
+  is_post_reward: boolean
+  created_at: string | null
+  own: boolean
+  resolution: {
+    kind: string
+    decision: string
+    resolved_at: string
+    reason: string
+  } | null
+}
+
+export interface AttemptDetailNote {
+  id: number
+  kind: NoteKind
+  text: string
+  flag_ref: string | null
+  created_at: string | null
+  own: boolean
+  evidence_ref?: string
+}
+
+export interface AttemptDetail {
+  visibility: 'FULL' | 'LIMITED'
+  ref: string
+  state: string
+  version: number
+  event_ref: string
+  session_ref: string | null
+  festival_day: number
+  attempt_number_for_day: number
+  tier: {
+    code: string
+    label: string
+    reward_coins?: number
+    min_score?: string | null
+    min_speed?: string | null
+    min_accuracy?: string | null
+  }
+  terminal_assigned: string
+  started_at: string
+  completed_at: string | null
+  is_retrospective: boolean
+  flags: AttemptDetailFlag[]
+  notes: AttemptDetailNote[]
+  participant?: { full_name: string; unique_user_id: string }
+  result?: {
+    result_file_ref: string | null
+    terminal_reported: string | null
+    accuracy: string | null
+    time_taken_ms: number | null
+    score: string | null
+    speed: string | null
+    error_count: number | null
+    external_result_id: string | null
+    submitted_at: string | null
+  } | null
+  review_reason?: string | null
+  review_reasons?: string[]
+  escalated_at?: string | null
+  review_decision?: string | null
+  review_notes?: string
+  reviewed_at?: string | null
+  reward_entry_ref?: string | null
+  first_completion_entry_ref?: string | null
+  is_first_completion?: boolean
+  decisions?: Array<{
+    decision: ReviewDecisionKind
+    reason_code: string | null
+    notes: string
+    decided_at: string
+    forced: boolean
+    threshold_unmet: string | null
+  }>
+  allowed_decisions?: ReviewDecisionKind[]
+  can_force_settle?: boolean
+}
+
+export interface BulkApproveOutcome {
+  ref: string
+  status: 'approved' | 'rejected' | 'skipped' | 'refused' | 'forbidden'
+  state?: string
+  reason?: string
+  message?: string
+  reward_entry_ref?: string | null
+  first_completion_entry_ref?: string | null
+}
+
+export interface ReversalDueItem {
+  ref: string
+  status: 'OPEN' | 'FILED' | 'WAIVED'
+  attempt_ref: string
+  attempt_state: string
+  flag_ref: string | null
+  transaction_id: string
+  amount: number
+  raised_at: string | null
+  reason: string
+  reversal_request_ref: string | null
+  filed_at: string | null
+  waived_at: string | null
+  waive_reason: string | null
+}
+
+export function flagAttempt(
+  ref: string,
+  body: { observation: FlagObservation; reason: string; recommended_outcome?: 'DISQUALIFY' | ''; evidence?: File[] },
+) {
+  if (body.evidence && body.evidence.length > 0) {
+    const form = new FormData()
+    form.append('observation', body.observation)
+    form.append('reason', body.reason)
+    if (body.recommended_outcome) form.append('recommended_outcome', body.recommended_outcome)
+    for (const file of body.evidence) form.append('evidence', file)
+    return api.post<{ ok: true; flag: FlagItem; attempt: { ref: string; state: string; version: number }; evidence_count: number }>(
+      `${S}/attempts/${ref}/flag`,
+      form,
+    )
+  }
+  const payload: Record<string, string> = { observation: body.observation, reason: body.reason }
+  if (body.recommended_outcome) payload.recommended_outcome = body.recommended_outcome
+  return api.post<{ ok: true; flag: FlagItem; attempt: { ref: string; state: string; version: number }; evidence_count: number }>(
+    `${S}/attempts/${ref}/flag`,
+    payload,
+  )
+}
+
+export function addAttemptNote(ref: string, body: { kind: NoteKind; text: string; evidence?: File[] }) {
+  if (body.evidence && body.evidence.length > 0) {
+    const form = new FormData()
+    form.append('kind', 'EVIDENCE')
+    if (body.text) form.append('text', body.text)
+    for (const file of body.evidence) form.append('evidence', file)
+    return api.post<{ ok: true; notes: AttemptDetailNote[] }>(`${S}/attempts/${ref}/notes`, form)
+  }
+  return api.post<{ ok: true; notes: AttemptDetailNote[] }>(`${S}/attempts/${ref}/notes`, { kind: body.kind, text: body.text })
+}
+
+export const listReviewQueue = (filters: { state?: string; review_reason?: string; day?: number; session?: string; flagged?: boolean } = {}) =>
+  list<ReviewQueueItem>(
+    `${S}/review${buildQuery([
+      ['state', filters.state],
+      ['review_reason', filters.review_reason],
+      ['day', filters.day],
+      ['session', filters.session],
+      ['flagged', filters.flagged === undefined ? undefined : String(filters.flagged)],
+    ])}`,
+  )
+
+export const getAttemptDetail = (ref: string) =>
+  api.get<{ ok: true; attempt: AttemptDetail }>(`${S}/attempts/${ref}`).then((d) => d.attempt)
+
+export const reviewAttempt = (
+  ref: string,
+  body: { decision: ReviewDecisionKind; reason_code?: string; notes?: string; version: number },
+) =>
+  api.post<{
+    ok: true
+    attempt: { ref: string; state: string; version: number }
+    decision: { decision: string; threshold_unmet?: string | null; flags_resolved: number; decided_at: string }
+  }>(`${S}/attempts/${ref}/review`, body)
+
+export const bulkApprove = (attempts: string[], notes = '') =>
+  api.post<{ ok: true; results: BulkApproveOutcome[] }>(`${S}/review/bulk-approve`, { attempts, notes })
+
+export const forceSettleAttempt = (ref: string, body: { outcome: 'APPROVE' | 'DENY'; reason: string }) =>
+  api.post<{ ok: true; attempt: { ref: string; state: string; version: number } }>(`${S}/attempts/${ref}/force-settle`, body)
+
+export const listUnresolvedFlags = (day?: number) =>
+  list<FlagItem>(`${S}/flags/unresolved${buildQuery([['day', day]])}`)
+
+export const listDecidedFlags = () => list<FlagItem>(`${S}/flags/decided`)
+
+export const resolveFlag = (flagRef: string, body: { resolution: 'DISMISS' | 'DISQUALIFY'; reason: string }) =>
+  api.post<{ ok: true; resolution: { flag_ref: string; kind: string; decision: string }; reversals_due: ReversalDueItem[] }>(
+    `${S}/flags/${flagRef}/resolve`,
+    body,
+  )
+
+export const listReversalsDue = (all = false) =>
+  list<ReversalDueItem>(`${S}/reversals-due${buildQuery([['all', all ? 'true' : undefined]])}`)
+
+export const fileReversalDue = (ref: string, reason: string) =>
+  api.post<{ ok: true; reversal_due: ReversalDueItem; reversal_request_ref: string; applied: boolean }>(
+    `${S}/reversals-due/${ref}/file`,
+    { reason },
+    { 'Idempotency-Key': `sqrd-${ref}` },
+  )
+
+export const waiveReversalDue = (ref: string, reason: string) =>
+  api.post<{ ok: true; reversal_due: ReversalDueItem }>(`${S}/reversals-due/${ref}/waive`, { reason })
+
+export const evidenceDownloadUrl = (storedFileRef: string) => `/api${S}/evidence/${storedFileRef}`

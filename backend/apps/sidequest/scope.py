@@ -19,16 +19,26 @@ from apps.events.models import RegisterableEvent
 
 from . import clock
 from .errors import forbidden
-from .models import LabSession, SideQuestSettings
+from .models import Attempt, LabSession, SideQuestSettings
 
 DIRECT_ROLES = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER})
 OPERATOR_ROLES = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VOLUNTEER})
+FLAG_ROLES = OPERATOR_ROLES
+VIEW_ATTEMPT_ROLES = OPERATOR_ROLES
+REVIEW_ROLES = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR})
+EVIDENCE_VIEW_ROLES = REVIEW_ROLES
+FORCE_SETTLE_ROLES = frozenset({Role.ADMIN})
+REVERSAL_FILE_ROLES = frozenset({Role.ADMIN, Role.COIN_MANAGER})
 CONFIGURE_ROLES = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR})
 LIMIT_ROLES = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER})
 NOT_CONFIGURER = "You may not configure SideQuest."
 NOT_OPERATOR = "You may not operate the lab for this session."
 NOT_UPLOADER = "You may not upload results for this session."
 NOT_VIEWER = "You may not see these result files."
+NOT_FLAGGER = "You may not flag this attempt."
+NOT_REVIEWER = "You may not review SideQuest attempts."
+NOT_ATTEMPT_VIEWER = "You may not view this attempt."
+NOT_EVIDENCE_VIEWER = "You may not view SideQuest evidence."
 
 
 def session_in_working_period(session: LabSession, *, window_minutes: int, now: datetime) -> bool:
@@ -159,3 +169,134 @@ def may_view_results(actor: Account, event: RegisterableEvent, *, now: datetime 
     if selectors.has_permission(actor, "SIDEQUEST_REVIEW", context=event_context(event), now=now):
         return True
     return is_assigned(actor.pk, event.pk)
+
+
+def attempt_proctor_context(
+    attempt: Attempt,
+    *,
+    session: LabSession | None,
+    event: RegisterableEvent,
+    window_minutes: int,
+    now: datetime,
+) -> LabSessionContext:
+    """E-29 helper for `Attempt`: uses the locked session when present, else event-only context."""
+    if session is not None:
+        return grant_context(session, event=event, window_minutes=window_minutes, now=now)
+    return LabSessionContext(
+        session_id=0,
+        event_id=event.pk,
+        event_archived=event.archived_at is not None,
+        session_open=False,
+    )
+
+
+def may_possibly_flag(actor: Account, *, now: datetime | None = None) -> bool:
+    """Cheap non-authoritative pre-check BEFORE reading multipart evidence bodies."""
+    if actor.role in DIRECT_ROLES:
+        return True
+    if actor.role not in (Role.EVENT_COORDINATOR, Role.VOLUNTEER):
+        return False
+    grants = selectors.listed_grants(actor, now=now)
+    if grants.filter(permission="PROCTOR").exists():
+        return True
+    if actor.role == Role.EVENT_COORDINATOR:
+        if grants.filter(permission="SIDEQUEST_REVIEW").exists():
+            return True
+        from apps.events.scope import assigned_event_ids
+
+        return assigned_event_ids(actor.pk).exists()
+    return False
+
+
+def require_flagger(
+    actor: Account,
+    *,
+    attempt: Attempt,
+    session: LabSession | None,
+    event: RegisterableEvent,
+    assigned: bool,
+    window_minutes: int,
+    now: datetime,
+) -> str:
+    """SQB-20 / §C.3 `FLAG_ATTEMPT`: direct for Admin/SQM; EC needs PROCTOR for session, live SIDEQUEST_REVIEW
+    for event, or effective assignment; Volunteer needs PROCTOR for session ONLY. Never role alone."""
+    if actor.role in DIRECT_ROLES:
+        return "DIRECT"
+    if actor.role in (Role.EVENT_COORDINATOR, Role.VOLUNTEER):
+        ctx = attempt_proctor_context(
+            attempt, session=session, event=event, window_minutes=window_minutes, now=now
+        )
+        if selectors.has_permission(actor, "PROCTOR", context=ctx, now=now):
+            return "PROCTOR"
+    if actor.role == Role.EVENT_COORDINATOR:
+        from apps.events.scope import grant_context as event_context
+
+        if selectors.has_permission(actor, "SIDEQUEST_REVIEW", context=event_context(event), now=now):
+            return "SIDEQUEST_REVIEW"
+        if assigned:
+            return "ASSIGNED"
+    raise forbidden(NOT_FLAGGER)
+
+
+def has_sidequest_review(actor: Account, event: RegisterableEvent, *, now: datetime | None = None) -> bool:
+    if actor.role in DIRECT_ROLES:
+        return True
+    if actor.role != Role.EVENT_COORDINATOR:
+        return False
+    from apps.events.scope import grant_context as event_context
+
+    return selectors.has_permission(actor, "SIDEQUEST_REVIEW", context=event_context(event), now=now)
+
+
+def require_reviewer(actor: Account, event: RegisterableEvent, *, now: datetime | None = None) -> str:
+    """`REVIEW_ATTEMPTS`: Admin/SQM directly, Coordinator ONLY with live `SIDEQUEST_REVIEW` (AT-RBAC-19)."""
+    if actor.role in DIRECT_ROLES:
+        return "DIRECT"
+    if actor.role == Role.EVENT_COORDINATOR and has_sidequest_review(actor, event, now=now):
+        return "SIDEQUEST_REVIEW"
+    raise forbidden(NOT_REVIEWER)
+
+
+def reviewable_event_ids(actor: Account, *, now: datetime | None = None) -> list[int] | None:
+    """Event IDs visible to `actor` under `REVIEW_ATTEMPTS` (`None` means unrestricted)."""
+    if actor.role in DIRECT_ROLES:
+        return None
+    if actor.role != Role.EVENT_COORDINATOR:
+        return []
+    grants = list(selectors.listed_grants(actor, now=now).filter(permission="SIDEQUEST_REVIEW"))
+    if any(g.scope_event_id is None and g.scope_lab_session_id is None for g in grants):
+        return None
+    return [g.scope_event_id for g in grants if g.scope_event_id is not None]
+
+
+def attempt_visibility(
+    actor: Account,
+    *,
+    attempt: Attempt,
+    session: LabSession | None,
+    event: RegisterableEvent,
+    assigned: bool,
+    window_minutes: int,
+    now: datetime,
+) -> str:
+    """`VIEW_ATTEMPTS` (§C.3): 'FULL' (Admin, SQM, SIDEQUEST_REVIEW EC) or 'LIMITED' (Proctor/assigned EC)."""
+    if has_sidequest_review(actor, event, now=now):
+        return "FULL"
+    if actor.role in (Role.EVENT_COORDINATOR, Role.VOLUNTEER):
+        ctx = attempt_proctor_context(
+            attempt, session=session, event=event, window_minutes=window_minutes, now=now
+        )
+        if selectors.has_permission(actor, "PROCTOR", context=ctx, now=now):
+            return "LIMITED"
+    if actor.role == Role.EVENT_COORDINATOR and assigned:
+        return "LIMITED"
+    raise forbidden(NOT_ATTEMPT_VIEWER)
+
+
+def require_evidence_viewer(actor: Account, event: RegisterableEvent, *, now: datetime | None = None) -> str:
+    """`VIEW_EVIDENCE` (§C.3): Admin, SQM, or Coordinator with live `SIDEQUEST_REVIEW` for the event."""
+    if actor.role in DIRECT_ROLES:
+        return "DIRECT"
+    if actor.role == Role.EVENT_COORDINATOR and has_sidequest_review(actor, event, now=now):
+        return "SIDEQUEST_REVIEW"
+    raise forbidden(NOT_EVIDENCE_VIEWER)

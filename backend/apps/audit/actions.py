@@ -250,6 +250,22 @@ class AuditAction(StrEnum):
     SIDEQUEST_RESULT_APPLIED = "sidequest.result_applied"  # one per attempt a row changed
     SIDEQUEST_RESULT_ROW_BOUND = "sidequest.result_row_bound"  # a reason is required (FR-SQ-35d)
     SIDEQUEST_RESULTS_DOWNLOADED = "sidequest.results_downloaded"
+    # 4.8c (plan C.4): flags, review decisions, evidence, rewards and reversals due (SD-88: refs/ids only).
+    SIDEQUEST_FLAG_RAISED = "sidequest.flag_raised"  # a reason is required (FR-SQ-39)
+    SIDEQUEST_POST_REWARD_FLAG_RAISED = "sidequest.post_reward_flag_raised"  # a reason is required (FR-SQ-47)
+    SIDEQUEST_FLAG_RESOLVED = "sidequest.flag_resolved"  # a reason is required (SQB-19)
+    SIDEQUEST_NOTE_ADDED = "sidequest.note_added"
+    SIDEQUEST_EVIDENCE_ADDED = "sidequest.evidence_added"
+    SIDEQUEST_EVIDENCE_VIEWED = "sidequest.evidence_viewed"
+    SIDEQUEST_ATTEMPT_APPROVED = "sidequest.attempt_approved"
+    SIDEQUEST_ATTEMPT_REJECTED = "sidequest.attempt_rejected"  # a reason is required
+    SIDEQUEST_ATTEMPT_DISQUALIFIED = "sidequest.attempt_disqualified"  # a reason is required
+    SIDEQUEST_ATTEMPT_ESCALATED = "sidequest.attempt_escalated"
+    SIDEQUEST_ATTEMPT_FORCE_SETTLED = "sidequest.attempt_force_settled"  # a reason is required (FR-SQ-46)
+    SIDEQUEST_REVERSAL_DUE_RAISED = "sidequest.reversal_due_raised"
+    SIDEQUEST_REVERSAL_DUE_FILED = "sidequest.reversal_due_filed"
+    SIDEQUEST_REVERSAL_DUE_WAIVED = "sidequest.reversal_due_waived"  # a reason is required
+    SIDEQUEST_FLAG_REVERSAL_REQUESTED = "sidequest.flag_reversal_requested"  # a reason is required
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -315,5 +331,14 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.RECONCILIATION_CLOSED,
         AuditAction.RECONCILIATION_REOPENED,
         AuditAction.SIDEQUEST_RESULT_ROW_BOUND,  # 4.8b: a manual bind states why (FR-SQ-35d)
+        # 4.8c (plan C.4): flag actions, rejections, disqualifications, force-settle and reversal waits.
+        AuditAction.SIDEQUEST_FLAG_RAISED,
+        AuditAction.SIDEQUEST_POST_REWARD_FLAG_RAISED,
+        AuditAction.SIDEQUEST_FLAG_RESOLVED,
+        AuditAction.SIDEQUEST_ATTEMPT_FORCE_SETTLED,
+        AuditAction.SIDEQUEST_ATTEMPT_DISQUALIFIED,
+        AuditAction.SIDEQUEST_ATTEMPT_REJECTED,
+        AuditAction.SIDEQUEST_REVERSAL_DUE_WAIVED,
+        AuditAction.SIDEQUEST_FLAG_REVERSAL_REQUESTED,
     }
 )

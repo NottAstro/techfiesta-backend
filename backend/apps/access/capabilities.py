@@ -118,6 +118,13 @@ class Capability(StrEnum):
     # finalise, unfinalise, settle and unsettle: authority that widens is Admin-only.
     SUBMIT_EVENT_RESULTS = "SUBMIT_EVENT_RESULTS"
     FINALISE_EVENTS = "FINALISE_EVENTS"
+    # Slice 4.8c (plan C.3; FR-SQ-39 to 53; FR-RBAC-3b, 10 to 12; ED-15 to 18; SQB-20).
+    # Capabilities only admit a role; services judge PROCTOR, SIDEQUEST_REVIEW, or assignment under locks.
+    FLAG_ATTEMPT = "FLAG_ATTEMPT"
+    REVIEW_ATTEMPTS = "REVIEW_ATTEMPTS"
+    VIEW_ATTEMPTS = "VIEW_ATTEMPTS"
+    FORCE_SETTLE_FLAGS = "FORCE_SETTLE_FLAGS"
+    VIEW_EVIDENCE = "VIEW_EVIDENCE"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -188,6 +195,16 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     # Slice 4.6f (RF-15).
     Capability.SUBMIT_EVENT_RESULTS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
     Capability.FINALISE_EVENTS: _ADMIN,
+    # Slice 4.8c (plan C.3).
+    Capability.FLAG_ATTEMPT: frozenset(
+        {Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VOLUNTEER}
+    ),
+    Capability.REVIEW_ATTEMPTS: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR}),
+    Capability.VIEW_ATTEMPTS: frozenset(
+        {Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VOLUNTEER}
+    ),
+    Capability.FORCE_SETTLE_FLAGS: _ADMIN,
+    Capability.VIEW_EVIDENCE: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR}),
 }
 
 

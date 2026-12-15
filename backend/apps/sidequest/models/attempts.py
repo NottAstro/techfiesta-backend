@@ -32,6 +32,13 @@ class AttemptState(models.TextChoices):
     DISQUALIFIED = "DISQUALIFIED", "Disqualified"
 
 
+class ReviewDecisionKind(models.TextChoices):
+    APPROVE = "APPROVE", "Approve"
+    REJECT = "REJECT", "Reject"
+    DISQUALIFY = "DISQUALIFY", "Disqualify"
+    ESCALATE = "ESCALATE", "Escalate"
+
+
 class Attempt(models.Model):
     ref = models.CharField(max_length=11)  # AT-XXXXXXXX
     participant = models.ForeignKey(ACCOUNT, on_delete=models.PROTECT, related_name="+", db_index=False)
@@ -82,6 +89,31 @@ class Attempt(models.Model):
     review_reasons = models.JSONField(default=list, blank=True, db_default=[])  # every code, headline first
     submitted_at = models.DateTimeField(null=True, blank=True)  # the import or bind instant: never a rank key
     # --- 4.8c fields ---
+    version = models.IntegerField(default=1, db_default=1)
+    reviewed_by = models.ForeignKey(
+        ACCOUNT, null=True, blank=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_decision = models.CharField(max_length=16, blank=True, default="", db_default="")
+    review_notes = models.TextField(blank=True, default="", db_default="")
+    reward_entry = models.ForeignKey(
+        "ledger.LedgerEntry",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+    )
+    first_completion_entry = models.ForeignKey(
+        "ledger.LedgerEntry",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+    )
+    is_first_completion = models.BooleanField(default=False, db_default=False)
+    escalated_at = models.DateTimeField(null=True, blank=True)
     # --- 4.8e fields ---
 
     class Meta:
@@ -158,6 +190,36 @@ class Attempt(models.Model):
                 condition=Q(time_taken_ms__isnull=True) | Q(time_taken_ms__gt=0),
                 name="sidequest_attempt_time",
             ),
+            # --- 4.8c: optimistic version, reviewer & reward invariants ---
+            models.CheckConstraint(condition=Q(version__gte=1), name="sidequest_attempt_version"),
+            models.UniqueConstraint(fields=["reward_entry"], name="sidequest_attempt_reward_entry_key"),
+            models.UniqueConstraint(
+                fields=["first_completion_entry"], name="sidequest_attempt_first_entry_key"
+            ),
+            models.CheckConstraint(
+                condition=Q(review_decision="") | Q(review_decision__in=ReviewDecisionKind.values),
+                name="sidequest_attempt_review_decision",
+            ),
+            models.CheckConstraint(
+                condition=(Q(reviewed_by__isnull=True) & Q(reviewed_at__isnull=True))
+                | (Q(reviewed_by__isnull=False) & Q(reviewed_at__isnull=False)),
+                name="sidequest_attempt_review_shape",
+            ),
+            # ED-15: APPROVED/REWARDED in 4.8c requires a human reviewer (4.8e widens for IN_SYSTEM).
+            models.CheckConstraint(
+                condition=~Q(state__in=["APPROVED", "REWARDED"]) | Q(reviewed_by__isnull=False),
+                name="sidequest_attempt_reviewer_required",
+            ),
+            models.CheckConstraint(
+                condition=~Q(state="REWARDED")
+                | (Q(reward_entry__isnull=False) | Q(first_completion_entry__isnull=False)),
+                name="sidequest_attempt_rewarded_entry",
+            ),
+            models.CheckConstraint(
+                condition=~Q(state="APPROVED")
+                | (Q(reward_entry__isnull=True) & Q(first_completion_entry__isnull=True)),
+                name="sidequest_attempt_approved_no_entry",
+            ),
         ]
         indexes = [
             models.Index(
@@ -167,6 +229,7 @@ class Attempt(models.Model):
             models.Index(fields=["festival_day", "state"], name="sidequest_attempt_day_idx"),
             models.Index(fields=["terminal_assigned"], name="sidequest_attempt_terminal_idx"),
             models.Index(fields=["tier"], name="sidequest_attempt_tier_idx"),
+            models.Index(fields=["state", "review_reason"], name="sidequest_attempt_review_idx"),
         ]
 
     def __str__(self) -> str:

@@ -608,13 +608,18 @@ def test_a_flagged_attempt_keeps_its_state_and_has_its_result_stored(world):
     assert decision.check_failed == "FLAGGED_ATTEMPT"
 
 
-def test_the_database_allows_no_flagged_edge_in_4_8b(world):
-    from django.db import DatabaseError, connection, transaction
+def test_an_import_row_keeps_a_flagged_attempt_flagged_and_stores_its_result(world):
+    from django.db import connection, transaction
 
     p = world.registered()
     attempt = attempt_for(world, p, finish=True)
-    with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cursor:
+    with transaction.atomic(), connection.cursor() as cursor:
         cursor.execute("UPDATE sidequest_attempt SET state = 'FLAGGED' WHERE id = %s", [attempt.pk])
+    r = upload(manager(world), world.session.ref, xb.result_file([row_for(world, attempt, p)]))
+    assert r.status_code == 201 and r.json()["rows"][0]["outcome"] == "REVIEW_REQUIRED"
+    assert r.json()["rows"][0]["check_failed"] == "FLAGGED_ATTEMPT"
+    reloaded = reload(attempt)
+    assert reloaded.state == AttemptState.FLAGGED and reloaded.result_row_id is not None
 
 
 def test_the_decompression_budget_follows_the_cap_and_is_bounded():

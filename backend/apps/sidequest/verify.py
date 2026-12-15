@@ -18,8 +18,21 @@ from django.db import models
 from django.db.models import Count, Max
 
 from apps.files import service as files
+from apps.files.models import FilePurpose, StoredFile
+from apps.ledger.models import LedgerEntry
+from apps.ledger.types import EntryType
 
-from .models import Attempt, AttemptState, ConfigCounter, ConfigVersion, ResultFile
+from . import clock
+from .models import (
+    Attempt,
+    AttemptNote,
+    AttemptState,
+    ConfigCounter,
+    ConfigVersion,
+    FirstCompletion,
+    ResultFile,
+    ReversalDue,
+)
 
 
 def problems() -> list[str]:
@@ -54,6 +67,7 @@ def problems() -> list[str]:
     ).values_list("ref", flat=True):
         found.append(f"{ref}: STARTED in a closed session")
     found.extend(_result_problems())
+    found.extend(_review_problems())
     return found
 
 
@@ -87,6 +101,99 @@ def _result_problems() -> list[str]:
         "ref", flat=True
     ):
         found.append(f"{ref}: SUBMITTED with no result")
+    return found
+
+
+def _review_problems() -> list[str]:
+    """4.8c integrity checks: DISQUALIFIED attempts without reversal/waiver, reward entries <-> attempts,
+    and orphan SQ_EVIDENCE stored files."""
+    found: list[str] = []
+    now = clock.instant()
+    reversed_ids = set(
+        LedgerEntry.objects.filter(
+            type__in=(EntryType.REVERSAL.value,), reverses_id__isnull=False
+        ).values_list("reverses_id", flat=True)
+    )
+    due_by_entry = {due.entry_id: due for due in ReversalDue.objects.all()}
+    for attempt in Attempt.objects.filter(state=AttemptState.DISQUALIFIED).only(
+        "id", "ref", "reward_entry_id", "first_completion_entry_id", "reviewed_at"
+    ):
+        for entry_id in (attempt.reward_entry_id, attempt.first_completion_entry_id):
+            if entry_id is None or entry_id in reversed_ids:
+                continue
+            due = due_by_entry.get(entry_id)
+            if due is not None and due.waived_at is not None:
+                continue
+            since = (due.raised_at if due is not None else attempt.reviewed_at) or now
+            age_s = max(0, int((now - since).total_seconds()))
+            if due is None:
+                detail = "no ReversalDue row"
+            elif due.reversal_request_ref:
+                detail = f"ReversalDue {due.ref} filed ({due.reversal_request_ref})"
+            else:
+                detail = f"open ReversalDue {due.ref}"
+            found.append(f"{attempt.ref}: DISQUALIFIED_UNREVERSED entry {entry_id} (age {age_s}s; {detail})")
+
+    # Ledger <-> SideQuest agreement (plan C.6)
+    for attempt in Attempt.objects.filter(state=AttemptState.REWARDED).select_related(
+        "reward_entry", "first_completion_entry"
+    ):
+        if attempt.reward_entry_id is None and attempt.first_completion_entry_id is None:
+            found.append(f"{attempt.ref}: REWARDED with no ledger entry")
+        for entry in (attempt.reward_entry, attempt.first_completion_entry):
+            if entry is not None and (
+                entry.participant_id != attempt.participant_id or entry.type != EntryType.QUEST_REWARD.value
+            ):
+                found.append(f"{attempt.ref}: reward entry {entry.ref} participant or type mismatch")
+
+    attempts_by_ref = {
+        row["ref"]: row
+        for row in Attempt.objects.values(
+            "id", "ref", "participant_id", "state", "reward_entry_id", "first_completion_entry_id"
+        )
+    }
+    attempts_by_id = {row["id"]: row for row in attempts_by_ref.values()}
+    first_by_participant = {
+        row["participant_id"]: row
+        for row in FirstCompletion.objects.values("participant_id", "attempt_id", "reward_posted")
+    }
+    for entry in LedgerEntry.objects.filter(source_type="quest_attempt"):
+        a = attempts_by_ref.get(entry.source_id)
+        if (
+            a is None
+            or a["reward_entry_id"] != entry.pk
+            or a["participant_id"] != entry.participant_id
+            or a["state"] not in (AttemptState.REWARDED, AttemptState.DISQUALIFIED)
+        ):
+            found.append(f"{entry.ref}: quest_attempt entry lacks a REWARDED/DISQUALIFIED attempt")
+    for entry in LedgerEntry.objects.filter(source_type="quest_first"):
+        fc = first_by_participant.get(entry.participant_id)
+        a = attempts_by_id.get(fc["attempt_id"]) if fc else None
+        if (
+            fc is None
+            or not fc["reward_posted"]
+            or a is None
+            or a["first_completion_entry_id"] != entry.pk
+            or a["state"] not in (AttemptState.REWARDED, AttemptState.DISQUALIFIED)
+        ):
+            found.append(f"{entry.ref}: quest_first entry lacks a REWARDED/DISQUALIFIED FirstCompletion")
+
+    referenced_evidence = set(
+        AttemptNote.objects.filter(stored_file__isnull=False).values_list("stored_file_id", flat=True)
+    )
+    for sf in StoredFile.objects.filter(purpose=FilePurpose.SQ_EVIDENCE, deleted_at__isnull=True).order_by(
+        "id"
+    ):
+        if sf.pk not in referenced_evidence:
+            found.append(f"{sf.ref}: orphan SQ_EVIDENCE stored file")
+        else:
+            try:
+                size, digest = files.hash_stored(sf)
+            except OSError:
+                found.append(f"{sf.ref}: the evidence file cannot be read")
+            else:
+                if size != sf.size_bytes or digest != sf.sha256:
+                    found.append(f"{sf.ref}: the evidence file does not match its size and hash")
     return found
 
 

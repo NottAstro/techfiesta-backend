@@ -78,11 +78,31 @@ def test_AT_RBAC_14_even_the_owner_role_cannot_update_delete_or_truncate_an_entr
         # Deliberate change (4.11b, ED-12): `ledger_holdexpirymark` references holds, so it joins the group.
         cursor.execute("ALTER TABLE ledger_holdexpirymark DISABLE TRIGGER ledger_holdmark_no_truncate")
         # Deliberate change (4.6f, RF-8): `results_finalisationaward` references entries.
+        # Deliberate change (4.8c, C.2): `sidequest_attempt` and `sidequest_reversaldue` reference entries,
+        # and the 4.8b/4.8c result-row and review tables reference attempts/flags, so they join the group
+        # and their statement triggers are disabled too.
+        cursor.execute("ALTER TABLE sidequest_attempt DISABLE TRIGGER sidequest_attempt_no_truncate")
+        cursor.execute("ALTER TABLE sidequest_resultrow DISABLE TRIGGER sidequest_resultrow_no_truncate")
+        cursor.execute("ALTER TABLE sidequest_proctorflag DISABLE TRIGGER sidequest_proctorflag_no_truncate")
+        cursor.execute(
+            "ALTER TABLE sidequest_flagresolution DISABLE TRIGGER sidequest_flagresolution_no_truncate"
+        )
+        cursor.execute("ALTER TABLE sidequest_reversaldue DISABLE TRIGGER sidequest_reversaldue_no_truncate")
+        cursor.execute(
+            "ALTER TABLE sidequest_firstcompletion DISABLE TRIGGER sidequest_firstcompletion_no_truncate"
+        )
+        cursor.execute("ALTER TABLE sidequest_attemptnote DISABLE TRIGGER sidequest_attemptnote_no_truncate")
+        cursor.execute(
+            "ALTER TABLE sidequest_reviewdecision DISABLE TRIGGER sidequest_reviewdecision_no_truncate"
+        )
         group = (
             "TRUNCATE ledger_ledgerentry, ledger_hold, ledger_balance,"
             " ledger_adjustmentrequest, ledger_reversalrequest, ledger_holdexpirymark,"
             " redemption_redemption, redemption_stockmovement, predictions_stake,"
-            " topups_topup, topups_topuppayment, results_finalisationaward"
+            " topups_topup, topups_topuppayment, results_finalisationaward,"
+            " sidequest_attempt, sidequest_resultrow, sidequest_proctorflag,"
+            " sidequest_flagresolution, sidequest_reversaldue, sidequest_firstcompletion,"
+            " sidequest_attemptnote, sidequest_reviewdecision"
         )
     assert sqlstate(group) == RESTRICT_VIOLATION
 

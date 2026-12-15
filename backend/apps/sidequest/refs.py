@@ -1,5 +1,6 @@
 """Public references: a two-letter prefix and 8 Crockford base32 characters (40 random bits), as the other
-apps do. `LS-` lab session, `AT-` attempt, `LC-` lab check-in, `RF-` result file."""
+apps do. `LS-` lab session, `AT-` attempt, `LC-` lab check-in, `RF-` result file, `PF-` proctor flag, `RD-`
+reversal due."""
 
 from __future__ import annotations
 
@@ -13,11 +14,15 @@ SESSION = "LS-"
 ATTEMPT = "AT-"
 CHECKIN = "LC-"
 RESULT_FILE = "RF-"
+PROCTOR_FLAG = "PF-"
+REVERSAL_DUE = "RD-"
 _PATTERN = "[0-9A-HJKMNP-TV-Z]{8}"
 SESSION_PATTERN = re.compile(rf"^LS-{_PATTERN}\Z")
 ATTEMPT_PATTERN = re.compile(rf"^AT-{_PATTERN}\Z")
 CHECKIN_PATTERN = re.compile(rf"^LC-{_PATTERN}\Z")
 RESULT_FILE_PATTERN = re.compile(rf"^RF-{_PATTERN}\Z")
+FLAG_PATTERN = re.compile(rf"^PF-{_PATTERN}\Z")
+REVERSAL_DUE_PATTERN = re.compile(rf"^RD-{_PATTERN}\Z")
 
 
 def new_ref(prefix: str) -> str:
