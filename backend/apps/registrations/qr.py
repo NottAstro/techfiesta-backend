@@ -13,7 +13,9 @@ import re
 import secrets
 from dataclasses import dataclass
 from enum import StrEnum
+from io import BytesIO
 
+import segno
 from django.core.signing import BadSignature, Signer
 
 SALT = "techfiesta.registrations.checkin-qr.v1"
@@ -46,6 +48,14 @@ def payload(*, event_ref: str, token: str) -> str:
     if len(value) > MAX_PAYLOAD_LENGTH:  # cannot happen for a well-formed ref and token
         raise ValueError("The QR payload is too long.")
     return value
+
+
+def render_png(*, event_ref: str, token: str) -> bytes:
+    """PNG bytes of the per-event QR code encoding `payload(...)` (SD-120 A1; 4.6b2)."""
+    code = segno.make(payload(event_ref=event_ref, token=token), error="m", micro=False)
+    buf = BytesIO()
+    code.save(buf, kind="png", scale=6, border=4)
+    return buf.getvalue()
 
 
 def verify(value: object, *, event_ref: str) -> str | QrInvalid:

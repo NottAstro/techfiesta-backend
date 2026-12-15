@@ -122,3 +122,28 @@ def test_at_cnt_06_the_preference_never_touches_a_transactional_email_but_suppre
     fanout.run()
     assert not EmailLog.objects.filter(template="announcement", account__in=[signup, reset, changed]).exists()
     assert AnnouncementDispatch.objects.get().suppressed_count == 3
+
+
+@pytest.mark.srs("AT-CNT-06", "FR-CNT-16", "FR-REG-20")
+def test_at_cnt_06_preference_never_suppresses_registration_qr_or_payment_emails():
+    """AT-CNT-06 (4.6b2 completion): `announcement_email=False` never suppresses `registration_confirmed`
+    (with its QR PNG) or `registration_payment_confirmed`."""
+    from apps.accounts.models import Role
+    from tests.festival.fest_helpers import make_account
+    from tests.registrations.helpers import make_event, set_confirmed
+
+    participant = make_account(Role.PARTICIPANT)
+    NotificationPreference.objects.create(account=participant, announcement_email=False)
+    event = make_event(title="AT-CNT-06 Event", fee=5000, capacity=10, base_coin_reward=10)
+    reg = set_confirmed(participant, event)
+    order = reg.order
+    rows = [
+        queue(participant, Template.REGISTRATION_CONFIRMED, purpose=reg.ref),
+        queue(participant, Template.REGISTRATION_PAYMENT_CONFIRMED, purpose=order.ref),
+    ]
+    mail.outbox.clear()
+    for row in rows:
+        assert deliver(row.pk) == "SENT"
+    assert len(mail.outbox) == 2
+    assert len(mail.outbox[0].attachments) == 1
+    assert mail.outbox[0].attachments[0][0] == f"qr-{reg.ref}.png"

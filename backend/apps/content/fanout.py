@@ -28,7 +28,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from apps.accounts.integrity import constraint_name
@@ -36,12 +36,13 @@ from apps.accounts.models import Account, AccountState, Role
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.events.models import RegisterableEvent
+from apps.events.public import publicly_visible
 from apps.festival.models import PlatformSettings
 from apps.notifications import service as email_service
 from apps.notifications.models import NotificationPreference
 from apps.notifications.templates import Template
 
-from . import announcements
+from . import announcements, audiences
 from .announcement_email import TRIGGER
 from .models import Announcement, AnnouncementDispatch, DispatchAudience, DispatchState
 
@@ -90,15 +91,17 @@ def _is_live(row: Announcement, now: datetime) -> bool:
 
 
 def due_announcement_ids(now: datetime, limit: int = MAX_STARTS_PER_RUN) -> list[int]:
-    """Live, email-marked announcements with no dispatch yet, oldest first (`content_ann_due_email_idx`)."""
+    """Live, email-marked announcements with no dispatch yet, oldest first (`content_ann_due_email_idx`).
+    An event-scoped announcement waits until its event is publicly visible (V-7)."""
     started = AnnouncementDispatch.objects.filter(announcement_id=OuterRef("pk"))
+    visible_events = publicly_visible(RegisterableEvent.objects.all()).values("pk")
     rows = (
         Announcement.objects.filter(
             email_dispatch=True,
             unpublished_at__isnull=True,
             published_at__lte=now,
-            event__isnull=True,  # event-scoped email waits for 4.7b2 (FR-CNT-9)
         )
+        .filter(Q(event__isnull=True) | Q(event_id__in=visible_events))
         .exclude(expires_at__lte=now)
         .exclude(Exists(started))
         .order_by("published_at", "pk")
@@ -114,8 +117,19 @@ def start(announcement_id: int, *, now: datetime | None = None) -> bool:
             return False
         after_start_locked()
         row = Announcement.objects.filter(pk=announcement_id).first()
-        if row is None or not row.email_dispatch or row.event_id is not None or not _is_live(row, now):
+        if row is None or not row.email_dispatch or not _is_live(row, now):
             return False
+        event_ref = ""
+        audience = DispatchAudience.ALL_PARTICIPANTS
+        if row.event_id is not None:
+            if audiences.get_event_audience() is None:
+                logger.error("Announcement %s skipped: no event audience provider is registered.", row.ref)
+                return False
+            event = publicly_visible(RegisterableEvent.objects.filter(pk=row.event_id)).first()
+            if event is None:
+                return False
+            event_ref = event.ref
+            audience = DispatchAudience.EVENT_CONFIRMED
         rate = PlatformSettings.objects.values_list("announcement_emails_per_minute", flat=True).get(pk=1)
         correlation = uuid.uuid4()
         try:
@@ -126,7 +140,8 @@ def start(announcement_id: int, *, now: datetime | None = None) -> bool:
                     title=row.title,
                     body=row.body,
                     severity=row.severity,
-                    audience=DispatchAudience.ALL_PARTICIPANTS,
+                    audience=audience,
+                    event_id=row.event_id,
                     rate_per_minute=max(1, min(100, rate)),
                     state=DispatchState.FANNING_OUT,
                     queued_count=0,
@@ -142,9 +157,11 @@ def start(announcement_id: int, *, now: datetime | None = None) -> bool:
             actor=audit.SYSTEM,
             correlation_id=correlation,
             target=("announcement", row.ref),
+            event_ref=event_ref,
             metadata={
                 "dispatch_correlation_id": str(correlation),
-                "audience": DispatchAudience.ALL_PARTICIPANTS.value,
+                "audience": audience.value,
+                "event_ref": event_ref,
                 "rate_per_minute": max(1, min(100, rate)),
             },
         )
@@ -201,13 +218,38 @@ def run_batch(dispatch_id: int, *, now: datetime | None = None) -> dict[str, Any
             cancelled = _cancel_dispatch(dispatch, row, cause=cause, now=now)
             return {"result": "cancelled", "cancelled": cancelled}
         opted_out = NotificationPreference.objects.filter(account_id=OuterRef("pk"), announcement_email=False)
-        people = list(
-            Account.objects.filter(
-                role=Role.PARTICIPANT, state=AccountState.ACTIVE, pk__gt=dispatch.cursor_account_id or 0
+        cursor_id = dispatch.cursor_account_id or 0
+        if dispatch.audience == DispatchAudience.EVENT_CONFIRMED:
+            provider = audiences.get_event_audience()
+            if provider is None or dispatch.event_id is None:
+                logger.error(
+                    "Announcement %s batch skipped: no event audience provider is registered.", row.ref
+                )
+                return {"result": "skipped"}
+            candidate_ids = provider.confirmed_account_ids(
+                event_id=dispatch.event_id, after_account_id=cursor_id, limit=BATCH_SIZE
             )
-            .annotate(opted_out=Exists(opted_out))
-            .order_by("pk")[:BATCH_SIZE]
-        )
+            people = (
+                list(
+                    Account.objects.filter(
+                        role=Role.PARTICIPANT, state=AccountState.ACTIVE, pk__in=candidate_ids
+                    )
+                    .annotate(opted_out=Exists(opted_out))
+                    .order_by("pk")
+                )
+                if candidate_ids
+                else []
+            )
+            last_id = candidate_ids[-1] if candidate_ids else None
+            done = len(candidate_ids) < BATCH_SIZE
+        else:
+            people = list(
+                Account.objects.filter(role=Role.PARTICIPANT, state=AccountState.ACTIVE, pk__gt=cursor_id)
+                .annotate(opted_out=Exists(opted_out))
+                .order_by("pk")[:BATCH_SIZE]
+            )
+            last_id = people[-1].pk if people else None
+            done = len(people) < BATCH_SIZE
         rows: list[tuple[Account, datetime]] = []
         suppressed = 0
         sequence = dispatch.queued_count
@@ -223,11 +265,10 @@ def run_batch(dispatch_id: int, *, now: datetime | None = None) -> dict[str, Any
             Template.ANNOUNCEMENT, rows=rows, trigger=TRIGGER, correlation_id=dispatch.correlation_id
         )
         after_emails_queued()
-        if people:
-            dispatch.cursor_account_id = people[-1].pk
+        if last_id is not None:
+            dispatch.cursor_account_id = last_id
         dispatch.queued_count += len(rows)
         dispatch.suppressed_count += suppressed
-        done = len(people) < BATCH_SIZE
         fields = ["cursor_account_id", "queued_count", "suppressed_count"]
         if done:
             dispatch.state = DispatchState.QUEUED
@@ -235,11 +276,13 @@ def run_batch(dispatch_id: int, *, now: datetime | None = None) -> dict[str, Any
             fields += ["state", "fanned_out_at"]
         dispatch.save(update_fields=fields)
         if done:
+            event = RegisterableEvent.objects.filter(pk=row.event_id).first() if row.event_id else None
             audit.record(
                 AuditAction.ANNOUNCEMENT_EMAIL_QUEUED,
                 actor=audit.SYSTEM,
                 correlation_id=dispatch.correlation_id,
                 target=("announcement", row.ref),
+                event_ref=event.ref if event else "",
                 metadata={"queued": dispatch.queued_count, "suppressed": dispatch.suppressed_count},
             )
     return {"result": "batch", "queued": len(rows), "suppressed": suppressed, "done": done}

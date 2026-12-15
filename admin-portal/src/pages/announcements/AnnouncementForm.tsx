@@ -174,6 +174,13 @@ function FormBody({ announcement, onReload }: { announcement: Announcement | nul
 
   const title = creating ? 'Create an announcement' : `Edit announcement ${announcement.id}`
   const hasEvent = v.event_id !== ''
+  const selectedEvent = hasEvent
+    ? (events?.find((e) => String(e.id) === v.event_id)
+      ?? (announcement?.event && String(announcement.event.id) === v.event_id ? announcement.event : null))
+    : null
+  const eventScopeText = selectedEvent
+    ? `Only participants with a confirmed registration for ${selectedEvent.title} will receive it.`
+    : 'Only participants with a confirmed registration for this event will receive it.'
   return (
     <>
       <PageHeading>{title}</PageHeading>
@@ -224,13 +231,13 @@ function FormBody({ announcement, onReload }: { announcement: Announcement | nul
         {err('is_pinned') && <p className="field-error">{err('is_pinned')}</p>}
         <br />
         <label htmlFor="an-email_dispatch">
-          <input id="an-email_dispatch" type="checkbox" checked={v.email_dispatch} disabled={started || hasEvent} onChange={(e) => set('email_dispatch', e.target.checked)} /> Also send by email
+          <input id="an-email_dispatch" type="checkbox" checked={v.email_dispatch} disabled={started} onChange={(e) => set('email_dispatch', e.target.checked)} /> Also send by email
         </label>
         <p className="hint">
           {started
             ? 'The email has already started, so this can no longer change.'
             : hasEvent
-              ? 'Email for event announcements is not available yet.'
+              ? `${eventScopeText} Sent once when the announcement goes live.`
               : 'Sent once to every active participant who has not turned announcement email off, when the announcement goes live.'}
         </p>
         {(err('email_dispatch') ?? err('acknowledge_email_irrevocable')) && <p className="field-error">{err('email_dispatch') ?? err('acknowledge_email_irrevocable')}</p>}
@@ -249,6 +256,7 @@ function FormBody({ announcement, onReload }: { announcement: Announcement | nul
       </form>
       <Dialog open={confirming} title="Send this announcement by email?" onClose={() => setConfirming(false)}>
         <p>{EMAIL_WARNING}</p>
+        {hasEvent && <p>{eventScopeText}</p>}
         <p>
           <button type="button" onClick={() => { setConfirming(false); void send(true) }}>Save and send by email</button>{' '}
           <button type="button" className="button-secondary" onClick={() => setConfirming(false)}>Go back</button>

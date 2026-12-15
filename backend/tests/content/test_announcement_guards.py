@@ -92,3 +92,24 @@ def test_the_announcement_modules_import_no_sms_push_or_mail_library():
             elif isinstance(node, ast.ImportFrom) and node.module:
                 names = [node.module]
             assert not [n for n in names if n.startswith(banned)], (rel, names)
+
+
+@pytest.mark.srs("FR-CNT-9", scope="infrastructure")
+def test_content_never_imports_registrations_and_audience_provider_never_writes():
+    """V-2 AST guard: content talks to registrations only via `content/audiences.py`; `registrations.audience`
+    performs plain read-only queries."""
+    for rel, tree in _python_files():
+        if not rel.startswith("apps/content/"):
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                assert not node.module.startswith("apps.registrations"), (rel, node.module)
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert not alias.name.startswith("apps.registrations"), (rel, alias.name)
+
+    audience_path = BACKEND / "apps/registrations/audience.py"
+    audience_tree = ast.parse(audience_path.read_text(encoding="utf-8"))
+    for node in ast.walk(audience_tree):
+        if isinstance(node, ast.Attribute):
+            assert node.attr not in {"save", "create", "update", "delete", "select_for_update", "cursor"}
