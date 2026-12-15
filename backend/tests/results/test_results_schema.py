@@ -100,6 +100,7 @@ def test_the_placement_checks_keys_and_composite_foreign_keys(world):
     assert sqlstate(insert, [result.pk, event.pk, 51, reg_a.pk, reg_a.participant_id]) == CHECK
     assert sqlstate(insert, [result.pk, event.pk, 3, None, reg_a.participant_id]) == CHECK  # one entrant
     assert sqlstate(insert, [result.pk, event.pk, 3, reg_a.pk, None]) == CHECK
+    assert sqlstate(insert, [result.pk, event.pk, 3, None, None]) == CHECK
     assert (
         sqlstate(insert, [result.pk, event.pk, 1, reg_a.pk, reg_a.participant_id]) == UNIQUE
     )  # one per position
@@ -243,12 +244,15 @@ def test_the_guard_triggers_refuse_every_unlisted_change_and_every_delete(world)
 def test_the_guard_functions_pin_their_search_path():
     with connection.cursor() as cursor:
         cursor.execute(
-            "SELECT proname, proconfig FROM pg_proc WHERE proname IN ('results_guard_result', 'results_guard_finalisation', 'results_guard_award') ORDER BY proname"
+            "SELECT proname, proconfig FROM pg_proc WHERE proname IN "
+            "('results_guard_result', 'results_guard_finalisation', 'results_guard_award', "
+            "'results_guard_placement_entrant') ORDER BY proname"
         )
         rows = cursor.fetchall()
     assert [r[0] for r in rows] == [
         "results_guard_award",
         "results_guard_finalisation",
+        "results_guard_placement_entrant",
         "results_guard_result",
     ]
     for _name, config in rows:
@@ -319,12 +323,98 @@ def test_the_reverse_refuses_while_any_results_row_exists_and_round_trips_when_e
     assert _one("SELECT to_regclass('public.results_eventresult') IS NOT NULL")
 
 
-def test_the_migration_is_in_the_leaf_and_depends_on_the_attendee_key_only():
+def test_the_migration_is_in_the_leaf_and_depends_on_the_attendee_and_team_keys():
     from apps.results.migrations import __name__ as _  # noqa: F401  (the package imports)
 
     executor = MigrationExecutor(connection)
-    node = executor.loader.graph.node_map[("results", "0001_initial")]
-    parents = {p.key for p in node.parents}
-    assert ("registrations", "0005_attendee_key") in parents
-    assert not any(app == "registrations" and name != "0005_attendee_key" for app, name in parents)
+    node_0001 = executor.loader.graph.node_map[("results", "0001_initial")]
+    parents_0001 = {p.key for p in node_0001.parents}
+    assert ("registrations", "0005_attendee_key") in parents_0001
+    assert not any(app == "registrations" and name != "0005_attendee_key" for app, name in parents_0001)
+    node_0002 = executor.loader.graph.node_map[("results", "0002_team_placements")]
+    parents_0002 = {p.key for p in node_0002.parents}
+    assert parents_0002 == {("results", "0001_initial"), ("registrations", "0007_teams")}
+    assert ("results", "0002_team_placements") in executor.loader.graph.leaf_nodes()
     fire_deferred()
+
+
+@pytest.mark.usefixtures("team_on")
+def test_team_placement_keys_mode_trigger_and_reverse_guard(settled):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.accounts.models import Role
+    from apps.events.models import RegisterableEvent
+    from apps.registrations.models import Team
+    from tests.registrations.test_team_confirmation import build, pay
+    from tests.results.helpers import post
+
+    leader, _invitees, team_event, client, order_ref, team_ref = build(
+        2, reward=30, lock_in=timedelta(days=1)
+    )
+    pay(client, order_ref)
+    RegisterableEvent.objects.filter(pk=team_event.pk).update(
+        state="LIVE", roster_lock_at=timezone.now() - timedelta(minutes=5)
+    )
+    admin = client_for(make_account(Role.ADMIN))
+    team = Team.objects.get(ref=team_ref)
+    res = post(
+        admin,
+        f"/api/admin/events/{team_event.pk}/results",
+        {
+            "expected_revision": 0,
+            "placements": [{"position": 1, "team": team_ref}],
+            "reason": "Team winners",
+        },
+    )
+    assert res.status_code == 201, res.content
+    team_result = EventResult.objects.get(event_id=team_event.pk)
+
+    other_team_event = live_event(
+        participation_mode="TEAM",
+        min_team_size=2,
+        max_team_size=4,
+        roster_lock_at=timezone.now() - timedelta(minutes=5),
+    )
+    solo_event = live_event()
+    solo_reg = confirmed_in(solo_event)[1]
+    solo_admin = client_for(make_account(Role.ADMIN))
+    assert submit(solo_admin, solo_event, [solo_reg]).status_code == 201
+    solo_result = EventResult.objects.get(event_id=solo_event.pk)
+
+    team_ins = (
+        "INSERT INTO results_resultplacement (result_id, event_id, position, registration_id, participant_id, team_id, checked_in_at_submission) "
+        "VALUES (%s, %s, %s, %s, %s, %s, false)"
+    )
+    # CHECK variants with a real team FK: participant/registration must both be NULL for a team placement
+    assert sqlstate(team_ins, [team_result.pk, team_event.pk, 2, solo_reg.pk, None, team.pk]) == CHECK
+    assert (
+        sqlstate(team_ins, [team_result.pk, team_event.pk, 2, None, solo_reg.participant_id, team.pk])
+        == CHECK
+    )
+    # Unique (result, team)
+    assert sqlstate(team_ins, [team_result.pk, team_event.pk, 2, None, None, team.pk]) == UNIQUE
+    # Foreign-event team refused by results_placement_entrant_guard
+    assert sqlstate(team_ins, [team_result.pk, other_team_event.pk, 2, None, None, team.pk]) == FK
+    # Team placement on SOLO result refused
+    assert sqlstate(team_ins, [solo_result.pk, solo_event.pk, 2, None, None, team.pk]) == CHECK
+    # Solo placement on TEAM result refused
+    assert (
+        sqlstate(team_ins, [team_result.pk, team_event.pk, 2, solo_reg.pk, solo_reg.participant_id, None])
+        == CHECK
+    )
+
+    all_immediate()
+    executor = MigrationExecutor(connection)
+    try:
+        with pytest.raises(RuntimeError, match="team placements exist"):
+            executor.migrate([("results", "0001_initial")])
+    finally:
+        _restore_leaf(executor)
+    assert (
+        _one(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'results_resultplacement' AND column_name = 'team_id'"
+        )
+        == "team_id"
+    )

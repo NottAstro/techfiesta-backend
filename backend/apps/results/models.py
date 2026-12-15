@@ -56,6 +56,9 @@ class ResultPlacement(models.Model):  # noqa: DJ008
     registration = models.ForeignKey(
         Registration, null=True, on_delete=models.PROTECT, related_name="+", db_index=False
     )
+    team = models.ForeignKey(
+        "registrations.Team", null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
     participant = models.ForeignKey(
         Account, null=True, on_delete=models.PROTECT, related_name="+", db_index=False
     )  # the registration's participant (composite foreign key); NULL only for a team placement (CP-5)
@@ -67,6 +70,7 @@ class ResultPlacement(models.Model):  # noqa: DJ008
         constraints = [
             models.UniqueConstraint(fields=["result", "position"], name="results_placement_position_key"),
             models.UniqueConstraint(fields=["result", "registration"], name="results_placement_entrant_key"),
+            models.UniqueConstraint(fields=["result", "team"], name="results_placement_team_key"),
         ]
 
 

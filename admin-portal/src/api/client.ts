@@ -1,4 +1,5 @@
 import { ApiError, isBackendErrorCode } from './errors'
+import type { ApiBlocker } from './errors'
 
 export const API_BASE = '/api'
 /** The CSRF cookie name (Django default). One constant: Phase 7 must not set CSRF_COOKIE_HTTPONLY or
@@ -116,6 +117,20 @@ async function send<T>(method: HttpMethod, path: string, body?: unknown, extraHe
   throw envelopeError(response, parsed)
 }
 
+/** Parse top-level `blockers` on a refusal envelope (results / lifecycle blocker refusals). */
+function parseBlockers(raw: unknown): ApiBlocker[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const out: ApiBlocker[] = []
+  for (const item of raw) {
+    if (!isRecord(item)) continue
+    if (typeof item.kind !== 'string' || typeof item.count !== 'number' || typeof item.message !== 'string') continue
+    const refs = Array.isArray(item.refs) ? item.refs.filter((r): r is string => typeof r === 'string') : []
+    const link = typeof item.link === 'string' ? item.link : null
+    out.push({ kind: item.kind, count: item.count, message: item.message, refs, link })
+  }
+  return out
+}
+
 /** Turn a non-success response whose body parsed as JSON into the typed error. */
 function envelopeError(response: Response, parsed: Record<string, unknown>): ApiError {
   if (parsed.ok !== false) return networkError(response.status)
@@ -128,6 +143,7 @@ function envelopeError(response: Response, parsed: Record<string, unknown>): Api
       if (typeof value === 'string') errors[key] = value
     }
   }
+  const blockers = parseBlockers(parsed.blockers)
   const csrfFailure =
     response.status === 403 && rawCode === 'FORBIDDEN' && message === CSRF_FAILURE_MESSAGE
   return new ApiError({
@@ -135,6 +151,7 @@ function envelopeError(response: Response, parsed: Record<string, unknown>): Api
     code: isBackendErrorCode(rawCode) ? rawCode : 'UNKNOWN_ERROR',
     message,
     errors,
+    ...(blockers === undefined ? {} : { blockers }),
     retryAfter: parseRetryAfter(response.headers.get('Retry-After')),
     csrfFailure,
   })

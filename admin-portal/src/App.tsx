@@ -51,6 +51,7 @@ import { ScanDemo } from './pages/dev/ScanDemo'
 import { EventRegistrations } from './pages/events/EventRegistrations'
 import { EventDetails } from './pages/events/EventDetails'
 import { EventLifecycle } from './pages/events/EventLifecycle'
+import { EventResults } from './pages/events/EventResults'
 import { Events } from './pages/events/Events'
 import { EventAttendance } from './pages/events/EventAttendance'
 import { Checkin } from './pages/checkin/Checkin'
@@ -139,6 +140,7 @@ export function App() {
           <Route path="/events/:id/staff" element={<EventStaff />} />
           <Route path="/events/:id/registrations" element={<EventRegistrations />} />
           <Route path="/events/:id/attendance" element={<EventAttendance />} />
+          <Route path="/events/:id/results" element={<EventResults />} />
           <Route path="/checkin" element={<Checkin />} />
           <Route path="/content" element={<Content />} />
           <Route path="/content/sponsor-tiers" element={<SponsorTiers />} />

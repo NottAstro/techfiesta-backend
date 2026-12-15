@@ -100,7 +100,7 @@ class CandidatesView(CapabilityByMethod, APIView):
             page = list(
                 paginator.paginate_queryset(selectors.candidates(event, term=term), request, view=self)
             )
-            rows = selectors.candidate_rows(page)
+            rows = selectors.candidate_rows(page, event=event)
         return _no_store(paginator.get_paginated_response(rows))
 
 

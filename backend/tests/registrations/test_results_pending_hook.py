@@ -1,7 +1,6 @@
 # ruff: noqa: E501  (long lines in test data)
-"""Held rows at the end of an event (slice 4.6d1 CP-3; plan 4.6d RL-23, B-3, section 5.8; 4.6c review M-4;
-FR-CFG-17, FR-REG-42). Nothing calls `transition_hooks.run` yet (4.6f builds the edges), so the registered hook and
-the registered providers are proven directly, as the 4.10 hook is."""
+"""Held rows at the end of an event (slice 4.6d1 CP-3 & 4.6f H-5; plan 4.6d RL-23, B-3, section 5.8; 4.6c review
+M-4; FR-CFG-17, FR-REG-42). Unit proofs here plus real-edge integration proofs in `tests/results/test_team_results.py`."""
 
 from __future__ import annotations
 

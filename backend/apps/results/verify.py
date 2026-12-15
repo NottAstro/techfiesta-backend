@@ -17,6 +17,7 @@ from __future__ import annotations
 from django.db import connection
 
 from apps.core.db.snapshot import read_snapshot
+from apps.registrations import confirmation
 
 
 def problems() -> list[str]:
@@ -97,6 +98,24 @@ def problems() -> list[str]:
                 found.append(f"{where}: a solo share {share} differs from the reward {reward}")
         cursor.execute(
             """
+            SELECT f.ref, a.position, a.team_size, f.reward, a.share
+            FROM results_finalisationaward a
+            JOIN results_eventfinalisation f ON f.id = a.finalisation_id
+            WHERE a.team_size > 1
+            ORDER BY f.id, a.position, a.registration_id
+            """
+        )
+        team_groups: dict[tuple[str, int, int, int], list[int]] = {}
+        for fn, pos, size, reward, share in cursor.fetchall():
+            team_groups.setdefault((fn, pos, size, reward), []).append(share)
+        for (fn, pos, size, reward), shares in team_groups.items():
+            expected = confirmation.split_pool(reward, size)
+            if shares != expected:
+                found.append(
+                    f"award {fn} position {pos}: team shares {shares} disagree with expected {expected}"
+                )
+        cursor.execute(
+            """
             SELECT f.ref, a.position, a.reversal_entry_id IS NULL, r.type, r.linked_entry_id = a.entry_id
             FROM results_finalisationaward a
             JOIN results_eventfinalisation f ON f.id = a.finalisation_id
@@ -117,17 +136,41 @@ def problems() -> list[str]:
 
 
 def notices() -> list[str]:
-    """B-5: a placement whose registration is no longer live is reported, not a failure of the book."""
+    """B-5: non-live placed registrations or teams are reported as notices, not a book failure."""
+    out: list[str] = []
     with read_snapshot(), connection.cursor() as cursor:
         cursor.execute(
             """
             SELECT r.ref, g.ref, g.state FROM results_resultplacement p
             JOIN results_eventresult r ON r.id = p.result_id AND r.superseded_at IS NULL
             JOIN registrations_registration g ON g.id = p.registration_id
-            WHERE g.state NOT IN ('CONFIRMED', 'CHECKED_IN') ORDER BY p.id
+            WHERE p.registration_id IS NOT NULL AND g.state NOT IN ('CONFIRMED', 'CHECKED_IN')
+            ORDER BY p.id
             """
         )
-        return [
+        out += [
             f"result {er}: placed registration {rg} is {state} (resubmit)"
             for er, rg, state in cursor.fetchall()
         ]
+        cursor.execute(
+            """
+            SELECT r.ref, t.ref, COALESCE(anchor.state, 'MISSING')
+            FROM results_resultplacement p
+            JOIN results_eventresult r ON r.id = p.result_id AND r.superseded_at IS NULL
+            JOIN registrations_team t ON t.id = p.team_id
+            LEFT JOIN registrations_orderlineitem li ON li.team_id = t.id AND li.event_id = r.event_id
+            LEFT JOIN registrations_registration anchor ON anchor.id = li.registration_id
+            WHERE p.team_id IS NOT NULL
+              AND (
+                anchor.id IS NULL
+                OR anchor.state NOT IN ('CONFIRMED', 'CHECKED_IN')
+                OR EXISTS (
+                    SELECT 1 FROM registrations_registration m
+                    WHERE m.team_id = t.id AND m.state = 'PENDING_TEAM_CONFIRMATION'
+                )
+              )
+            ORDER BY p.id
+            """
+        )
+        out += [f"result {er}: placed team {tm} is {state} (resubmit)" for er, tm, state in cursor.fetchall()]
+    return out

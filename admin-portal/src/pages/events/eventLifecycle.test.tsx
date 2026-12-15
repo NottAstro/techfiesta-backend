@@ -53,6 +53,11 @@ describe('stepper and allowed moves', () => {
     expect(screen.queryByRole('button', { name: 'Open registration' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Archive event' })).not.toBeInTheDocument()
   })
+
+  it('offers a direct link to Results in LIVE and later states', async () => {
+    await open(fakeEvent({ state: 'LIVE' }))
+    expect(screen.getByRole('link', { name: 'Submit results' })).toHaveAttribute('href', '/events/12/results')
+  })
 })
 
 describe('the reason dialog on every move, archive and restore (SD-106 (6))', () => {

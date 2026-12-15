@@ -45,7 +45,7 @@ from apps.ledger.types import EntryType
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 from apps.predictions.models import Market, MarketState
-from apps.registrations.models import Registration
+from apps.registrations.models import OrderLineItem, Registration, Team
 from apps.registrations.types import RegistrationState
 
 from . import recipients as recipient_rules
@@ -56,7 +56,6 @@ logger = logging.getLogger(__name__)
 
 LIVE_STATES = (RegistrationState.CONFIRMED.value, RegistrationState.CHECKED_IN.value)
 NOT_FOUND_EVENT = "There is no such event."
-TEAM_MESSAGE = "Team results arrive with a later release."
 SETTLED_FIRST = "This event is settled. Unsettle it first."
 
 
@@ -159,8 +158,7 @@ def submit(*, actor_id: int, event_id: int, body: dict, ctx: Context) -> dict:
             if event.state not in (EventState.LIVE, EventState.RESULTS_PENDING):
                 raise _state_refusal(event, "LIVE or RESULTS_PENDING")
             _require_open_for_results(event)
-            if event.participation_mode == ParticipationMode.TEAM:
-                raise refusal("event", TEAM_MESSAGE, "TEAM_RESULTS_NOT_BUILT")
+            _require_mode_placements(event, body["placements"])
             current = _current_result(event.pk)
             if current is not None:
                 locks.lock_rows(EventResult, [current.pk], locks.NO_KEY_UPDATE)  # G12
@@ -175,7 +173,10 @@ def submit(*, actor_id: int, event_id: int, body: dict, ctx: Context) -> dict:
                     "STALE_REVISION",
                     extra={"current_revision": stored_revision},
                 )
-            placed = _placed_registrations(event, body["placements"])
+            if event.participation_mode == ParticipationMode.TEAM:
+                placed_teams, team_checked_in = _placed_teams(event, body["placements"])
+            else:
+                placed = _placed_registrations(event, body["placements"])
             before = _held_voids(event.pk)
             superseded_ref = ""
             if current is not None:
@@ -198,20 +199,34 @@ def submit(*, actor_id: int, event_id: int, body: dict, ctx: Context) -> dict:
                 "results_result_ref_key",
                 refs.new_result_ref,
             )
-            ResultPlacement.objects.bulk_create(
-                [
+            if event.participation_mode == ParticipationMode.TEAM:
+                placement_rows = [
+                    ResultPlacement(
+                        result_id=result.pk,
+                        event_id=event.pk,
+                        position=item["position"],
+                        registration_id=None,
+                        team_id=placed_teams[item["team"]].pk,
+                        participant_id=None,
+                        checked_in_at_submission=team_checked_in[item["team"]],
+                    )
+                    for item in body["placements"]
+                ]
+            else:
+                placement_rows = [
                     ResultPlacement(
                         result_id=result.pk,
                         event_id=event.pk,
                         position=item["position"],
                         registration_id=placed[item["registration"]].pk,
+                        team_id=None,
                         participant_id=placed[item["registration"]].participant_id,
                         checked_in_at_submission=placed[item["registration"]].state
                         == RegistrationState.CHECKED_IN.value,
                     )
                     for item in body["placements"]
                 ]
-            )
+            ResultPlacement.objects.bulk_create(placement_rows)
             if event.state == EventState.LIVE:
                 lifecycle.move_locked(
                     event,
@@ -242,13 +257,27 @@ def submit(*, actor_id: int, event_id: int, body: dict, ctx: Context) -> dict:
     return retry_on_conflict(attempt)
 
 
+def _require_mode_placements(event: RegisterableEvent, placements: list[dict]) -> None:
+    if not placements:
+        return
+    if event.participation_mode == ParticipationMode.TEAM:
+        for index, item in enumerate(placements):
+            if "team" not in item:
+                raise validation.field_error(
+                    f"placements[{index}].team", "A valid team reference is required."
+                )
+    else:
+        for index, item in enumerate(placements):
+            if "registration" not in item:
+                raise validation.field_error(
+                    f"placements[{index}].registration", "A valid registration reference is required."
+                )
+
+
 def _placed_registrations(event: RegisterableEvent, placements: list[dict]) -> dict[str, Registration]:
     """The placed registrations, locked `FOR SHARE` ascending (G12) and read again after the lock: each is
-    a row
-    of this event that is live (CONFIRMED or CHECKED_IN). A foreign or unknown ref is 400 at its path; a
-    row that
-    is not live is `ELIGIBILITY_FAILED` with `reason` `PLACEMENT_NOT_LIVE` (a participant condition, never a
-    caller-account code)."""
+    a row of this event that is live (CONFIRMED or CHECKED_IN). A foreign or unknown ref is 400 at its path;
+    a row that is not live is `ELIGIBILITY_FAILED` with `reason` `PLACEMENT_NOT_LIVE`."""
     wanted = {item["registration"]: index for index, item in enumerate(placements)}
     ids = list(Registration.objects.filter(ref__in=list(wanted)).values_list("pk", flat=True))
     locks.lock_rows(Registration, ids, locks.SHARE)
@@ -266,6 +295,61 @@ def _placed_registrations(event: RegisterableEvent, placements: list[dict]) -> d
                 code=ErrorCode.ELIGIBILITY_FAILED,
             )
     return found
+
+
+def _team_is_live(team: Team, anchor_id: int | None, regs: list[Registration]) -> bool:
+    """RF-6: a team placement's liveness follows its anchor row (`OrderLineItem.registration_id`, never
+    `leader_id` after a leadership transfer) and live member rows (`CONFIRMED`/`CHECKED_IN`, no row held
+    `PENDING_TEAM_CONFIRMATION`)."""
+    if anchor_id is None or not regs:
+        return False
+    anchor = next((r for r in regs if r.pk == anchor_id), None)
+    if anchor is None or anchor.state not in LIVE_STATES:
+        return False
+    if any(r.state == RegistrationState.PENDING_TEAM_CONFIRMATION.value for r in regs):
+        return False
+    return any(r.state in LIVE_STATES for r in regs)
+
+
+def _placed_teams(
+    event: RegisterableEvent, placements: list[dict]
+) -> tuple[dict[str, Team], dict[str, bool]]:
+    """The placed teams for a TEAM event (CP-5 / H-4), locked `FOR SHARE` ascending (Team then
+    registrations) and read again after the lock."""
+    wanted = {item["team"]: index for index, item in enumerate(placements)}
+    team_ids = sorted(Team.objects.filter(ref__in=list(wanted)).values_list("pk", flat=True))
+    if team_ids:
+        locks.lock_rows(Team, team_ids, locks.SHARE)
+        reg_ids = sorted(Registration.objects.filter(team_id__in=team_ids).values_list("pk", flat=True))
+        if reg_ids:
+            locks.lock_rows(Registration, reg_ids, locks.SHARE)
+    found = {t.ref: t for t in Team.objects.filter(ref__in=list(wanted))}
+    line_items = {
+        li.team_id: li.registration_id
+        for li in OrderLineItem.objects.filter(team_id__in=[t.pk for t in found.values()], event_id=event.pk)
+    }
+    regs_by_team: dict[int, list[Registration]] = {t.pk: [] for t in found.values()}
+    if found:
+        for reg in Registration.objects.filter(team_id__in=[t.pk for t in found.values()]).order_by("id"):
+            if reg.team_id is not None:
+                regs_by_team[reg.team_id].append(reg)
+
+    checked_in: dict[str, bool] = {}
+    for ref, index in sorted(wanted.items(), key=lambda kv: kv[1]):
+        path = f"placements[{index}].team"
+        team = found.get(ref)
+        if team is None or team.event_id != event.pk or team.pk not in line_items:
+            raise validation.field_error(path, "There is no such team in this event.")
+        regs = regs_by_team.get(team.pk, [])
+        if not _team_is_live(team, line_items[team.pk], regs):
+            raise refusal(
+                path,
+                "This team is not confirmed, so it cannot be placed.",
+                "PLACEMENT_NOT_LIVE",
+                code=ErrorCode.ELIGIBILITY_FAILED,
+            )
+        checked_in[ref] = any(r.state == RegistrationState.CHECKED_IN.value for r in regs)
+    return found, checked_in
 
 
 # --- finalisation
@@ -322,7 +406,13 @@ def finalise(*, actor_id: int, event_id: int, body: dict, ctx: Context) -> dict:
                 )
             locks.lock_rows(EventResult, [current.pk], locks.SHARE)  # G12
             placements = list(ResultPlacement.objects.filter(result_id=current.pk).order_by("position"))
-            locks.lock_rows(Registration, sorted(p.registration_id for p in placements), locks.SHARE)
+            team_ids = sorted({p.team_id for p in placements if p.team_id is not None})
+            reg_ids = {p.registration_id for p in placements if p.registration_id is not None}
+            if team_ids:
+                locks.lock_rows(Team, team_ids, locks.SHARE)
+                reg_ids.update(Registration.objects.filter(team_id__in=team_ids).values_list("pk", flat=True))
+            if reg_ids:
+                locks.lock_rows(Registration, sorted(reg_ids), locks.SHARE)
             _require_placements_live(event, placements)
             now_recipients = recipient_rules.for_result(current.pk, event.winner_coin_reward)
             if now_recipients != pre:
@@ -390,13 +480,41 @@ def _replay_of_finalise(event: RegisterableEvent, body: dict) -> dict | None:
 
 
 def _require_placements_live(event: RegisterableEvent, placements: list[ResultPlacement]) -> None:
-    """B-5: a placed registration that is no longer live blocks finalisation until a resubmission."""
-    rows = {r.pk: r for r in Registration.objects.filter(pk__in=[p.registration_id for p in placements])}
-    stale = [
-        rows[p.registration_id].ref for p in placements if rows[p.registration_id].state not in LIVE_STATES
-    ]
+    """B-5: a placed registration or team that is no longer live blocks finalisation until resubmission."""
+    solo_ids = [p.registration_id for p in placements if p.registration_id is not None]
+    team_ids = [p.team_id for p in placements if p.team_id is not None]
+    solo_rows = {r.pk: r for r in Registration.objects.filter(pk__in=solo_ids)} if solo_ids else {}
+    teams = {t.pk: t for t in Team.objects.filter(pk__in=team_ids)} if team_ids else {}
+    anchors = (
+        {
+            li.team_id: li.registration_id
+            for li in OrderLineItem.objects.filter(team_id__in=team_ids, event_id=event.pk)
+        }
+        if team_ids
+        else {}
+    )
+    regs_by_team: dict[int, list[Registration]] = {tid: [] for tid in team_ids}
+    if team_ids:
+        for reg in Registration.objects.filter(team_id__in=team_ids).order_by("id"):
+            if reg.team_id is not None:
+                regs_by_team[reg.team_id].append(reg)
+
+    stale: list[str] = []
+    for p in placements:
+        if p.registration_id is not None:
+            reg = solo_rows[p.registration_id]
+            if reg.state not in LIVE_STATES:
+                stale.append(reg.ref)
+        elif p.team_id is not None:
+            team = teams[p.team_id]
+            if not _team_is_live(team, anchors.get(team.pk), regs_by_team.get(team.pk, [])):
+                stale.append(team.ref)
     if stale:
-        message = "A placed registration is no longer confirmed. Resubmit the results without it."
+        message = (
+            "A placed team is no longer confirmed. Resubmit the results without it."
+            if event.participation_mode == ParticipationMode.TEAM
+            else "A placed registration is no longer confirmed. Resubmit the results without it."
+        )
         raise refusal(
             "placements",
             message,

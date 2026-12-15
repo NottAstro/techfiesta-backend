@@ -1,23 +1,4 @@
-"""The seams to branches that are not merged yet (slice 4.6f built before 4.6c1 and 4.6d1).
-
-Each function names the branch it waits for and what changes when that branch lands. NOTHING here is a second
-implementation of what the other slice owns; it only finds the other slice's code when it exists.
-
-* `reverse_linked` (4.6d1 CP-1, `ledger.corrections.reverse_linked`, RF-9): the one business-reversal
-function.
-  Until it exists an unfinalisation that has an award to reverse is refused with `SeamUnavailable`
-  (409 `reason` `REVERSAL_UNAVAILABLE`), and nothing is written. When 4.6d1 is merged `available()` is true
-  and
-  the seam is a plain call; delete this paragraph and the `SeamUnavailable` branch then.
-* `event_cancelled` (4.6d1 CP-1, `events.cancelled_at`, ED-10): read when the model has the column; the
-drift test
-  `tests/results/test_cancellation_drift.py` fails if the database has it and the model does not (4.6e H1).
-  When
-  4.6d1 is merged replace the body with `return event.cancelled_at is not None`, delete `column_present`, and
-  invert or delete the drift test.
-* Team placements (4.6c1, CP-5): a TEAM event's submission is refused "Team results arrive with a later
-release."
-"""
+"""Integration seam checks for ledger reversals and event cancellation markers (slice 4.6f RF-9, H-1, H-2)."""
 
 from __future__ import annotations
 

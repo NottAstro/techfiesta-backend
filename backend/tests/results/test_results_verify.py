@@ -93,3 +93,35 @@ def test_the_command_exits_non_zero_on_a_problem_and_lists_notices_without_faili
     assert "notice:" in out.getvalue() and "results_verify: OK" in out.getvalue()
     assert unfinalise(client, event).status_code == 200
     assert verify.problems() == []
+
+
+@pytest.mark.usefixtures("settled", "team_on")
+def test_team_verify_catches_bad_team_shares():
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.events.models import RegisterableEvent
+    from tests.registrations.test_team_confirmation import build, pay
+
+    _l, _i, event, client, o_ref, t_ref = build(2, reward=0, lock_in=timedelta(days=2))
+    pay(client, o_ref)
+    RegisterableEvent.objects.filter(pk=event.pk).update(
+        winner_coin_reward=10, state="LIVE", roster_lock_at=timezone.now() - timedelta(minutes=5)
+    )
+    admin = client_for(make_account(Role.ADMIN))
+    post_res = admin.post(
+        f"/api/admin/events/{event.pk}/results",
+        {"expected_revision": 0, "placements": [{"position": 1, "team": t_ref}], "reason": "r"},
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=admin.cookies["csrftoken"].value,
+    )
+    assert post_res.status_code == 201, post_res.content
+    assert finalise(admin, event, reward=10).status_code == 200
+    assert verify.problems() == []
+    plant(
+        "UPDATE results_finalisationaward SET share = 5 "
+        "WHERE id = (SELECT id FROM results_finalisationaward ORDER BY registration_id DESC LIMIT 1)"
+    )
+    found = verify.problems()
+    assert any("team shares" in p for p in found)
