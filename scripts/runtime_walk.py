@@ -2067,7 +2067,7 @@ def main() -> int:
         return made
 
     free_slug = f"walk-free-{run}"
-    open_event(free_slug, 0, 15)
+    free_ev = open_event(free_slug, 0, 15)
     status, free_order, _ = coin_user.call_full(
         "POST",
         "/registrations",
@@ -3826,7 +3826,7 @@ def main() -> int:
         coin_user.call("PUT", "/notifications/preferences", {"announcement_email": False}),
         200,
     )
-    second = expect(
+    second_notice = expect(
         "Admin publishes a second email-marked announcement: 201",
         admin.call(
             "POST",
@@ -3843,7 +3843,7 @@ def main() -> int:
         201,
     ).get("announcement", {})
     run_django("from apps.content import fanout; print(fanout.run())")
-    status, detail = admin.call("GET", f"/admin/announcements/{second.get('id')}")
+    status, detail = admin.call("GET", f"/admin/announcements/{second_notice.get('id')}")
     email_state = detail.get("announcement", {}).get("email") or {}
     check(
         "the second announcement shows the opt-out as suppressed",
@@ -3852,7 +3852,7 @@ def main() -> int:
         detail,
         "suppressed >= 1",
     )
-    status, deliveries = admin.call("GET", f"/admin/announcements/{second.get('id')}/deliveries")
+    status, deliveries = admin.call("GET", f"/admin/announcements/{second_notice.get('id')}/deliveries")
     check(
         "the opted-out participant has no delivery row",
         status == 200
@@ -3890,6 +3890,78 @@ def main() -> int:
         coin_user.call("GET", "/admin/announcements"),
         403,
         "FORBIDDEN",
+    )
+
+    print("== event-scoped announcements: confirmed audience, deliveries, for_my_events & ?mine=true (4.7b2)")
+    expect(
+        "the walk participant turns announcement email back on for event-scoped email: 200",
+        coin_user.call("PUT", "/notifications/preferences", {"announcement_email": True}),
+        200,
+    )
+    scoped = expect(
+        "Admin publishes an event-scoped, email-marked announcement: 201 EVENT_CONFIRMED",
+        admin.call(
+            "POST",
+            "/admin/announcements",
+            {
+                "title": "Walk scoped event notice",
+                "body": "Walk event body.",
+                "severity": "URGENT",
+                "event_id": free_ev.get("id"),
+                "published_at": datetime.now(timezone.utc).isoformat(),
+                "email_dispatch": True,
+                "acknowledge_email_irrevocable": True,
+            },
+        ),
+        201,
+    ).get("announcement", {})
+    check(
+        "the Admin item reports audience EVENT_CONFIRMED",
+        (scoped.get("email") or {}).get("audience") == "EVENT_CONFIRMED",
+        201,
+        scoped,
+        "EVENT_CONFIRMED",
+    )
+    ev_mail_since = mail.size()
+    run_django("from apps.content import fanout; print(fanout.run())")
+    run_django(
+        "from apps.notifications.tasks import retry_pending_emails; retry_pending_emails.delay(); print('queued')"
+    )
+    check(
+        "the worker emails the confirmed participant for the scoped event",
+        mail.has_text(email, "Walk event body.", ev_mail_since),
+        200,
+        {},
+        "scoped email delivered",
+    )
+    status, deliveries = admin.call("GET", f"/admin/announcements/{scoped.get('id')}/deliveries")
+    delivered_emails = {r.get("recipient", {}).get("email") for r in deliveries.get("results", [])}
+    check(
+        "deliveries lists the confirmed participant and excludes an unregistered participant",
+        status == 200 and email in delivered_emails and second_email not in delivered_emails,
+        status,
+        deliveries,
+        "confirmed participant only",
+    )
+    status, mine_feed = coin_user.call("GET", "/dashboard/announcements?mine=true")
+    check(
+        "participant dashboard ?mine=true includes the scoped announcement with for_my_events=true (FR-CNT-9)",
+        status == 200
+        and any(
+            r.get("id") == scoped.get("id") and r.get("for_my_events") is True
+            for r in mine_feed.get("results", [])
+        ),
+        status,
+        mine_feed,
+        "for_my_events=true",
+    )
+    status, other_mine = second.call("GET", "/dashboard/announcements?mine=true")
+    check(
+        "an unregistered participant's ?mine=true excludes that event's announcement",
+        status == 200 and not any(r.get("id") == scoped.get("id") for r in other_mine.get("results", [])),
+        status,
+        other_mine,
+        "excluded for unregistered participant",
     )
     status, config = admin.call("GET", "/admin/config")
     check(

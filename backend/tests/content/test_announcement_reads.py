@@ -180,7 +180,8 @@ def test_the_dashboard_feed_is_the_same_set_with_the_callers_own_email_status():
         pending_row.ref: "PENDING",
     }
     for row in response.json()["results"]:
-        assert set(row) == PUBLIC_KEYS | {"email"}
+        assert set(row) == PUBLIC_KEYS | {"email", "for_my_events"}
+        assert row["for_my_events"] is False
     # The other participant sees their own status, not mine.
     theirs = {r["id"]: r["email"] for r in client_for(other).get(DASHBOARD_URL).json()["results"]}
     assert theirs[sent_row.ref] == "SENT" and theirs[failed_row.ref] == "NOT_SENT"

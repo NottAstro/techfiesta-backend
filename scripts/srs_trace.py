@@ -746,11 +746,7 @@ HELD_PARTIAL: dict[str, str] = {
         "roster-lock void; the remaining rows arrive with their slices. Released when every row of "
         "FR_CNT_13_TRIGGERS names a registered template."
     ),
-    "FR-CNT-8": (
-        "4.7b1 (plan section 1): the public list, the dashboard feed and the platform-wide email to every "
-        "ACTIVE participant are proven; email for an event-scoped announcement (FR-CNT-9) is slice 4.7b2 and "
-        "is refused until then. Released when 4.7b2 proves it."
-    ),
+    # 4.7b2: FR-CNT-8 released from HELD_PARTIAL (event-scoped email FR-CNT-9 and for_my_events built).
     "FR-API-10": (
         "4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the "
         "schedule included, is cacheable with strong ETags and 304s; announcements joined it in 4.7b1, "

@@ -36,7 +36,7 @@ function AnnouncementList() {
   return (
     <>
       <PageHeading>Announcements</PageHeading>
-      <p>Announcements shown on the public site and each participant's dashboard. An announcement can also be sent once by email to every active participant.</p>
+      <p>Announcements shown on the public site and each participant's dashboard. An announcement can also be sent once by email to every active participant, or to participants with a confirmed registration for an event.</p>
       <p>
         <Link to="/announcements/new" className="tap-link">
           Create an announcement

@@ -91,15 +91,37 @@ class DashboardAnnouncementsView(APIView):
     permission_classes = [IsAuthenticated, OwnNotifications]
 
     def get(self, request):
+        try:
+            mine = announcement_public.parse_mine_filter(request.query_params.get("mine"))
+        except ValueProblems as problem:
+            raise _filters_refused(problem) from problem
         paginator = announcement_public.AnnouncementPagination()
         with read_snapshot():
-            page = list(
-                paginator.paginate_queryset(announcement_public.active_queryset(), request, view=self)
-            )
+            queryset = announcement_public.active_queryset()
+            confirmed_all: set[int] = set()
+            if mine:
+                candidate_event_ids = list(
+                    queryset.filter(event_id__isnull=False).values_list("event_id", flat=True).distinct()
+                )
+                confirmed_all = announcement_public.confirmed_event_ids_for(
+                    request.user.pk, candidate_event_ids
+                )
+                queryset = queryset.filter(event_id__in=confirmed_all) if confirmed_all else queryset.none()
+            page = list(paginator.paginate_queryset(queryset, request, view=self))
             items = announcement_public.public_rows(page)
-            status = announcement_email.email_status(request.user.pk, page)
+            confirmed_page = (
+                confirmed_all
+                if mine
+                else announcement_public.confirmed_event_ids_for(
+                    request.user.pk, (row.event_id for row in page if row.event_id is not None)
+                )
+            )
+            status = announcement_email.email_status(
+                request.user.pk, page, confirmed_event_ids=confirmed_page
+            )
             for row, item in zip(page, items, strict=True):
                 item["email"] = status[row.pk]
+                item["for_my_events"] = row.event_id is not None and row.event_id in confirmed_page
             response = paginator.get_paginated_response(items)
         return _no_store(response)
 

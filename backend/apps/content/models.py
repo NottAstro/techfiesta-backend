@@ -240,7 +240,8 @@ class DispatchState(models.TextChoices):
 
 
 class DispatchAudience(models.TextChoices):
-    ALL_PARTICIPANTS = "ALL_PARTICIPANTS"  # 4.7b2 adds EVENT_CONFIRMED
+    ALL_PARTICIPANTS = "ALL_PARTICIPANTS"
+    EVENT_CONFIRMED = "EVENT_CONFIRMED"  # 4.7b2 (FR-CNT-9)
 
 
 class Announcement(models.Model):
@@ -330,11 +331,8 @@ class Announcement(models.Model):
                 condition=Q(email_dispatch=False) | Q(email_acknowledged_at__isnull=False),
                 name="content_ann_email_ack",
             ),
-            # Dropped by slice 4.7b2 (FR-CNT-9, event-scoped email): until then email is platform-wide only.
-            models.CheckConstraint(
-                condition=Q(email_dispatch=False) | Q(event__isnull=True),
-                name="content_ann_email_scope_4_7b1",
-            ),
+            # 4.7b2: composite-FK target for AnnouncementDispatch (V-5); `content_ann_email_scope_4_7b1` gone.
+            models.UniqueConstraint(fields=["id", "event"], name="content_ann_id_event_key"),
             models.CheckConstraint(
                 condition=(
                     Q(unpublished_at__isnull=True, unpublished_by__isnull=True, unpublish_reason__isnull=True)
@@ -369,6 +367,16 @@ class AnnouncementDispatch(models.Model):
     body = models.TextField()
     severity = models.CharField(max_length=9)
     audience = models.CharField(max_length=20, choices=DispatchAudience.choices)
+    # 4.7b2 (V-5): the audience's event snapshot (`content_dispatch_event_fk` binds it to Announcement).
+    event = models.ForeignKey(
+        "events.RegisterableEvent",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+        db_constraint=False,
+    )
     rate_per_minute = models.IntegerField()
     state = models.CharField(max_length=12, choices=DispatchState.choices)
     cursor_account_id = models.BigIntegerField(null=True, blank=True)
@@ -394,6 +402,13 @@ class AnnouncementDispatch(models.Model):
                     | (~Q(state=DispatchState.CANCELLED) & Q(cancelled_at__isnull=True))
                 ),
                 name="content_dispatch_shape",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(audience=DispatchAudience.ALL_PARTICIPANTS, event__isnull=True)
+                    | Q(audience=DispatchAudience.EVENT_CONFIRMED, event__isnull=False)
+                ),
+                name="content_dispatch_audience_event",
             ),
         ]
 

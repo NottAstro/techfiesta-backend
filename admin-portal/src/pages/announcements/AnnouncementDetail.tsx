@@ -139,14 +139,24 @@ function EmailBlock({ announcement: a }: { announcement: Announcement }) {
     [a.id, a.version, filter, page, email?.sent, email?.failed],
   )
   if (email === null) return <p>Not sent by email.</p>
+  const audienceLabel =
+    email.audience === 'EVENT_CONFIRMED'
+      ? `Confirmed for ${a.event?.title ?? 'this event'}`
+      : 'Everyone'
   const minutes = email.rate_per_minute === null || email.pending === 0 ? null : Math.ceil(email.pending / email.rate_per_minute)
   return (
     <section aria-label="Email">
       <h3>Email</h3>
       {email.state === 'WAITING' ? (
-        <p>The email starts when the announcement is live.</p>
+        <>
+          <dl aria-label="Email audience">
+            <Row term="Audience">{audienceLabel}</Row>
+          </dl>
+          <p>The email starts when the announcement is live.</p>
+        </>
       ) : (
         <dl aria-label="Email counts">
+          <Row term="Audience">{audienceLabel}</Row>
           <Row term="Progress">{email.state === 'FANNING_OUT' ? 'Queueing recipients' : email.state === 'QUEUED' ? 'All recipients queued' : 'Cancelled'}</Row>
           <Row term="Recipients">{email.recipients}</Row>
           <Row term="Opted out">{email.suppressed}</Row>

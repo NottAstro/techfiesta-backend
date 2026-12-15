@@ -114,13 +114,14 @@ def _values(**changes):
     return values
 
 
-def test_the_email_scope_check_refuses_an_event_scoped_email_and_the_acknowledgement_check_needs_a_stamp(
+def test_event_scoped_email_and_acknowledgement_constraints(
     event,
 ):
-    """AN-8, AN-7: both are CHECKs, so a bug in the service cannot mail an event announcement."""
-    refused("content_ann_email_scope_4_7b1", email_dispatch=True, email_acknowledged_at=NOW(), event=event)
+    """AN-7 & 4.7b2: acknowledgement CHECK remains; interim event-scope CHECK was dropped by 0003."""
     refused("content_ann_email_ack", email_dispatch=True, email_acknowledged_at=None)
+    refused("content_ann_email_ack", email_dispatch=True, email_acknowledged_at=None, event=event)
     accepted(email_dispatch=True, email_acknowledged_at=NOW())
+    accepted(email_dispatch=True, email_acknowledged_at=NOW(), event=event)
     accepted(event=event, email_dispatch=False)
 
 
@@ -178,7 +179,12 @@ def test_the_dispatch_shape_check_refuses_every_bad_row(constraint, changes):
     values.update({k: (NOW() if v == "NOW" else v) for k, v in changes.items()})
     with pytest.raises(IntegrityError) as caught, transaction.atomic():
         AnnouncementDispatch.objects.create(**values)
-    assert constraint in str(caught.value)
+    allowed = (
+        ("content_dispatch_shape", "content_dispatch_audience_event")
+        if changes == {"audience": "EVERYONE"}
+        else (constraint,)
+    )
+    assert any(name in str(caught.value) for name in allowed)
 
 
 def test_one_dispatch_per_announcement_and_one_per_correlation_id():

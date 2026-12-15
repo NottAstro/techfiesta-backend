@@ -25,7 +25,6 @@
 | **Held at Partial: FR-RBAC-6** | 4.3 plan H M-4: AT-RBAC-02 proves a Coordinator cannot view or modify foreign events on the event, schedule, staff and blocker routes; the registrations view (4.6a), check-in (4.6e), results (4.6f) and exports (4.14, FR-ANL-23) must each re-prove it before it is Tested. |
 | **Held at Partial: NFR-PRIV-3** | 4.15a (RT-13): retention jobs SD-90/SD-92 built in 4.15a; export, purge and the Admin-configurable period are 4.15b (SD-94). |
 | **Held at Partial: FR-CNT-13** | 4.7a ET-19, 4.11a TU-17, 4.6d1, 4.6f, 4.6d2: templates and registry cover OTP, password changed, staff credentials, external decision, accommodation, top-up, announcements, Admin cancel, winner, and roster-lock void; the remaining rows arrive with their slices. Released when every row of FR_CNT_13_TRIGGERS names a registered template. |
-| **Held at Partial: FR-CNT-8** | 4.7b1 (plan section 1): the public list, the dashboard feed and the platform-wide email to every ACTIVE participant are proven; email for an event-scoped announcement (FR-CNT-9) is slice 4.7b2 and is refused until then. Released when 4.7b2 proves it. |
 | **Held at Partial: FR-API-10** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the schedule included, is cacheable with strong ETags and 304s; announcements joined it in 4.7b1, and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6). |
 | **Held at Partial: FR-LDG-8** | 4.4a LG-23 (TD-24): the engine proves its own postings are atomic with their audit row (AT-PAY-09 at the engine); 4.12a re-proves 'one transaction' for redemption (hold, reserve, settle and expiry); the other consumer slices (4.9 to 4.11) must each re-prove it (4.6b1a proves it for the registration confirmation: AT-PAY-09 with a real event), so the requirement is not yet fully evidenced. |
 | **Held at Partial: FR-TOP-19b** | 4.4a review M-7: unset means spendable and the configuration shows null (proven at the API), but the 'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read. |
@@ -78,7 +77,7 @@
 | **Held at Partial (acceptance test): AT-ANL-07** | 4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23). |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 375 `Tested`; 155 `Partial`; 122 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 377 `Tested`; 153 `Partial`; 122 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -684,8 +683,8 @@
 | FR-CNT-5 | 13.2 (L2837) | The festival info API must return dates as unannounced until Admin sets them (FR-SYS-6), so that Team A's countdown, calendar export and day labels activate… | — | Content | PROPOSED: PlatformSettings (TB-02), Campus (TB-01) | GET /api/fest; PATCH /api/admin/config | Admin | No SRS AT | Tested |
 | FR-CNT-6 | 13.3 (L2841) | Admin must be able to publish announcements — schedule updates, venue changes, emergency notices. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | No SRS AT | Tested |
 | FR-CNT-7 | 13.3 (L2843) | An announcement must carry: title, body, severity (`INFO`, `IMPORTANT`, `URGENT`), optional event scope, publish timestamp, optional expiry timestamp, and pinned flag. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | No SRS AT | Tested |
-| FR-CNT-8 | 13.3 (L2845) | Announcements must be deliverable by: | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-01 | Partial |
-| FR-CNT-9 | 13.3 (L2851) | Where an announcement is scoped to an event, email delivery must go only to participants with a `CONFIRMED` registration for that event. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-02 | Partial |
+| FR-CNT-8 | 13.3 (L2845) | Announcements must be deliverable by: | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-01 | Tested |
+| FR-CNT-9 | 13.3 (L2851) | Where an announcement is scoped to an event, email delivery must go only to participants with a `CONFIRMED` registration for that event. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-02 | Tested |
 | FR-CNT-10 | 13.3 (L2853) | Admin must be able to edit and unpublish an announcement. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | AT-CNT-03 | Tested |
 | FR-CNT-11 | 13.3 (L2855) | Announcement email sending must be rate-controlled and queued, and must record per-recipient delivery outcome so a failed send is visible. | — | Content | Announcement; PROPOSED: EmailLog (TB-12) | GET /api/announcements; PROPOSED: announcement CRUD (TB-36) | Admin (§2.4 Publish announcements) | No SRS AT | Tested |
 | FR-CNT-12 | 13.4 (L2859) | Email is the only outbound notification channel. | A-55 | Content (notifications) | EmailLog (email is the only channel: no SMS, push or WhatsApp component exists) | — (outbound email) | System | AT-CNT-04 | Tested |
@@ -1186,7 +1185,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT ID | Line | Test (abridged) | Req (as cited) | Status |
 |---|---|---|---|---|
 | AT-CNT-01 | L4152 | Admin publishes an announcement | FR-CNT-8 | Tested |
-| AT-CNT-02 | L4153 | Event-scoped announcement emailed | FR-CNT-9 | Pending |
+| AT-CNT-02 | L4153 | Event-scoped announcement emailed | FR-CNT-9 | Tested |
 | AT-CNT-03 | L4154 | Announcement unpublished after email was sent | FR-CNT-10 | Tested |
 | AT-CNT-04 | L4155 | SMS or push notification sought | FR-CNT-12 | Tested |
 | AT-CNT-05 | L4156 | Registration confirmed | FR-CNT-13, FR-REG-20 | Pending |

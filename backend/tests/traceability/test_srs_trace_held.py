@@ -46,9 +46,7 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         # 4.7a (deliberate addition, plan ET-19): five of FR-CNT-13's 18 trigger rows have templates; the rest
         # arrive with their slices (`FR_CNT_13_TRIGGERS`).
         "FR-CNT-13",
-        # 4.7b1 (deliberate addition, plan section 1): FR-CNT-8 is Partial until 4.7b2 builds event-scoped
-        # email (FR-CNT-9); the server refuses it until then.
-        "FR-CNT-8",
+        # 4.7b1 -> 4.7b2: FR-CNT-8 left this set when 4.7b2 completed event-scoped email (FR-CNT-9).
         # 4.2a (deliberate addition, plan §1, CS-22), reworded by 4.2b (EF-16): the sponsors, speakers, FAQ,
         # festival information, event feed and schedule are served, but announcements (4.7b) are not yet;
         # FR-API-10 needs announcements and load evidence (AT-SYS-04, Phase 6).
