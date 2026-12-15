@@ -89,6 +89,9 @@ def test_no_other_model_carries_a_coin_balance_column():
         # Deliberate change (4.8a plan A.2): a tier's configured reward (FR-SQ-25), set by an Admin; the
         # reward itself is a ledger entry written by 4.8c, never a participant's holdings.
         "sidequest.DifficultyTier.reward_coins",
+        # Deliberate change (4.8c plan C.3): Admin-configured first-completion bonus setting; the reward is
+        # a ledger entry written by 4.8c (`quest_first`).
+        "sidequest.SideQuestSettings.first_completion_reward_coins",
     }
     found = []
     for model in apps.get_models():

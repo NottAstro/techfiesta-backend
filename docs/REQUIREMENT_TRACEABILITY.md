@@ -42,8 +42,6 @@
 | **Held at Partial: FR-REG-31** | 4.6e plan section 1 (TD-24): the per-event counts are proven; the section 14.2 funnel that reads them is 4.14a. |
 | **Held at Partial: FR-API-31a** | 4.6e plan section 1 (TD-24): check-in is proven; lab check-in, attempt start and redemption are 4.8 and 4.12. |
 | **Held at Partial: FR-API-31b** | 4.6e plan section 1 (TD-24): the check-in degraded mode (key lookup and key check-in) is proven; the lab, attempt and redemption degraded modes are 4.8 and 4.12. |
-| **Held at Partial: FR-REG-42** | 4.6f plan section 1 (TD-24): the blocker run at real submit/finalisation/settle edges is proven for results providers and 4.6d's pending-team-confirmation/held-row providers; the flagged-attempt provider is 4.8c's. |
-| **Held at Partial: FR-CFG-17** | 4.6f plan section 1 (TD-24): the providers run at the real RESULTS_PENDING, ADMIN_FINALIZED and SETTLED edges for results and 4.6d's pending-team-confirmation/held-row providers; the flagged-attempt provider is 4.8c's (AT-CFG-11). |
 | **Held at Partial: FR-LDG-9** | 4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route. |
 | **Held at Partial: NFR-PRIV-1** | 4.12a plan section 1 (TD-24): AT-RBAC-13 is its only acceptance test and passes for the redemption routes; every later slice that returns personal data must re-prove it. |
 | **Held at Partial: FR-PRD-1** | 4.10 plan section 1 (TD-24): the Event Coin and Gamification SRS v1.1 was never supplied, so 'carried forward unchanged in substance' cannot be checked. |
@@ -80,7 +78,7 @@
 | **Held at Partial (acceptance test): AT-ANL-07** | 4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23). |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 349 `Tested`; 160 `Partial`; 143 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 375 `Tested`; 155 `Partial`; 122 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -122,7 +120,7 @@
 | FR-RBAC-2 | 2.1 (L292) | Staff accounts (Admin, Coin Manager, SideQuest Manager, Event Coordinator, Volunteer, Vendor) must be created by Admin. | — | Access Control | Account (role) | PROPOSED: staff account endpoints (TB-32) | Admin (§2.4 Create staff accounts) | No SRS AT | Tested |
 | FR-RBAC-3 | 2.1 (L294) | Every authorisation decision must be enforced server-side. | — | Access Control | — | All endpoints | Enforced server-side on every request | AT-RBAC-01 | Tested |
 | FR-RBAC-3a | 2.1.1 (L298) | Permissions must be a general catalogue, not a single Proctor flag. | B-21 (unconfirmed) | Access Control | PermissionGrant | POST /api/admin/permissions/grant · /revoke; PROPOSED: GET /api/admin/accounts/:id/grants (TB-42) | Admin; SQ Mgr and Event Coord for PROCTOR (§2.4 Grant / revoke Proctor permission) | No SRS AT | Tested |
-| FR-RBAC-3b | 2.1.1 (L307) | `SIDEQUEST_MANAGE` and `SIDEQUEST_REVIEW` must be separately grantable. | A-08; B-21 (unconfirmed) | Access Control | PermissionGrant | POST /api/admin/permissions/grant · /revoke; PROPOSED: GET /api/admin/accounts/:id/grants (TB-42) | Admin; SQ Mgr and Event Coord for PROCTOR (§2.4 Grant / revoke Proctor permission) | AT-RBAC-18, AT-RBAC-19 | Partial |
+| FR-RBAC-3b | 2.1.1 (L307) | `SIDEQUEST_MANAGE` and `SIDEQUEST_REVIEW` must be separately grantable. | A-08; B-21 (unconfirmed) | Access Control | PermissionGrant | POST /api/admin/permissions/grant · /revoke; PROPOSED: GET /api/admin/accounts/:id/grants (TB-42) | Admin; SQ Mgr and Event Coord for PROCTOR (§2.4 Grant / revoke Proctor permission) | AT-RBAC-18, AT-RBAC-19 | Tested |
 | FR-RBAC-3c | 2.1.1 (L311) | Every permission grant must support an optional scope (event, or lab session) and an optional expiry, as `PermissionGrant` already models (§16.2). | B-21 (unconfirmed) | Access Control | PermissionGrant | POST /api/admin/permissions/grant · /revoke; PROPOSED: GET /api/admin/accounts/:id/grants (TB-42) | Admin; SQ Mgr and Event Coord for PROCTOR (§2.4 Grant / revoke Proctor permission) | No SRS AT | Tested |
 | FR-RBAC-3d | 2.1.1 (L313) | The permission matrix in §2.4 expresses role-level capability. | B-21 (unconfirmed) | Access Control | PermissionGrant | POST /api/admin/permissions/grant · /revoke; PROPOSED: GET /api/admin/accounts/:id/grants (TB-42) | Admin; SQ Mgr and Event Coord for PROCTOR (§2.4 Grant / revoke Proctor permission) | AT-RBAC-20 | Partial |
 | FR-RBAC-4 | 2.2.2 (L366) | Every Coin Manager action must be audited with actor identity, target participant, amount, reason and timestamp. | — | Coin Ledger | AuditLog, LedgerEntry | POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:id/approve | Coin Mgr (A above threshold), Admin (§2.4 Manual credit / Large adjustment / Reverse) | No SRS AT | Partial |
@@ -131,9 +129,9 @@
 | FR-RBAC-7 | 2.2.6 (L445) | Vendor accounts must be created by Admin only. | — | Redemption | Account (role VENDOR), Vendor | PROPOSED: staff account endpoints (TB-32); None (no vendor self-signup) | Admin only | AT-RBAC-16 | Tested |
 | FR-RBAC-8 | 2.3 (L457) | The Proctor permission must be grantable to an existing SideQuest Manager, Event Coordinator or approved Volunteer account, and revocable at any time. | A-06 | Access Control | PermissionGrant (PROCTOR) | POST /api/admin/permissions/grant · /revoke | Admin; SQ Mgr; Event Coord (to Volunteers) | No SRS AT | Tested |
 | FR-RBAC-9 | 2.3 (L459) | A Proctor grant may carry an expiry, after which it lapses automatically without an explicit revocation. | A-06 | Access Control | PermissionGrant (PROCTOR) | POST /api/admin/permissions/grant · /revoke | Admin; SQ Mgr; Event Coord (to Volunteers) | AT-RBAC-11 | Tested |
-| FR-RBAC-10 | 2.3 (L485) | Every Proctor action must be recorded immutably with proctor identity, terminal ID, session ID, event ID, participant ID, timestamp, action and reason. | — | Access Control | AuditLog | Proctor endpoints (§15.4a) | PROCTOR | AT-SQ-29 | Partial |
-| FR-RBAC-11 | 2.3 (L487) | Proctor actions must be strictly additive. | — | Access Control | ProctorFlag (append-only), AuditLog | POST /api/staff/sidequest/attempts/:id/flag | PROCTOR (additive only) | AT-RBAC-07, AT-RBAC-08, AT-RBAC-09 | Pending |
-| FR-RBAC-12 | 2.3 (L491) | A clean automated or external-software result must not override a valid physical Proctor flag. | — | SideQuest | Attempt, ProctorFlag | POST /api/staff/sidequest/attempts/:id/review | SQ Mgr; Event Coord with SIDEQUEST_REVIEW | AT-SQ-25 | Pending |
+| FR-RBAC-10 | 2.3 (L485) | Every Proctor action must be recorded immutably with proctor identity, terminal ID, session ID, event ID, participant ID, timestamp, action and reason. | — | Access Control | AuditLog | Proctor endpoints (§15.4a) | PROCTOR | AT-SQ-29 | Tested |
+| FR-RBAC-11 | 2.3 (L487) | Proctor actions must be strictly additive. | — | Access Control | ProctorFlag (append-only), AuditLog | POST /api/staff/sidequest/attempts/:id/flag | PROCTOR (additive only) | AT-RBAC-07, AT-RBAC-08, AT-RBAC-09 | Tested |
+| FR-RBAC-12 | 2.3 (L491) | A clean automated or external-software result must not override a valid physical Proctor flag. | — | SideQuest | Attempt, ProctorFlag | POST /api/staff/sidequest/attempts/:id/review | SQ Mgr; Event Coord with SIDEQUEST_REVIEW | AT-SQ-25 | Tested |
 | FR-RBAC-13 | 2.4 (L556) | The bottom two rows are absolute. | — | Access Control | LedgerEntry, AuditLog (database privileges) | None (no update/delete path) | No role, including Admin | AT-RBAC-14 | Tested |
 | FR-RBAC-14 | 2.5 (L560) | Staff and participants authenticate with credentials issued to their account. | — | Identity & Accounts | Account | POST /api/auth/login | Public (unauthenticated) | No SRS AT | Tested |
 | FR-RBAC-14a | 2.5.1 (L568) | Admin must be able to create a staff account without setting or seeing a password. | A-22c | Identity & Accounts | Account (security_state), CredentialSetupToken | PROPOSED: POST /api/admin/accounts (TB-32); POST /api/admin/accounts/:id/credential-setup; POST /api/auth/password/setup | Admin | AT-ACC-36 | Tested |
@@ -244,7 +242,7 @@
 | FR-CFG-14 | 4.5 (L1061) | Configuration changes must not retroactively alter settled records. | — | Configuration | config_version on Registration, RegistrationOrder, Attempt, ChallengeAssignment; rate on PROPOSED TopUp (TB-14) | — | System | AT-CFG-05 | Tested |
 | FR-CFG-15 | 4.5 (L1063) | Every ledger entry, attempt, challenge assignment and registration must store the version or effective values of the configuration that governed it, so that historical… | — | Configuration | config_version on LedgerEntry, Attempt, ChallengeAssignment, Registration | — | System | No SRS AT | Tested |
 | FR-CFG-16 | 4.6 (L1094) | State transitions must follow the sequence above. | — | Configuration | RegisterableEvent (state) | PROPOSED: event state-transition actions (TB-36); POST /api/admin/events/:id/finalize | Admin | No SRS AT | Partial |
-| FR-CFG-17 | 4.6 (L1096) | An event must not reach `ADMIN_FINALIZED` while it has unresolved flagged SideQuest attempts, pending team confirmations or unsettled holds. | — | Configuration | RegisterableEvent (state) | PROPOSED: event state-transition actions (TB-36); POST /api/admin/events/:id/finalize | Admin | AT-CFG-11 | Partial |
+| FR-CFG-17 | 4.6 (L1096) | An event must not reach `ADMIN_FINALIZED` while it has unresolved flagged SideQuest attempts, pending team confirmations or unsettled holds. | — | Configuration | RegisterableEvent (state) | PROPOSED: event state-transition actions (TB-36); POST /api/admin/events/:id/finalize | Admin | AT-CFG-11 | Tested |
 | FR-CFG-18 | 4.6 (L1098) | Registration must be refused unless the event is in `REGISTRATION_OPEN` and the current time is between its registration-open and registration-close timestamps. | — | Configuration | RegisterableEvent (state) | POST /api/registrations; POST /api/registrations/validate | System | AT-CFG-09, AT-CFG-10 | Tested |
 
 ### §5 Events and Registration
@@ -305,7 +303,7 @@
 | FR-REG-39 | 5.9 (L1333) | Submitting results must move the event to `RESULTS_PENDING`. | B-07 (unconfirmed) | Registration | LedgerEntry (WINNER_REWARD); PROPOSED: EventResult fields (TB-09) | POST /api/admin/events/:id/results; POST /api/admin/events/:id/finalize | Event Coord (S) submits; Admin finalises (§2.4) | No SRS AT | Partial |
 | FR-REG-40 | 5.9 (L1335) | Only Admin must be able to finalise winners. | B-07 (unconfirmed) | Registration | LedgerEntry (WINNER_REWARD); PROPOSED: EventResult fields (TB-09) | POST /api/admin/events/:id/results; POST /api/admin/events/:id/finalize | Event Coord (S) submits; Admin finalises (§2.4) | No SRS AT | Partial |
 | FR-REG-41 | 5.9 (L1337) | For a winning team, the winner reward must be divided equally with fractional shares rounded up, exactly as Base Coins are (FR-REG-16). | A-21 | Registration | LedgerEntry (WINNER_REWARD); PROPOSED: EventResult fields (TB-09) | POST /api/admin/events/:id/results; POST /api/admin/events/:id/finalize | Event Coord (S) submits; Admin finalises (§2.4) | No SRS AT | Partial |
-| FR-REG-42 | 5.9 (L1339) | Finalisation must be blocked while the event has unresolved flagged SideQuest attempts, unconfirmed teams or active holds (FR-CFG-17). | — | Registration | LedgerEntry (WINNER_REWARD); PROPOSED: EventResult fields (TB-09) | POST /api/admin/events/:id/results; POST /api/admin/events/:id/finalize | Event Coord (S) submits; Admin finalises (§2.4) | No SRS AT | Partial |
+| FR-REG-42 | 5.9 (L1339) | Finalisation must be blocked while the event has unresolved flagged SideQuest attempts, unconfirmed teams or active holds (FR-CFG-17). | — | Registration | LedgerEntry (WINNER_REWARD); PROPOSED: EventResult fields (TB-09) | POST /api/admin/events/:id/results; POST /api/admin/events/:id/finalize | Event Coord (S) submits; Admin finalises (§2.4) | No SRS AT | Tested |
 | FR-REG-43 | 5.9 (L1341) | A finalisation must be reversible only by Admin, with a mandatory reason, and must reverse winner rewards by appending linked `REVERSAL` entries. | — | Registration | LedgerEntry (WINNER_REWARD); PROPOSED: EventResult fields (TB-09) | POST /api/admin/events/:id/results; POST /api/admin/events/:id/finalize | Event Coord (S) submits; Admin finalises (§2.4) | No SRS AT | Partial |
 | FR-REG-44 | 5.10 (L1345) | The system must not detect, block or warn about scheduling clashes between events a participant registers for. | A-28 | Registration | — | None (no clash detection) | — | AT-REG-20 | Tested |
 
@@ -388,7 +386,7 @@
 
 | Req ID | § (line) | Summary | Origin | Module | DB entity | API | Permission / role | Acceptance tests | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| FR-SQ-1 | 7.1 (L1652) | The system must not assume that scoring or anti-cheat is automated. | — | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | Staff | AT-SQ-25 | Pending |
+| FR-SQ-1 | 7.1 (L1652) | The system must not assume that scoring or anti-cheat is automated. | — | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | Staff | AT-SQ-25 | Tested |
 | FR-SQ-2 | 7.1 (L1654) | SideQuest is itself a Registerable Event (§4.2), configured by Admin like any other. | A-25; B-09 (unconfirmed) | SideQuest | RegisterableEvent (requires SideQuest linkage), Registration | POST /api/registrations | Participant (registration); Admin (configuration) | No SRS AT | Tested |
 | FR-SQ-3 | 7.1 (L1656) | The external typing platform is responsible for calculating the result. | A-31 | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | Staff | No SRS AT | Pending |
 | FR-SQ-3a | 7.1 (L1658) | The external platform is not fixed by this document and may be selected later. | A-67 | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | Staff | AT-SQ-47 | Partial |
@@ -441,26 +439,26 @@
 | FR-SQ-36 | 7.8 (L1858) | On import the system must validate: | — | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | System validation | AT-SQ-20 | Tested |
 | FR-SQ-37 | 7.8 (L1874) | A failed validation must place the submission in `REJECTED` or `REVIEW_REQUIRED` according to the failure, and must record which check failed. | — | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | System validation | No SRS AT | Pending |
 | FR-SQ-38 | 7.8 (L1876) | A terminal mismatch must never auto-reject or auto-approve. | — | SideQuest | Attempt, ResultFile | POST /api/staff/sidequest/results/import | System validation | AT-SQ-12 | Tested |
-| FR-SQ-39 | 7.8.2 (L1915) | Proctors and Event Coordinators must be able to report observing: | — | SideQuest | ProctorFlag, Attempt | POST /api/staff/sidequest/attempts/:id/flag; POST /api/staff/sidequest/attempts/:id/review | PROCTOR, Event Coord (flag); SQ Mgr or SIDEQUEST_REVIEW (review) | No SRS AT | Pending |
-| FR-SQ-40 | 7.8.2 (L1927) | On flagging, the system must: set the attempt `FLAGGED`; require a reason; permit optional evidence upload; withhold any reward; and route the attempt to the SideQuest… | — | SideQuest | ProctorFlag, Attempt | POST /api/staff/sidequest/attempts/:id/flag; POST /api/staff/sidequest/attempts/:id/review | PROCTOR, Event Coord (flag); SQ Mgr or SIDEQUEST_REVIEW (review) | AT-SQ-22 | Pending |
-| FR-SQ-41 | 7.8.2 (L1929) | A reviewer must be able to attach: notes, a reason code, evidence, a supporting file, terminal information and observed behaviour. | — | SideQuest | ProctorFlag, Attempt | POST /api/staff/sidequest/attempts/:id/flag; POST /api/staff/sidequest/attempts/:id/review | PROCTOR, Event Coord (flag); SQ Mgr or SIDEQUEST_REVIEW (review) | No SRS AT | Pending |
-| FR-SQ-42 | 7.8.2 (L1931) | The reviewing SideQuest Manager or Event Coordinator may: approve, reject, disqualify, or escalate to Admin. | — | SideQuest | ProctorFlag, Attempt | POST /api/staff/sidequest/attempts/:id/flag; POST /api/staff/sidequest/attempts/:id/review | PROCTOR, Event Coord (flag); SQ Mgr or SIDEQUEST_REVIEW (review) | No SRS AT | Pending |
-| FR-SQ-43 | 7.8.2 (L1933) | A Proctor must not be able to issue or remove coins, directly or indirectly (FR-RBAC-11, §2.3). | — | SideQuest | ProctorFlag, Attempt | None (no coin endpoint reachable with PROCTOR) | PROCTOR denied | AT-RBAC-07 | Pending |
-| FR-SQ-44 | 7.8.3 (L1937) | An unresolved flagged attempt must never be automatically rewarded. | A-37 | SideQuest | Attempt, ProctorFlag | POST /api/staff/sidequest/attempts/:id/force-settle; POST /api/staff/sidequest/days/:day/settle | Admin (force-settle, §2.4) | AT-SQ-23 | Pending |
-| FR-SQ-45 | 7.8.3 (L1939) | Daily settlement (§7.11) must be blocked while unresolved flagged attempts exist for that day. | — | SideQuest | Attempt, ProctorFlag | POST /api/staff/sidequest/attempts/:id/force-settle; POST /api/staff/sidequest/days/:day/settle | Admin (force-settle, §2.4) | AT-SQ-23 | Pending |
-| FR-SQ-46 | 7.8.3 (L1941) | Admin must be able to force-settle an unresolved flagged attempt as approved or denied, with a mandatory reason and a full audit record. | A-37 | SideQuest | Attempt, ProctorFlag | POST /api/staff/sidequest/attempts/:id/force-settle; POST /api/staff/sidequest/days/:day/settle | Admin (force-settle, §2.4) | AT-SQ-24 | Pending |
-| FR-SQ-47 | 7.8.4 (L1945) | A Proctor must be able to report suspicious behaviour after coins have been credited. | A-38 | SideQuest | ProctorFlag (is_post_reward), LedgerEntry; PROPOSED: ReversalRequest (TB-15) | POST /api/staff/sidequest/attempts/:id/flag; POST /api/admin/coins/adjustments/:id/approve | PROCTOR (flag); Admin authorises reversal | AT-SQ-26 | Pending |
-| FR-SQ-48 | 7.8.4 (L1947) | A post-hoc flag must: | A-38 | SideQuest | ProctorFlag (is_post_reward), LedgerEntry; PROPOSED: ReversalRequest (TB-15) | POST /api/staff/sidequest/attempts/:id/flag; POST /api/admin/coins/adjustments/:id/approve | PROCTOR (flag); Admin authorises reversal | AT-SQ-26, AT-SQ-27 | Pending |
-| FR-SQ-49 | 7.8.4 (L1956) | The original transaction must never be deleted or edited, whatever the outcome of the review. | A-38 | SideQuest | ProctorFlag (is_post_reward), LedgerEntry; PROPOSED: ReversalRequest (TB-15) | POST /api/staff/sidequest/attempts/:id/flag; POST /api/admin/coins/adjustments/:id/approve | PROCTOR (flag); Admin authorises reversal | AT-SQ-27 | Pending |
-| FR-SQ-50 | 7.9 (L1962) | Where an attempt is approved and no unresolved flag exists, the system must, in one transaction: | — | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-21 | Pending |
-| FR-SQ-51 | 7.9 (L1970) | The first approved SideQuest completion must earn the configured first-completion reward, once only per participant for the whole festival — not once per day. | A-69 | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-28, AT-SQ-39, AT-SQ-39a | Pending |
-| FR-SQ-51d | 7.9 (L1981) | The first-completion reward and the tier reward must be written as two separate ledger entries sharing one correlation ID, each with its own idempotency key, so that the… | A-69; B-40 (unconfirmed) | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-39a | Pending |
-| FR-SQ-51e | 7.9 (L1983) | The first-completion reward must be issued exactly once per participant across the whole festival, enforced by an idempotency key constructed on the participant alone —… | A-69 | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-39 | Pending |
-| FR-SQ-51a | 7.9.1 (L1987) | A SideQuest attempt passes when it reaches state `APPROVED` and, where Admin has configured a performance threshold for that quest and tier, the result meets it. | B-22 (unconfirmed) | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-37 | Pending |
+| FR-SQ-39 | 7.8.2 (L1915) | Proctors and Event Coordinators must be able to report observing: | — | SideQuest | ProctorFlag, Attempt | POST /api/staff/sidequest/attempts/:id/flag; POST /api/staff/sidequest/attempts/:id/review | PROCTOR, Event Coord (flag); SQ Mgr or SIDEQUEST_REVIEW (review) | No SRS AT | Tested |
+| FR-SQ-40 | 7.8.2 (L1927) | On flagging, the system must: set the attempt `FLAGGED`; require a reason; permit optional evidence upload; withhold any reward; and route the attempt to the SideQuest… | — | SideQuest | ProctorFlag, Attempt | POST /api/staff/sidequest/attempts/:id/flag; POST /api/staff/sidequest/attempts/:id/review | PROCTOR, Event Coord (flag); SQ Mgr or SIDEQUEST_REVIEW (review) | AT-SQ-22 | Tested |
+| FR-SQ-41 | 7.8.2 (L1929) | A reviewer must be able to attach: notes, a reason code, evidence, a supporting file, terminal information and observed behaviour. | — | SideQuest | ProctorFlag, Attempt | POST /api/staff/sidequest/attempts/:id/flag; POST /api/staff/sidequest/attempts/:id/review | PROCTOR, Event Coord (flag); SQ Mgr or SIDEQUEST_REVIEW (review) | No SRS AT | Tested |
+| FR-SQ-42 | 7.8.2 (L1931) | The reviewing SideQuest Manager or Event Coordinator may: approve, reject, disqualify, or escalate to Admin. | — | SideQuest | ProctorFlag, Attempt | POST /api/staff/sidequest/attempts/:id/flag; POST /api/staff/sidequest/attempts/:id/review | PROCTOR, Event Coord (flag); SQ Mgr or SIDEQUEST_REVIEW (review) | No SRS AT | Tested |
+| FR-SQ-43 | 7.8.2 (L1933) | A Proctor must not be able to issue or remove coins, directly or indirectly (FR-RBAC-11, §2.3). | — | SideQuest | ProctorFlag, Attempt | None (no coin endpoint reachable with PROCTOR) | PROCTOR denied | AT-RBAC-07 | Tested |
+| FR-SQ-44 | 7.8.3 (L1937) | An unresolved flagged attempt must never be automatically rewarded. | A-37 | SideQuest | Attempt, ProctorFlag | POST /api/staff/sidequest/attempts/:id/force-settle; POST /api/staff/sidequest/days/:day/settle | Admin (force-settle, §2.4) | AT-SQ-23 | Tested |
+| FR-SQ-45 | 7.8.3 (L1939) | Daily settlement (§7.11) must be blocked while unresolved flagged attempts exist for that day. | — | SideQuest | Attempt, ProctorFlag | POST /api/staff/sidequest/attempts/:id/force-settle; POST /api/staff/sidequest/days/:day/settle | Admin (force-settle, §2.4) | AT-SQ-23 | Tested |
+| FR-SQ-46 | 7.8.3 (L1941) | Admin must be able to force-settle an unresolved flagged attempt as approved or denied, with a mandatory reason and a full audit record. | A-37 | SideQuest | Attempt, ProctorFlag | POST /api/staff/sidequest/attempts/:id/force-settle; POST /api/staff/sidequest/days/:day/settle | Admin (force-settle, §2.4) | AT-SQ-24 | Tested |
+| FR-SQ-47 | 7.8.4 (L1945) | A Proctor must be able to report suspicious behaviour after coins have been credited. | A-38 | SideQuest | ProctorFlag (is_post_reward), LedgerEntry; PROPOSED: ReversalRequest (TB-15) | POST /api/staff/sidequest/attempts/:id/flag; POST /api/admin/coins/adjustments/:id/approve | PROCTOR (flag); Admin authorises reversal | AT-SQ-26 | Tested |
+| FR-SQ-48 | 7.8.4 (L1947) | A post-hoc flag must: | A-38 | SideQuest | ProctorFlag (is_post_reward), LedgerEntry; PROPOSED: ReversalRequest (TB-15) | POST /api/staff/sidequest/attempts/:id/flag; POST /api/admin/coins/adjustments/:id/approve | PROCTOR (flag); Admin authorises reversal | AT-SQ-26, AT-SQ-27 | Tested |
+| FR-SQ-49 | 7.8.4 (L1956) | The original transaction must never be deleted or edited, whatever the outcome of the review. | A-38 | SideQuest | ProctorFlag (is_post_reward), LedgerEntry; PROPOSED: ReversalRequest (TB-15) | POST /api/staff/sidequest/attempts/:id/flag; POST /api/admin/coins/adjustments/:id/approve | PROCTOR (flag); Admin authorises reversal | AT-SQ-27 | Tested |
+| FR-SQ-50 | 7.9 (L1962) | Where an attempt is approved and no unresolved flag exists, the system must, in one transaction: | — | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-21 | Tested |
+| FR-SQ-51 | 7.9 (L1970) | The first approved SideQuest completion must earn the configured first-completion reward, once only per participant for the whole festival — not once per day. | A-69 | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-28, AT-SQ-39, AT-SQ-39a | Tested |
+| FR-SQ-51d | 7.9 (L1981) | The first-completion reward and the tier reward must be written as two separate ledger entries sharing one correlation ID, each with its own idempotency key, so that the… | A-69; B-40 (unconfirmed) | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-39a | Tested |
+| FR-SQ-51e | 7.9 (L1983) | The first-completion reward must be issued exactly once per participant across the whole festival, enforced by an idempotency key constructed on the participant alone —… | A-69 | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-39 | Tested |
+| FR-SQ-51a | 7.9.1 (L1987) | A SideQuest attempt passes when it reaches state `APPROVED` and, where Admin has configured a performance threshold for that quest and tier, the result meets it. | B-22 (unconfirmed) | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-37 | Tested |
 | FR-SQ-51b | 7.9.1 (L1989) | Admin and SideQuest Manager must be able to configure an optional performance threshold per quest and tier — minimum score, minimum speed, minimum accuracy, or any… | B-22 (unconfirmed) | SideQuest | PROPOSED: PassThreshold (TB-22) | PROPOSED: SideQuest configuration endpoints (TB-36) | Admin, SQ Mgr | No SRS AT | Pending |
 | FR-SQ-51c | 7.9.1 (L1991) | A result that fails a configured threshold must reach `REJECTED` with the unmet threshold named, and must earn no reward. | B-22 (unconfirmed) | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-38 | Tested |
-| FR-SQ-52 | 7.9.1 (L1995) | A reward must not be issued twice for the same approved attempt. | — | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-17, AT-SQ-21 | Partial |
-| FR-SQ-53 | 7.9.1 (L1997) | The SideQuest Manager must not credit coins directly. | — | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | None (no direct-credit endpoint for SQ Mgr) | SQ Mgr denied | AT-RBAC-06 | Pending |
+| FR-SQ-52 | 7.9.1 (L1995) | A reward must not be issued twice for the same approved attempt. | — | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | POST /api/staff/sidequest/attempts/:id/review | System (consequence of approval) | AT-SQ-17, AT-SQ-21 | Tested |
+| FR-SQ-53 | 7.9.1 (L1997) | The SideQuest Manager must not credit coins directly. | — | SideQuest | LedgerEntry (QUEST_REWARD), Attempt | None (no direct-credit endpoint for SQ Mgr) | SQ Mgr denied | AT-RBAC-06 | Tested |
 | FR-SQ-54 | 7.10 (L2001) | The Mystery Quest is part of SideQuest and is in scope for v1. | A-34; A-64 | SideQuest | MysteryQuestConfig, Attempt | POST /api/admin/sidequest/mystery/:id/submit · /approve; PROPOSED: participant Mystery Quest endpoints (TB-35) | Coin Mgr or SQ Mgr propose; Admin approves (§2.4) | No SRS AT | Pending |
 | FR-SQ-54a | 7.10 (L2003) | The Mystery Quest must support its own difficulty level, independent of the Typing Quest's tiers — for example Easy, Medium, or Level 2. | A-64 | SideQuest | MysteryQuestConfig, Attempt | POST /api/admin/sidequest/mystery/:id/submit · /approve; PROPOSED: participant Mystery Quest endpoints (TB-35) | Coin Mgr or SQ Mgr propose; Admin approves (§2.4) | AT-SQ-35a | Pending |
 | FR-SQ-55 | 7.10 (L2005) | Admin and SideQuest Manager must be able to configure, per festival day: | — | SideQuest | MysteryQuestConfig, Attempt | POST /api/admin/sidequest/mystery/:id/submit · /approve; PROPOSED: participant Mystery Quest endpoints (TB-35) | Coin Mgr or SQ Mgr propose; Admin approves (§2.4) | AT-SQ-33 | Pending |
@@ -803,7 +801,7 @@
 | FR-DATA-7 | 16.2 (L3639) | Indexes must support: entries by participant ordered by time; lookup by idempotency key; lookup by correlation ID; aggregation by transaction type and date for §14. | — | Coin Ledger | LedgerEntry (indexes) | — | — | No SRS AT | Tested |
 | FR-DATA-8 | 16.2 (L3654) | Available balance must be computable as confirmed balance minus the sum of `ACTIVE` holds, efficiently enough to evaluate on every spend (FR-LDG-11). | — | Coin Ledger | Hold, LedgerEntry | — | — | No SRS AT | Tested |
 | FR-DATA-9 | 16.2 (L3681) | A unique constraint must prevent two reward entries for one attempt (FR-SQ-52). | — | SideQuest | Attempt (reward_entry_id unique) | — | — | AT-SQ-17 | Tested |
-| FR-DATA-10 | 16.2 (L3689) | `ProctorFlag` must be append-only. | — | SideQuest | ProctorFlag (append-only) | — | — | No SRS AT | Pending |
+| FR-DATA-10 | 16.2 (L3689) | `ProctorFlag` must be append-only. | — | SideQuest | ProctorFlag (append-only) | — | — | No SRS AT | Tested |
 | FR-DATA-11a | 16.2 (L3715) | A `MysteryQuestConfig` must not be offered to participants unless its state is `ACTIVE` and it has an `approved_by` (FR-SQ-56a). | B-44 (unconfirmed) | SideQuest | MysteryQuestConfig (state, approved_by) | — | — | AT-SQ-51 | Pending |
 | FR-DATA-11b | 16.2 (L3717) | Every Mystery Quest `Attempt` must reference the `MysteryQuestConfig` and its version in force when the attempt began, so a later edit cannot change the terms already… | B-44 (unconfirmed) | SideQuest | Attempt (mystery_config_id, mystery_config_version) | — | — | AT-SQ-52 | Pending |
 | FR-DATA-11c | 16.2 (L3719) | `expected_answer` must never appear in any participant-facing API response. | B-44 (unconfirmed) | SideQuest | MysteryQuestConfig (expected_answer) | Every participant-facing response (field excluded) | — | AT-SQ-53 | Pending |
@@ -905,10 +903,10 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-RBAC-03 | L3867 | Event Coordinator attempts SideQuest configuration without SideQuest Manager permission | §2.2.4 | Tested |
 | AT-RBAC-04 | L3868 | Coin Manager attempts to change a coin rule | §2.2.2 | Partial |
 | AT-RBAC-05 | L3869 | Coin Manager attempts to change an expiry date | FR-TOP-20 | Tested |
-| AT-RBAC-06 | L3870 | SideQuest Manager attempts to credit coins directly | FR-SQ-53 | Pending |
-| AT-RBAC-07 | L3871 | Proctor attempts to credit, debit or reverse coins | FR-RBAC-11, FR-SQ-43 | Pending |
-| AT-RBAC-08 | L3872 | Proctor attempts to delete an attempt or an audit record | FR-RBAC-11 | Pending |
-| AT-RBAC-09 | L3873 | Proctor attempts to edit their own earlier flag | FR-RBAC-11 | Pending |
+| AT-RBAC-06 | L3870 | SideQuest Manager attempts to credit coins directly | FR-SQ-53 | Tested |
+| AT-RBAC-07 | L3871 | Proctor attempts to credit, debit or reverse coins | FR-RBAC-11, FR-SQ-43 | Tested |
+| AT-RBAC-08 | L3872 | Proctor attempts to delete an attempt or an audit record | FR-RBAC-11 | Tested |
+| AT-RBAC-09 | L3873 | Proctor attempts to edit their own earlier flag | FR-RBAC-11 | Tested |
 | AT-RBAC-10 | L3874 | Proctor permission revoked mid-session | FR-RBAC-16 | Partial |
 | AT-RBAC-11 | L3875 | Proctor grant with an expiry passes its expiry | FR-RBAC-9 | Tested |
 | AT-RBAC-12 | L3876 | Volunteer attempts any coin or configuration action | §2.2.5 | Tested |
@@ -932,7 +930,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-CFG-08 | L3894 | Event with an open-ended slot (`end: null`) | FR-CFG-7, FR-API-14 | Tested |
 | AT-CFG-09 | L3895 | Registration attempted on an event in `PUBLISHED` | FR-CFG-18 | Tested |
 | AT-CFG-10 | L3896 | Registration attempted outside the registration window | FR-CFG-18 | Tested |
-| AT-CFG-11 | L3897 | Admin finalises an event with an unresolved flagged attempt | FR-CFG-17 | Pending |
+| AT-CFG-11 | L3897 | Admin finalises an event with an unresolved flagged attempt | FR-CFG-17 | Tested |
 
 ### §17.4 Registration
 
@@ -1044,15 +1042,15 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-SQ-18 | L4006 | Multi-row result file where one row is invalid | FR-SQ-32 | Tested |
 | AT-SQ-19 | L4007 | Result file retained after import | FR-SQ-33 | Tested |
 | AT-SQ-20 | L4008 | Result tier differs from the attempt's recorded tier | FR-SQ-26, FR-SQ-36 | Tested |
-| AT-SQ-21 | L4009 | Approved attempt | FR-SQ-50, FR-SQ-52 | Pending |
-| AT-SQ-22 | L4010 | Flagged attempt | FR-SQ-40 | Pending |
-| AT-SQ-23 | L4011 | Unresolved flagged attempt left at end of day | FR-SQ-44, FR-SQ-45 | Pending |
-| AT-SQ-24 | L4012 | Admin force-settles an unresolved flag | FR-SQ-46 | Pending |
-| AT-SQ-25 | L4013 | Clean external result with a valid proctor flag | FR-RBAC-12, FR-SQ-1 | Pending |
-| AT-SQ-26 | L4014 | Post-reward flag raised | FR-SQ-47, FR-SQ-48 | Pending |
-| AT-SQ-27 | L4015 | Post-reward reversal approved | FR-SQ-48, FR-SQ-49 | Pending |
-| AT-SQ-28 | L4016 | Participant's first approved SideQuest completion | FR-SQ-51 | Pending |
-| AT-SQ-29 | L4017 | Every proctor action inspected in audit history | FR-RBAC-10, FR-AUD-1 | Pending |
+| AT-SQ-21 | L4009 | Approved attempt | FR-SQ-50, FR-SQ-52 | Tested |
+| AT-SQ-22 | L4010 | Flagged attempt | FR-SQ-40 | Tested |
+| AT-SQ-23 | L4011 | Unresolved flagged attempt left at end of day | FR-SQ-44, FR-SQ-45 | Tested |
+| AT-SQ-24 | L4012 | Admin force-settles an unresolved flag | FR-SQ-46 | Tested |
+| AT-SQ-25 | L4013 | Clean external result with a valid proctor flag | FR-RBAC-12, FR-SQ-1 | Tested |
+| AT-SQ-26 | L4014 | Post-reward flag raised | FR-SQ-47, FR-SQ-48 | Tested |
+| AT-SQ-27 | L4015 | Post-reward reversal approved | FR-SQ-48, FR-SQ-49 | Tested |
+| AT-SQ-28 | L4016 | Participant's first approved SideQuest completion | FR-SQ-51 | Tested |
+| AT-SQ-29 | L4017 | Every proctor action inspected in audit history | FR-RBAC-10, FR-AUD-1 | Tested |
 | AT-SQ-30 | L4018 | Day 1 and Day 2 leaderboards compared | FR-SQ-60 | Pending |
 | AT-SQ-31 | L4019 | Flagged and disqualified attempts checked against the leaderboard | FR-SQ-61 | Pending |
 | AT-SQ-32 | L4020 | Settled leaderboard inspected after a later reversal | FR-SQ-65 | Pending |
@@ -1233,12 +1231,12 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT ID | Line | Test (abridged) | Req (as cited) | Status |
 |---|---|---|---|---|
 | AT-RBAC-18 | L4197 | Event Coordinator granted `SIDEQUEST_MANAGE` only | FR-RBAC-3b | Tested |
-| AT-RBAC-19 | L4198 | Event Coordinator granted `SIDEQUEST_REVIEW` only | FR-RBAC-3b | Pending |
+| AT-RBAC-19 | L4198 | Event Coordinator granted `SIDEQUEST_REVIEW` only | FR-RBAC-3b | Tested |
 | AT-RBAC-20 | L4199 | Admin views an account's grants | FR-RBAC-3d | Partial |
-| AT-SQ-37 | L4200 | No pass threshold configured; attempt approved | FR-SQ-51a | Pending |
+| AT-SQ-37 | L4200 | No pass threshold configured; attempt approved | FR-SQ-51a | Tested |
 | AT-SQ-38 | L4201 | Threshold configured; result below it | FR-SQ-51c | Tested |
-| AT-SQ-39 | L4202 | Participant's second festival day, first SideQuest passed | FR-SQ-51, FR-SQ-51e | Pending |
-| AT-SQ-39a | L4203 | First approved completion with a 50-coin tier reward and a 25-coin first-completion reward | FR-SQ-51, FR-SQ-51d | Pending |
+| AT-SQ-39 | L4202 | Participant's second festival day, first SideQuest passed | FR-SQ-51, FR-SQ-51e | Tested |
+| AT-SQ-39a | L4203 | First approved completion with a 50-coin tier reward and a 25-coin first-completion reward | FR-SQ-51, FR-SQ-51d | Tested |
 | AT-SQ-40 | L4204 | Result row whose external handle matches no attempt | FR-SQ-35d | Tested |
 | AT-SQ-41 | L4205 | Result file matched after the external handle is removed | FR-SQ-35e | Tested |
 | AT-SQ-42 | L4206 | Returning participant checked in | FR-SQ-35c | Tested |

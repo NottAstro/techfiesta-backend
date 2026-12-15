@@ -33,6 +33,7 @@ def settings_payload(row: SideQuestSettings, *, config_version: int) -> dict:
         "result_file_max_bytes": row.result_file_max_bytes,
         "result_file_max_rows": row.result_file_max_rows,
         "evidence_max_bytes": row.evidence_max_bytes,
+        "first_completion_reward_coins": row.first_completion_reward_coins,
         "version": row.version,
         "config_version": config_version,
     }

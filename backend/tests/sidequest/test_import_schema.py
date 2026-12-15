@@ -152,12 +152,9 @@ def test_the_attempt_keeps_its_first_result_and_the_edges_need_a_result(world):
     assert sqlstate(
         "UPDATE sidequest_attempt SET result_row_id = NULL, result_file_id = NULL WHERE id = %s", [attempt.pk]
     ) in ("23001", "23514")
-    assert (
-        sqlstate("UPDATE sidequest_attempt SET state = 'APPROVED' WHERE id = %s", [attempt.pk]) == "23001"
-    )  # 4.8c's edge
-    assert (
-        sqlstate("UPDATE sidequest_attempt SET state = 'REJECTED' WHERE id = %s", [attempt.pk]) == "23001"
-    )  # from SUBMITTED
+    # 4.8c: APPROVED requires a reviewer (`23514`), backwards edges (`STARTED`, `RESULT_PENDING`) are `23001`.
+    assert sqlstate("UPDATE sidequest_attempt SET state = 'APPROVED' WHERE id = %s", [attempt.pk]) == "23514"
+    assert sqlstate("UPDATE sidequest_attempt SET state = 'STARTED' WHERE id = %s", [attempt.pk]) == "23001"
     assert (
         sqlstate("UPDATE sidequest_attempt SET external_handle = 'x' WHERE id = %s", [attempt.pk]) == "23001"
     )  # 4.8a still holds
@@ -209,6 +206,7 @@ def test_the_two_migrations_end_with_their_reverse_guard():
     """TD-42: the reverse guard is the LAST operation, so it runs first on the way back."""
     for path in (
         MIGRATIONS / "0002_import.py",
+        MIGRATIONS / "0003_review.py",
         MIGRATIONS.parents[1] / "files" / "migrations" / "0001_initial.py",
     ):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -224,6 +222,7 @@ def test_the_two_migrations_end_with_their_reverse_guard():
 def test_every_trigger_function_pins_its_search_path():
     for path in (
         MIGRATIONS / "0002_import.py",
+        MIGRATIONS / "0003_review.py",
         MIGRATIONS.parents[1] / "files" / "migrations" / "0001_initial.py",
     ):
         text = path.read_text(encoding="utf-8")

@@ -251,6 +251,8 @@ CELERY_BEAT_SCHEDULE = {
     "announcements-fan-out": {"task": "content.announcements_fan_out", "schedule": 60.0},
     # 4.14b1 RC-2: fail a gateway reconciliation run that stopped (RUNNING or QUEUED for 15 minutes)
     "reconciliation-fail-stale-runs": {"task": "reconciliation.fail_stale_runs", "schedule": 300.0},
+    # 4.8c C.5: remove unreferenced evidence files older than 24 h; never waits (SKIP LOCKED)
+    "sidequest-cleanup-orphan-evidence": {"task": "sidequest.cleanup_orphan_evidence", "schedule": 3600.0},
 }
 
 # 4.14b1 B.4 RC-6: the most rows any reconciliation export may hold; one more is refused (400 TOO_MANY_ROWS).

@@ -826,6 +826,18 @@ KNOWN_CREATION_CALLS = {
     # files and rows, `files/service.py` the one writer of stored files. No Account is made.
     "sidequest/importing.py": {"ResultFile.objects.create", "ResultRow.objects.create"},
     "files/service.py": {"StoredFile.objects.create"},
+    # Slice 4.8c (deliberate addition, plan C.11, TD-38 pattern): `flags.py` writes flags, resolutions,
+    # evidence/text notes and system reversals due; `review.py` writes resolutions and review decisions.
+    "sidequest/flags.py": {
+        "AttemptNote.objects.create",
+        "FlagResolution.objects.create",
+        "ProctorFlag.objects.create",
+        "ReversalDue.objects.create",
+    },
+    "sidequest/review.py": {
+        "FlagResolution.objects.create",
+        "ReviewDecision.objects.create",
+    },
 }
 
 

@@ -125,10 +125,8 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-ANL-6",
         "FR-ANL-12",
         "FR-SEC-2",
-        # Deliberate addition (4.6f plan section 1, TD-24): the halves that belong to 4.8c
-        # (FR-REG-43 released in 4.6d1; FR-REG-38 released with 4.6f CP-5 team results).
-        "FR-REG-42",
-        "FR-CFG-17",
+        # Deliberate change (4.6f + 4.8c, TD-24): FR-REG-43 (4.6d1), FR-REG-38 (4.6f CP-5), and
+        # FR-REG-42 & FR-CFG-17 (4.8c `sidequest.unresolved_flags` provider) are all released.
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)

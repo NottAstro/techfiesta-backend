@@ -5,7 +5,7 @@ under `/api/staff/sidequest/`. References are plain `str` segments checked by th
 
 from django.urls import path
 
-from . import views, views_results
+from . import views, views_results, views_review
 
 urlpatterns = [
     path("admin/sidequest/settings", views.SettingsView.as_view(), name="admin-sidequest-settings"),
@@ -88,5 +88,76 @@ urlpatterns = [
         "staff/sidequest/results/<str:ref>/download",
         views_results.DownloadView.as_view(),
         name="staff-sidequest-result-download",
+    ),
+    # 4.8c: flags, notes, evidence, review, force-settle and reversals due (plan C.3).
+    path(
+        "staff/sidequest/attempts/<str:ref>",
+        views_review.AttemptDetailView.as_view(),
+        name="staff-sidequest-attempt",
+    ),
+    path(
+        "staff/sidequest/attempts/<str:ref>/flag",
+        views_review.AttemptFlagView.as_view(),
+        name="staff-sidequest-attempt-flag",
+    ),
+    path(
+        "staff/sidequest/attempts/<str:ref>/notes",
+        views_review.AttemptNotesView.as_view(),
+        name="staff-sidequest-attempt-notes",
+    ),
+    path(
+        "staff/sidequest/attempts/<str:ref>/review",
+        views_review.AttemptReviewView.as_view(),
+        name="staff-sidequest-attempt-review",
+    ),
+    path(
+        "staff/sidequest/attempts/<str:ref>/force-settle",
+        views_review.AttemptForceSettleView.as_view(),
+        name="staff-sidequest-attempt-force-settle",
+    ),
+    path(
+        "staff/sidequest/review",
+        views_review.ReviewQueueView.as_view(),
+        name="staff-sidequest-review",
+    ),
+    path(
+        "staff/sidequest/review/bulk-approve",
+        views_review.BulkApproveView.as_view(),
+        name="staff-sidequest-review-bulk-approve",
+    ),
+    path(
+        "staff/sidequest/flags/unresolved",
+        views_review.UnresolvedFlagsView.as_view(),
+        name="staff-sidequest-flags-unresolved",
+    ),
+    path(
+        "staff/sidequest/flags/decided",
+        views_review.DecidedFlagsView.as_view(),
+        name="staff-sidequest-flags-decided",
+    ),
+    path(
+        "staff/sidequest/flags/<str:ref>/resolve",
+        views_review.FlagResolveView.as_view(),
+        name="staff-sidequest-flag-resolve",
+    ),
+    path(
+        "staff/sidequest/reversals-due",
+        views_review.ReversalsDueView.as_view(),
+        name="staff-sidequest-reversals-due",
+    ),
+    path(
+        "staff/sidequest/reversals-due/<str:ref>/file",
+        views_review.ReversalDueFileView.as_view(),
+        name="staff-sidequest-reversal-due-file",
+    ),
+    path(
+        "staff/sidequest/reversals-due/<str:ref>/waive",
+        views_review.ReversalDueWaiveView.as_view(),
+        name="staff-sidequest-reversal-due-waive",
+    ),
+    path(
+        "staff/sidequest/evidence/<str:ref>",
+        views_review.EvidenceDownloadView.as_view(),
+        name="staff-sidequest-evidence-download",
     ),
 ]

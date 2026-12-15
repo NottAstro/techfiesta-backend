@@ -7,6 +7,7 @@ import { NavGate } from '../../components/NavGate'
 import { PageHeading } from '../../components/PageHeading'
 import { ErrorState, Loading } from '../../components/states/States'
 import { useLoad } from '../../hooks/useLoad'
+import { FlagForm } from './FlagForm'
 import { useAction } from './shared'
 
 // Slice 4.8a (plan A.8): the session board, a terminal grid. A terminal is free or in use; an attempt in use shows
@@ -22,6 +23,8 @@ function Board() {
   const load = useLoad(() => (valid ? getBoard(ref) : Promise.reject(new Error('bad'))), [ref])
   const finish = useAction()
   const [done, setDone] = useState<string | null>(null)
+  const [flagging, setFlagging] = useState<string | null>(null)
+  const [flagNotice, setFlagNotice] = useState<string | null>(null)
   if (!valid) return <><PageHeading>Terminal board</PageHeading><p>That is not a lab session reference.</p></>
   return (
     <>
@@ -56,13 +59,31 @@ function Board() {
                       }
                     >
                       Mark finished
+                    </button>{' '}
+                    <button
+                      type="button"
+                      onClick={() => setFlagging(flagging === t.attempt?.ref ? null : (t.attempt?.ref ?? null))}
+                    >
+                      Flag
                     </button>
+                    {flagging === t.attempt.ref && (
+                      <FlagForm
+                        attemptRef={t.attempt.ref}
+                        onCancel={() => setFlagging(null)}
+                        onFlagged={(flagRef) => {
+                          setFlagging(null)
+                          setFlagNotice(`Flag ${flagRef} raised.`)
+                          load.reload()
+                        }}
+                      />
+                    )}
                   </>
                 )}
               </li>
             ))}
           </ul>
           {done !== null && <p role="status">Attempt {done} is waiting for its result.</p>}
+          {flagNotice !== null && <p role="status">{flagNotice}</p>}
           <FormError message={finish.error} />
         </>
       )}

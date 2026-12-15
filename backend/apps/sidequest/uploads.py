@@ -106,3 +106,76 @@ class CappedUploadHandler(FileUploadHandler):
         if self._spool is not None:
             self._spool.close()
             self._spool = None
+
+
+EVIDENCE_FIELD = "evidence"
+MAX_EVIDENCE_PARTS = 3
+
+
+class MultiFileCappedUploadHandler(FileUploadHandler):
+    """Receive up to `max_files` file parts named `evidence`, each at most `limit` bytes (4.8c C.5)."""
+
+    chunk_size = 64 * 1024
+
+    def __init__(self, request, limit: int, *, max_files: int = MAX_EVIDENCE_PARTS) -> None:
+        super().__init__(request)
+        self.limit = limit
+        self.max_files = max_files
+        self.received = 0
+        self.current_received = 0
+        self.exceeded = False
+        self.too_many_files = False
+        self.bad_shape = False
+        self.files_seen = 0
+        self._spool = None
+        self._spools: list = []
+        self._name = ""
+        self._content_type = ""
+
+    def new_file(
+        self, field_name, file_name, content_type, content_length, charset=None, content_type_extra=None
+    ):
+        super().new_file(field_name, file_name, content_type, content_length, charset, content_type_extra)
+        if field_name != EVIDENCE_FIELD:
+            self.bad_shape = True
+            raise SkipFile
+        self.files_seen += 1
+        if self.files_seen > self.max_files:
+            self.too_many_files = True
+            raise SkipFile
+        self.current_received = 0
+        self._name = file_name or ""
+        self._content_type = content_type or ""
+        self._spool = tempfile.SpooledTemporaryFile(max_size=SPOOL_MEMORY)  # noqa: SIM115
+        self._spools.append(self._spool)
+
+    def receive_data_chunk(self, raw_data, start):
+        size = len(raw_data)
+        self.received += size
+        self.current_received += size
+        if self.current_received > self.limit or self.received > self.limit * self.max_files:
+            self.exceeded = True
+            self.close()
+            raise StopUpload(connection_reset=True)
+        self._spool.write(raw_data)
+        return None
+
+    def file_complete(self, file_size):
+        if self._spool is None:
+            return None
+        spool = self._spool
+        self._spool = None
+        spool.seek(0)
+        return UploadedFile(spool, self._name, self._content_type, file_size, self.charset)
+
+    def upload_interrupted(self) -> None:
+        self.close()
+
+    def close(self) -> None:
+        self._spool = None
+        for spool in self._spools:
+            try:
+                spool.close()
+            except OSError:
+                pass
+        self._spools.clear()

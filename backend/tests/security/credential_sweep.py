@@ -504,6 +504,32 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "external_result_id": FREE,
         "review_reason": FIXED,
         "review_reasons": FIXED,
+        # 4.8c: review decision is fixed vocabulary; review notes are staff free text.
+        "review_decision": FIXED,
+        "review_notes": FREE,
+    },
+    # 4.8c (deliberate addition, plan C.2, TD-38 pattern): review, flags, notes, reversals due. Refs,
+    # observations, kinds and decisions are fixed-vocabulary or format-checked; staff reasons/notes are FREE.
+    "sidequest.ProctorFlag": {
+        "ref": FIXED,
+        "observation": FIXED,
+        "reason": FREE,
+        "recommended_outcome": FIXED,
+        "terminal_code": FREE,
+    },
+    "sidequest.FlagResolution": {"kind": FIXED, "decision": FIXED, "reason": FREE},
+    "sidequest.ReversalDue": {
+        "ref": FIXED,
+        "reason": FREE,
+        "reversal_request_ref": FIXED,
+        "waive_reason": FREE,
+    },
+    "sidequest.AttemptNote": {"kind": FIXED, "text": FREE},
+    "sidequest.ReviewDecision": {
+        "decision": FIXED,
+        "reason_code": FIXED,
+        "notes": FREE,
+        "threshold_unmet": FIXED,
     },
     # 4.8b (deliberate addition, plan B.12, TD-38 pattern): the stored file and the result import tables. The
     # references, purposes, hashes, outcomes and check codes are format-checked or fixed vocabulary; the

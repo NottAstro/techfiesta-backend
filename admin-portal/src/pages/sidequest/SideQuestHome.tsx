@@ -20,6 +20,9 @@ export function SideQuestHome() {
             {can(role, 'VIEW_RESULT_FILES') && <li><Link to="/sidequest/results">Result files</Link></li>}
             {can(role, 'BIND_RESULT_ROWS') && <li><Link to="/sidequest/results/unmatched">Unmatched rows</Link></li>}
             {can(role, 'RECORD_RETROSPECTIVE_ATTEMPT') && <li><Link to="/sidequest/retrospective">Retrospective entry</Link></li>}
+            {can(role, 'REVIEW_ATTEMPTS') && <li><Link to="/sidequest/review">Review queue</Link></li>}
+            {can(role, 'REVIEW_ATTEMPTS') && <li><Link to="/sidequest/flags/unresolved">Unresolved flags</Link></li>}
+            {can(role, 'ADJUST_COINS') && <li><Link to="/sidequest/reversals-due">Reversals due</Link></li>}
           </ul>
         </>
       )}

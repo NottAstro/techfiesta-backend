@@ -338,6 +338,8 @@ def test_the_retry_sweep_and_session_purge_are_scheduled():
         "content.announcements_fan_out",
         # Deliberate change (4.14b1 plan RC-2): fail a gateway reconciliation run that stopped.
         "reconciliation.fail_stale_runs",
+        # Deliberate change (4.8c plan C.10): clean up unattached orphan evidence files.
+        "sidequest.cleanup_orphan_evidence",
     }
     compose = (Path(settings.BASE_DIR).parent / "docker-compose.yml").read_text(encoding="utf-8")
     assert "\n  beat:\n" in compose and '"celery", "-A", "config", "beat"' in compose

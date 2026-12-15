@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listRequests } from '../../api/coins'
 import type { CorrectionRequest, RequestAction, RequestState, RequestTable, RequestWrite } from '../../api/coins'
@@ -51,6 +52,7 @@ function RequestsPage({ isAdmin }: { isAdmin: boolean }) {
           : 'Requests you made, with their states. A request that waits for approval can be cancelled until an Admin decides it.'}
       </p>
       <Toast message={toast} />
+      <p><Link to="/sidequest/reversals-due">SideQuest reversals due</Link></p>
       <RequestList table="adjustments" title="Adjustment requests" isAdmin={isAdmin} notify={notify} />
       <RequestList table="reversals" title="Reversal requests" isAdmin={isAdmin} notify={notify} />
     </>

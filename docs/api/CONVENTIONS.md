@@ -949,6 +949,24 @@ Read-only reports over the redemption data; nothing here changes stock or coins.
 
 Anonymous 401; any other role 403 before any lookup.
 
+## 9z. SideQuest flags, review and rewards (slice 4.8c) — LIVE-PENDING (plan `docs/phase-4/4.8a-c-SIDEQUEST-CP0-PLAN.md` §C)
+| Route | Who / Capability | Notes |
+|---|---|---|
+| `POST /api/staff/sidequest/attempts/{ref}/flag` | `FLAG_ATTEMPT` (Proctor within session window, EC via `PROCTOR`/`SIDEQUEST_REVIEW`/event assignment, Admin) | JSON or multipart (`evidence` up to 3 files, JPG/PNG/PDF, `<= evidence_max_bytes`); `{observation, reason, recommended_outcome?}`. Undecided attempts move to `FLAGGED`; decided attempts keep state and raise a post-decided `ProctorFlag`. EC `SIDEQUEST_MANAGE` only -> `403`. |
+| `POST /api/staff/sidequest/attempts/{ref}/notes` | `FLAG_ATTEMPT` | JSON or multipart (`evidence` up to 3 files); `{kind, text}`. Appends `AttemptNote` (`NOTE`, `EVIDENCE`, `REASON_CODE`, `TERMINAL_INFO`, `OBSERVED_BEHAVIOUR`). |
+| `GET /api/staff/sidequest/attempts/{ref}` | `VIEW_ATTEMPTS` | Attempt detail (`{attempt}` + `ETag`). Full depth (`participant` ref/SAP/name, reviewer) for `SIDEQUEST_REVIEW` / `VIEW_EVIDENCE` (Admin, SQM, `SIDEQUEST_REVIEW` EC); limited depth (no PII, own notes only) for Proctor / assigned EC. |
+| `GET /api/staff/sidequest/review` | `REVIEW_ATTEMPTS` | Queue of undecided/flagged attempts (`state`, `review_reason`, `day`, `session`, `flagged`), excluding participant names. |
+| `POST /api/staff/sidequest/attempts/{ref}/review` | `REVIEW_ATTEMPTS` | Optimistic lock (`version` or `If-Match` -> `409 VERSION_CONFLICT`). `decision`: `APPROVE` \| `REJECT` \| `DISQUALIFY` \| `ESCALATE`, `{reason_code, notes}`. `APPROVE` posts linked `QUEST_REWARD` (`quest_attempt`) and one-time `quest_first` bonus sharing one `correlation_id` (if threshold passes, else turns into `REJECTED`); `REJECT`/`DISQUALIFY` require reason_code or notes. |
+| `POST /api/staff/sidequest/review/bulk-approve` | `REVIEW_ATTEMPTS` | `{attempts: [ref...], notes?}` (`<= 50`), one transaction per attempt; skips flagged/non-SUBMITTED attempts cleanly. |
+| `POST /api/staff/sidequest/attempts/{ref}/force-settle` | `FORCE_SETTLE_FLAGS` (Admin only) | `{outcome: "APPROVE" \| "DENY", reason}` on `FLAGGED` attempts, closing open flags (`FORCE_SETTLED`). |
+| `GET /api/staff/sidequest/flags/unresolved`, `GET /api/staff/sidequest/flags/decided` | `REVIEW_ATTEMPTS` | Unresolved flags across undecided attempts (`?day=`) and open flags on decided attempts backing `sidequest.unresolved_flags`. |
+| `POST /api/staff/sidequest/flags/{ref}/resolve` | `REVIEW_ATTEMPTS` | `{resolution: "DISMISS" \| "DISQUALIFY", reason}` on post-decided `ProctorFlag`. `DISQUALIFY` on `REWARDED` leaves original ledger entries intact and opens one `ReversalDue` row per entry. |
+| `GET /api/staff/sidequest/reversals-due`, `POST /api/staff/sidequest/reversals-due/{ref}/file` | `ADJUST_COINS` (Admin, CM) | Lists open (or `?all=true`) `ReversalDue` items; files 4.4b `ReversalRequest` (`202 PENDING_APPROVAL` for CM, `201 APPLIED` for Admin; requires `reason`). |
+| `POST /api/staff/sidequest/reversals-due/{ref}/waive` | `FORCE_SETTLE_FLAGS` (Admin only) | `{reason}`; waives open `ReversalDue` without ledger mutation. |
+| `GET /api/staff/sidequest/evidence/{ref}` | `VIEW_EVIDENCE` (Admin, SQM, `SIDEQUEST_REVIEW` EC) | Streams stored evidence with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cache-Control: private, no-store`, audited via `sidequest.evidence_viewed`. |
+
+Anonymous 401; disallowed roles 403 before payload lookup.
+
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.
 - **A breaking change needs an SRS change** and is announced to Team A first. Anything marked LIVE-PENDING or OPEN above may change before it is final; the owner decides when this draft is shared.

@@ -132,7 +132,7 @@ describe('setup, approvals and retrospective entry', () => {
   it('shows the Setup tabs and keeps reward fields to an Admin (SQB-3)', async () => {
     const routes = {
       'GET /api/admin/sidequest/settings': ok({
-        settings: { default_daily_limit: 1, festival_total_cap: null, result_upload_window_minutes: 10, lookup_limit_per_window: 60, lookup_window_minutes: 10, result_file_max_bytes: 1, result_file_max_rows: 1, evidence_max_bytes: 1, version: 1, config_version: 3 },
+        settings: { default_daily_limit: 1, festival_total_cap: null, result_upload_window_minutes: 10, lookup_limit_per_window: 60, lookup_window_minutes: 10, result_file_max_bytes: 1, result_file_max_rows: 1, evidence_max_bytes: 1, first_completion_reward_coins: 0, version: 1, config_version: 3 },
       }),
       'GET /api/admin/sidequest/activities': ok({ results: [] }),
       'GET /api/admin/sidequest/tiers': ok({ results: [] }),

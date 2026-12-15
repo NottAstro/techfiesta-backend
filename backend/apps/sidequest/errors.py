@@ -195,3 +195,98 @@ def duplicate_submission() -> ApiError:
         "This attempt already has a result.",
         reason="ATTEMPT_HAS_RESULT",
     )
+
+
+# --- flags, review and rewards (4.8c) ---------------------------------------------------------------------
+
+
+def stale_attempt() -> ApiError:
+    return conflict(
+        "version",
+        "This attempt changed since you loaded it. Reload and try again.",
+        reason="STALE_VERSION",
+    )
+
+
+def state_changed(message: str = "This attempt cannot be changed in its current state.") -> ApiError:
+    return conflict("state", message, reason="STATE_CHANGED")
+
+
+def escalation_required() -> ApiError:
+    return forbidden("This escalated attempt may only be decided by an Admin.")
+
+
+def no_result() -> ApiError:
+    return conflict("state", "This attempt has no submitted result yet.", reason="NO_RESULT")
+
+
+def threshold_uncheckable(field: str) -> ApiError:
+    return conflict(
+        "threshold",
+        f"Cannot approve: tier threshold {field} was not reported.",
+        reason="THRESHOLD_UNCHECKABLE",
+    )
+
+
+def bulk_limit() -> ApiError:
+    return invalid("attempts", "Bulk approve accepts between 1 and 50 attempt references.")
+
+
+def evidence_too_large(limit_bytes: int) -> ApiError:
+    return ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        "This evidence file is larger than the limit.",
+        status=413,
+        errors={"evidence": f"Each evidence file may be at most {limit_bytes} bytes."},
+        extra={"reason": "FILE_TOO_LARGE", "details": {"limit_bytes": limit_bytes}},
+    )
+
+
+def evidence_refused(message: str = "Upload a JPEG, PNG or PDF file.") -> ApiError:
+    return ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        message,
+        status=400,
+        errors={"evidence": message},
+        extra={"reason": "FILE_TYPE_REFUSED"},
+    )
+
+
+def evidence_limit() -> ApiError:
+    return invalid("evidence", "At most 3 evidence files may be attached.")
+
+
+def evidence_shape() -> ApiError:
+    return invalid("evidence", "Send fields cleanly; only `evidence` file parts are allowed here.")
+
+
+def event_finalized() -> ApiError:
+    return conflict(
+        "event",
+        "The SideQuest event is already finalised; no new flag can be created.",
+        reason="EVENT_FINALIZED",
+    )
+
+
+def flag_already_resolved() -> ApiError:
+    return conflict("flag", "This flag has already been resolved.", reason="FLAG_ALREADY_RESOLVED")
+
+
+def flag_not_decided() -> ApiError:
+    return conflict(
+        "flag",
+        "Flags on undecided attempts are resolved through attempt review.",
+        reason="ATTEMPT_UNDECIDED",
+    )
+
+
+def reversal_due_closed() -> ApiError:
+    return conflict(
+        "reversal_due",
+        "This reversal-due record has already been filed or waived.",
+        reason="ALREADY_DECIDED",
+    )
+
+
+def reversal_blocked(reason_code: str, message: str) -> ApiError:
+    return conflict("transaction_id", message, reason=reason_code)

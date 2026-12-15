@@ -202,15 +202,20 @@ def post_multipart(
     fields: dict[str, str],
     content: bytes,
     headers: dict[str, str],
+    *,
+    file_field: str = "file",
+    filename: str = "walk.xlsx",
+    content_type: str = "application/octet-stream",
 ) -> tuple[int, dict]:
-    """POST a multipart form (text fields and one `file`) through the client's cookie jar and CSRF token."""
+    """POST a multipart form (text fields and one file part) through the client's cookie jar and CSRF token."""
     boundary = "----walk" + secrets.token_hex(8)
     parts = [
         f'--{boundary}\r\nContent-Disposition: form-data; name="{n}"\r\n\r\n{v}\r\n'.encode()
         for n, v in fields.items()
     ]
     parts.append(
-        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="walk.xlsx"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()
+        f'--{boundary}\r\nContent-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'
+        f"Content-Type: {content_type}\r\n\r\n".encode()
         + content
         + b"\r\n"
     )
@@ -4512,6 +4517,10 @@ def main() -> int:
                 "title": "Walk Typing Quest",
                 "slug": f"walk-typing-{run}",
                 "category_id": category_id,
+                "fee_type": "FREE",
+                "fee_amount": 0,
+                "registration_opens_at": later(-0.02),
+                "registration_closes_at": later(5),
                 "requires_sidequest_linkage": True,
             },
         ),
@@ -4858,6 +4867,458 @@ def main() -> int:
         403,
         "FORBIDDEN",
     )
+
+    print("== SideQuest flags, review, evidence and rewards (4.8c)")
+    _, cur_sq_settings = admin.call("GET", "/admin/sidequest/settings")
+    expect(
+        "Admin sets walk fixture first_completion_reward_coins = 25: 200",
+        admin.call(
+            "PATCH",
+            "/admin/sidequest/settings",
+            {
+                "version": cur_sq_settings["settings"]["version"],
+                "first_completion_reward_coins": 25,
+            },
+        ),
+        200,
+    )
+    for target, was in (("PUBLISHED", "DRAFT"), ("REGISTRATION_OPEN", "PUBLISHED")):
+        expect(
+            f"Admin moves Walk Typing Quest to {target}: 200",
+            admin.call(
+                "POST",
+                f"/admin/events/{sq_event.get('id')}/transition",
+                {"to": target, "expected_state": was, "reason": "Runtime walk 4.8c"},
+            ),
+            200,
+        )
+    sq_p1_email = f"walk-sq-p1-{run}@example.test"
+    sq_p1_sap = "7" + "".join(secrets.choice("0123456789") for _ in range(10))
+    sq_p1_pw = f"Walk-{secrets.token_urlsafe(9)}"
+    expect(
+        "sq_p1 signs up (NMIMS): 201",
+        anon.call(
+            "POST",
+            "/auth/signup/nmims",
+            {
+                "name": "Walk SQ Participant",
+                "email": sq_p1_email,
+                "sap": sq_p1_sap,
+                "phone": "9" + "".join(secrets.choice("0123456789") for _ in range(9)),
+                "campus": args.campus,
+                "program": "B.Tech",
+                "year": "2",
+                "password": sq_p1_pw,
+                "consent": True,
+            },
+        ),
+        201,
+    )
+    sq_p1_otp, _ = mail.wait(sq_p1_email, "code")
+    expect(
+        "sq_p1 verifies OTP: 200",
+        anon.call("POST", "/auth/otp/verify", {"email": sq_p1_email, "otp": sq_p1_otp}),
+        200,
+    )
+    sq_p1 = Client(args.base, "sq-p1")
+    sq_p1.bootstrap()
+    expect(
+        "sq_p1 signs in for 4.8c walk: 200",
+        sq_p1.call("POST", "/auth/login", {"id": sq_p1_email, "password": sq_p1_pw}),
+        200,
+    )
+    expect(
+        "sq_p1 registers free for Walk Typing Quest: 201",
+        sq_p1.call_full(
+            "POST",
+            "/registrations",
+            {"events": [{"event": f"walk-typing-{run}"}], "expected_total_amount": 0},
+            headers={"Idempotency-Key": f"walk-sq-reg1-{run}"},
+        )[:2],
+        201,
+    )
+    sq_p2 = Client(args.base, "sq-p2")
+    sq_p2.bootstrap()
+    expect(
+        "sq_p2 signs in for 4.8c walk: 200",
+        sq_p2.call("POST", "/auth/login", {"id": second_email, "password": second_password}),
+        200,
+    )
+    expect(
+        "sq_p2 registers free for Walk Typing Quest: 201",
+        sq_p2.call_full(
+            "POST",
+            "/registrations",
+            {"events": [{"event": f"walk-typing-{run}"}], "expected_total_amount": 0},
+            headers={"Idempotency-Key": f"walk-sq-reg2-{run}"},
+        )[:2],
+        201,
+    )
+    _, me2 = sq_p2.call("GET", "/auth/me")
+    second_uid = me2.get("account", {}).get("unique_user_id", "")
+    second_name = me2.get("account", {}).get("name", "Walk Second")
+    seeded_json = run_django(
+        "import hashlib, json, uuid\n"
+        "from datetime import datetime\n"
+        "from zoneinfo import ZoneInfo\n"
+        "from apps.accounts.models import Account\n"
+        "from apps.sidequest import clock, lab\n"
+        "clock.instant = lambda: datetime(2027, 2, 18, 9, 30, tzinfo=ZoneInfo('Asia/Kolkata'))\n"
+        f"op = Account.objects.get(pk={sq_volunteer.account_id})\n"
+        f"p1 = Account.objects.get(email={sq_p1_email!r})\n"
+        f"p2 = Account.objects.get(unique_user_id={second_uid!r})\n"
+        "out = []\n"
+        "for who, term, h, num in ((p1, 'LAB-A-01', 'walkh1', 1), (p1, 'LAB-A-02', 'walkh1', 2), (p2, 'LAB-A-01', 'walkh2', 1)):\n"
+        "    ci = lab.check_in(operator_id=op.pk, session_ref="
+        + repr(sq_ref)
+        + ", key_type='unique_user_id', key_value=who.unique_user_id, correlation_id=uuid.uuid4())\n"
+        "    dig = hashlib.sha256(f'digest-{num}-{who.pk}'.encode()).hexdigest()\n"
+        "    st = lab.start_attempt(operator_id=op.pk, checkin_ref=ci.checkin.ref, terminal_code=term, "
+        "tier_code='EASY', external_handle=h, idempotency_key=f'walk-sq-att-{num}-{who.pk}', "
+        "request_digest=dig, correlation_id=uuid.uuid4())\n"
+        "    fin = lab.finish_attempt(operator_id=op.pk, attempt_ref=st.attempt.ref, correlation_id=uuid.uuid4())\n"
+        "    out.append({'ref': fin.ref, 'uid': who.unique_user_id, 'handle': h, 'num': num, 'term': term})\n"
+        "print(json.dumps(out))\n"
+    )
+    seeded = json.loads(seeded_json)
+    a1_meta, a2_meta, a3_meta = seeded[0], seeded[1], seeded[2]
+    expect(
+        "W-c0: coordinator without event assignment cannot flag an attempt yet: 403",
+        sq_coordinator.call(
+            "POST",
+            f"/staff/sidequest/attempts/{a3_meta['ref']}/flag",
+            {"observation": "PHONE", "reason": "No scope yet"},
+        ),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "Admin assigns Event Coordinator to Walk Typing Quest while still editable: 201",
+        admin.call(
+            "POST",
+            f"/admin/events/{sq_event.get('id')}/staff",
+            {"account_id": sq_coordinator.account_id},
+        ),
+        201,
+    )
+    expect(
+        "Admin grants SIDEQUEST_MANAGE to Event Coordinator: 201",
+        admin.call(
+            "POST",
+            "/admin/permissions/grant",
+            {
+                "account_id": sq_coordinator.account_id,
+                "permission": "SIDEQUEST_MANAGE",
+                "reason": "Walk test",
+            },
+        ),
+        201,
+    )
+    for target, was in (
+        ("REGISTRATION_CLOSED", "REGISTRATION_OPEN"),
+        ("LIVE", "REGISTRATION_CLOSED"),
+    ):
+        expect(
+            f"Admin moves Walk Typing Quest to {target}: 200",
+            admin.call(
+                "POST",
+                f"/admin/events/{sq_event.get('id')}/transition",
+                {"to": target, "expected_state": was, "reason": "Runtime walk 4.8c"},
+            ),
+            200,
+        )
+    full_header = [*header, "Accuracy", "Terminal ID"]
+    imp_status, imp_body = post_multipart(
+        sq_manager,
+        "/staff/sidequest/results/import",
+        {"session": sq_ref},
+        xlsx_bytes(
+            [
+                full_header,
+                [
+                    a1_meta["handle"],
+                    a1_meta["uid"],
+                    "Walk SQ Participant",
+                    sq_event.get("id", ""),
+                    "1",
+                    str(a1_meta["num"]),
+                    "EASY",
+                    "60",
+                    "98",
+                    a1_meta["term"],
+                ],
+                [
+                    a2_meta["handle"],
+                    a2_meta["uid"],
+                    "Walk SQ Participant",
+                    sq_event.get("id", ""),
+                    "1",
+                    str(a2_meta["num"]),
+                    "EASY",
+                    "59",
+                    "99",
+                    a2_meta["term"],
+                ],
+                [
+                    a3_meta["handle"],
+                    a3_meta["uid"],
+                    second_name,
+                    sq_event.get("id", ""),
+                    "1",
+                    str(a3_meta["num"]),
+                    "EASY",
+                    "62",
+                    "97",
+                    a3_meta["term"],
+                ],
+            ]
+        ),
+        {"Idempotency-Key": "walk-48c-import-" + run},
+    )
+    check(
+        "4.8c walk import matches and queues all 3 attempts: 201",
+        imp_status == 201
+        and len(imp_body.get("rows", [])) == 3
+        and all(
+            r.get("outcome") in ("APPLIED", "REVIEW_REQUIRED") and bool(r.get("attempt_ref"))
+            for r in imp_body.get("rows", [])
+        ),
+        imp_status,
+        imp_body,
+        "201, 3 matched rows",
+    )
+    jpg_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00walk"
+    f1_status, f1_body = post_multipart(
+        sq_volunteer,
+        f"/staff/sidequest/attempts/{a1_meta['ref']}/flag",
+        {
+            "observation": "PHONE",
+            "reason": "Walk proctor saw phone",
+            "recommended_outcome": "DISQUALIFY",
+        },
+        jpg_bytes,
+        {},
+        file_field="evidence",
+        filename="proof.jpg",
+        content_type="image/jpeg",
+    )
+    ev_refs = f1_body.get("flag", {}).get("evidence_refs", [])
+    check(
+        "W-c1: Proctor flags attempt with JPEG evidence -> FLAGGED: 201",
+        f1_status == 201 and f1_body.get("attempt", {}).get("state") == "FLAGGED" and len(ev_refs) == 1,
+        f1_status,
+        f1_body,
+        "201 FLAGGED with 1 evidence ref",
+    )
+    expect(
+        "W-c2: Proctor cannot review/disqualify an attempt: 403 FORBIDDEN",
+        sq_volunteer.call(
+            "POST",
+            f"/staff/sidequest/attempts/{a1_meta['ref']}/review",
+            {
+                "decision": "DISQUALIFY",
+                "reason_code": "PROCTOR_FLAG",
+                "notes": "n",
+                "version": 3,
+            },
+        ),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "W-c3a: Proctor cannot download stored evidence: 403 FORBIDDEN",
+        sq_volunteer.call("GET", f"/staff/sidequest/evidence/{ev_refs[0]}"),
+        403,
+        "FORBIDDEN",
+    )
+    ev_st, ev_body, ev_hdr = sq_manager.call_bytes("GET", f"/staff/sidequest/evidence/{ev_refs[0]}")
+    check(
+        "W-c3b: SideQuest Manager downloads exact evidence bytes with safe attachment headers: 200",
+        ev_st == 200
+        and ev_body == jpg_bytes
+        and ev_hdr.get("content-disposition", "").startswith("attachment")
+        and ev_hdr.get("x-content-type-options") == "nosniff"
+        and "sandbox" in ev_hdr.get("content-security-policy", "")
+        and "no-store" in ev_hdr.get("cache-control", ""),
+        ev_st,
+        {},
+        "200 exact bytes + attachment headers",
+    )
+    b_st, b_body = admin.call("GET", f"/admin/events/{sq_event.get('id')}/blockers?target=ADMIN_FINALIZED")
+    check(
+        "W-c4: ADMIN_FINALIZED blocker lists sidequest.unresolved_flags while open flag exists",
+        b_st == 200
+        and any(b.get("kind") == "sidequest.unresolved_flags" for b in b_body.get("blockers", [])),
+        b_st,
+        b_body,
+        "unresolved_flags blocker present",
+    )
+    fs_body = expect(
+        "W-c5: Admin force-settles FLAGGED attempt DENY -> REJECTED: 200",
+        admin.call(
+            "POST",
+            f"/staff/sidequest/attempts/{a1_meta['ref']}/force-settle",
+            {"outcome": "DENY", "reason": "Walk admin force settle"},
+        ),
+        200,
+    )
+    check(
+        "  force-settle clears sidequest.unresolved_flags blocker",
+        fs_body.get("attempt", {}).get("state") == "REJECTED"
+        and not any(
+            b.get("kind") == "sidequest.unresolved_flags"
+            for b in admin.call(
+                "GET",
+                f"/admin/events/{sq_event.get('id')}/blockers?target=ADMIN_FINALIZED",
+            )[1].get("blockers", [])
+        ),
+        200,
+        fs_body,
+        "REJECTED + blocker cleared",
+    )
+    _, a2_det_pre, _ = sq_manager.call_full("GET", f"/staff/sidequest/attempts/{a2_meta['ref']}")
+    a2_ver = a2_det_pre.get("attempt", {}).get("version", 2)
+    _, pre_bal = sq_p1.call("GET", "/coins/balance")
+    rev_body = expect(
+        "W-c6: SideQuest Manager approves clean attempt -> REWARDED + first completion bonus: 200",
+        sq_manager.call(
+            "POST",
+            f"/staff/sidequest/attempts/{a2_meta['ref']}/review",
+            {"decision": "APPROVE", "notes": "Clean walk approve", "version": a2_ver},
+        ),
+        200,
+    )
+    _, post_bal = sq_p1.call("GET", "/coins/balance")
+    check(
+        "  tier reward (5) + first completion (25) credited to participant balance",
+        rev_body.get("attempt", {}).get("state") == "REWARDED"
+        and bool(rev_body.get("attempt", {}).get("first_completion_entry_ref"))
+        and post_bal.get("confirmed_balance") == pre_bal.get("confirmed_balance", 0) + 30,
+        200,
+        rev_body,
+        "+30 confirmed coins",
+    )
+    expect(
+        "W-c7a: re-approval of decided attempt refused: 409",
+        sq_manager.call(
+            "POST",
+            f"/staff/sidequest/attempts/{a2_meta['ref']}/review",
+            {
+                "decision": "APPROVE",
+                "version": rev_body.get("attempt", {}).get("version", a2_ver + 1),
+            },
+        ),
+        409,
+    )
+    expect(
+        "W-c7b: stale optimistic version on review refused: 409",
+        sq_manager.call(
+            "POST",
+            f"/staff/sidequest/attempts/{a3_meta['ref']}/review",
+            {"decision": "APPROVE", "version": 999},
+        ),
+        409,
+    )
+    pf_body = expect(
+        "W-c8a: Proctor raises post-reward flag on REWARDED attempt: 201",
+        sq_volunteer.call(
+            "POST",
+            f"/staff/sidequest/attempts/{a2_meta['ref']}/flag",
+            {"observation": "OTHER", "reason": "Late post-reward check"},
+        ),
+        201,
+    )
+    pf_ref = pf_body.get("flag", {}).get("ref", "")
+    dq_body = expect(
+        "W-c8b: SideQuest Manager resolves post-reward flag DISQUALIFY -> DISQUALIFIED + ReversalDue: 200",
+        sq_manager.call(
+            "POST",
+            f"/staff/sidequest/flags/{pf_ref}/resolve",
+            {"resolution": "DISQUALIFY", "reason": "Confirmed after reward"},
+        ),
+        200,
+    )
+    dues = dq_body.get("reversals_due", [])
+    check(
+        "  post-reward DISQUALIFY leaves entries intact and opens 2 ReversalDue items",
+        dq_body.get("attempt", {}).get("state") == "DISQUALIFIED" and len(dues) == 2,
+        200,
+        dq_body,
+        "DISQUALIFIED + 2 ReversalDue",
+    )
+    dq_problems = run_django(
+        "from apps.sidequest import verify; print(len([p for p in verify.problems() if 'DISQUALIFIED_UNREVERSED' in p]))"
+    )
+    check(
+        "W-c9a: sidequest_verify flags DISQUALIFIED_UNREVERSED before reversals are approved",
+        dq_problems.isdigit() and int(dq_problems) >= 1,
+        200,
+        {"problems": dq_problems},
+        ">= 1 DISQUALIFIED_UNREVERSED",
+    )
+    expect(
+        "Coin Manager logs in for 4.8c reversal filing: 200",
+        coin_manager.call("POST", "/auth/login", {"id": cm_email, "password": cm_password}),
+        200,
+    )
+    for idx, d in enumerate(dues):
+        filed = expect(
+            f"W-c9b: Coin Manager files ReversalDue {d['ref']} via 4.4b: 202 PENDING_APPROVAL",
+            coin_manager.call_full(
+                "POST",
+                f"/staff/sidequest/reversals-due/{d['ref']}/file",
+                {"reason": f"Walk SQ reversal {idx}"},
+                headers={"Idempotency-Key": f"walk-sq-rd-{idx}-{run}"},
+            )[:2],
+            202,
+        )
+        rv_ref = filed.get("reversal_request_ref", "")
+        expect(
+            f"W-c9c: Admin approves coin reversal {rv_ref}: 200",
+            admin.call("POST", f"/admin/coins/reversals/{rv_ref}/approve", {}),
+            200,
+        )
+    expect(
+        "W-c10a: Event Coordinator with SIDEQUEST_MANAGE cannot review: 403",
+        sq_coordinator.call(
+            "POST",
+            f"/staff/sidequest/attempts/{a3_meta['ref']}/review",
+            {"decision": "APPROVE", "version": 2},
+        ),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "W-c10b: assigned Event Coordinator can flag attempt: 201",
+        sq_coordinator.call(
+            "POST",
+            f"/staff/sidequest/attempts/{a3_meta['ref']}/flag",
+            {"observation": "SWAPPED_SEATS", "reason": "Assigned EC observed"},
+        ),
+        201,
+    )
+    expect(
+        "  Admin force-settles EC-flagged attempt DENY so verify stays clean: 200",
+        admin.call(
+            "POST",
+            f"/staff/sidequest/attempts/{a3_meta['ref']}/force-settle",
+            {"outcome": "DENY", "reason": "Clean up walk flag"},
+        ),
+        200,
+    )
+    for path in (
+        "/staff/sidequest/review",
+        "/staff/sidequest/flags/unresolved",
+        "/staff/sidequest/reversals-due",
+        f"/staff/sidequest/evidence/{ev_refs[0]}",
+    ):
+        expect(
+            f"W-c11: participant on {path}: 403",
+            coin_user.call("GET", path),
+            403,
+            "FORBIDDEN",
+        )
+
     run_django("from django.core.management import call_command; call_command('sidequest_verify')")
 
     print(f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}")
