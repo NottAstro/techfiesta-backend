@@ -57,6 +57,7 @@ SRS_2_4 = {
     # Deliberate change (4.12a plan section 13.2, 9): the §2.4 Redemption rows; 18 -> 22 capabilities.
     Capability.REDEEM_COINS: {PART},  # "Scan to redeem"
     Capability.OPERATE_STALL: {VENDOR},  # "Display stall QR"; "Manage inventory: S" (its own stall)
+    Capability.OPERATE_ASSIGNED_STALL: {VOL},  # SRS §2.2.5 (4.12b2, O-7): operate an assigned stall
     Capability.MANAGE_INVENTORY: {ADMIN, COIN},  # FR-RDM-22 to 24
     Capability.MANAGE_VENDORS: {ADMIN},  # FR-RDM-4, 6, 10, 23, 24
     # Hostel accommodation: a participant requests a room; an Admin reviews the requests.

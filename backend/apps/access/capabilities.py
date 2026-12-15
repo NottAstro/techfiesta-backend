@@ -56,6 +56,7 @@ class Capability(StrEnum):
     # confers any of them.
     REDEEM_COINS = "REDEEM_COINS"  # "Scan to redeem" (Participant)
     OPERATE_STALL = "OPERATE_STALL"  # "Display stall QR", "Manage inventory: S" (Vendor, its own stall)
+    OPERATE_ASSIGNED_STALL = "OPERATE_ASSIGNED_STALL"  # §2.2.5: operate an assigned stall (Volunteer, O-7)
     MANAGE_INVENTORY = "MANAGE_INVENTORY"  # items, stock adjustments and the stock view (Coin Manager, Admin)
     MANAGE_VENDORS = "MANAGE_VENDORS"  # stalls, scope, threshold and assignments (Admin)
     # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
@@ -156,6 +157,7 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.APPLY_ACCOMMODATION: frozenset({Role.PARTICIPANT}),  # 4.13a: the paid booking (BOOKING mode)
     Capability.REDEEM_COINS: frozenset({Role.PARTICIPANT}),
     Capability.OPERATE_STALL: frozenset({Role.VENDOR}),
+    Capability.OPERATE_ASSIGNED_STALL: frozenset({Role.VOLUNTEER}),
     Capability.MANAGE_INVENTORY: frozenset({Role.ADMIN, Role.COIN_MANAGER}),
     Capability.MANAGE_VENDORS: _ADMIN,
     Capability.REQUEST_ACCOMMODATION: frozenset({Role.PARTICIPANT}),

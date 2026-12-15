@@ -170,6 +170,8 @@ class AuditAction(StrEnum):
     REDEMPTION_STOCK_ADJUSTED = "redemption.stock_adjusted"
     REDEMPTION_SETTLEMENT_EXPORTED = "redemption.settlement_exported"  # 4.12b1 (FR-RDM-28, FR-ANL-22)
     REDEMPTION_INVENTORY_EXPORTED = "redemption.inventory_exported"
+    REDEMPTION_OPERATOR_ASSIGNED = "redemption.operator_assigned"  # 4.12b2 (ED-C16, O-2)
+    REDEMPTION_OPERATOR_ENDED = "redemption.operator_ended"
     # Hostel accommodation requests
     ACCOMMODATION_REQUESTED = "accommodation.requested"
     ACCOMMODATION_UPDATED = "accommodation.updated"
@@ -312,6 +314,9 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.REDEMPTION_VENDOR_REINSTATED,
         AuditAction.REDEMPTION_QR_ROTATED,
         AuditAction.REDEMPTION_STOCK_ADJUSTED,
+        # 4.12b2 (ED-C16, §D.5): assigning or ending a Volunteer stall operator always states why.
+        AuditAction.REDEMPTION_OPERATOR_ASSIGNED,
+        AuditAction.REDEMPTION_OPERATOR_ENDED,
         # 4.5 (OQ-P1 (a)): an Admin applying a missed capture states why.
         AuditAction.PAYMENT_RECONCILIATION_APPLIED,
         AuditAction.PREDICTIONS_MARKET_VOIDED,  # 4.10 FR-PRD-7: the reason a market was voided

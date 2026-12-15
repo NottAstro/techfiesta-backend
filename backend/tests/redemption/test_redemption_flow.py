@@ -411,7 +411,7 @@ def test_confirm_debits_settles_dispenses_and_replays_with_one_key():
     assert StockMovement.objects.filter(kind="DISPENSE").count() == 1
     audit = AuditLog.objects.get(action="redemption.confirmed")
     assert audit.actor_id == scene.vendor.account_id and audit.participant_id == scene.participant.pk
-    assert audit.metadata["method"] == "CODE" and audit.metadata["operator"] is None
+    assert audit.metadata["method"] == "CODE" and audit.metadata["operator"] == scene.vendor.account_id
     _assert_verified()
 
 

@@ -32,6 +32,7 @@ def problems() -> list[str]:
         found += _counter_problems()
         found += _redemption_problems()
         found += _orphan_holds()
+        found += _operator_problems()
     return found
 
 
@@ -133,3 +134,44 @@ def _orphan_holds() -> list[str]:
             """
         )
     ]
+
+
+def _operator_problems() -> list[str]:
+    out: list[str] = []
+    # Check 6: every live operator row's account has role VOLUNTEER.
+    for (pk,) in _rows(
+        """
+        SELECT o.id FROM redemption_stalloperator o
+        JOIN accounts_account a ON a.id = o.account_id
+         WHERE o.ended_at IS NULL AND a.role <> 'VOLUNTEER'
+        """
+    ):
+        out.append(f"operator {pk}: live assignment belongs to a non-VOLUNTEER account")
+    # Check 7: no live operator account is any stall's Vendor account.
+    for (pk,) in _rows(
+        """
+        SELECT o.id FROM redemption_stalloperator o
+        JOIN redemption_vendor v ON v.account_id = o.account_id
+         WHERE o.ended_at IS NULL
+        """
+    ):
+        out.append(f"operator {pk}: live assignment account owns a vendor stall")
+    # Check 8: CONFIRMED operator_account is the stall Vendor or had a live assignment at confirmed_at.
+    for (pk,) in _rows(
+        """
+        SELECT r.id FROM redemption_redemption r
+        JOIN redemption_vendor v ON v.id = r.vendor_id
+         WHERE r.state = 'CONFIRMED'
+           AND r.operator_account_id IS NOT NULL
+           AND r.operator_account_id <> v.account_id
+           AND NOT EXISTS (
+               SELECT 1 FROM redemption_stalloperator o
+                WHERE o.vendor_id = r.vendor_id
+                  AND o.account_id = r.operator_account_id
+                  AND o.assigned_at <= r.confirmed_at
+                  AND (o.ended_at IS NULL OR r.confirmed_at <= o.ended_at)
+           )
+        """
+    ):
+        out.append(f"redemption {pk}: operator_account had no live assignment at confirmed_at")
+    return out

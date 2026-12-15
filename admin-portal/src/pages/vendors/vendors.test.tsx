@@ -162,3 +162,46 @@ describe('suspend, reinstate and rotate', () => {
     expect(await within(dialog).findByText('This reason is too long.')).toBeInTheDocument()
   })
 })
+
+describe('stall operators panel (4.12b2)', () => {
+  const OP_GET = `GET ${VN}/operators`
+  const OP_POST = `POST ${VN}/operators`
+  const OP_END = `POST ${VN}/operators/SO-2345ABCD/end`
+  const opRow = {
+    ref: 'SO-2345ABCD',
+    account: { id: 21, full_name: 'Fake Vol Operator', state: 'ACTIVE' },
+    assigned_at: '2026-12-12T09:00:00+05:30',
+    ended_at: null,
+  }
+
+  it('Admin assigns a Volunteer with a reason and can end an assignment', async () => {
+    const { user, calls } = await open({
+      [OP_GET]: { json: { ok: true, operators: [opRow] } },
+      'GET /api/admin/accounts?role=VOLUNTEER&page_size=100': {
+        json: page([
+          { ...summary(21, 'Fake Vol Operator'), role: 'VOLUNTEER' },
+          { ...summary(22, 'Fake Available Vol'), role: 'VOLUNTEER' },
+        ]),
+      },
+      [OP_POST]: { status: 201, json: { ok: true, operator: { ...opRow, ref: 'SO-NEW23456', account: { id: 22, full_name: 'Fake Available Vol', state: 'ACTIVE' } } } },
+      [OP_END]: { json: { ok: true, operator: { ...opRow, ended_at: '2026-12-12T12:00:00+05:30' }, replayed: false } },
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Operators for Swag Corner' }))
+    expect(await screen.findByText(/Never share the stall's Vendor login/)).toBeInTheDocument()
+    expect(await screen.findByText('Fake Vol Operator')).toBeInTheDocument()
+
+    await user.selectOptions(screen.getByLabelText('Volunteer account'), '22')
+    await user.type(screen.getByLabelText('Reason'), 'Morning desk duty')
+    await user.click(screen.getByRole('button', { name: 'Assign Volunteer' }))
+    await waitFor(() => expect(sent(calls, 'POST', `${VN}/operators`)).toHaveLength(1))
+    expect(sent(calls, 'POST', `${VN}/operators`)[0]?.body).toEqual({ account_id: 22, reason: 'Morning desk duty' })
+
+    await user.click(screen.getByRole('button', { name: 'End Fake Vol Operator (SO-2345ABCD)' }))
+    const dialog = await screen.findByRole('dialog', { name: 'End operator Fake Vol Operator' })
+    await user.type(within(dialog).getByLabelText('Reason'), 'Shift complete')
+    await user.click(within(dialog).getByRole('button', { name: 'End assignment' }))
+    await waitFor(() => expect(sent(calls, 'POST', `${VN}/operators/SO-2345ABCD/end`)).toHaveLength(1))
+    expect(sent(calls, 'POST', `${VN}/operators/SO-2345ABCD/end`)[0]?.body).toEqual({ reason: 'Shift complete' })
+  })
+})

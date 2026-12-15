@@ -149,15 +149,20 @@ def test_the_state_shape_has_one_branch_per_state_and_every_null_variant_is_refu
         "debit_entry_id": 1,
         "settlement_entry_id": 2,
         "confirmed_by_id": world.vendor.account_id,
+        "operator_account_id": world.vendor.account_id,
         "confirm_method": "CODE",
         "confirm_key": "abcdefgh",
         "confirmed_at": "2026-12-11T00:00:00Z",
     }
     for missing in confirmed:
-        if missing == "state":
+        if missing in ("state", "operator_account_id"):
             continue
         variant = {k: v for k, v in confirmed.items() if k != missing}
         assert refusal(planted(**variant)) == shape, missing
+    assert (
+        refusal(planted(**{k: v for k, v in confirmed.items() if k != "operator_account_id"}))
+        == "redemption_operator_required"
+    )
     assert refusal(planted(**{**confirmed, "confirm_method": "QR"})) == shape
     assert refusal(planted(**{**confirmed, "confirm_method": None})) == shape
     assert refusal(planted(**{**confirmed, "return_entry_id": 3})) == shape
@@ -233,6 +238,7 @@ def test_a_resolution_entry_can_be_linked_to_only_one_redemption():
         debit_entry_id=entries["debit"],
         settlement_entry_id=entries["settlement"],
         confirmed_by_id=a.vendor.account_id,
+        operator_account_id=a.vendor.account_id,
         confirm_method="CODE",
         confirm_key=new_key(),
         confirmed_at="2026-12-11T00:00:00Z",
@@ -240,6 +246,7 @@ def test_a_resolution_entry_can_be_linked_to_only_one_redemption():
     confirmed = {
         "state": "CONFIRMED",
         "confirmed_by_id": b.vendor.account_id,
+        "operator_account_id": b.vendor.account_id,
         "confirm_method": "SELECTION",
         "confirm_key": new_key(),
         "confirmed_at": "2026-12-11T00:00:00Z",
@@ -265,6 +272,7 @@ def test_the_confirm_key_is_unique_per_stall_only():
         debit_entry_id=resolved["debit"],
         settlement_entry_id=resolved["settlement"],
         confirmed_by_id=a.vendor.account_id,
+        operator_account_id=a.vendor.account_id,
         confirm_method="CODE",
         confirm_key=key,
         confirmed_at="2026-12-11T00:00:00Z",

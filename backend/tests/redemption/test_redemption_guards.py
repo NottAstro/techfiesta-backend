@@ -204,12 +204,13 @@ def test_a_pending_redemption_cannot_be_rewritten_as_pending_and_confirmation_is
     entries = resolve_in_ledger(world, settle=True)
     confirm = (
         "UPDATE redemption_redemption SET state = 'CONFIRMED', debit_entry_id = %s, settlement_entry_id = %s,"
-        " confirmed_by_id = %s, confirm_method = 'CODE', confirm_key = %s, confirmed_at = now(),"
-        " updated_at = now() WHERE id = %s"
+        " confirmed_by_id = %s, operator_account_id = %s, confirm_method = 'CODE', confirm_key = %s,"
+        " confirmed_at = now(), updated_at = now() WHERE id = %s"
     )
     params = [
         entries["debit"],
         entries["settlement"],
+        world.vendor.account_id,
         world.vendor.account_id,
         new_key(),
         world.redemption.pk,
@@ -315,6 +316,7 @@ def test_every_ledger_entry_of_a_redemption_is_this_participants_at_this_price()
             "debit_entry_id": mine["debit"],
             "settlement_entry_id": mine["settlement"],
             "confirmed_by_id": world.vendor.account_id,
+            "operator_account_id": world.vendor.account_id,
             "confirm_method": "CODE",
             "confirm_key": new_key(),
             "confirmed_at": LATER,

@@ -146,9 +146,9 @@ def test_the_held_acceptance_test_table_is_the_aud_08_list_and_names_only_define
         "AT-ANL-01",
         "AT-ANL-03",
         "AT-PRD-17",
+        # 4.12b2: AT-RDM-19 released from HELD_PARTIAL_ATS.
         "AT-RDM-15",
         "AT-RDM-16",
-        "AT-RDM-19",
         "AT-RDM-20",
         # Deliberate change (4.13a plan section 1): + AT-ACM-06 (the screen is Team A's) and AT-ACM-08 (the
         # report is 4.14b's).

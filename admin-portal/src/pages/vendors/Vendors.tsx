@@ -15,6 +15,7 @@ import { Toast } from '../../components/Toast'
 import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { useLoad } from '../../hooks/useLoad'
 import { VendorFormDialog } from './VendorForms'
+import { OperatorsPanel } from './OperatorsPanel'
 
 // Slice 4.12a (plan 4.12 sections 8, 9 and 14): the stalls. Admin may create, edit, suspend, reinstate and rotate
 // the QR (MANAGE_VENDORS); a Coin Manager sees the list only (MANAGE_INVENTORY). The server decides either way.
@@ -37,6 +38,7 @@ function VendorsPage({ canWrite }: { canWrite: boolean }) {
   const list = useLoad(() => listVendors(page, PAGE_SIZE), [page])
   const [dialog, setDialog] = useState<Dialog>(null)
   const [accounts, setAccounts] = useState<AccountSummary[]>([])
+  const [operatorsVendor, setOperatorsVendor] = useState<VendorRecord | null>(null)
   const [toast, setToast] = useState('')
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -112,6 +114,9 @@ function VendorsPage({ canWrite }: { canWrite: boolean }) {
                             </button>{' '}
                             <button type="button" className="button-secondary" aria-label={`Rotate the QR of ${v.stall_name}`} onClick={() => setDialog({ kind: 'rotate', vendor: v })}>
                               Rotate QR
+                            </button>{' '}
+                            <button type="button" className="button-secondary" aria-label={`Operators for ${v.stall_name}`} onClick={() => setOperatorsVendor(v)}>
+                              Operators
                             </button>
                           </span>
                         ),
@@ -123,6 +128,14 @@ function VendorsPage({ canWrite }: { canWrite: boolean }) {
             <Pagination page={page} pageSize={PAGE_SIZE} count={list.state.data.count} onPage={setPage} />
           </>
         ))}
+
+      {canWrite && operatorsVendor !== null && (
+        <OperatorsPanel
+          vendor={operatorsVendor}
+          onChanged={(msg) => notify(msg)}
+          onClose={() => setOperatorsVendor(null)}
+        />
+      )}
 
       <VendorFormDialog
         mode={dialog?.kind === 'form' ? (dialog.vendor ? { kind: 'edit', vendor: dialog.vendor } : { kind: 'create', accounts }) : null}

@@ -69,7 +69,8 @@ from ..errors import (
     out_of_stock,
     vendor_suspended,
 )
-from ..models import Allocation, InventoryItem, Redemption, StockMovement, Vendor
+from ..models import Allocation, InventoryItem, Redemption, StallOperator, StockMovement, Vendor
+from . import operators
 
 logger = logging.getLogger(__name__)
 
@@ -500,16 +501,17 @@ def _cancel(participant: Account, ref: str, correlation_id: uuid.UUID) -> Outcom
 # -----------------------------------------------------------------
 
 
+def stall_context(account: Account) -> operators.StallContext:
+    return operators.stall_context(account)
+
+
 def stall_for(account: Account) -> Vendor:
-    vendor = selectors.stall_of(account.pk)
-    if vendor is None:
-        raise forbidden("This account has no stall.")
-    return vendor
+    return stall_context(account).vendor
 
 
 def holds(*, stall_account: Account) -> list[dict]:
     """The stall's waiting, unexpired redemptions (FR-RDM-12c). Never the code (RD-10)."""
-    vendor = stall_for(stall_account)
+    vendor = stall_context(stall_account).vendor
     with read_snapshot():
         vendor = Vendor.objects.get(pk=vendor.pk)
         require_open(vendor)
@@ -520,7 +522,7 @@ def holds(*, stall_account: Account) -> list[dict]:
 def lookup(*, stall_account: Account, code: str) -> dict:
     """Name, item and reference for a typed code at THIS stall; writes nothing (FR-RDM-12a, RD-10). A code at
     another stall, or an unknown one, is a 404 miss charged to the stall's limit (adoption L-1, L-2)."""
-    vendor = stall_for(stall_account)
+    vendor = stall_context(stall_account).vendor
     normalised = normalise_code(code)
     reservation = AttemptLimiter(REDEMPTION_CODE_MISSES).reserve(vendor.pk)  # before any lock (R6)
     miss = False
@@ -567,13 +569,14 @@ def confirm(
     if code is not None and not isinstance(code, str):
         raise invalid("code", "Must be text.")
     typed = None if code is None else normalise_code(code)
-    vendor = stall_for(stall_account)
+    ctx = stall_context(stall_account)
+    vendor = ctx.vendor
     reservation = None
     if code is not None:  # a typed code counts against the stall's miss limit until it matches
         reservation = AttemptLimiter(REDEMPTION_CODE_MISSES).reserve(vendor.pk)
     try:
         outcome = engine.run(
-            lambda: _confirm(stall_account, vendor, ref, code is not None, typed, key, correlation_id)
+            lambda: _confirm(stall_account, ctx, ref, code is not None, typed, key, correlation_id)
         )
     except CodeMiss:
         if reservation is not None:
@@ -588,17 +591,33 @@ def confirm(
     return outcome
 
 
-def _confirm(stall_account, vendor0: Vendor, ref, was_typed, typed, key, correlation_id) -> Outcome:
+def _confirm(
+    stall_account, ctx: operators.StallContext, ref, was_typed, typed, key, correlation_id
+) -> Outcome:
+    vendor0 = ctx.vendor
     row0 = Redemption.objects.filter(ref=ref, vendor_id=vendor0.pk).first()
     if row0 is None:
         raise not_found("There is no such redemption at this stall.")
     if Redemption.objects.filter(vendor_id=vendor0.pk, confirm_key=key).exclude(pk=row0.pk).exists():
         raise conflict("idempotency_key", "This Idempotency-Key was already used for a different request.")
     pid = row0.participant_id
+    allowed_roles = frozenset({Role.VENDOR}) if ctx.role == ctx.PRIMARY else frozenset({Role.VOLUNTEER})
     with transaction.atomic():
-        session = engine.lock(  # G1 (the participant `KEY SHARE`, the stall account `SHARE`) and G3
-            participants=[pid], actor=Actor.staff(stall_account.pk, roles={Role.VENDOR})
+        session = engine.lock(  # G1 (the participant `KEY SHARE`, the stall caller `SHARE`) and G3
+            participants=[pid], actor=Actor.staff(stall_account.pk, roles=allowed_roles)
         )
+        if ctx.role == ctx.OPERATOR:
+            if ctx.assignment is None:
+                raise forbidden("This Volunteer has no live stall assignment.")
+            locks.lock_operator(ctx.assignment.pk, locks.SHARE)  # G11: assignment before stall
+            live = StallOperator.objects.filter(
+                pk=ctx.assignment.pk,
+                vendor_id=vendor0.pk,
+                account_id=stall_account.pk,
+                ended_at__isnull=True,
+            ).first()
+            if live is None:
+                raise forbidden("Your stall assignment has ended.")
         locks.lock_stock(
             vendor_id=row0.vendor_id,
             item_id=row0.item_id,
@@ -649,7 +668,8 @@ def _confirm(stall_account, vendor0: Vendor, ref, was_typed, typed, key, correla
                     state="CONFIRMED",
                     debit_entry_id=debit.id,
                     settlement_entry_id=settlement.id,
-                    confirmed_by_id=stall_account.pk,
+                    confirmed_by_id=vendor.account_id,
+                    operator_account_id=stall_account.pk,
                     confirm_method=method,
                     confirm_key=key,
                     confirmed_at=session.instant,
@@ -676,7 +696,8 @@ def _confirm(stall_account, vendor0: Vendor, ref, was_typed, typed, key, correla
                 "debit_transaction_id": debit.ref,
                 "settlement_transaction_id": settlement.ref,
                 "movement": movement.ref,
-                "operator": None,
+                "operator": stall_account.pk,
+                "operator_role": ctx.role,
             },
         )
         return Outcome(row.ref, replayed=False, status=200)

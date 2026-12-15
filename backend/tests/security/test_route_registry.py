@@ -181,6 +181,10 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-redemption-reconciliation": frozenset({"GET"}),
     "admin-redemption-export-settlement": frozenset({"GET"}),
     "admin-redemption-export-inventory": frozenset({"GET"}),
+    # Deliberate change (4.12b2 plan §D.3): +3 routes, all non-public.
+    "vendor-redemptions": frozenset({"GET"}),
+    "admin-vendor-operators": frozenset({"GET", "POST"}),
+    "admin-vendor-operator-end": frozenset({"POST"}),
     # Deliberate change (4.5 plan section 12.2, section 8): +3 routes (payment initiation and detail for a
     # participant, and the gateway webhook, which is public to the resolver). 88 -> 91 entries.
     "payments-initiate": frozenset({"POST"}),

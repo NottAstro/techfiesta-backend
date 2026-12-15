@@ -24,7 +24,7 @@ from django.db import connections
 from django.db.backends.signals import connection_created
 from django.utils import timezone
 
-from apps.accounts.models import Account
+from apps.accounts.models import Account, Role
 from apps.accounts.services import staff_accounts
 from apps.core.errors import ApiError
 from apps.festival.models import PlatformSettings
@@ -34,8 +34,8 @@ from apps.ledger import verify as ledger_verify
 from apps.redemption import locks as stock_locks
 from apps.redemption import verify
 from apps.redemption.models import Redemption
-from apps.redemption.services import flow, inventory, stalls
-from tests.ledger.helpers import credit, make_participant
+from apps.redemption.services import flow, inventory, operators, stalls
+from tests.ledger.helpers import credit, make_participant, make_staff
 from tests.redemption.world import Scene, make_scene, new_key
 from tests_committed.race import committed, pause_race
 
@@ -708,4 +708,212 @@ def test_r11_four_threads_of_random_operations_leave_both_verifiers_clean(produc
         thread.join(120)
     assert not any(thread.is_alive() for thread in threads)
     assert errors == []
+    clean()
+
+
+# --- R12..R16: Volunteer stall operator concurrency (4.12b2 §D.6) ----------------------------------------
+
+
+def _assigned_vol(scene: Scene) -> tuple[Account, object]:
+    def build():
+        vol = make_staff(Role.VOLUNTEER)
+        op = operators.assign(
+            actor_id=scene.admin.pk,
+            vendor_ref=scene.vendor.ref,
+            data={"account_id": vol.pk, "reason": "Race desk"},
+            correlation_id=uuid.uuid4(),
+        )
+        return vol, op
+
+    return committed(build)
+
+
+def _confirm_op(vol_pk: int, ref: str, *, key: str | None = None):
+    def run():
+        outcome = flow.confirm(
+            stall_account=Account.objects.get(pk=vol_pk),
+            ref=ref,
+            code=None,
+            request_key=key or new_key(),
+            correlation_id=uuid.uuid4(),
+        )
+        return (outcome.ref, outcome.replayed)
+
+    return run
+
+
+@pytest.mark.srs("AT-RDM-19", "FR-RDM-5", scope="infrastructure")
+def test_r12_end_assignment_against_operator_confirm_both_orders(monkeypatch, observer):
+    # Order A: confirm first (holds assignment SHARE -> commits CONFIRMED), then end commits.
+    scene = new_scene()
+    vol, op = _assigned_vol(scene)
+    ref1, _ = started(scene)
+    res_a = pause_race(
+        monkeypatch,
+        observer,
+        _confirm_op(vol.pk, ref1),
+        lambda: (
+            operators.end(
+                actor_id=scene.admin.pk,
+                vendor_ref=scene.vendor.ref,
+                operator_ref=op.ref,
+                reason="End race",
+                correlation_id=uuid.uuid4(),
+            )[0].ended_at
+            is not None
+        ),
+        owner=stock_locks,
+        name="after_stock_locked",
+    )
+    assert res_a["first"][0] == "ok" and res_a["second"] == ("ok", True)
+    assert scalar(observer, "SELECT state FROM redemption_redemption WHERE ref = %s", [ref1]) == "CONFIRMED"
+    assert (
+        scalar(observer, "SELECT operator_account_id FROM redemption_redemption WHERE ref = %s", [ref1])
+        == vol.pk
+    )
+
+    # Order B: end first -> operator confirm is refused 403 FORBIDDEN, nothing written.
+    scene2 = new_scene()
+    vol2, op2 = _assigned_vol(scene2)
+    ref2, _ = started(scene2)
+    res_b = pause_race(
+        monkeypatch,
+        observer,
+        lambda: (
+            operators.end(
+                actor_id=scene2.admin.pk,
+                vendor_ref=scene2.vendor.ref,
+                operator_ref=op2.ref,
+                reason="End first",
+                correlation_id=uuid.uuid4(),
+            )[0].ended_at
+            is not None
+        ),
+        _confirm_op(vol2.pk, ref2),
+        owner=stock_locks,
+        name="lock_operator",
+    )
+    assert res_b["first"] == ("ok", True) and res_b["second"][:2] == ("refused", 403)
+    assert scalar(observer, "SELECT state FROM redemption_redemption WHERE ref = %s", [ref2]) == "PENDING"
+    clean()
+
+
+@pytest.mark.srs("FR-RDM-5", scope="infrastructure")
+def test_r13_two_admins_assign_one_volunteer_to_two_stalls_concurrently(observer):
+    s1 = new_scene()
+    s2 = new_scene()
+    vol = committed(lambda: make_staff(Role.VOLUNTEER))
+
+    def assign_to(sc: Scene):
+        return operators.assign(
+            actor_id=sc.admin.pk,
+            vendor_ref=sc.vendor.ref,
+            data={"account_id": vol.pk, "reason": "Concurrent assign"},
+            correlation_id=uuid.uuid4(),
+        ).ref
+
+    pair = run_pair(lambda: assign_to(s1), lambda: assign_to(s2))
+    # One wins (ok) and the other hits either pre-check 409 or partial index 23505->409 (ApiError 409)
+    statuses = []
+    for k in ("first", "second"):
+        val = pair[k]
+        if val[0] == "ok":
+            statuses.append(201)
+        elif "409" in val[1] or "live stall assignment" in val[1]:
+            statuses.append(409)
+    assert sorted(statuses) == [201, 409], pair
+    assert count(observer, "redemption_stalloperator", "account_id = %s AND ended_at IS NULL", vol.pk) == 1
+    clean()
+
+
+@pytest.mark.srs("AT-RDM-10", "AT-RDM-19", scope="infrastructure")
+def test_r14_stall_suspension_against_operator_confirm(monkeypatch, observer):
+    scene = new_scene()
+    vol, _ = _assigned_vol(scene)
+    ref, _ = started(scene)
+    res = pause_race(
+        monkeypatch,
+        observer,
+        set_state(scene, "SUSPENDED"),
+        _confirm_op(vol.pk, ref),
+        owner=stock_locks,
+        name="lock_vendor",
+    )
+    assert res["first"] == ("ok", "SUSPENDED") and res["second"][:3] == ("refused", 409, "VENDOR_SUSPENDED")
+    clean()
+
+
+@pytest.mark.srs("AT-RDM-07", "FR-RDM-5", scope="infrastructure")
+def test_r15_primary_and_operator_confirm_same_redemption_concurrently(monkeypatch, observer):
+    scene = new_scene()
+    vol, _ = _assigned_vol(scene)
+    ref, _ = started(scene)
+    res = pause_race(
+        monkeypatch,
+        observer,
+        _confirm_op(vol.pk, ref),
+        confirm_as(scene, ref),
+        owner=ledger_locks,
+        name="after_balances_locked",
+    )
+    assert res["first"][0] == "ok" and res["second"][:3] == ("refused", 409, "VALIDATION_FAILED")
+    assert entries(observer, scene, "REDEMPTION_DEBIT") == 1
+    assert movements(observer, scene, "DISPENSE") == 1
+    clean()
+
+
+@pytest.mark.srs("FR-RDM-5", "FR-RBAC-16", scope="infrastructure")
+def test_r16_role_change_against_operator_confirm_both_orders(monkeypatch, observer):
+    # Role change first (locks target account -> ends assignment), then confirm sees 403.
+    scene = new_scene()
+    vol, _ = _assigned_vol(scene)
+    ref, _ = started(scene)
+
+    def demote():
+        return staff_accounts.change_role(
+            vol.pk,
+            role=Role.EVENT_COORDINATOR,
+            reason="Race role change",
+            actor=Account.objects.get(pk=scene.admin.pk),
+            source_address=None,
+        ).role
+
+    res_a = pause_race(
+        monkeypatch,
+        observer,
+        demote,
+        _confirm_op(vol.pk, ref),
+        owner=staff_accounts,
+        name="invalidate_account_sessions",
+    )
+    assert res_a["first"] == ("ok", Role.EVENT_COORDINATOR)
+    assert res_a["second"][:2] == ("refused", 403)
+    assert count(observer, "redemption_stalloperator", "account_id = %s AND ended_at IS NULL", vol.pk) == 0
+    assert scalar(observer, "SELECT state FROM redemption_redemption WHERE ref = %s", [ref]) == "PENDING"
+
+    # Confirm first (holds target account SHARE -> commits CONFIRMED), then role change ends assignment.
+    scene2 = new_scene()
+    vol2, _ = _assigned_vol(scene2)
+    ref2, _ = started(scene2)
+
+    def demote2():
+        return staff_accounts.change_role(
+            vol2.pk,
+            role=Role.EVENT_COORDINATOR,
+            reason="Race role change 2",
+            actor=Account.objects.get(pk=scene2.admin.pk),
+            source_address=None,
+        ).role
+
+    res_b = pause_race(
+        monkeypatch,
+        observer,
+        _confirm_op(vol2.pk, ref2),
+        demote2,
+        owner=ledger_locks,
+        name="after_balances_locked",
+    )
+    assert res_b["first"][0] == "ok" and res_b["second"] == ("ok", Role.EVENT_COORDINATOR)
+    assert scalar(observer, "SELECT state FROM redemption_redemption WHERE ref = %s", [ref2]) == "CONFIRMED"
+    assert count(observer, "redemption_stalloperator", "account_id = %s AND ended_at IS NULL", vol2.pk) == 0
     clean()

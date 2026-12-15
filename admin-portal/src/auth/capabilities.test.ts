@@ -52,7 +52,8 @@ describe('capabilities mirror', () => {
     // Slice 4.6f (plan RF-15): + SUBMIT_EVENT_RESULTS, FINALISE_EVENTS, 47 -> 49.
     // Slice 4.6d2 (plan RL-16): + MANAGE_TEAM_ROSTERS (Admin only), 49 -> 50.
     // Slice 4.8c (plan C.12): + FLAG_ATTEMPT, REVIEW_ATTEMPTS, VIEW_ATTEMPTS, FORCE_SETTLE_FLAGS, VIEW_EVIDENCE, 50 -> 55.
-    expect(Object.keys(backend).length).toBe(55)
+    // Slice 4.12b2 (plan D.12): + OPERATE_ASSIGNED_STALL (VOLUNTEER), 55 -> 56.
+    expect(Object.keys(backend).length).toBe(56)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )
@@ -79,7 +80,7 @@ describe('navItemsFor', () => {
     ['SIDEQUEST_MANAGER', [...home, 'SideQuest']],
     // Slice 4.4b (deliberate change, plan 4.4b section 11.3): the Coin Manager gains the two Coins links.
     ['COIN_MANAGER', [...home, 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Settlement']],
-    ['VOLUNTEER', [...home, 'Check-in', 'SideQuest']],
+    ['VOLUNTEER', [...home, 'Check-in', 'SideQuest', 'Stall']],
     ['VENDOR', [...home, 'Stall']], // slice 4.12a
   ]
   it.each(cases)('%s', (role, labels) => {

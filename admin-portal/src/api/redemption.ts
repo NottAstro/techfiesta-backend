@@ -10,7 +10,7 @@ import type { Page } from './types'
 // ---- Shared bounds (plan section 11; client-side hints only, the server enforces) -------------------------------
 export const CODE_PATTERN = /^[0-9A-HJKMNP-TV-Z]{6}$/
 export const KEY_PATTERN = /^[A-Za-z0-9_-]{8,64}$/
-export const REF_PATTERN = /^(RD|IT|VN|MV)-[0-9A-HJKMNP-TV-Z]{8}$/
+export const REF_PATTERN = /^(RD|IT|VN|MV|SO)-[0-9A-HJKMNP-TV-Z]{8}$/
 export const NAME_MAX = 120
 export const DESCRIPTION_MAX = 2000
 export const LOCATION_MAX = 200
@@ -19,7 +19,7 @@ export const PRICE_MAX = 1_000_000
 export const THRESHOLD_MAX = 100_000
 
 /** A ref goes into a path only after this pattern check. */
-export function safeRef(ref: string, prefix: 'RD' | 'IT' | 'VN'): string {
+export function safeRef(ref: string, prefix: 'RD' | 'IT' | 'VN' | 'SO'): string {
   if (!REF_PATTERN.test(ref) || !ref.startsWith(`${prefix}-`)) throw new Error('Invalid reference')
   return ref
 }
@@ -318,3 +318,44 @@ export const SETTLEMENT_EXPORT_FILENAME = 'vendor-settlement.csv'
 export const INVENTORY_EXPORT_FILENAME = 'inventory.csv'
 export const exportSettlement = () => download('/admin/redemption/export/settlement')
 export const exportInventoryReport = () => download('/admin/redemption/export/inventory')
+
+// ---- Stall operators & redemptions history (slice 4.12b2; §D.3, §D.8; ED-C16, O-2, O-5a) -------------------
+export interface VendorOperatorRecord {
+  ref: string
+  account: { id: number; full_name: string; state: string }
+  assigned_at: string
+  ended_at: string | null
+}
+
+export interface VendorRedemptionRow {
+  redemption: string
+  participant_name: string
+  item: ItemRef
+  price_coins: number
+  state: 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED'
+  created_at: string
+  confirmed_at: string | null
+  method: 'CODE' | 'SELECTION' | null
+  operator?: { name: string } | null
+}
+
+export const listVendorOperators = (vendorRef: string) =>
+  api.get<{ ok: true; operators: VendorOperatorRecord[] }>(`/admin/vendors/${safeRef(vendorRef, 'VN')}/operators`)
+
+export const assignVendorOperator = (vendorRef: string, body: { account_id: number; reason: string }) =>
+  api.post<{ ok: true; operator: VendorOperatorRecord }>(`/admin/vendors/${safeRef(vendorRef, 'VN')}/operators`, body)
+
+export const endVendorOperator = (vendorRef: string, operatorRef: string, reason: string) =>
+  api.post<{ ok: true; operator: VendorOperatorRecord; replayed: boolean }>(
+    `/admin/vendors/${safeRef(vendorRef, 'VN')}/operators/${safeRef(operatorRef, 'SO')}/end`,
+    { reason },
+  )
+
+export const listVendorRedemptions = (params: { state?: string; method?: string; page: number }) =>
+  api.get<Page<VendorRedemptionRow>>(
+    `/vendor/redemptions${buildQuery([
+      ['state', params.state],
+      ['method', params.method],
+      ['page', params.page],
+    ])}`,
+  )

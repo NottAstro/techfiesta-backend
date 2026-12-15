@@ -152,6 +152,37 @@ def make_world(price: int = 70, scope: str = "PLATFORM", funds: int = 500) -> Wo
     return World(participant, vendor, item, allocation, redemption, hold.id, hold.hold_entry_id)
 
 
+def funded_participant(
+    *,
+    balance: int = 500,
+    full_name: str | None = None,
+    email: str | None = None,
+    sap: str | None = None,
+) -> Account:
+    participant = make_participant()
+    updates = {}
+    if full_name is not None:
+        updates["full_name"] = full_name
+    if email is not None:
+        updates["email"] = email
+    if sap is not None:
+        updates["sap_id"] = sap
+    if updates:
+        Account.objects.filter(pk=participant.pk).update(**updates)
+        participant.refresh_from_db()
+    if balance:
+        credit(participant, balance, EntryType.TOPUP_CREDIT)
+    return participant
+
+
+def named_staff(role: str = Role.VOLUNTEER, *, full_name: str | None = None) -> Account:
+    account = make_staff(role)
+    if full_name is not None:
+        Account.objects.filter(pk=account.pk).update(full_name=full_name)
+        account.refresh_from_db()
+    return account
+
+
 def fresh_values(world: World, **override) -> dict:
     """The columns of another valid PENDING redemption of the world's participant, stall and item, backed by
     a NEW real hold (so the hold keys do not refuse it first)."""
