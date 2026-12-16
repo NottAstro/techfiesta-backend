@@ -24,15 +24,18 @@ class SidequestConfig(AppConfig):
         # 4.8d (FR-SQ-63..66): settlements and published standings are append-only.
         register_append_only("sidequest_daysettlement")
         register_append_only("sidequest_boardstanding")
+        register_append_only("sidequest_mysteryquestconfigversion")
 
+        from apps.attendance.hooks import register_on_recorded
         from apps.events import blockers as event_blockers
         from apps.events.models import EventState
         from apps.festival import days as festival_days
         from apps.ledger import sources as ledger_sources
 
-        from . import blockers, limits, settlement
+        from . import blockers, limits, mystery_verification, settlement
 
         limits.register_defaults()
+        register_on_recorded(mystery_verification.on_session_attended)
         event_blockers.register(EventState.ADMIN_FINALIZED, blockers.unresolved_flags)
         event_blockers.register(EventState.SETTLED, blockers.unsettled_days)
         festival_days.register_day_reference_check(settlement.leaderboard_day_references)

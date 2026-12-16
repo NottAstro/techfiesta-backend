@@ -35,10 +35,11 @@ export function ReviewQueue() {
 
 function Queue() {
   const [chip, setChip] = useState<Chip>('ALL')
+  const [questType, setQuestType] = useState<'ALL' | 'TYPING' | 'MYSTERY'>('ALL')
   const [confirmBulk, setConfirmBulk] = useState(false)
   const [bulkReport, setBulkReport] = useState<BulkApproveOutcome[] | null>(null)
   const act = useAction()
-  const filters =
+  const baseFilters =
     chip === 'CLEAN'
       ? { state: 'SUBMITTED', flagged: false }
       : chip === 'NEEDS_REVIEW'
@@ -46,7 +47,8 @@ function Queue() {
         : chip === 'FLAGGED'
           ? { state: 'FLAGGED' }
           : {}
-  const load = useLoad(() => listReviewQueue(filters), [chip])
+  const filters = questType === 'ALL' ? baseFilters : { ...baseFilters, quest_type: questType }
+  const load = useLoad(() => listReviewQueue(filters), [chip, questType])
   const rawRows = load.state.kind === 'ready' ? load.state.data : []
   const rows = chip === 'ESCALATED' ? rawRows.filter((r) => r.escalated) : rawRows
   const cleanRefs = rows
@@ -73,6 +75,27 @@ function Queue() {
             aria-pressed={chip === key}
             onClick={() => {
               setChip(key)
+              setConfirmBulk(false)
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div role="group" aria-label="Quest type filters">
+        {(
+          [
+            ['ALL', 'All quests'],
+            ['TYPING', 'Typing Quest'],
+            ['MYSTERY', 'Mystery Quest'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={questType === key}
+            onClick={() => {
+              setQuestType(key)
               setConfirmBulk(false)
             }}
           >

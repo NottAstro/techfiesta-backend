@@ -563,6 +563,8 @@ def record_retrospective(
                 raise Refuse(_gate_missing())
             if gate_state == EventState.SETTLED:
                 raise Refuse(errors.event_settled())
+            if activity.quest_type != QuestType.TYPING:
+                raise Refuse(errors.invalid("tier_id", "Only a Typing activity is recorded at the lab."))
             if not tier.active or not QuestActivity.objects.filter(pk=activity.pk, active=True).exists():
                 raise Refuse(errors.invalid("tier_id", "This activity or tier is no longer active."))
             try:

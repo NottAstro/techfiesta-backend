@@ -851,6 +851,19 @@ KNOWN_CREATION_CALLS = {
         "DaySettlement.objects.create",
         "BoardStanding.objects.bulk_create",
     },
+    # Slice 4.8e (plan §2.12, TD-38 pattern): Mystery Quest configs, versions and attempts;
+    # no Account is made.
+    "sidequest/mystery.py": {
+        "DifficultyTier.objects.create",
+        "MysteryQuestConfig.objects.create",
+        "MysteryQuestConfigVersion.objects.create",
+        "QuestActivity.objects.create",
+    },
+    "sidequest/mystery_verification.py": {
+        "Attempt.objects.create",
+        "AttemptNote.objects.create",
+        "LabSession.objects.create",
+    },
 }
 
 

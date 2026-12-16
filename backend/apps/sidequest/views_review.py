@@ -274,6 +274,11 @@ class ReviewQueueView(APIView):
             if flagged_raw not in ("true", "false"):
                 raise errors.invalid("flagged", "flagged must be true or false.")
             flagged = flagged_raw == "true"
+        quest_type = request.query_params.get("quest_type")
+        if quest_type is not None:
+            from .models import QuestType
+
+            quest_type = v.choice("quest_type", quest_type, tuple(QuestType.values))
 
         return ok(
             {
@@ -284,6 +289,7 @@ class ReviewQueueView(APIView):
                     day=day,
                     session_ref=session,
                     flagged=flagged,
+                    quest_type=quest_type,
                 )
             }
         )

@@ -522,6 +522,10 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         # 4.8c: review decision is fixed vocabulary; review notes are staff free text.
         "review_decision": FIXED,
         "review_notes": FREE,
+        # 4.8e: Mystery Quest fields on Attempt (`answer_submitted` is an HMAC hex digest).
+        "activity_kind": FIXED,
+        "verification_method": FIXED,
+        "answer_submitted": FIXED,
     },
     # 4.8c (deliberate addition, plan C.2, TD-38 pattern): review, flags, notes, reversals due. Refs,
     # observations, kinds and decisions are fixed-vocabulary or format-checked; staff reasons/notes are FREE.
@@ -592,6 +596,23 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     },
     "sidequest.BoardStanding": {
         "scope": FIXED,
+    },
+    # 4.8e (deliberate addition, plan §2.12, TD-38 pattern): Mystery Quest configs & immutable snapshots.
+    "sidequest.MysteryQuestConfig": {
+        "ref": FIXED,
+        "title": FREE,
+        "description": FREE,
+        "eligibility_rules": JSON,
+        "completion_rules": JSON,
+        "evidence_constraints": JSON,
+        "activity_kind": FIXED,
+        "verification_method": FIXED,
+        "expected_answer_digest": FIXED,
+        "state": FIXED,
+        "rejection_reason": FREE,
+    },
+    "sidequest.MysteryQuestConfigVersion": {
+        "snapshot": JSON,
     },
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".

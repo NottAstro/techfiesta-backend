@@ -167,7 +167,9 @@ def flag_attempt(
                             observation=obs,
                             reason=clean_reason,
                             recommended_outcome=rec,
-                            terminal_code=attempt.terminal_assigned.code,
+                            terminal_code=attempt.terminal_assigned.code
+                            if attempt.terminal_assigned_id
+                            else "",
                             session=session,
                             is_post_reward=is_post_reward,
                             created_at=now,
@@ -199,7 +201,7 @@ def flag_attempt(
                     participant=participant_of(attempt.participant),
                     event_ref=event.ref,
                     actor_permission=perm,
-                    terminal_ref=attempt.terminal_assigned.code,
+                    terminal_ref=attempt.terminal_assigned.code if attempt.terminal_assigned_id else "",
                     target=("stored_file", sf.ref),
                     metadata={
                         "stored_file_ref": sf.ref,
@@ -229,7 +231,7 @@ def flag_attempt(
                 participant=participant_of(attempt.participant),
                 event_ref=event.ref,
                 actor_permission=perm,
-                terminal_ref=attempt.terminal_assigned.code,
+                terminal_ref=attempt.terminal_assigned.code if attempt.terminal_assigned_id else "",
                 target=("proctor_flag", flag.ref),
                 reason=clean_reason,
                 metadata={

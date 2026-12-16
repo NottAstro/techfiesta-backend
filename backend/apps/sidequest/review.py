@@ -160,13 +160,17 @@ def _apply_approval(
     correlation_id: uuid.UUID,
     source_address: str | None = None,
 ) -> ReviewOutcome:
-    if attempt.result_row_id is None:
-        raise errors.no_result()
-    unmet, uncheckable = routing.evaluate_thresholds(
-        attempt.tier, accuracy=attempt.accuracy, score=attempt.score, speed=attempt.speed
-    )
-    if uncheckable:
-        raise errors.threshold_uncheckable(uncheckable[0])
+    mystery_manual = attempt.mystery_config_id is not None and attempt.verification_method != "FILE_IMPORT"
+    if not mystery_manual:
+        if attempt.result_row_id is None:
+            raise errors.no_result()
+        unmet, uncheckable = routing.evaluate_thresholds(
+            attempt.tier, accuracy=attempt.accuracy, score=attempt.score, speed=attempt.speed
+        )
+        if uncheckable:
+            raise errors.threshold_uncheckable(uncheckable[0])
+    else:
+        unmet = None
     if unmet is not None:
         fail_code = f"{routing.THRESHOLD_NOT_MET}:{unmet}"
         return _apply_rejection(
@@ -622,9 +626,19 @@ def review_queue(
     day: int | None = None,
     session_ref: str | None = None,
     flagged: bool | None = None,
+    quest_type: str | None = None,
 ) -> list[dict]:
     """Queue items for `REVIEW_ATTEMPTS` callers. Never returns participant names/UUIDs/SAP/handles."""
-    qs = Attempt.objects.select_related("tier", "event", "session", "terminal_assigned").order_by("-id")
+    qs = Attempt.objects.select_related(
+        "activity",
+        "tier",
+        "event",
+        "session",
+        "terminal_assigned",
+        "mystery_config",
+        "mystery_config_version",
+        "mystery_photo",
+    ).order_by("-id")
     if state is not None:
         qs = qs.filter(state=state)
     else:
@@ -638,6 +652,8 @@ def review_queue(
         qs = qs.filter(festival_day=day)
     if session_ref is not None:
         qs = qs.filter(session__ref=session_ref)
+    if quest_type is not None:
+        qs = qs.filter(activity__quest_type=quest_type)
 
     now = clock.instant()
     permitted = scope.reviewable_event_ids(actor, now=now)
@@ -671,9 +687,16 @@ def review_queue(
                 "session_ref": a.session.ref if a.session_id else None,
                 "festival_day": a.festival_day,
                 "attempt_number_for_day": a.attempt_number_for_day,
+                "quest_type": a.activity.quest_type,
+                "activity_kind": a.activity_kind or None,
+                "mystery_ref": a.mystery_config.ref if a.mystery_config_id else None,
+                "mystery_title": (
+                    a.mystery_config_version.snapshot.get("title") if a.mystery_config_version_id else None
+                ),
+                "mystery_photo_ref": a.mystery_photo.ref if a.mystery_photo_id else None,
                 "tier": a.tier.code,
                 "tier_label": a.tier.label,
-                "terminal": a.terminal_assigned.code,
+                "terminal": a.terminal_assigned.code if a.terminal_assigned_id else None,
                 "terminal_reported": a.terminal_reported or None,
                 "review_reason": a.review_reason or None,
                 "review_reasons": list(a.review_reasons or []),
@@ -713,6 +736,7 @@ def attempt_detail(*, actor_id: int, attempt_ref: str) -> dict:
                 "participant",
                 "activity",
                 "event",
+                "activity",
                 "session",
                 "tier",
                 "terminal_assigned",
@@ -720,6 +744,9 @@ def attempt_detail(*, actor_id: int, attempt_ref: str) -> dict:
                 "reward_entry",
                 "first_completion_entry",
                 "reviewed_by",
+                "mystery_config",
+                "mystery_config_version",
+                "mystery_photo",
             )
             .filter(pk=head["id"])
             .first()
@@ -791,11 +818,22 @@ def attempt_detail(*, actor_id: int, attempt_ref: str) -> dict:
         "session_ref": attempt.session.ref if attempt.session_id else None,
         "festival_day": attempt.festival_day,
         "attempt_number_for_day": attempt.attempt_number_for_day,
+        "quest_type": attempt.activity.quest_type,
+        "activity_kind": attempt.activity_kind or None,
+        "mystery_ref": attempt.mystery_config.ref if attempt.mystery_config_id else None,
+        "mystery_version": (
+            attempt.mystery_config_version.version if attempt.mystery_config_version_id else None
+        ),
+        "mystery_title": (
+            attempt.mystery_config_version.snapshot.get("title")
+            if attempt.mystery_config_version_id
+            else None
+        ),
         "tier": {
             "code": attempt.tier.code,
             "label": attempt.tier.label,
         },
-        "terminal_assigned": attempt.terminal_assigned.code,
+        "terminal_assigned": attempt.terminal_assigned.code if attempt.terminal_assigned_id else None,
         "started_at": attempt.started_at.isoformat(),
         "completed_at": attempt.completed_at.isoformat() if attempt.completed_at else None,
         "is_retrospective": attempt.is_retrospective,
@@ -813,7 +851,11 @@ def attempt_detail(*, actor_id: int, attempt_ref: str) -> dict:
         }
         payload["tier"].update(
             {
-                "reward_coins": attempt.tier.reward_coins,
+                "reward_coins": (
+                    int(attempt.mystery_config_version.snapshot["coin_reward"])
+                    if attempt.mystery_config_version_id
+                    else attempt.tier.reward_coins
+                ),
                 "min_score": str(attempt.tier.min_score) if attempt.tier.min_score is not None else None,
                 "min_speed": str(attempt.tier.min_speed) if attempt.tier.min_speed is not None else None,
                 "min_accuracy": (
@@ -847,6 +889,7 @@ def attempt_detail(*, actor_id: int, attempt_ref: str) -> dict:
             attempt.first_completion_entry.ref if attempt.first_completion_entry_id else None
         )
         payload["is_first_completion"] = attempt.is_first_completion
+        payload["mystery_photo_ref"] = attempt.mystery_photo.ref if attempt.mystery_photo_id else None
         payload["decisions"] = [
             {
                 "decision": d.decision,

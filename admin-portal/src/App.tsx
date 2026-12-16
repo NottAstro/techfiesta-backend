@@ -41,6 +41,8 @@ import { UnresolvedFlags } from './pages/sidequest/review/UnresolvedFlags'
 import { DaySettlementPage } from './pages/sidequest/leaderboards/DaySettlementPage'
 import { LeaderboardConfigPage } from './pages/sidequest/leaderboards/LeaderboardConfigPage'
 import { LeaderboardsPage } from './pages/sidequest/leaderboards/LeaderboardsPage'
+import { MysteryQuestsPage } from './pages/sidequest/mystery/MysteryQuestsPage'
+import { MysteryVerifyPage } from './pages/sidequest/mystery/MysteryVerifyPage'
 import { Setup } from './pages/sidequest/Setup'
 import { SideQuestHome } from './pages/sidequest/SideQuestHome'
 import { Inventory } from './pages/inventory/Inventory'
@@ -197,6 +199,8 @@ export function App() {
           <Route path="/sidequest/leaderboards" element={<LeaderboardsPage />} />
           <Route path="/sidequest/leaderboards/config" element={<LeaderboardConfigPage />} />
           <Route path="/sidequest/leaderboards/settlement" element={<DaySettlementPage />} />
+          <Route path="/sidequest/mystery" element={<MysteryQuestsPage />} />
+          <Route path="/sidequest/mystery/verify" element={<MysteryVerifyPage />} />
           <Route path="/stall" element={<Stall />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/vendors" element={<Vendors />} />

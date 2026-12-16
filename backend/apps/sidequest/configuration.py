@@ -44,6 +44,7 @@ from .models import (
     LabSession,
     ProposalState,
     QuestActivity,
+    QuestType,
     SideQuestSettings,
     Terminal,
     TerminalStatus,
@@ -790,6 +791,8 @@ def open_session(*, actor, activity_id, day_number, label, correlation_id, sourc
         activity = QuestActivity.objects.select_related("event").filter(pk=activity_id).first()
         if activity is None or not activity.active:
             raise errors.invalid("activity_id", "There is no such active activity.")
+        if activity.quest_type == QuestType.MYSTERY:  # its one session is made by the quest's own import
+            raise errors.invalid("activity_id", "A lab session is not opened for the Mystery Quest.")
         for _ in range(refs.MAX_ATTEMPTS):
             ref = refs.new_ref(refs.SESSION)
             try:

@@ -734,8 +734,14 @@ def test_unmatched_open_attempts_include_sessionless_retrospective_attempts_for_
         "external_handle": "retro_other", "started_at": (now - timedelta(minutes=25)).isoformat(),
         "completed_at": (now - timedelta(minutes=24)).isoformat(), "reason": "Paper record other activity",
     })  # fmt: skip
-    assert r2.status_code == 201, r2.content
-    retro_other = r2.json()["attempt"]["ref"]
+    assert r2.status_code == 400, r2.content  # 4.8e: only a Typing activity is recorded at the lab
+    # A retrospective row of another activity, written directly, must still stay out of this queue.
+    other = Attempt.objects.get(ref=retro_day1)
+    other.pk = None
+    other.ref, other.participant, other.activity, other.tier = "AT-OTHERACT", q, other_act, other_tier
+    other.external_handle = "retro_other"
+    other.save(force_insert=True)
+    retro_other = other.ref
 
     at(2, 10, 0)
     day2 = clock.instant()

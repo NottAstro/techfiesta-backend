@@ -111,7 +111,7 @@ def open_attempts(session: LabSession) -> list[dict]:
             "ref": a.ref,
             "attempt_number": a.attempt_number_for_day,
             "tier": a.tier.code,
-            "terminal": a.terminal_assigned.code,
+            "terminal": a.terminal_assigned.code if a.terminal_assigned_id else None,
             "state": a.state,
             "started_at": a.started_at.isoformat(),
         }

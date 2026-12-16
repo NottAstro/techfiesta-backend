@@ -134,6 +134,13 @@ class Capability(StrEnum):
     VIEW_SIDEQUEST_BOARDS = "VIEW_SIDEQUEST_BOARDS"
     CONFIGURE_LEADERBOARD_REWARDS = "CONFIGURE_LEADERBOARD_REWARDS"
     SETTLE_SIDEQUEST_DAY = "SETTLE_SIDEQUEST_DAY"
+    # Slice 4.8e (plan §2.3; FR-SQ-54..58): Mystery Quest authoring, approval, activation,
+    # staff verification, and participant play. Coin Manager edits own DRAFTs only (authoring route).
+    AUTHOR_MYSTERY_QUEST = "AUTHOR_MYSTERY_QUEST"
+    APPROVE_MYSTERY_QUEST = "APPROVE_MYSTERY_QUEST"
+    ACTIVATE_MYSTERY_QUEST = "ACTIVATE_MYSTERY_QUEST"
+    VERIFY_MYSTERY_COMPLETION = "VERIFY_MYSTERY_COMPLETION"
+    PLAY_MYSTERY_QUEST = "PLAY_MYSTERY_QUEST"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -222,6 +229,14 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.VIEW_SIDEQUEST_BOARDS: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR}),
     Capability.CONFIGURE_LEADERBOARD_REWARDS: _ADMIN,
     Capability.SETTLE_SIDEQUEST_DAY: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER}),
+    # Slice 4.8e (plan §2.3).
+    Capability.AUTHOR_MYSTERY_QUEST: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.COIN_MANAGER}),
+    Capability.APPROVE_MYSTERY_QUEST: _ADMIN,
+    Capability.ACTIVATE_MYSTERY_QUEST: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER}),
+    Capability.VERIFY_MYSTERY_COMPLETION: frozenset(
+        {Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VOLUNTEER}
+    ),
+    Capability.PLAY_MYSTERY_QUEST: frozenset({Role.PARTICIPANT}),
 }
 
 

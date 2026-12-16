@@ -92,6 +92,11 @@ def test_no_other_model_carries_a_coin_balance_column():
         # Deliberate change (4.8c plan C.3): Admin-configured first-completion bonus setting; the reward is
         # a ledger entry written by 4.8c (`quest_first`).
         "sidequest.SideQuestSettings.first_completion_reward_coins",
+        # 4.8d prize configuration and settled payout records; 4.8e quest reward.
+        "sidequest.LeaderboardReward.coins",
+        "sidequest.BoardStanding.reward_coins",
+        "sidequest.DaySettlement.payout_coins",
+        "sidequest.MysteryQuestConfig.coin_reward",
     }
     found = []
     for model in apps.get_models():

@@ -15,6 +15,7 @@ from .models import (
     LabDayWindow,
     LabSession,
     QuestActivity,
+    QuestType,
     SideQuestSettings,
     Terminal,
 )
@@ -35,7 +36,9 @@ def activities() -> list[QuestActivity]:
 
 
 def tiers() -> list[DifficultyTier]:
-    return list(DifficultyTier.objects.order_by("activity_id", "sort", "id"))
+    # Mystery levels are a separate family with their own listing (FR-SQ-54a).
+    typing = DifficultyTier.objects.exclude(activity__quest_type=QuestType.MYSTERY)
+    return list(typing.order_by("activity_id", "sort", "id"))
 
 
 def terminals_with_occupancy() -> list[tuple[Terminal, Attempt | None]]:

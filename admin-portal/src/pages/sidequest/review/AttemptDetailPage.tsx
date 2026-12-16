@@ -92,7 +92,36 @@ function AttemptBody({ detail, role, reload }: { detail: AttemptDetail; role: Ro
           <dt>Tier</dt>
           <dd>{detail.tier.label}</dd>
           <dt>Terminal</dt>
-          <dd>{detail.terminal_assigned}</dd>
+          <dd>{detail.terminal_assigned ?? '—'}</dd>
+          {detail.quest_type && (
+            <>
+              <dt>Quest type</dt>
+              <dd>{detail.quest_type}</dd>
+            </>
+          )}
+          {detail.mystery_ref && (
+            <>
+              <dt>Mystery Quest</dt>
+              <dd>
+                {detail.mystery_title ?? detail.mystery_ref} ({detail.mystery_ref}
+                {detail.activity_kind ? ` · ${detail.activity_kind}` : ''})
+              </dd>
+            </>
+          )}
+          {detail.mystery_photo_ref && (
+            <>
+              <dt>Submitted photo</dt>
+              <dd>
+                {canEvidence ? (
+                  <a href={evidenceDownloadUrl(detail.mystery_photo_ref)} download>
+                    Download photo ({detail.mystery_photo_ref})
+                  </a>
+                ) : (
+                  detail.mystery_photo_ref
+                )}
+              </dd>
+            </>
+          )}
           <dt>Started</dt>
           <dd>{formatInstant(detail.started_at)}</dd>
           {detail.completed_at && (

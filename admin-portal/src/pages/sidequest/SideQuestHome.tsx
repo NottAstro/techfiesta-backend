@@ -26,6 +26,8 @@ export function SideQuestHome() {
             {can(role, 'VIEW_SIDEQUEST_BOARDS') && <li><Link to="/sidequest/leaderboards">Leaderboards</Link></li>}
             {can(role, 'SETTLE_SIDEQUEST_DAY') && <li><Link to="/sidequest/leaderboards/settlement">Day settlement</Link></li>}
             {can(role, 'CONFIGURE_LEADERBOARD_REWARDS') && <li><Link to="/sidequest/leaderboards/config">Configure leaderboard prizes</Link></li>}
+            {can(role, 'AUTHOR_MYSTERY_QUEST') && <li><Link to="/sidequest/mystery">Mystery Quest configuration</Link></li>}
+            {can(role, 'VERIFY_MYSTERY_COMPLETION') && <li><Link to="/sidequest/mystery/verify">Mystery Quest verify</Link></li>}
           </ul>
         </>
       )}

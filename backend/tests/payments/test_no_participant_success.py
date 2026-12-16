@@ -34,6 +34,9 @@ READERS = {
     # `confirmed`, and `topups_verify` reads SUCCESS payments. Neither writes a payment.
     "topups/serializers.py",
     "topups/verify.py",
+    # Deliberate change (4.11a2): the top-up exceptions view reads SUCCESS to name an unapplied payment.
+    "topups/admin_serializers.py",
+    "topups/reversal_evidence.py",  # and the reversal evidence reads it the same way
 }
 PROCESS_CALLERS = {
     "payments/webhook.py",

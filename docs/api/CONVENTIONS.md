@@ -867,6 +867,20 @@ Capabilities: `UPLOAD_RESULTS` (Admin, SideQuest Manager; an Event Coordinator o
 - **Routing** (ED-15, ED-16; nothing is ever `APPROVED`): a clean row -> `SUBMITTED`; a row failing a consistency check -> `UNDER_REVIEW` with the checks as `review_reasons` (`IDENTITY_MISMATCH`, `SESSION_MISMATCH`, `DATE_MISMATCH`, `ATTEMPT_NUMBER_MISMATCH`, `TIER_MISMATCH`, `LIMIT_EXCEEDED`, `TERMINAL_MISMATCH`, `LATE_UPLOAD`, `RETROSPECTIVE`, `THRESHOLD_UNCHECKABLE:<field>`), the first as `review_reason`; a clean row below a configured tier threshold -> `REJECTED` with `THRESHOLD_NOT_MET:<field>` (it still counts against the daily limit); a malformed row -> row outcome `REJECTED_ROW` and the attempt is untouched; a handle that matches no open attempt -> `UNMATCHED` (`NO_MATCH`, or `AMBIGUOUS_HANDLE` when two open attempts share it and the attempt number does not pick one); an attempt that already has a result -> `DUPLICATE`, unchanged. Matching is by external handle (case-insensitive) within the session, never by name; a participant is never guessed.
 - **Rows are independent**: one transaction per row, so a bad row never rolls back a good one, and an interrupted import resumes only the unfinished rows when the same bytes are uploaded again. The integrity limitation of FR-SQ-34 is returned with every report and shown by the portal.
 
+## 9ab. SideQuest Mystery Quest (slice 4.8e) — LIVE-PENDING (plan `docs/phase-4/4.8d-e-4.9-CP0-PLAN.md` §2; ED-41, ED-42, ED-C27)
+
+One quest is offered per festival day. Participant role only (`PLAY_MYSTERY_QUEST`); anonymous 401, other roles 403. Writes need the CSRF header.
+
+| Route | Request | Response |
+|---|---|---|
+| `GET /api/sidequest/mystery/today` | none | `{ok, available: false}`, or `{ok, available: true, quest}`. `quest`: `ref`, `festival_day`, `title`, `description`, `level {code, label}`, `opens_local`, `closes_local`, `activity_kind`, `verification_method`, `coin_reward`, `evidence_required`, `max_photo_bytes` (PHOTO only), `completion_rules`, `target_event_ref`, `attempts_used_today`, `attempts_remaining`, `attempts[] {ref, state, activity_kind, created_at, completed_at, rewarded}`. |
+| `POST /api/sidequest/mystery/answer` | JSON `{answer}` (1 to 200 characters) | 201 `{attempt_ref, state, matched, rewarded, reward_coins, reward_entry_ref, first_completion_entry_ref}`. A wrong answer is 201 with `matched: false`. |
+| `POST /api/sidequest/mystery/photo` | multipart, exactly one file part `photo` (JPEG or PNG) | 201 `{attempt_ref, state, photo_ref}`. The photo is reviewed by staff before any coins. |
+
+- `{available: false}` is identical whether no quest exists, it is unapproved, retired, outside its hours, or the caller is not eligible.
+- Refusals: 409 `MYSTERY_NOT_AVAILABLE` (same cases), 409 `MYSTERY_ALREADY_SUBMITTED` (a quest pays once), `ATTEMPT_LIMIT_REACHED`, 400 (wrong kind of quest, bad field), 413 `FILE_TOO_LARGE`, 400 `FILE_TYPE_REFUSED`, 429 `RATE_LIMITED` (photo: 10 an hour), 503 when the rate-limit store is unavailable.
+- Admin Portal only: `admin/sidequest/mystery*`, `staff/sidequest/mystery/verify`, `staff/sidequest/mystery/<ref>/import` (needs `Idempotency-Key`).
+
 ## 10. Emails — what users experience
 - **Only the latest** setup link or code works (SD-81, LIVE-PENDING). Requesting a new signup code, reset code or setup link, setting a password, changing security state, or suspending the account makes any earlier, still-unsent or already-sent credential for that purpose stop working. Clients should tell users to use the **newest** email and not to request repeatedly.
 - Codes and links are minted when the email is sent, not when requested, so an email may arrive a moment after the `200`. Two credential emails in quick succession may be delayed by up to one sweep interval (SD-86, operational).

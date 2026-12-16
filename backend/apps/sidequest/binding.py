@@ -121,7 +121,7 @@ def bind_row(
             source_address=source_address,
             participant=participant_of(participant),
             event_ref=event.ref,
-            terminal_ref=attempt.terminal_assigned.code,
+            terminal_ref=attempt.terminal_assigned.code if attempt.terminal_assigned_id else "",
             reason=reason,
             target=("sidequest_attempt", attempt.ref),
             previous_status=previous,

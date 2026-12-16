@@ -61,8 +61,9 @@ class CappedUploadHandler(FileUploadHandler):
 
     chunk_size = 64 * 1024
 
-    def __init__(self, request, limit: int) -> None:
+    def __init__(self, request, limit: int, *, field_name: str = FILE_FIELD) -> None:
         super().__init__(request)
+        self.field_name = field_name
         self.limit = limit
         self.received = 0  # the bytes counted; proves the stream stopped at the cap
         self.exceeded = False
@@ -77,7 +78,7 @@ class CappedUploadHandler(FileUploadHandler):
     ):
         super().new_file(field_name, file_name, content_type, content_length, charset, content_type_extra)
         self.files_seen += 1
-        if field_name != FILE_FIELD or self.files_seen > 1:
+        if field_name != self.field_name or self.files_seen > 1:
             self.bad_shape = True
             raise SkipFile  # the part's bytes are skipped, never stored
         self._name = file_name or ""

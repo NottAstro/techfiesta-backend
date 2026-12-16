@@ -54,7 +54,7 @@ class Attempt(models.Model):
     )
     tier = models.ForeignKey(DifficultyTier, on_delete=models.PROTECT, related_name="+", db_index=False)
     terminal_assigned = models.ForeignKey(
-        Terminal, on_delete=models.PROTECT, related_name="+", db_index=False
+        Terminal, null=True, blank=True, on_delete=models.PROTECT, related_name="+", db_index=False
     )
     external_handle = models.CharField(max_length=64, blank=True, default="")  # copied at start (FR-SQ-35a)
     operator = models.ForeignKey(ACCOUNT, on_delete=models.PROTECT, related_name="+")
@@ -115,13 +115,41 @@ class Attempt(models.Model):
     is_first_completion = models.BooleanField(default=False, db_default=False)
     escalated_at = models.DateTimeField(null=True, blank=True)
     # --- 4.8e fields ---
+    mystery_config = models.ForeignKey(
+        "sidequest.MysteryQuestConfig",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+    )
+    mystery_config_version = models.ForeignKey(
+        "sidequest.MysteryQuestConfigVersion",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+    )
+    activity_kind = models.CharField(max_length=24, blank=True, default="", db_default="")
+    verification_method = models.CharField(max_length=16, blank=True, default="", db_default="")
+    # CLUE: stores normalized HMAC digest of participant submission (never raw expected answer).
+    answer_submitted = models.CharField(max_length=256, blank=True, default="", db_default="")
+    mystery_photo = models.ForeignKey(
+        "files.StoredFile",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        db_index=False,
+    )
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["ref"], name="sidequest_attempt_ref_key"),
             models.UniqueConstraint(
                 fields=["terminal_assigned"],
-                condition=Q(state="STARTED"),
+                condition=Q(state="STARTED", terminal_assigned__isnull=False),
                 name="sidequest_attempt_terminal_live",
             ),  # FR-SQ-22
             models.UniqueConstraint(
@@ -140,9 +168,12 @@ class Attempt(models.Model):
                 condition=Q(attempt_number_for_day__gte=1), name="sidequest_attempt_number"
             ),
             models.CheckConstraint(condition=Q(festival_day__gte=1), name="sidequest_attempt_day"),
-            # A lab attempt has a session and a check-in; only a retrospective one may lack both.
+            # A lab attempt has a session, a check-in and an assigned terminal;
+            # retrospective or Mystery exempt.
             models.CheckConstraint(
-                condition=Q(is_retrospective=True) | (Q(session__isnull=False) & Q(checkin__isnull=False)),
+                condition=Q(is_retrospective=True)
+                | (Q(session__isnull=False) & Q(checkin__isnull=False) & Q(terminal_assigned__isnull=False))
+                | Q(mystery_config__isnull=False),
                 name="sidequest_attempt_lab_shape",
             ),
             models.CheckConstraint(
@@ -179,7 +210,9 @@ class Attempt(models.Model):
                 name="sidequest_attempt_result_shape",
             ),
             models.CheckConstraint(
-                condition=~Q(state="SUBMITTED") | Q(result_row__isnull=False),
+                condition=~Q(state="SUBMITTED")
+                | Q(result_row__isnull=False)
+                | (Q(mystery_config__isnull=False) & ~Q(verification_method="FILE_IMPORT")),
                 name="sidequest_attempt_submitted_result",
             ),
             models.CheckConstraint(
@@ -202,12 +235,20 @@ class Attempt(models.Model):
             ),
             models.CheckConstraint(
                 condition=(Q(reviewed_by__isnull=True) & Q(reviewed_at__isnull=True))
-                | (Q(reviewed_by__isnull=False) & Q(reviewed_at__isnull=False)),
+                | (Q(reviewed_by__isnull=False) & Q(reviewed_at__isnull=False))
+                | (
+                    Q(reviewed_by__isnull=True)
+                    & Q(reviewed_at__isnull=False)
+                    & Q(mystery_config__isnull=False)
+                    & Q(verification_method="IN_SYSTEM")
+                ),
                 name="sidequest_attempt_review_shape",
             ),
-            # ED-15: APPROVED/REWARDED in 4.8c requires a human reviewer (4.8e widens for IN_SYSTEM).
+            # ED-15: APPROVED/REWARDED requires a human reviewer except IN_SYSTEM Mystery verification.
             models.CheckConstraint(
-                condition=~Q(state__in=["APPROVED", "REWARDED"]) | Q(reviewed_by__isnull=False),
+                condition=~Q(state__in=["APPROVED", "REWARDED"])
+                | Q(reviewed_by__isnull=False)
+                | (Q(mystery_config__isnull=False) & Q(verification_method="IN_SYSTEM")),
                 name="sidequest_attempt_reviewer_required",
             ),
             models.CheckConstraint(
@@ -219,6 +260,56 @@ class Attempt(models.Model):
                 condition=~Q(state="APPROVED")
                 | (Q(reward_entry__isnull=True) & Q(first_completion_entry__isnull=True)),
                 name="sidequest_attempt_approved_no_entry",
+            ),
+            # --- 4.8e: Mystery Quest invariants ---
+            models.UniqueConstraint(fields=["mystery_photo"], name="sidequest_attempt_mqphoto_key"),
+            models.UniqueConstraint(
+                fields=["participant", "mystery_config"],
+                condition=Q(mystery_config__isnull=False, activity_kind="SESSION_ATTENDANCE"),
+                name="sidequest_attempt_mq_sess_once",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        mystery_config__isnull=True,
+                        mystery_config_version__isnull=True,
+                        activity_kind="",
+                        verification_method="",
+                        answer_submitted="",
+                        mystery_photo__isnull=True,
+                        terminal_assigned__isnull=False,
+                    )
+                    | Q(
+                        mystery_config__isnull=False,
+                        mystery_config_version__isnull=False,
+                        activity_kind__in=[
+                            "SPONSOR_BOOTH",
+                            "CLUE",
+                            "PHOTO",
+                            "SESSION_ATTENDANCE",
+                            "PHYSICAL",
+                            "MANUAL",
+                            "FILE_RESULT",
+                        ],
+                        verification_method__in=["IN_SYSTEM", "STAFF_VERIFIED", "FILE_IMPORT"],
+                    )
+                ),
+                name="sidequest_attempt_mystery_shape",
+            ),
+            models.CheckConstraint(
+                condition=Q(mystery_config__isnull=True)
+                | (
+                    (
+                        Q(activity_kind__in=["CLUE", "SESSION_ATTENDANCE"], verification_method="IN_SYSTEM")
+                        | Q(
+                            activity_kind__in=["SPONSOR_BOOTH", "PHOTO", "PHYSICAL", "MANUAL"],
+                            verification_method="STAFF_VERIFIED",
+                        )
+                        | Q(activity_kind="FILE_RESULT", verification_method="FILE_IMPORT")
+                    )
+                    & (Q(mystery_photo__isnull=True) | Q(activity_kind="PHOTO"))
+                ),
+                name="sidequest_attempt_mystery_pair",
             ),
         ]
         indexes = [
@@ -235,6 +326,8 @@ class Attempt(models.Model):
                 condition=Q(state__in=["APPROVED", "REWARDED"]),
                 name="sidequest_att_lb_qual_idx",
             ),
+            models.Index(fields=["mystery_config"], name="sidequest_attempt_mq_idx"),
+            models.Index(fields=["mystery_photo"], name="sidequest_attempt_mqphoto_idx"),
         ]
 
     def __str__(self) -> str:

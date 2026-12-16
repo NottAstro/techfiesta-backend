@@ -305,3 +305,50 @@ def stale_leaderboard_config() -> ApiError:
         "This leaderboard configuration changed since you loaded it. Reload and try again.",
         reason="STALE_VERSION",
     )
+
+
+# --- Mystery Quest (4.8e) ---------------------------------------------------------------------------------
+
+
+def stale_mystery_config() -> ApiError:
+    return conflict(
+        "version",
+        "This Mystery Quest configuration changed since you loaded it. Reload and try again.",
+        reason="STALE_VERSION",
+    )
+
+
+def mystery_not_available() -> ApiError:
+    return conflict(
+        "mystery",
+        "Today's Mystery Quest is not currently open or available to you.",
+        reason="MYSTERY_NOT_AVAILABLE",
+    )
+
+
+def mystery_limit_reached(message: str = "Daily Mystery Quest attempt limit reached.") -> ApiError:
+    return coded(ErrorCode.ATTEMPT_LIMIT_REACHED, message, reason="ATTEMPT_LIMIT_REACHED")
+
+
+def mystery_wrong_kind(message: str = "This action does not apply to today's Mystery Quest.") -> ApiError:
+    return invalid("mystery", message)
+
+
+def mystery_photo_too_large(limit_bytes: int) -> ApiError:
+    return ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        "This photo is larger than the limit.",
+        status=413,
+        errors={"photo": f"The photo may be at most {limit_bytes} bytes."},
+        extra={"reason": "FILE_TOO_LARGE", "details": {"limit_bytes": limit_bytes}},
+    )
+
+
+def mystery_photo_refused(message: str = "Upload a valid JPEG or PNG photo.") -> ApiError:
+    return ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        message,
+        status=400,
+        errors={"photo": message},
+        extra={"reason": "FILE_TYPE_REFUSED"},
+    )
