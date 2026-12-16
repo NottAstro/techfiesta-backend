@@ -208,8 +208,9 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-accommodation-welfare-lookup": {"POST": ADMIN_ONLY},
     "admin-accommodation-welfare-disclosures": {"POST": ADMIN_ONLY},
     "admin-accommodation-participant-gender": {"POST": ADMIN_ONLY},
-    # Slice 4.13b (ED-35; merged at integration): the warden export is Admin only (MANAGE_ACCOMMODATION).
+    # Slice 4.13b (ED-35; merged at integration): warden export & post-festival completion are Admin only.
     "admin-accommodation-exports": {"POST": ADMIN_ONLY},
+    "admin-accommodation-complete": {"POST": ADMIN_ONLY},
     # Slice 4.14a1 (ED-35, ED-C16; AN-5): every analytics route is Admin only (VIEW_ANALYTICS), GET only.
     "admin-analytics-dashboard": {"GET": ADMIN_ONLY},
     "admin-analytics-funnel": {"GET": ADMIN_ONLY},

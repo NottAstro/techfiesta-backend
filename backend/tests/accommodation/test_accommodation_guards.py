@@ -160,7 +160,13 @@ def _update_keywords(tree: ast.AST):
 
 
 def test_only_the_named_modules_write_the_state_the_occupants_and_the_recorded_genders():
-    state_writers = {"payable.py", "expiry.py", "review.py", "submission.py"}  # submission inserts SUBMITTED
+    state_writers = {
+        "payable.py",
+        "expiry.py",
+        "review.py",
+        "submission.py",
+        "completion.py",
+    }  # submission inserts SUBMITTED; completion moves CONFIRMED -> COMPLETED
     release_writers = {"expiry.py"}
     occupant_writers = {"submission.py"}
     for path, tree in modules(ACCOMMODATION):

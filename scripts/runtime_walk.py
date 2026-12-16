@@ -4628,6 +4628,24 @@ def main() -> int:
         audit_page,
         "two audited exports",
     )
+    expect(
+        "a participant on accommodation complete: 403",
+        coin_user.call("POST", "/admin/accommodation/complete", {"reason": "Runtime walk test"}),
+        403,
+        "FORBIDDEN",
+    )
+    status, complete_payload = admin.call(
+        "POST", "/admin/accommodation/complete", {"reason": "Runtime walk pre-end check"}
+    )
+    check(
+        "Admin accommodation complete before festival end: 409 errors.festival",
+        status == 409
+        and isinstance(complete_payload.get("errors"), dict)
+        and "festival" in complete_payload["errors"],
+        status,
+        complete_payload,
+        "409 errors.festival",
+    )
 
     # Slice 4.14b1 (reconciliation, close-out, exports): Admin only. No gateway is configured in the walk, so a
     # run FAILS with a code; the dry run answers every check, the real close is blocked (NOT_BUILT), and the

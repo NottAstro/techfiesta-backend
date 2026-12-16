@@ -28,13 +28,14 @@ from apps.access.permissions import requires
 from apps.audit import service as audit
 from apps.core.errors import ApiError, ErrorCode
 
-from . import validation, warden_export
+from . import completion, validation, warden_export
 from .errors import invalid
 
 logger = logging.getLogger("apps.accommodation")
 
 CanManage = requires(Capability.MANAGE_ACCOMMODATION, "Only an Admin manages accommodation.")
 EXPORT_KEYS = frozenset({"scope", "since", "reason"})
+COMPLETE_KEYS = frozenset({"reason"})
 MAX_SINCE_LENGTH = 40
 
 
@@ -62,6 +63,15 @@ def _reason(raw: object) -> str:
     value = validation.note(raw, field="reason", required=True, high=500)
     if len(value) < 5:
         raise invalid("reason", "Give a reason of at least 5 characters.")
+    return value
+
+
+def _complete_reason(raw: object) -> str:
+    value = validation.ev.reason(raw, required=True, message="Give a reason of at least 5 characters.")
+    if len(value) < 5:
+        raise invalid("reason", "Give a reason of at least 5 characters.")
+    if len(value) > 500:
+        raise invalid("reason", "At most 500 characters, no control characters.")
     return value
 
 
@@ -102,3 +112,23 @@ class ExportView(APIView):
         response["Cache-Control"] = "no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response
+
+
+class CompleteFestivalView(APIView):
+    """`POST /api/admin/accommodation/complete` (4.13b WX-18; Admin only)."""
+
+    permission_classes = [IsAuthenticated, CanManage]
+
+    def post(self, request):
+        from apps.audit.service import client_address
+        from apps.core.responses import ok
+
+        data = validation.body_of(request, COMPLETE_KEYS)
+        reason = _complete_reason(data.get("reason"))
+        outcome = completion.complete_after_festival(
+            actor=request.user,
+            reason=reason,
+            correlation_id=audit.new_correlation_id(),
+            source_address=client_address(request),
+        )
+        return ok({"completed": outcome.completed, "left_paid": outcome.left_paid})

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DELTA_OVERLAP_MINUTES, exportBody, exportFilename, suggestedSince } from '../../api/accommodation'
@@ -149,5 +149,39 @@ describe('the Export for warden panel', () => {
     await waitFor(() => expect(fetchStub).toHaveBeenCalled())
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
     expect(screen.queryByText(/email the file|share|send to warden/i)).not.toBeInTheDocument()
+  })
+
+  it('marks festival complete with a reason and displays counts', async () => {
+    const { calls } = installFetch({
+      [AUDIT]: none,
+      'POST /api/admin/accommodation/complete': { json: { ok: true, completed: 4, left_paid: 1 } },
+    })
+    const user = userEvent.setup()
+    render(<WardenExport />)
+    await user.click(screen.getByRole('button', { name: 'Mark festival complete' }))
+    const dialog = screen.getByRole('dialog', { name: 'Mark festival complete' })
+    await user.type(within(dialog).getByLabelText('Reason'), 'Festival closed after day three')
+    await user.click(within(dialog).getByRole('button', { name: 'Mark festival complete' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('4 completed, 1 awaiting review left as paid')
+    const post = calls.find((c) => c.path === '/api/admin/accommodation/complete')!
+    expect(post.body).toEqual({ reason: 'Festival closed after day three' })
+    expect(post.headers.get('X-CSRFToken')).toBe('tok')
+  })
+
+  it('shows festival end error inline when marking complete too early', async () => {
+    installFetch({
+      [AUDIT]: none,
+      'POST /api/admin/accommodation/complete': {
+        status: 409,
+        json: envelope('VALIDATION_FAILED', 'The request is invalid.', { festival: 'Accommodation bookings can be completed only after the festival ends.' }),
+      },
+    })
+    const user = userEvent.setup()
+    render(<WardenExport />)
+    await user.click(screen.getByRole('button', { name: 'Mark festival complete' }))
+    const dialog = screen.getByRole('dialog', { name: 'Mark festival complete' })
+    await user.type(within(dialog).getByLabelText('Reason'), 'Attempt before end date')
+    await user.click(within(dialog).getByRole('button', { name: 'Mark festival complete' }))
+    expect(await screen.findByText('Accommodation bookings can be completed only after the festival ends.')).toBeInTheDocument()
   })
 })
