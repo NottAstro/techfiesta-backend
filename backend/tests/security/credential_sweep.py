@@ -495,6 +495,16 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     # are staff-typed free text (a handle is a platform username, never a credential); the snapshot is JSON
     # of changed settings.
     "sidequest.ConfigVersion": {"area": FIXED, "snapshot": FREE},
+    "challenges.ChallengePool": {"ref": FIXED, "name": FREE, "state": FIXED, "rejection_reason": FREE},
+    "challenges.ChallengeDefinition": {
+        "ref": FIXED,
+        "name": FREE,
+        "description": FREE,
+        "failure_conditions": FREE,
+        "eligibility_rules": FREE,
+        "verification_method": FIXED,
+    },
+    "challenges.ChallengePoolVersion": {"snapshot": FREE},
     "sidequest.QuestActivity": {"quest_type": FIXED, "title": FREE},
     "sidequest.DifficultyTier": {"code": FIXED, "label": FREE},
     "sidequest.Terminal": {"code": FREE, "label": FREE, "status": FIXED},
@@ -638,6 +648,7 @@ PROJECT_APP_LABELS = (
     "predictions",
     "accommodation",  # 4.13a (plan section 13.3)
     "topups",  # 4.11a (deliberate addition, plan section 13.3)
+    "challenges",  # 4.9a
 )
 LABEL_COLUMN = {"audit.AuditLog": "action", "notifications.EmailLog": "template"}  # row label in a report
 
