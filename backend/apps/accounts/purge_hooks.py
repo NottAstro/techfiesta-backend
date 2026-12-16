@@ -7,10 +7,14 @@ flags (D-10). It never deletes an `Account` row.
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 
+from apps.audit.actions import AuditAction
+from apps.audit.models import AuditLog
 from apps.core.errors import ApiError, ErrorCode
 
+from . import storage
 from .models import (
     Account,
     AccountSession,
@@ -100,3 +104,36 @@ def pseudonymise(account_id: int, *, now: datetime) -> None:
         personal_data_purged_at=now,
         updated_at=now,
     )
+
+
+def has_residue(account_id: int) -> bool:
+    """Rows about a purged account that a later request could have created."""
+    models = (PendingProfileChange, EmailOtp, CredentialSetupToken, PasswordResetToken, AccountSession)
+    return any(model.objects.filter(account_id=account_id).exists() for model in models)
+
+
+def id_document_orphans(*, older_than: datetime) -> list[str]:
+    """Generated ID-document files nothing refers to (a crashed sign-up), older than `older_than`. A name any
+    account refers to, now or in an earlier reapplication of an unpurged account, is kept."""
+    root = storage.private_storage().path(storage.ID_DOCUMENT_DIR)
+    if not os.path.isdir(root):
+        return []
+    with os.scandir(root) as entries:
+        found = [
+            name
+            for e in entries
+            if storage.is_generated_name(name := f"{storage.ID_DOCUMENT_DIR}/{e.name}")
+            and e.is_file(follow_symlinks=False)
+            and e.stat().st_mtime < older_than.timestamp()
+        ]
+    referenced = set(Account.objects.exclude(id_document_ref="").values_list("id_document_ref", flat=True))
+    unpurged = {
+        str(pk)
+        for pk in Account.objects.filter(personal_data_purged_at__isnull=True).values_list("pk", flat=True)
+    }
+    earlier = AuditLog.objects.filter(target_type="account", action=AuditAction.APPROVAL_REQUESTED)
+    for target_id, metadata in earlier.values_list("target_id", "metadata").iterator():
+        previous = metadata.get("previous_document") if isinstance(metadata, dict) else None
+        if target_id in unpurged and previous:
+            referenced.add(previous)
+    return sorted(set(found) - referenced)

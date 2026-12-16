@@ -201,3 +201,44 @@ class CancelView(PurgeView):
             source_address=audit.client_address(request),
         )
         return ok({"run": run_dict(run)})
+
+
+class StartView(PurgeView):
+    def post(self, request, ref: str):
+        data = body_of(request, frozenset({"confirmation", "expected_participants", "password"}))
+        expected = data.get("expected_participants")
+        if not isinstance(expected, int) or isinstance(expected, bool) or expected < 0:
+            raise errors.invalid("expected_participants", "Send the number of participants you saw.")
+        password = data.get("password")
+        if not isinstance(password, str) or not 1 <= len(password) <= 1024:
+            raise errors.invalid("password", "Enter your password.")
+        run = service.start(
+            actor_id=request.user.pk,
+            ref=ref,
+            confirmation=data.get("confirmation"),
+            expected_participants=expected,
+            password=password,
+            source_address=audit.client_address(request),
+        )
+        return ok({"run": run_dict(run)}, status=202)
+
+
+class _ReasonView(PurgeView):
+    operation: str
+
+    def post(self, request, ref: str):
+        data = body_of(request, frozenset({"reason"}))
+        run = getattr(service, self.operation)(actor_id=request.user.pk, ref=ref, reason=text(data, "reason"))
+        return ok({"run": run_dict(run)})
+
+
+class HaltView(_ReasonView):
+    operation = "halt"
+
+
+class ResumeView(_ReasonView):
+    operation = "resume"
+
+
+class CloseView(_ReasonView):
+    operation = "close"

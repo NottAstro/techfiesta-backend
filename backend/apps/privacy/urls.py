@@ -12,4 +12,8 @@ urlpatterns = [
     path(RUN, views.RunDetailView.as_view(), name="admin-privacy-purge-run"),
     path(RUN + "/export", views.ExportView.as_view(), name="admin-privacy-purge-run-export"),
     path(RUN + "/cancel", views.CancelView.as_view(), name="admin-privacy-purge-run-cancel"),
+    path(RUN + "/start", views.StartView.as_view(), name="admin-privacy-purge-run-start"),
+    path(RUN + "/halt", views.HaltView.as_view(), name="admin-privacy-purge-run-halt"),
+    path(RUN + "/resume", views.ResumeView.as_view(), name="admin-privacy-purge-run-resume"),
+    path(RUN + "/close", views.CloseView.as_view(), name="admin-privacy-purge-run-close"),
 ]

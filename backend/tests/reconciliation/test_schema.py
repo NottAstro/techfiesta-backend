@@ -10,7 +10,9 @@ import uuid
 import pytest
 from django.db import connection, transaction
 
+from apps.privacy.models import PurgeRun
 from tests.ledger.helpers import all_immediate, sqlstate
+from tests.privacy.helpers import person, pseudonymise, purge_run, run_values
 from tests.reconciliation.helpers import admin, insert_event, scalar
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
@@ -195,18 +197,13 @@ def test_reopening_needs_a_reopened_event_in_this_transaction():
 
 def test_the_database_refuses_a_reopen_once_a_purged_account_exists_whichever_migration_came_first():
     who = admin()
-    assert (
-        scalar("SELECT reconciliation_purge_begun()") is False
-    )  # the column does not exist yet: nothing is blocked
+    subject = person()
     all_immediate()
-    with connection.cursor() as cursor:
-        cursor.execute("ALTER TABLE accounts_account ADD COLUMN personal_data_purged_at timestamptz NULL")
     assert scalar("SELECT reconciliation_purge_begun()") is False  # the column exists, nobody is purged
     _close(who)
     mark = transaction.savepoint()  # the unsettled REOPENED event is rolled back before the test ends
     insert_event(seq=2, kind="REOPENED", actor_id=who.pk)
-    with connection.cursor() as cursor:
-        cursor.execute("UPDATE accounts_account SET personal_data_purged_at = now() WHERE id = %s", [who.pk])
+    pseudonymise(subject)
     assert scalar("SELECT reconciliation_purge_begun()") is True
     assert (
         sqlstate(
@@ -222,17 +219,13 @@ def test_the_database_refuses_a_reopen_once_a_purged_account_exists_whichever_mi
 def test_the_database_refuses_a_reopen_while_a_purge_run_has_begun(run_state):
     who = admin()
     all_immediate()
-    with connection.cursor() as cursor:
-        cursor.execute("CREATE TABLE privacy_purgerun (id bigint PRIMARY KEY, state varchar(20) NOT NULL)")
     assert scalar("SELECT reconciliation_purge_begun()") is False
-    with connection.cursor() as cursor:
-        cursor.execute("INSERT INTO privacy_purgerun VALUES (1, 'EXPORTED')")
+    run = purge_run("EXPORTED", who.pk)
     assert scalar("SELECT reconciliation_purge_begun()") is False  # an export alone is not a purge
     _close(who)
     mark = transaction.savepoint()
     insert_event(seq=2, kind="REOPENED", actor_id=who.pk)
-    with connection.cursor() as cursor:
-        cursor.execute("UPDATE privacy_purgerun SET state = %s", [run_state])
+    PurgeRun.objects.filter(pk=run.pk).update(**run_values(run_state, who.pk))
     assert (
         sqlstate(
             "UPDATE reconciliation_closeoutstate SET state = 'OPEN', current_event_id = NULL, version = version + 1 WHERE id = 1"

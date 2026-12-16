@@ -260,6 +260,9 @@ CELERY_BEAT_SCHEDULE = {
     "reconciliation-fail-stale-runs": {"task": "reconciliation.fail_stale_runs", "schedule": 300.0},
     # 4.15b PG-9: delete personal-data exports 30 days old
     "privacy-delete-expired-exports": {"task": "privacy.delete_expired_exports", "schedule": 3600.0},
+    # 4.15b PG-23 / PG-15: begin runs after the 24-hour wait; re-queue a run whose worker stopped
+    "privacy-begin-due-purges": {"task": "privacy.begin_due_purges", "schedule": 300.0},
+    "privacy-resume-stalled-purges": {"task": "privacy.resume_stalled_purges", "schedule": 300.0},
     # 4.8c C.5: remove unreferenced evidence files older than 24 h; never waits (SKIP LOCKED)
     "sidequest-cleanup-orphan-evidence": {"task": "sidequest.cleanup_orphan_evidence", "schedule": 3600.0},
     # 4.8d LB-07: settle due SideQuest festival days when free of blockers; skips busy/blocked days

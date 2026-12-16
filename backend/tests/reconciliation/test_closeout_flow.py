@@ -18,6 +18,7 @@ from apps.reconciliation.types import CheckStatus
 from tests.festival.fest_helpers import make_account
 from tests.ledger.helpers import all_immediate
 from tests.notifications.template_helpers import deliver
+from tests.privacy.helpers import purge_run
 from tests.reconciliation.helpers import BASE, REASON, admin, only_checks, passing, post, scalar, signed_in
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
@@ -187,9 +188,7 @@ def test_reopen_after_a_purge_began_is_409_purge_started_and_writes_nothing(gree
     client = signed_in(admin())
     post(client, CLOSE, close_body(preview(client)["report_sha256"]))
     before = counts()
-    with connection.cursor() as cursor:
-        cursor.execute("CREATE TABLE privacy_purgerun (id bigint PRIMARY KEY, state varchar(20) NOT NULL)")
-        cursor.execute("INSERT INTO privacy_purgerun VALUES (1, 'PURGING')")
+    purge_run("PURGING", admin().pk)  # 4.15b built the real table: no stand-in any more
     refused = post(client, REOPEN, {"reason": REASON, "confirm": REOPEN_PHRASE})
     assert refused.status_code == 409 and refused.json()["detail_code"] == "PURGE_STARTED"
     assert counts() == before and closeout.closed_at() is not None

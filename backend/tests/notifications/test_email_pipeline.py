@@ -340,6 +340,8 @@ def test_the_retry_sweep_and_session_purge_are_scheduled():
         "reconciliation.fail_stale_runs",
         # Deliberate change (4.15b PG-9): delete personal-data exports 30 days old.
         "privacy.delete_expired_exports",
+        "privacy.begin_due_purges",
+        "privacy.resume_stalled_purges",
         # Deliberate change (4.8c plan C.10): clean up unattached orphan evidence files.
         "sidequest.cleanup_orphan_evidence",
         # Deliberate change (4.8d plan LB-07): settle due SideQuest festival days automatically.

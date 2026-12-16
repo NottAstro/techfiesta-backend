@@ -28,6 +28,7 @@ from apps.reconciliation.checks import CheckResult
 from apps.reconciliation.models import Acknowledgement, CloseoutEvent
 from apps.reconciliation.types import CheckStatus
 from tests.ledger.helpers import Actor, cid, credit, make_participant, make_staff, posting, src
+from tests.privacy.helpers import purge_run
 from tests_committed.race import active_admin, committed
 
 pytestmark = [pytest.mark.django_db, pytest.mark.srs("FR-ANL-20", scope="infrastructure")]
@@ -331,25 +332,21 @@ def test_r2_variant_a_reopen_that_waited_for_a_purge_that_commits_cooling_off_is
     observer,
 ):
     """Review M-1: the reopen runs in READ COMMITTED, so after waiting for 4.15b's FOR SHARE it reads the
-    committed purge state afresh and answers PURGE_STARTED, through the real SQL function. A stand-in
-    `privacy_purgerun` table (4.15b's own is not built) holds the COOLING_OFF row the purge side commits. In
+    committed purge state afresh and answers PURGE_STARTED, through the real SQL function. 4.15b's
+    own `privacy_purgerun` table holds the COOLING_OFF row the purge side commits. In
     REPEATABLE READ the reopen's snapshot would predate that row and the reopen would wrongly succeed."""
     admin = active_admin()
     committed(lambda: _close(admin, _digest(admin)))
-    observer.execute(
-        "CREATE TABLE IF NOT EXISTS privacy_purgerun (id bigint PRIMARY KEY, state varchar(20) NOT NULL)"
-    )
     try:
         held, release = threading.Event(), threading.Event()
         results: dict = {}
 
         def purge_side():
-            from django.db import connection, transaction
+            from django.db import transaction
 
             with transaction.atomic():
                 closeout.closed_at(lock=True)
-                with connection.cursor() as cursor:
-                    cursor.execute("INSERT INTO privacy_purgerun VALUES (1, 'COOLING_OFF')")
+                purge_run("COOLING_OFF", admin)
                 held.set()
                 assert release.wait(20)
 
@@ -379,4 +376,4 @@ def test_r2_variant_a_reopen_that_waited_for_a_purge_that_commits_cooling_off_is
         assert isinstance(refused, ApiError) and refused.extra["detail_code"] == "PURGE_STARTED", results
         assert committed(closeout.closed_at) is not None  # still closed
     finally:
-        observer.execute("DROP TABLE IF EXISTS privacy_purgerun")
+        observer.execute("DELETE FROM privacy_purgerun")
