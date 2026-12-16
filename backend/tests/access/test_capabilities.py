@@ -146,6 +146,8 @@ SRS_2_4 = {
     Capability.ACTIVATE_MYSTERY_QUEST: {ADMIN, SQM},
     Capability.VERIFY_MYSTERY_COMPLETION: {ADMIN, SQM, EC, VOL},
     Capability.PLAY_MYSTERY_QUEST: {PART},
+    # Slice 4.9b (SRS §15.4.3, FR-CHL-16): a participant takes their own challenge.
+    Capability.TAKE_CHALLENGES: {PART},
 }
 
 

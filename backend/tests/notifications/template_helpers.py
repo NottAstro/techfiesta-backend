@@ -100,6 +100,16 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
         Account.objects.filter(pk=target.pk).update(approval_reason=REJECTION_REASON)
         target.refresh_from_db()
         return target, queue(target, template)
+    if template in (Template.CHALLENGE_ASSIGNED, Template.CHALLENGE_DEADLINE_REMINDER):  # 4.9b
+        from apps.challenges.models import ChallengeAssignment
+        from tests.challenges.assignment_world import emailed_assignment
+
+        reminder = template == Template.CHALLENGE_DEADLINE_REMINDER
+        target, assigned = emailed_assignment(name=name, accept=reminder)
+        row = queue(target, template)
+        column = "reminder_email_id" if reminder else "assigned_email_id"
+        ChallengeAssignment.objects.filter(pk=assigned.pk).update(**{column: row.pk})
+        return target, row
     if template == Template.ACCOMMODATION_EXPORT_NOTICE:  # 4.13b: the other Admin
         target = person(name=name, role=Role.ADMIN)
         exporter = person(name="Export Person", role=Role.ADMIN)

@@ -1029,7 +1029,25 @@ Staff only, under `/api/admin/sidequest/pools`. A pool is addressed as `CP-XXXXX
 - One `ACTIVE` pool per festival day (409 `ALREADY_ACTIVE`).
 - `GET /pools/{ref}` returns every challenge, `problems` (what blocks approval), `last_approved` (the snapshot of the last approval) and `changes` (what differs from it, in words). Each challenge carries `described`, every participant-facing term as `[label, text]`.
 
-No participant route exists yet: assignment and acceptance are slice 4.9b.
+The participant routes are section 9ad.
+
+## 9ad. Participant challenges (slice 4.9b) — LIVE-PENDING (SRS §15.4.3, §8.5, §8.6; plan §3)
+For a signed-in participant (any other role is 403 `FORBIDDEN`). Only the caller's own challenges exist here.
+
+| Route | Meaning |
+|---|---|
+| `GET /api/challenges/current` | `{"challenges": [...]}`: today's festival day, plus any still open from an earlier day, oldest first. Empty before one is assigned. |
+| `POST /api/challenges/{challenge_id}/accept` | Body `{}`. Debits the acceptance fee, if any, and returns `{"challenge": {...}}`. |
+| `POST /api/challenges/{challenge_id}/reject` | Body `{}`. Gives the challenge up, before or after accepting. Final. |
+
+One challenge: `challenge_id` (`CA-...`), `festival_day`, `state`, `name`, `description`, `failure_conditions`, `requires_registration`, `requires_payment`, `requires_evidence`, `required_event` (`{slug, title}` or null), `verification_method`, `is_free`, `acceptance_fee`, `reward_coins`, `assigned_at`, `acceptance_deadline`, `completion_deadline`, `accepted_at` (IST with offset), `rejected_after_accept`, `past_deadline`, `can_accept`, `can_reject`, `unmet` (codes `REGISTRATION`, `PAYMENT`, `EVIDENCE`, `VERIFICATION`). The values are the terms frozen at assignment.
+
+- States: `ASSIGNED`, `PAYMENT_PENDING`, `COMPLETION_PENDING`, `UNDER_REVIEW`, `COMPLETED`, `REWARDED`, `REJECTED`, `EXPIRED`, `FAILED`. Slice 4.9b produces `ASSIGNED`, `PAYMENT_PENDING`, `COMPLETION_PENDING`, `REJECTED`, `EXPIRED` and `FAILED`; the others come with 4.9c.
+- A challenge is assigned after a person approves the participant's first SideQuest attempt of the day; it may appear a little after the approval. Read `current` again, do not assume.
+- The fee is never refunded: not on rejection after accepting, and not on failure.
+- `past_deadline: true` can show before the state changes to `EXPIRED` or `FAILED`; use `can_accept` and `can_reject` to offer actions.
+- Refusals: 404 `NOT_FOUND` (unknown or not the caller's); 409 `CHALLENGE_DEADLINE_PASSED`; 409 `CHALLENGE_ALREADY_RESOLVED`; 409 `INSUFFICIENT_COINS` (and the other wallet refusals of a debit); 403 `ACCOUNT_NOT_ACTIVE`; 400 for any body field.
+- Evidence submission and completion have no route yet (4.9c).
 
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.

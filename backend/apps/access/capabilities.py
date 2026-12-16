@@ -145,6 +145,8 @@ class Capability(StrEnum):
     MANAGE_CHALLENGE_POOLS = "MANAGE_CHALLENGE_POOLS"
     APPROVE_CHALLENGE_POOLS = "APPROVE_CHALLENGE_POOLS"
     ACTIVATE_CHALLENGE_POOLS = "ACTIVATE_CHALLENGE_POOLS"
+    # Slice 4.9b (SRS §15.4.3: the participant's own challenge).
+    TAKE_CHALLENGES = "TAKE_CHALLENGES"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -245,6 +247,8 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.MANAGE_CHALLENGE_POOLS: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.COIN_MANAGER}),
     Capability.APPROVE_CHALLENGE_POOLS: _ADMIN,
     Capability.ACTIVATE_CHALLENGE_POOLS: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER}),
+    # Slice 4.9b.
+    Capability.TAKE_CHALLENGES: frozenset({Role.PARTICIPANT}),
 }
 
 

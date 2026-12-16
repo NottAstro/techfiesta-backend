@@ -58,7 +58,8 @@ describe('loading', () => {
     // Slice 4.7b1: + the announcement email rate, 33 -> 34.
     // Slice 4.11a1b: + the Top-ups group (rate, minimum, maximum and the limiter pair), 34 -> 39.
     // Slice 4.6c1: the two team lookup limits, 39 -> 41.
-    expect(screen.getAllByRole('textbox').length).toBe(41)
+    // Slice 4.9b: the three challenge settings, 41 -> 44.
+    expect(screen.getAllByRole('textbox').length).toBe(44)
     expect(screen.getByLabelText(OTP)).toHaveValue('10')
     expect(screen.getByLabelText('ID document size limit (bytes)')).toHaveValue('5242880')
     expect(screen.getByText(/Version 3\./)).toBeInTheDocument()

@@ -49,6 +49,10 @@ export const SETTING_KEYS = [
   'topup_initiation_window_minutes',
   // Slice 4.7b1 (plan AN-9): announcement emails queued per minute, 1 to 100 (24 -> 25).
   'announcement_emails_per_minute',
+  // Slice 4.9b (ED-14, FR-CHL-14): the challenge minimum window, daily allowance and reminder lead.
+  'challenge_min_window_minutes',
+  'challenge_daily_allowance',
+  'challenge_reminder_minutes',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]

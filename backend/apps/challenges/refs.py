@@ -9,6 +9,7 @@ _ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 _PATTERN = "[0-9A-HJKMNP-TV-Z]{8}"
 POOL_PATTERN = re.compile(rf"^CP-{_PATTERN}\Z")
 DEFINITION_PATTERN = re.compile(rf"^CD-{_PATTERN}\Z")
+ASSIGNMENT_PATTERN = re.compile(rf"^CA-{_PATTERN}\Z")
 
 
 def draw(prefix: str) -> str:

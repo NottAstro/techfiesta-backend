@@ -1,0 +1,325 @@
+"""Assignment (slice 4.9b; SRS §8.5; FR-CHL-11 to 15; ED-14, ED-15, ED-17; plan CL-08, CL-10, CL-15).
+
+The 4.8c approval hook only inserts a `ChallengeTrigger` (in its own savepoint, so it can never undo an
+approval). The worker turns a pending trigger into at most one assignment, after the approval and its reward
+have committed. Lock order, one transaction per trigger: G1 the participant `FOR KEY SHARE`, then G12 the
+trigger `FOR UPDATE SKIP LOCKED` and the pool `FOR SHARE`, then the inserts."""
+
+from __future__ import annotations
+
+import logging
+import secrets
+import uuid
+from datetime import datetime, time, timedelta
+
+from django.db import IntegrityError, connection, transaction
+
+from apps.accounts.integrity import constraint_name
+from apps.accounts.models import Account, AccountState
+from apps.accounts.passwords import participant_of
+from apps.audit import service as audit
+from apps.audit.actions import AuditAction
+from apps.events import eligibility as event_eligibility
+from apps.events.models import RegisterableEvent
+from apps.festival.service import current_settings
+from apps.ledger import locks as account_locks
+from apps.notifications.service import queue_email
+from apps.notifications.templates import Template
+from apps.registrations.models import Registration
+from apps.registrations.types import CONFIRMED_STATES, INACTIVE_REGISTRATION_STATES
+from apps.sidequest import clock
+from apps.sidequest.models import Attempt
+
+from . import lifecycle, refs
+from .models import (
+    ChallengeAssignment,
+    ChallengeDefinition,
+    ChallengePool,
+    ChallengePoolVersion,
+    ChallengeTrigger,
+    PoolState,
+    SkipReason,
+    TriggerState,
+)
+
+logger = logging.getLogger(__name__)
+
+RETRY = timedelta(minutes=1)
+BATCH = 200
+_random = secrets.SystemRandom()
+
+
+# --- The trigger --------------------------------------------------------------------------------------------
+
+
+def _insert_trigger(participant_id: int, festival_day: int, attempt_id: int, seq: int = 1) -> int | None:
+    """`ON CONFLICT DO NOTHING` on the ED-17 key: concurrent approvals give one row."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO challenges_challengetrigger (participant_id, festival_day, seq, attempt_id, state) "
+            "VALUES (%s, %s, %s, %s, 'PENDING') ON CONFLICT (participant_id, festival_day, seq) "
+            "DO NOTHING RETURNING id",
+            [participant_id, festival_day, seq, attempt_id],
+        )
+        row = cursor.fetchone()
+    return None if row is None else row[0]
+
+
+def on_attempt_approved(attempt_id: int, *, by_human: bool) -> None:
+    """The 4.8c `attempt_approved` hook (IC-3). Only a human approval triggers (FR-CHL-11a, ED-17)."""
+    if not by_human:
+        return
+    participant_id, day = Attempt.objects.values_list("participant_id", "festival_day").get(pk=attempt_id)
+    trigger_id = _insert_trigger(participant_id, day, attempt_id)
+    if trigger_id is not None:
+        transaction.on_commit(lambda: _dispatch(trigger_id), robust=True)
+
+
+def _dispatch(trigger_id: int) -> None:
+    from .tasks import process_trigger
+
+    try:
+        process_trigger.delay(trigger_id)
+    except Exception:  # noqa: BLE001  (the minute sweep picks it up)
+        logger.warning("Challenge trigger %s was not dispatched.", trigger_id, exc_info=True)
+
+
+def reconcile() -> int:
+    """A swallowed hook error cannot lose an assignment: a human-approved attempt with no trigger for its
+    participant and day gets one (plan §3.4)."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO challenges_challengetrigger (participant_id, festival_day, seq, attempt_id, state) "
+            "SELECT DISTINCT ON (a.participant_id, a.festival_day) a.participant_id, a.festival_day, 1, "
+            "a.id, 'PENDING' FROM sidequest_attempt a "
+            "WHERE a.state IN ('APPROVED', 'REWARDED') AND a.reviewed_by_id IS NOT NULL "
+            "AND a.verification_method <> 'IN_SYSTEM' "
+            "AND NOT EXISTS (SELECT 1 FROM challenges_challengetrigger t "
+            "WHERE t.participant_id = a.participant_id AND t.festival_day = a.festival_day) "
+            "ORDER BY a.participant_id, a.festival_day, a.reviewed_at, a.id "
+            "ON CONFLICT (participant_id, festival_day, seq) DO NOTHING"
+        )
+        return cursor.rowcount
+
+
+def offer_next(assignment: ChallengeAssignment) -> None:
+    """CL-09, for 4.9c: call in the transaction that marks an assignment REWARDED. With a daily allowance
+    above 1 the next challenge of the same day is triggered; rejection, expiry and failure never call this
+    (FR-CHL-17)."""
+    trigger = assignment.trigger
+    if trigger.seq >= current_settings().challenge_daily_allowance:
+        return
+    trigger_id = _insert_trigger(
+        assignment.participant_id, assignment.festival_day, trigger.attempt_id, trigger.seq + 1
+    )
+    if trigger_id is not None:
+        transaction.on_commit(lambda: _dispatch(trigger_id), robust=True)
+
+
+# --- The worker ---------------------------------------------------------------------------------------------
+
+
+def _end_of_ist_day(day) -> datetime:
+    return datetime.combine(day + timedelta(days=1), time.min, tzinfo=clock.IST)
+
+
+def _cutoff(festival_day: int) -> datetime | None:
+    start = current_settings().festival_start_date
+    return None if start is None else _end_of_ist_day(start + timedelta(days=festival_day - 1))
+
+
+def _deadlines(terms: dict, now: datetime, festival_end: datetime | None, minimum: timedelta):
+    """(acceptance, completion), or None where the clamp to the festival end leaves less than the minimum
+    usable window (FR-CHL-11c to 11e). An unclamped window is Admin's own offset and is never refused."""
+    acceptance = now + timedelta(minutes=terms["acceptance_offset_minutes"])
+    completion = now + timedelta(minutes=terms["completion_offset_minutes"])
+    if festival_end is not None:
+        if completion > festival_end and festival_end - now < minimum:
+            return None
+        acceptance, completion = min(acceptance, festival_end), min(completion, festival_end)
+    return (acceptance, completion) if acceptance > now else None
+
+
+def _eligible(account: Account, definitions: dict[str, ChallengeDefinition], snapshot: list[dict]):
+    """(definition, terms) the participant may be given: active and approved terms, within the eligibility
+    rules, never assigned before (FR-CHL-12), and with no registration already held for the required event
+    (CL-07) whose event still runs."""
+    if account.state != AccountState.ACTIVE:
+        return []
+    assigned = set(
+        ChallengeAssignment.objects.filter(participant=account).values_list("definition_id", flat=True)
+    )
+    mine = list(Registration.objects.filter(participant=account).values_list("event_id", "state"))
+    confirmed = {event for event, state in mine if state in CONFIRMED_STATES}
+    held = {event for event, state in mine if state not in INACTIVE_REGISTRATION_STATES}
+    required = [t["required_event_id"] for t in snapshot if t["required_event_id"]]
+    gone = set(
+        RegisterableEvent.objects.filter(pk__in=required)
+        .exclude(archived_at__isnull=True, cancelled_at__isnull=True)
+        .values_list("pk", flat=True)
+    )
+    found = []
+    for terms in snapshot:
+        definition = definitions.get(terms["ref"])
+        if definition is None or not terms["active"] or definition.pk in assigned:
+            continue
+        event_id = terms["required_event_id"]
+        if event_id is not None and (event_id in held or event_id in gone):
+            continue
+        config = event_eligibility.parse(terms["eligibility_rules"])
+        if event_eligibility.evaluate(None, account, confirmed_event_ids=confirmed, config=config):
+            continue
+        found.append((definition, terms))
+    return sorted(found, key=lambda pair: pair[0].pk)
+
+
+def _close_trigger(trigger: ChallengeTrigger, state: str, now: datetime, reason: str = "") -> None:
+    trigger.state, trigger.skip_reason, trigger.processed_at = state, reason, now
+    trigger.save(update_fields=["state", "skip_reason", "processed_at"])
+
+
+def _skip(trigger: ChallengeTrigger, account: Account, reason: str, now: datetime) -> str:
+    _close_trigger(trigger, TriggerState.SKIPPED, now, reason)
+    audit.record(
+        AuditAction.CHALLENGE_ASSIGNMENT_SKIPPED,
+        actor=audit.SYSTEM,
+        correlation_id=uuid.uuid4(),
+        participant=participant_of(account),
+        target=("challenge_trigger", str(trigger.pk)),
+        new_status=TriggerState.SKIPPED,
+        metadata={"skip_reason": str(reason), "festival_day": trigger.festival_day},
+    )
+    return str(reason)
+
+
+def _active_pool(festival_day: int) -> ChallengePool | None:
+    """The day's ACTIVE pool `FOR SHARE`: an edit (FOR NO KEY UPDATE) waits, or is waited for."""
+    rows = ChallengePool.objects.raw(
+        "SELECT * FROM challenges_challengepool WHERE festival_day = %s AND state = %s FOR SHARE",
+        [festival_day, PoolState.ACTIVE.value],
+    )
+    return next(iter(rows), None)
+
+
+def process(trigger_id: int) -> str:
+    """One trigger, one transaction. Returns ASSIGNED, a skip reason, PENDING (try again) or BUSY."""
+    participant_id = (
+        ChallengeTrigger.objects.filter(pk=trigger_id, state=TriggerState.PENDING)
+        .values_list("participant_id", flat=True)
+        .first()
+    )  # immutable
+    if participant_id is None:
+        return "BUSY"
+    with transaction.atomic():
+        account_locks.lock_accounts({participant_id: account_locks.KEY_SHARE}, skip_locked=False)
+        trigger = (
+            ChallengeTrigger.objects.select_for_update(skip_locked=True)
+            .filter(pk=trigger_id, state=TriggerState.PENDING)
+            .first()
+        )
+        if trigger is None:
+            return "BUSY"
+        return _assign(trigger, Account.objects.get(pk=participant_id))
+
+
+def _assign(trigger: ChallengeTrigger, account: Account) -> str:
+    pool = _active_pool(trigger.festival_day)
+    now = clock.instant()
+    if pool is None:
+        # CL-15: a pool activated late in the day, or edited for a few minutes, loses nobody.
+        cutoff = _cutoff(trigger.festival_day)
+        if cutoff is not None and now < cutoff:
+            trigger.tries += 1
+            trigger.next_try_at = now + RETRY
+            trigger.save(update_fields=["tries", "next_try_at"])
+            return "PENDING"
+        return _skip(trigger, account, SkipReason.NO_ACTIVE_POOL, now)
+
+    settings = current_settings()
+    given = ChallengeAssignment.objects.filter(participant=account, festival_day=trigger.festival_day)
+    if given.count() >= settings.challenge_daily_allowance:
+        return _skip(trigger, account, SkipReason.ALLOWANCE_USED, now)
+    version = ChallengePoolVersion.objects.get(pool=pool, version=pool.version)
+    definitions = {d.ref: d for d in pool.definitions.all()}
+    eligible = _eligible(account, definitions, version.snapshot["definitions"])
+    if not eligible:
+        return _skip(trigger, account, SkipReason.NO_ELIGIBLE_CHALLENGE, now)
+    end = settings.festival_end_date
+    festival_end = None if end is None else _end_of_ist_day(end)
+    minimum = timedelta(minutes=settings.challenge_min_window_minutes)
+    open_now = [
+        (definition, terms, window)
+        for definition, terms in eligible
+        if (window := _deadlines(terms, now, festival_end, minimum)) is not None
+    ]
+    if not open_now:
+        return _skip(trigger, account, SkipReason.WINDOW_TOO_SHORT, now)
+
+    definition, terms, (acceptance, completion) = _random.choice(open_now)
+    assignment = _create(
+        participant=account,
+        definition=definition,
+        pool_version=version,
+        definition_version=terms["version"],
+        trigger=trigger,
+        festival_day=trigger.festival_day,
+        terms_snapshot=terms,
+        candidate_ids=[pair[0].pk for pair in open_now],
+        assigned_at=now,
+        acceptance_deadline=acceptance,
+        completion_deadline=completion,
+    )
+    _close_trigger(trigger, TriggerState.ASSIGNED, now)
+    correlation_id = uuid.uuid4()
+    assignment.assigned_email = queue_email(
+        Template.CHALLENGE_ASSIGNED,
+        account=account,
+        trigger="challenge_assigned",
+        correlation_id=correlation_id,
+    )
+    assignment.save(update_fields=["assigned_email"])
+    lifecycle.record(
+        AuditAction.CHALLENGE_ASSIGNED,
+        assignment,
+        actor=audit.SYSTEM,
+        participant=participant_of(account),
+        correlation_id=correlation_id,
+        pool_ref=pool.ref,
+        pool_version=version.version,
+        challenge_ref=definition.ref,
+        candidates=len(open_now),
+        festival_day=trigger.festival_day,
+    )
+    return "ASSIGNED"
+
+
+def _create(**values) -> ChallengeAssignment:
+    for _ in range(3):
+        try:
+            with transaction.atomic():
+                return ChallengeAssignment.objects.create(ref=refs.draw("CA"), **values)
+        except IntegrityError as exc:
+            if constraint_name(exc) != "challenges_challengeassignment_ref_key":
+                raise
+    raise RuntimeError("A challenge reference could not be drawn.")
+
+
+def process_due(limit: int = BATCH) -> dict[str, int]:
+    """The minute sweep: recover lost hooks, then every pending trigger that is due."""
+    found = {"reconciled": reconcile()}
+    due = list(
+        ChallengeTrigger.objects.filter(state=TriggerState.PENDING, next_try_at__lte=clock.instant())
+        .order_by("next_try_at", "pk")
+        .values_list("pk", flat=True)[:limit]
+    )
+    for trigger_id in due:
+        try:
+            outcome = process(trigger_id)
+        except Exception:  # noqa: BLE001  (one bad row must not stop the rest)
+            logger.error("Challenge trigger %s failed.", trigger_id, exc_info=True)
+            ChallengeTrigger.objects.filter(pk=trigger_id, state=TriggerState.PENDING).update(
+                next_try_at=clock.instant() + RETRY
+            )
+            outcome = "ERROR"
+        found[outcome] = found.get(outcome, 0) + 1
+    return found
