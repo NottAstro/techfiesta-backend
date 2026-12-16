@@ -30,7 +30,7 @@ from apps.core.errors import ApiError, ErrorCode
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 
-from .. import storage, throttles
+from .. import purge_hooks, storage, throttles
 from ..identifiers import issue_unique_user_id
 from ..integrity import violated_fields
 from ..models import Account, AccountState, ParticipantType, Role
@@ -165,6 +165,7 @@ def _create(data: dict, reference: str, *, source_address) -> Account:
 
 def _reapply(existing: Account, data: dict, reference: str, *, source_address) -> Account:
     locked = Account.objects.select_for_update().get(pk=existing.pk)
+    purge_hooks.refuse_if_purged(locked)  # 4.15b PG-25
     if locked.state != AccountState.REJECTED:  # decided or reapplied meanwhile
         raise ApiError(
             ErrorCode.VALIDATION_FAILED,
@@ -206,6 +207,7 @@ def decide(
         account = Account.objects.select_for_update().filter(pk=account_id).first()
         if account is None or account.participant_type != ParticipantType.EXTERNAL:
             raise ApiError(ErrorCode.NOT_FOUND, "There is no such external application.", status=404)
+        purge_hooks.refuse_if_purged(account)  # 4.15b PG-25 (R-14)
         if account.state != AccountState.PENDING_APPROVAL:
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED,

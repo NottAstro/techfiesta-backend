@@ -142,6 +142,9 @@ class Account(AbstractBaseUser):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # 4.15b (NFR-PRIV-3): set once by the personal-data purge; a trigger then freezes every cleared column.
+    # `reconciliation_purge_begun()` (reconciliation.0001) reads this column by name.
+    personal_data_purged_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     objects = AccountManager()
 
@@ -205,6 +208,34 @@ class Account(AbstractBaseUser):
                 condition=Q(unique_user_id__isnull=True) | Q(unique_user_id__regex=UNIQUE_USER_ID_PATTERN),
                 name="accounts_account_uid_format",
             ),
+            # 4.15b PG-25: the database proves the shape of a purged account. An unusable ("!") password can
+            # never match, and `.invalid` (RFC 2606) can never be delivered to.
+            models.CheckConstraint(
+                condition=Q(personal_data_purged_at__isnull=True)
+                | Q(
+                    full_name="",
+                    sap_id__isnull=True,
+                    mobile="",
+                    institution_name="",
+                    city="",
+                    programme="",
+                    year_of_study="",
+                    campus__isnull=True,
+                    campus_other="",
+                    id_document_ref="",
+                    approval_reason="",
+                    password__startswith="!",  # noqa: S106
+                    email__regex=r"^purged-[0-9]+@purged\.invalid$",
+                ),
+                name="accounts_account_purged_shape",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["id"],
+                condition=Q(personal_data_purged_at__isnull=True, role=Role.PARTICIPANT),
+                name="accounts_unpurged_part_idx",
+            )
         ]
 
     def __str__(self) -> str:

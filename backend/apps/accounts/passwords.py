@@ -81,6 +81,13 @@ class CredentialAlreadyUsed(ApiError):
         super().__init__(ErrorCode.VALIDATION_FAILED, "This link or code has already been used.", status=400)
 
 
+def destroy_password(account_id: int) -> None:
+    """4.15b: leave an unpurged account with no usable password, for the purge (the only writer of a hash)."""
+    Account.objects.filter(pk=account_id, personal_data_purged_at__isnull=True).update(
+        password=make_password(None)
+    )
+
+
 def participant_of(account: Account) -> Account | None:
     """The audit `participant` column names participant accounts only; staff are referenced by `target`."""
     return account if account.role == Role.PARTICIPANT else None

@@ -61,8 +61,12 @@ def problems() -> list[str]:
             )
             if any(code != application.gender_id for code in profile.values()):
                 found.append(f"{ref}: a profile gender differs from the group's")
-            expected_rows = len(occupants)
-            have = OccupantWelfare.objects.filter(occupant__application=application).count()
+            # 4.15b PG-26: a purged account's declaration is gone by design (only after ED-33's period, G-7).
+            kept = Occupant.objects.filter(
+                application=application, account__personal_data_purged_at__isnull=True
+            )
+            expected_rows = kept.count()
+            have = OccupantWelfare.objects.filter(occupant__in=kept).count()
             retained = (
                 settings.welfare_retention_days is None
                 or application.covered_last_night + timedelta(days=settings.welfare_retention_days) >= today

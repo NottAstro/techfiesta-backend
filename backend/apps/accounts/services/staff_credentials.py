@@ -25,7 +25,7 @@ from apps.festival.service import current_settings
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 
-from .. import credentials, passwords
+from .. import credentials, passwords, purge_hooks
 from ..admin_set import guard_last_active_admin, lock_admin_set
 from ..models import Account, AccountState, ParticipantType, Role, SecurityState
 from .actors import current_actor
@@ -38,6 +38,8 @@ PENDING_SETUP_MESSAGE = "This account has not set up its password yet. Reissue i
 
 def _staff_target(account_id: int, *, allow_suspended: bool = False) -> Account:
     account = Account.objects.select_for_update().filter(pk=account_id).first()
+    if account is not None:
+        purge_hooks.refuse_if_purged(account)  # 4.15b PG-25
     if account is None:
         raise ApiError(ErrorCode.NOT_FOUND, "There is no such account.", status=404)
     if account.participant_type != ParticipantType.STAFF:

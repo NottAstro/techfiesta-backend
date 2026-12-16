@@ -28,10 +28,13 @@ from .models import (
     FESTIVAL_SETTING_FIELDS,
     MAX_ADJUSTMENT_THRESHOLD,
     MAX_FESTIVAL_DAYS,
+    MAX_RETENTION_DAYS,
     MAX_TOPUP_PAISE,
     MAX_TOPUP_RATE,
+    MIN_RETENTION_DAYS,
     MIN_TOPUP_PAISE,
     MIN_TOPUP_RATE,
+    PRIVACY_SETTING_FIELDS,
     SETTING_FIELDS,
     SIDEQUEST_SETTING_FIELDS,
     TOPUP_PAISE_STEP,
@@ -44,6 +47,7 @@ EDITABLE: tuple[str, ...] = (
     *FESTIVAL_SETTING_FIELDS,
     *COIN_SETTING_FIELDS,
     *SIDEQUEST_SETTING_FIELDS,
+    *PRIVACY_SETTING_FIELDS,
     DAY_LABELS,
 )
 
@@ -325,6 +329,17 @@ def _parse_leaderboard_name_display(name: str, raw: Any) -> str:
     return raw
 
 
+def _parse_retention_days(name: str, raw: Any) -> int | None:
+    """4.15b PG-5: whole days within the typing-error bound, or null (unset: every purge action refuses)."""
+    if raw is None:
+        return None
+    if type(raw) is not int or not MIN_RETENTION_DAYS <= raw <= MAX_RETENTION_DAYS:
+        raise ValueProblems(
+            {name: f"Must be from {MIN_RETENTION_DAYS} to {MAX_RETENTION_DAYS} days, or null."}
+        )
+    return raw
+
+
 SPECS: dict[str, FieldSpec] = {
     **{name: FieldSpec("integer", None) for name in SETTING_FIELDS},
     "festival_start_date": FieldSpec("date", _parse_date, _date_json),
@@ -335,6 +350,7 @@ SPECS: dict[str, FieldSpec] = {
     "social_links": FieldSpec("links", _parse_social_links),
     "coin_expiry_at": FieldSpec("datetime", _parse_coin_expiry, _coin_expiry_json),
     "manual_adjustment_approval_threshold": FieldSpec("integer", _parse_adjustment_threshold),
+    "personal_data_retention_days": FieldSpec("integer", _parse_retention_days),
     "topup_coins_per_rupee": FieldSpec("integer", _parse_topup_rate),
     "topup_min_amount_paise": FieldSpec("integer", _parse_topup_amount),
     "topup_max_total_paise": FieldSpec("integer", _parse_topup_amount),

@@ -51,6 +51,7 @@ from .models import (
     MIN_REGISTRATION_HOLD_MINUTES,
     MIN_TEAM_LOOKUP_WINDOW,
     MIN_TEAM_LOOKUPS,
+    PRIVACY_SETTING_FIELDS,
     SETTING_FIELDS,
     SIDEQUEST_SETTING_FIELDS,
     PlatformSettings,
@@ -176,7 +177,12 @@ def current_settings() -> PlatformSettings:
 def snapshot(row: PlatformSettings, day_labels: list[str | None]) -> dict[str, Any]:
     """Every editable setting as JSON-native values (S-2): the 19 integers, the 4.1 fields, `day_labels`."""
     values: dict[str, Any] = {field: getattr(row, field) for field in SETTING_FIELDS}
-    for field in (*FESTIVAL_SETTING_FIELDS, *COIN_SETTING_FIELDS, *SIDEQUEST_SETTING_FIELDS):
+    for field in (
+        *FESTIVAL_SETTING_FIELDS,
+        *COIN_SETTING_FIELDS,
+        *SIDEQUEST_SETTING_FIELDS,
+        *PRIVACY_SETTING_FIELDS,
+    ):
         values[field] = registry.to_json(field, getattr(row, field))
     values[registry.DAY_LABELS] = list(day_labels)
     return values

@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "apps.files",  # 4.8b (TB-11): private stored files
     "apps.sidequest",  # 4.8a: SideQuest lab operations
     "apps.reconciliation",  # 4.14b1: reconciliation, close-out and exports
+    "apps.privacy",  # 4.15b: personal-data export and purge
 ]
 # django.contrib.admin is deliberately not installed (Phase 1 assumption A5): §16.2 Account defines no
 # is_staff / is_superuser fields, and the Admin Portal is the only administrative UI (FR-SYS-2).
@@ -168,6 +169,12 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"  # production value depends on OD-04
 # The CSRF token lives in its own cookie, so it never needs a stored session (SD-24).
 CSRF_USE_SESSIONS = False
+
+# --- Personal-data purge (4.15b, NFR-PRIV-3) ------------------------------------------------------------
+# The kill switch of the irreversible purge. OFF unless the deployment environment says exactly "true";
+# turning it on is an owner action. While it is off, no export is created or downloaded and no purge starts,
+# resumes or runs a batch (the preview stays available).
+PRIVACY_PURGE_ENABLED = env("TF_PRIVACY_PURGE_ENABLED", "false") == "true"
 
 # --- Time (FR-API-8, FR-DATA-20) -------------------------------------------------------------------------
 LANGUAGE_CODE = "en-in"

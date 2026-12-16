@@ -38,7 +38,7 @@ from apps.core.errors import ApiError, ErrorCode
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 
-from .. import passwords
+from .. import passwords, purge_hooks
 from ..admin_set import guard_last_active_admin, lock_admin_set
 from ..integrity import violated_fields
 from ..models import Account, AccountState, ParticipantType, Role, SecurityState
@@ -183,6 +183,7 @@ def _locked_target(account_id: int, *, actor: Account, roles: frozenset[str]) ->
     target = Account.objects.select_for_update().filter(pk=account_id).first()
     if target is None:
         raise ApiError(ErrorCode.NOT_FOUND, "There is no such account.", status=404)
+    purge_hooks.refuse_if_purged(target)  # 4.15b PG-25
     return actor, target
 
 

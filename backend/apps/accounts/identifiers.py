@@ -37,12 +37,14 @@ def resolve(identifier: object) -> Account | None:
     """The account an identifier names, or None. Emails match case-insensitively; IDs ignore case."""
     value = str(identifier or "").strip()
     kind = kind_of(value)
+    # 4.15b PG-25: a purged account is unknown to every identifier (it keeps its Unique User ID).
+    accounts = Account.objects.filter(personal_data_purged_at__isnull=True)
     if kind == "email":
-        return Account.objects.filter(email__iexact=value).first()
+        return accounts.filter(email__iexact=value).first()
     if kind == "sap":
-        return Account.objects.filter(sap_id=value).first()
+        return accounts.filter(sap_id=value).first()
     if kind == "uid":
-        return Account.objects.filter(unique_user_id=value.upper()).first()
+        return accounts.filter(unique_user_id=value.upper()).first()
     return None
 
 

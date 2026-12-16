@@ -157,6 +157,9 @@ class SecurityStateGateMiddleware:
         view_name = match.view_name if match is not None else None
         security, state = account.security_state, account.state
 
+        if account.personal_data_purged_at is not None:  # 4.15b PG-16: no session survives a purge
+            self._end_session(request)
+            return _refuse(request, ErrorCode.AUTHENTICATION_REQUIRED, "Sign in to continue.", 401)
         if security == SecurityState.PENDING_PASSWORD_SETUP:
             self._end_session(request)
             return _refuse(request, ErrorCode.PASSWORD_SETUP_PENDING, "Set up your password to sign in.", 401)

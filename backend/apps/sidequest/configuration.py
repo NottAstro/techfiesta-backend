@@ -21,6 +21,7 @@ from typing import Any
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.accounts import purge_hooks
 from apps.accounts.integrity import constraint_name
 from apps.accounts.models import Account, AccountState, Role
 from apps.accounts.passwords import participant_of
@@ -642,6 +643,7 @@ def request_override(
     )
     if participant_id is None:
         raise errors.invalid(key_type, "There is no such participant.")
+    purge_hooks.refuse_if_purged_id(participant_id)  # 4.15b D-11
     with transaction.atomic():
         me = lock_actor(actor.pk, roles=ROLES, also=[participant_id])
         scope.require_configurer(me)
@@ -745,6 +747,7 @@ def set_handle(*, actor, unique_user_id, handle, correlation_id, source_address=
     )
     if participant_id is None:
         raise errors.not_found("There is no such participant.")
+    purge_hooks.refuse_if_purged_id(participant_id)  # 4.15b D-11
     with transaction.atomic():
         me = _begin(actor, also=[participant_id])
         participant = Account.objects.get(pk=participant_id)

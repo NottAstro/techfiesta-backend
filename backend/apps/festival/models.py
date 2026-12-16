@@ -100,6 +100,10 @@ COIN_SETTING_FIELDS: tuple[str, ...] = (
 # 4.8d LB-C1: SideQuest leaderboard display setting. Enum, not a > 0 integer, so it stays outside
 # SETTING_FIELDS (following COIN_SETTING_FIELDS).
 SIDEQUEST_SETTING_FIELDS: tuple[str, ...] = ("leaderboard_name_display",)
+# 4.15b PG-5 (NFR-PRIV-3, ED-C1): the personal-data retention period in days. NULL (the only value this code
+# ever writes) means unset, and every purge action refuses. The institution supplies it (ED-C14).
+PRIVACY_SETTING_FIELDS: tuple[str, ...] = ("personal_data_retention_days",)
+MIN_RETENTION_DAYS, MAX_RETENTION_DAYS = 1, 3650  # a typing-error bound, not a policy
 
 
 class LeaderboardNameDisplay(models.TextChoices):
@@ -226,6 +230,7 @@ class PlatformSettings(models.Model):
     # 4.4b AJ-15 (SD-114 (3), FR-CFG-12): a Coin Manager adjustment of more than this many coins (strictly,
     # per request) waits for an Admin; null = unset = every one waits. 0 to 10^9.
     manual_adjustment_approval_threshold = models.BigIntegerField(null=True, blank=True)
+    personal_data_retention_days = models.IntegerField(null=True, blank=True)
     # 4.11a TU-4 (FR-TOP-1 to 4): "1 rupee = N coins", a whole number of coins from 1 to 10,000; null = unset,
     # and top-ups are refused until an Admin sets it (FR-TOP-3). Nothing is seeded.
     topup_coins_per_rupee = models.IntegerField(null=True, blank=True)
@@ -319,6 +324,14 @@ class PlatformSettings(models.Model):
                     coin_expiry_at__lt=datetime(2100, 1, 1, tzinfo=UTC),
                 ),
                 name="festival_ps_coin_expiry_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(personal_data_retention_days__isnull=True)
+                | Q(
+                    personal_data_retention_days__gte=MIN_RETENTION_DAYS,
+                    personal_data_retention_days__lte=MAX_RETENTION_DAYS,
+                ),
+                name="festival_ps_retention_range",
             ),
             models.CheckConstraint(
                 condition=Q(manual_adjustment_approval_threshold__isnull=True)

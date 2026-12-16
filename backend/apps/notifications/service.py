@@ -49,6 +49,8 @@ from django.core.mail import EmailMessage
 from django.db import connection, transaction
 from django.utils import timezone
 
+from apps.accounts import purge_hooks as account_purge
+
 from . import templates
 from .models import EmailLog, EmailState
 from .templates import CREDENTIAL_TEMPLATES, DECISION_TEMPLATES, Template
@@ -84,6 +86,8 @@ def queue_email(
     template = Template(template)
     if template in CREDENTIAL_TEMPLATES and not (account is not None and account.pk):
         raise ValueError(f"{template} needs the account it mints a credential for.")
+    if account is not None and account.pk:  # 4.15b PG-25: a fresh read, so a stale object cannot pass
+        account_purge.refuse_if_purged_id(account.pk)
     row = EmailLog.objects.create(
         recipient=recipient or account.email,
         template=template,
@@ -117,6 +121,12 @@ def queue_bulk(
     template = Template(template)
     if template in CREDENTIAL_TEMPLATES or template in DECISION_TEMPLATES:
         raise ValueError(f"{template} cannot be queued in bulk.")
+    purged = set(
+        get_user_model()
+        .objects.filter(pk__in=[a.pk for a, _ in rows], personal_data_purged_at__isnull=False)
+        .values_list("pk", flat=True)
+    )
+    rows = [(account, due) for account, due in rows if account.pk not in purged]  # 4.15b PG-25
     EmailLog.objects.bulk_create(
         [
             EmailLog(

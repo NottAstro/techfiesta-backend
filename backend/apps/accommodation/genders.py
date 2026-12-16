@@ -22,6 +22,7 @@ from django.db import IntegrityError, transaction
 from django.db.models.functions import Now
 from django.utils import timezone
 
+from apps.accounts import purge_hooks
 from apps.accounts.models import Account, Role
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
@@ -164,6 +165,7 @@ def correct_gender(
             target = Account.objects.filter(pk=account_id, role=Role.PARTICIPANT).first()
             if target is None:
                 raise not_found("There is no such participant.")
+            purge_hooks.refuse_if_purged(target)  # 4.15b D-11
             option = GenderOption.objects.filter(pk=gender, active=True).first()
             if option is None:
                 raise invalid("gender", "Choose one of the active gender options.")

@@ -352,3 +352,8 @@ def mystery_photo_refused(message: str = "Upload a valid JPEG or PNG photo.") ->
         errors={"photo": message},
         extra={"reason": "FILE_TYPE_REFUSED"},
     )
+
+
+def file_purged() -> ApiError:
+    """4.15b D-8: the bytes were deleted by the personal-data purge."""
+    return coded(ErrorCode.NOT_FOUND, "This file has been removed.", reason="FILE_PURGED", status=410)
