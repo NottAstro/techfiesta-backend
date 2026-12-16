@@ -11,6 +11,7 @@ import { PageHeading } from '../../components/PageHeading'
 import { ReasonDialog } from '../../components/ReasonDialog'
 import { ErrorState, Loading } from '../../components/states/States'
 import { useLoad } from '../../hooks/useLoad'
+import { useReport } from './ReportDownload'
 import { refusalText, STATUS_HELP, StatusChip } from './shared'
 
 // Slice 4.14b1 (plan B.8): the close-out. A dry run shows every required check, a close needs a reason, the typed
@@ -22,6 +23,7 @@ export function Closeout() {
 
 function Page() {
   const state = useLoad(getCloseout, [])
+  const report = useReport()
   const [preview, setPreview] = useState<Preview | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -125,9 +127,27 @@ function Page() {
             { header: 'By', cell: (e) => e.actor },
             { header: 'When', cell: (e) => (e.created_at ? formatInstant(e.created_at) : '—') },
             { header: 'Reason', cell: (e) => e.reason },
+            {
+              header: 'Report',
+              cell: (e) =>
+                e.kind !== 'CLOSED' ? (
+                  '—'
+                ) : (
+                  <>
+                    <button type="button" className="button-secondary" aria-label={`Download report ${e.seq} (CSV)`} onClick={() => report.save(e.seq)}>
+                      Download report (CSV)
+                    </button>{' '}
+                    <button type="button" className="button-secondary" aria-label={`Print view of report ${e.seq}`} onClick={() => report.show(e.seq)}>
+                      Print view
+                    </button>
+                  </>
+                ),
+            },
           ]}
         />
       )}
+
+      {report.view}
 
       <ReasonDialog
         open={closing}

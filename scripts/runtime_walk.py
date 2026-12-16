@@ -4652,11 +4652,11 @@ def main() -> int:
     )
 
     # Slice 4.14b1 (reconciliation, close-out, exports): Admin only. No gateway is configured in the walk, so a
-    # run FAILS with a code; the dry run answers every check, the real close is blocked (NOT_BUILT), and the
-    # CSV exports are audited.
-    print("== reconciliation, close-out and exports (4.14b1)")
+    # run FAILS with a code; the dry run answers every check (none NOT_BUILT since 4.14b2), the real close is
+    # blocked by the failing ones, and the CSV exports are audited.
+    print("== reconciliation, close-out and exports (4.14b1, 4.14b2)")
     rec = "/admin/reconciliation"
-    for path in ("/summary", "/runs", "/orders", "/shortfalls", "/closeout"):
+    for path in ("/summary", "/runs", "/orders", "/shortfalls", "/vendors", "/closeout"):
         expect(
             f"a participant on {rec}{path}: 403",
             coin_user.call("GET", rec + path),
@@ -4734,6 +4734,44 @@ def main() -> int:
         dry,
         "17 checks",
     )
+    states = {c.get("id"): c.get("status") for c in dry.get("checks", [])}
+    check(
+        "4.14b2: no check is NOT_BUILT",
+        "NOT_BUILT" not in states.values(),
+        status,
+        states,
+        "every check built",
+    )
+    integrity = next((c for c in dry.get("checks", []) if c.get("id") == "I-1"), {})
+    check(
+        "4.14b2: the ten integrity modules are clean on the walk's data (I-1 PASS)",
+        integrity.get("status") == "PASS" and len(integrity.get("detail", {})) == 10,
+        status,
+        integrity,
+        "PASS over 10 modules",
+    )
+    day = dry.get("report", {}).get("computed_at", "")[:10]
+    status, content, headers = admin.call_bytes(
+        "GET", f"/admin/exports/attempts?from={day}&to={day}"
+    )
+    check(
+        "Admin attempts export: 200, a CSV, no-store",
+        status == 200
+        and headers.get("cache-control") == "no-store"
+        and content.startswith(b"\xef\xbb\xbf"),
+        status,
+        {"bytes": len(content)},
+        "200 csv",
+    )
+    for query, field in (("attendance", "event"), ("closeout_report?seq=1", "seq")):
+        refused_status, refused = admin.call("GET", f"/admin/exports/{query}")
+        check(
+            f"the {query} export without a valid {field}: 400",
+            refused_status == 400 and field in refused.get("errors", {}),
+            refused_status,
+            refused,
+            "400",
+        )
     status, closed = admin.call_full(
         "POST",
         rec + "/closeout/close",

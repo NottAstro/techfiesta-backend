@@ -17,6 +17,7 @@ urlpatterns = [
         views.ShortfallsView.as_view(),
         name="admin-reconciliation-shortfalls",
     ),
+    path("admin/reconciliation/vendors", views.VendorsView.as_view(), name="admin-reconciliation-vendors"),
     path(
         "admin/reconciliation/payments/<str:ref>/apply",
         views.ApplyView.as_view(),
