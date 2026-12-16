@@ -18,6 +18,7 @@ export const REPORT_LINKS = [
   { to: '/reports/holds', label: 'Active holds', end: true },
   { to: '/reports/staff', label: 'Staff activity', end: true },
   { to: '/reports/coin-managers', label: 'Coin Managers', end: true },
+  { to: '/reports/oversight', label: 'Proctor oversight', end: true },
   { to: '/reports/indicators', label: 'Fraud indicators', end: true },
 ] as const
 

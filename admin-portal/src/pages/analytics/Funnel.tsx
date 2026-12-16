@@ -1,10 +1,47 @@
 import { useState } from 'react'
 import { getFunnel } from '../../api/analytics'
-import type { FunnelEvent } from '../../api/analytics'
+import type { FunnelEvent, TeamBlock } from '../../api/analytics'
 import { DataTable } from '../../components/DataTable'
 import { Body, ComputedAt, ReportShell, number, useReport } from './shared'
 
 const pct = (p: number | null) => (p === null ? '\u2014' : `${p}%`)
+
+const TEAM_REASONS: Record<string, string> = {
+  invitations_outstanding: 'Invitations outstanding',
+  accounts_not_activated: 'Accounts not activated',
+  below_minimum: 'Below the minimum size',
+  other: 'Other',
+}
+
+function Teams({ title, teams }: { title: string; teams: TeamBlock }) {
+  return (
+    <>
+      <p>
+        Teams that paid: {number(teams.paid)}. Confirmed: {number(teams.confirmed)}. Paid and waiting: {number(teams.waiting)}.
+        Voided without confirming: {number(teams.voided)}.
+      </p>
+      {teams.unconfirmed.length > 0 && (
+        <>
+          <p>
+            {Object.entries(teams.reasons)
+              .map(([key, n]) => `${TEAM_REASONS[key] ?? key}: ${number(n)}`)
+              .join(' \u00B7 ')}
+          </p>
+          <DataTable
+            caption={`Paid and not confirmed teams of ${title}`}
+            rows={teams.unconfirmed}
+            rowKey={(t) => t.team}
+            columns={[
+              { header: 'Team', cell: (t) => t.team },
+              { header: 'State', cell: (t) => (t.status === 'WAITING' ? 'Waiting' : 'Voided') },
+              { header: 'Reason', cell: (t) => t.reasons.map((r) => TEAM_REASONS[r] ?? r).join(', ') },
+            ]}
+          />
+        </>
+      )}
+    </>
+  )
+}
 
 function EventFunnel({ item }: { item: FunnelEvent }) {
   return (
@@ -29,6 +66,7 @@ function EventFunnel({ item }: { item: FunnelEvent }) {
           { header: 'Share of the earlier stage', cell: (d) => (d.available ? pct(d.percent) : 'No data yet') },
         ]}
       />
+      {item.teams && <Teams title={item.event.title} teams={item.teams} />}
     </section>
   )
 }

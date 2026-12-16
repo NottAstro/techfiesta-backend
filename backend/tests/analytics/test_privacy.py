@@ -48,7 +48,15 @@ def test_no_personal_value_or_key_appears_in_any_analytics_response():
     bodies = [group(api, g) for g in GROUPS]
     bodies += [
         fetch(api, p)
-        for p in ("funnel", "circulation", "holds", "staff-activity", "coin-managers", "indicators")
+        for p in (
+            "funnel",
+            "circulation",
+            "holds",
+            "staff-activity",
+            "coin-managers",
+            "indicators",
+            "oversight",
+        )
     ]
     from apps.accounts.models import Account
 

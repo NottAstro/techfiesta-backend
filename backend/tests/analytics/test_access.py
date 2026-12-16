@@ -17,6 +17,7 @@ ROUTES = [f"{BASE}/dashboard/{g}" for g in GROUPS] + [
     f"{BASE}/staff-activity",
     f"{BASE}/coin-managers",
     f"{BASE}/indicators",
+    f"{BASE}/oversight",
 ]
 NON_ADMIN = [role for role in Role.values if role != Role.ADMIN]
 
@@ -64,9 +65,8 @@ def test_the_routes_accept_get_only():
 def test_an_unknown_group_is_404_for_an_admin_and_403_for_anyone_else():
     assert admin_api().get(f"{BASE}/dashboard/nonsense").status_code == 404
     assert api_for(Role.COIN_MANAGER).get(f"{BASE}/dashboard/nonsense").status_code == 403
-    # the 4.14a2 groups have no data yet: they are not routes, never an invented zero
-    for name in ("teams", "attendance", "sidequest", "challenges"):
-        assert admin_api().get(f"{BASE}/dashboard/{name}").status_code == 404
+    # challenges (4.9) is not built: it is not a group, never an invented zero
+    assert admin_api().get(f"{BASE}/dashboard/challenges").status_code == 404
 
 
 def test_an_admin_is_limited_per_minute_and_a_store_fault_fails_closed(monkeypatch):

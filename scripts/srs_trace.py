@@ -856,18 +856,7 @@ HELD_PARTIAL: dict[str, str] = {
     # 4.14a1 (plan A.1): what the first analytics slice cannot yet prove.
     "FR-ANL-1": "4.14a1 plan A.1: the Admin dashboard; the scoped subsets of the other roles are the owner's (C-1).",
     "FR-ANL-2": (
-        "4.14a1 plan A.1: nine groups are built; Teams, Attendance, SideQuest and Challenges are 4.14a2's, after "
-        "4.6c, 4.6e, 4.8c and 4.9."
-    ),
-    "FR-ANL-5": (
-        "4.14a1 plan A.1: the Registered stage is real; Paid, Confirmed and Checked in are produced by 4.6b1 and "
-        "4.6e (AT-ANL-01 re-runs in 4.14a2 on real transitions)."
-    ),
-    "FR-ANL-6": "4.14a1 plan A.1: drop-off arithmetic is proven on seeded states; real transitions in 4.14a2.",
-    "FR-ANL-12": "4.14a1 plan A.1: the rounding-surplus line needs 4.6b1's team Base Coins (4.14a2).",
-    "FR-SEC-2": (
-        "4.14a1 plan A.1: indicators 2, 3 and 4 are built; the terminal, lookup-key and Proctor indicators are "
-        "4.14a2's (4.8c)."
+        "4.14a2: every group but Challenges is built; the Challenges group needs slice 4.9, which is not built."
     ),
     "FR-PRD-21": (
         "4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a "
@@ -918,8 +907,6 @@ HELD_PARTIAL: dict[str, str] = {
 # stays Partial through AT-SEC-06 and the other upload paths. Every upload path added later (Phase 4) must
 # cite AT-SEC-07 in its own test, or AT-SEC-07 is added here.
 HELD_PARTIAL_ATS: dict[str, str] = {
-    "AT-ANL-01": "4.14a1 plan A.1: stages and drop-off proven on seeded states; real transitions in 4.14a2.",
-    "AT-ANL-03": "4.14a1 plan A.1: balances proven; the rounding surplus of team splitting is 4.14a2's.",
     "AT-PRD-17": "4.14a1 plan A.1: the active-holds half; the close-out half is 4.14b.",
     "AT-SEC-01": _SEC5_HOLD,
     "AT-RBAC-20": (
