@@ -31,6 +31,7 @@ import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { EventScreen, STATE_LABELS, loadMessage } from './eventShared'
 import type { EventContext } from './eventShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Slice 4.6f portal (plan §11, CONVENTIONS §9y; FR-REG-38..43, FR-CFG-16..17, ED-11, C-1, C-2).
 // - Admin and scoped Coordinator view results & submit placements (`SUBMIT_EVENT_RESULTS`).
@@ -120,7 +121,7 @@ function ResultsBody({ ctx }: { ctx: EventContext }) {
   const { event, role, setEvent } = ctx
   const [load, setLoad] = useState<ResultsLoad>({ kind: 'loading' })
   const [reloadTick, setReloadTick] = useState(0)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const [lastUnfinalised, setLastUnfinalised] = useState<UnfinaliseResponse | null>(null)
 
   const refreshAll = useCallback(async (message?: string) => {
@@ -131,8 +132,7 @@ function ResultsBody({ ctx }: { ctx: EventContext }) {
       /* keep visible state */
     }
     if (message) {
-      setToast('')
-      window.setTimeout(() => setToast(message), 50)
+      notify(message)
     }
   }, [event.id, setEvent])
 

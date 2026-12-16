@@ -33,6 +33,7 @@ def coord():
     return Desk(staff_member(Role.EVENT_COORDINATOR, event), event)
 
 
+@pytest.mark.srs("FR-REG-32")
 @pytest.mark.srs("FR-REG-32", scope="infrastructure")
 def test_a_manual_check_in_needs_a_reason_and_is_audited_with_it(coord, settled):
     _, registration = confirmed_in(coord.event)

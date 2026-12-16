@@ -261,8 +261,9 @@ def test_l5_every_shortfall_must_be_explained():
 
 
 @pytest.mark.srs("FR-ANL-20", "AT-ANL-04", scope="infrastructure")
-def test_i1_is_a_fixed_list_of_seven_modules_and_a_problem_a_missing_module_or_a_raise_blocks(monkeypatch):
-    assert len(checks.VERIFY_MODULES) == 7 and status("I-1") == PASS
+def test_i1_is_a_fixed_list_of_ten_modules_and_a_problem_a_missing_module_or_a_raise_blocks(monkeypatch):
+    # Deliberate change (4.14b2 TD-2): attendance, sidequest and results join the list (7 -> 10).
+    assert len(checks.VERIFY_MODULES) == 10 and status("I-1") == PASS
     real = importlib.import_module
     verify = importlib.import_module("apps.payments.verify")
 
@@ -290,16 +291,17 @@ def test_a1_an_unresolved_accommodation_application_blocks():
     assert checks.evaluate("A-1").refs == [row.ref] and status("A-1") == FAIL
 
 
-def test_t1_is_not_built_without_the_top_up_app_and_the_later_checks_always_block(monkeypatch):
+def test_t1_is_not_built_without_the_top_up_app_and_the_b2_checks_are_built(monkeypatch):
     from django.apps import apps as django_apps
 
     assert status("T-1") == PASS
     monkeypatch.setattr(django_apps, "is_installed", lambda name: False)
     assert status("T-1") == NOT_BUILT
     monkeypatch.undo()
+    # Deliberate change (4.14b2): the four checks are built, so an empty festival passes them.
     for ident in ("E-1", "S-1", "V-1", "X-1"):
         result = checks.evaluate(ident)
-        assert result.status == NOT_BUILT and result.sub_slice == "b2" and "Not built yet" in result.note
+        assert result.status == PASS and result.sub_slice == "b2"
 
 
 @pytest.mark.srs("FR-ANL-20", scope="infrastructure")

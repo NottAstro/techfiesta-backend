@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Collection
+from datetime import datetime
 
-from django.db.models import Count
+from django.db.models import Count, Min
 
 from apps.accounts.models import Account
 
@@ -29,7 +30,7 @@ from .payables import (
     TargetLock,
     TargetType,
 )
-from .types import OPEN_STATES, AppliedOutcome, Reason, ReceiptOutcome, Source
+from .types import OPEN_STATES, AppliedOutcome, EventKind, Reason, ReceiptOutcome, ReceiptSource, Source
 from .types import State as PayState
 
 _CLOSE_REASON = {"EXPIRED": "TARGET_EXPIRED", "CANCELLED": "TARGET_CLOSED"}
@@ -190,3 +191,32 @@ def target_ids_with_outcome(
         .distinct()
     )
     return frozenset(ids)
+
+
+def unapplied_capture_exists(
+    *, target_type: str, target_ids: Collection[int], payer_id: int, received_by: datetime
+) -> bool:
+    """4.9c (CL-14). Whether a signed webhook capture for one of the payer's payments reached us by
+    `received_by` and is still waiting to be processed. A plain read."""
+    return WebhookReceipt.objects.filter(
+        payment__target_type=str(target_type),
+        payment__target_id__in=list(target_ids),
+        payment__payer_id=payer_id,
+        source=ReceiptSource.WEBHOOK.value,
+        event_kind=EventKind.CAPTURED.value,
+        outcome=ReceiptOutcome.RECEIVED.value,
+        received_at__lte=received_by,
+    ).exists()
+
+
+def first_webhook_capture_at(*, payment_id: int) -> datetime | None:
+    """S-11 (4.9c, CL-13 and CL-17). When our server first received a signed webhook capture that this payment
+    accepted (applied, or a repeat of one). None when only an Admin's reconciliation confirmed it, or when
+    every webhook capture for it was refused (order or amount mismatch, late, second capture). A plain
+    read."""
+    return WebhookReceipt.objects.filter(
+        payment_id=payment_id,
+        source=ReceiptSource.WEBHOOK.value,
+        event_kind=EventKind.CAPTURED.value,
+        outcome__in=(ReceiptOutcome.APPLIED.value, ReceiptOutcome.DUPLICATE.value),
+    ).aggregate(at=Min("received_at"))["at"]

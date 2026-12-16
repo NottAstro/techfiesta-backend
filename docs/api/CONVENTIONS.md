@@ -561,7 +561,7 @@ Staff routes, all `Cache-Control: private, no-store`, all errors the usual envel
 - **`POST /api/staff/checkin/manual`** `{event_id, registration, reason, attended_at?}`: Admin, or a Coordinator on an assigned event; a Volunteer is 403. `reason` is required (at most 500 characters). `attended_at` is optional: a time with a zone, not in the future, after the event went LIVE and within 72 hours. Open while the event is LIVE or RESULTS_PENDING.
 - **The outcome envelope (CI-6).** A scan or manual entry that reaches a registration answers **200** `{ok: true, outcome, reason, card, ...}` with `outcome` `CHECKED_IN` (plus `method`, `record`, `attended_at`), `ALREADY_CHECKED_IN` (nothing written; `card.attendance` holds the first record) or `REFUSED` with `reason` one of `UNPAID`, `AWAITING_TEAM_CONFIRMATION`, `CANCELLED`, `VOID`, `WRONG_EVENT` (never names the other event), `QR_INVALID`, `NOT_REGISTERED`, `ACCOUNT_RESTRICTED`, `ROSTER_NOT_LOCKED`. No error code was added. A malformed or tampered payload is `REFUSED QR_INVALID`, never an error; a malformed request is 400.
 - **Event state.** Scan, key check-in and lookup need the event LIVE; otherwise 409 `errors.event`. A cancelled event is 409 "This event has been cancelled." (CI-17; needs slice 4.6d1's `cancelled_at`: until it is integrated no event reads as cancelled).
-- **The card (FR-REG-29).** `{name, unique_user_id, event: {ref, title}, registration: {ref, state}, account_flag, team, attendance}`: the scanned participant's own flag and state only. Never email, mobile, SAP ID, the QR token or payload. `team` is null until slice 4.6c1.
+- **The card (FR-REG-29).** `{name, unique_user_id, event: {ref, title}, registration: {ref, state}, account_flag, team, attendance}`: the scanned participant's own flag and state only. Never email, mobile, SAP ID, the QR token or payload. `team` is `null` or `{name, members: [{name, unique_user_id}]}`: the `ACCEPTED` members only, the current leader first, and nothing else about a teammate. It is `null` for a solo registration and when the scanned registration is not the one held by the participant's `ACCEPTED` slot (removed, or an earlier cancelled registration of a member who joined again).
 - **`GET /api/admin/events/<id>/attendance[?method=QR|KEY|MANUAL&page=n]`** (Admin, or a Coordinator on the event): the usual page envelope plus `event` and `counts` `{registered, paid, confirmed, checked_in, checked_in_by_method: {QR, KEY, MANUAL}}`. Rows: `{ref, participant_name, unique_user_id, method, key_reason, attended_at, staff_name}`. An attendance read of a cancelled event still works.
 - **Check-in awards nothing** (FR-REG-27) and has no undo in v1 (B-5).
 ## 9y. Results, finalisation and settlement (slice 4.6f) — LIVE-PENDING (plan `docs/phase-4/4.6f-RESULTS-CP0-PLAN.md`; RF-1 to RF-22; ED-11, ED-C26; C-1 and C-2 are the owner's). Admin Portal only, not Team A (RF-20: there is no participant or public results route)
@@ -685,14 +685,15 @@ Plan `docs/phase-4/4.11a-TOPUPS-CP0-PLAN.md`, as amended by `docs/phase-4/4.6b-4
 | `GET /api/topups/<id>` | — | 200 `{"topup": {...}}` (the payer's own; another's, an unknown and a malformed id are 404) |
 
 **The flow (follow it in this order).**
-1. `GET /api/topups/terms`. Show the rate (`rate`: `{rupees: 1, coins: N}`) and **every statement of `terms.statements` verbatim**, with a checkbox to accept them (FR-TOP-22, FR-TOP-23). Do not offer amounts while `open` is false; `closed_reason` is `RATE_UNSET` (an Admin has not set the rate) or `SPENDING_CLOSED` (the coin expiry has passed: coins are no longer sold). Amounts are whole rupees (`amount_step_paise` is 100). `min_amount_paise` and `max_total_paise` are null when there is no limit; `remaining_allowance_paise` is informational.
+1. `GET /api/topups/terms`. Show the rate (`rate`: `{rupees: 1, coins: N}`) and **every statement of `terms.statements` verbatim**, with a checkbox to accept them (FR-TOP-22, FR-TOP-23). Do not offer amounts while `open` is false; `closed_reason` is `RATE_UNSET` (an Admin has not set the rate), `SPENDING_CLOSED` (the coin expiry has passed: coins are no longer sold) or `CLOSED_BY_ADMIN` (an Admin has closed top-ups for now, slice 4.11b2, FR-TOP-6c; initiation then answers 409 `errors.topups`). Amounts are whole rupees (`amount_step_paise` is 100). `min_amount_paise` and `max_total_paise` are null when there is no limit; `remaining_allowance_paise` is informational.
 2. `POST /api/topups/initiate` with an `Idempotency-Key`, `terms_accepted: true`, and `terms_version`, `coin_expiry_at` (as received, or null) and `expected_coins` (amount over 100 times the rate) **exactly as shown**. A replay of the same key and body returns the same top-up with `replayed: true`; the same key with another body is 409 `errors.idempotency_key`. 201 returns the top-up in state `AWAITING_PAYMENT` with `payment: null` and the acknowledged `terms`. A started top-up writes a `TOPUP_PENDING` history row with effect `NONE`; it never changes the balance.
 3. `POST /api/payments/initiate` with `{"target_type": "TOPUP", "target_id": "<TU- id>"}` and its own `Idempotency-Key` (section 9i).
 4. Open the gateway checkout. **Never treat a redirect as payment.** Poll `GET /api/topups/<TU- id>` until `state` is `CREDITED` (then read `transaction_id` and `GET /api/coins/balance`) or `UNFULFILLED`. Poll the top-up, not the payment's `confirmed`: a captured payment can still leave the top-up `UNFULFILLED` (see below).
 
 **Top-up object:** `{id, state, close_reason, amount_paise, coins, rate: {rupees, coins}, expires_at, created_at, resolved_at, transaction_id, payment, terms}`. `state` is `AWAITING_PAYMENT`, then exactly once `CREDITED` or `UNFULFILLED`; `close_reason` (when `UNFULFILLED`) is `PAYMENT_FAILED`, `PAYMENT_CANCELLED`, `EXPIRED` or `SPENDING_CLOSED`. `coins` and `rate` are those of the moment you started: a later rate change never changes them (FR-TOP-4, FR-TOP-11). `transaction_id` is the `TX-` reference of the credit once `CREDITED`. `payment` (detail) is `{id: "PY-…", state, confirmed}` for the newest payment, or null. `terms` is the text that was acknowledged.
 
-- **A top-up can be paid once.** After a failed, cancelled or expired payment, the top-up is closed: start a new one. A paid top-up answers `ORDER_ALREADY_PAID` and a closed or lapsed one `RESERVATION_EXPIRED` on `POST /api/payments/initiate`; a top-up also cannot be paid after the coin expiry moved earlier than the one you showed, after the terms changed, or while top-ups are closed.
+- **A top-up can be paid once.** After a failed, cancelled or expired payment, the top-up is closed: start a new one. A paid top-up answers `ORDER_ALREADY_PAID` and a closed or lapsed one `RESERVATION_EXPIRED` on `POST /api/payments/initiate`; a top-up also cannot be paid after the coin expiry moved earlier than the one you showed, after the terms changed, or while top-ups are closed (including by an Admin; it can be paid again if they reopen before the top-up expires). A payment already started before the close can still complete and is credited.
+- **The manual close (Admin).** `topup_closed` (boolean, default `false`) on `GET`/`PATCH /api/admin/config`, with the usual `version` and `reason`; Admin only. It keeps the rate. Once the change has committed, no top-up and no payment attempt starts.
 - **A payment completed after the top-up expired, or after the coin expiry, is not credited automatically**: the organisers follow it up (it is listed for reconciliation). Show the participant that they will be contacted.
 - **Per-participant maximum (`errors.amount_paise`, 409).** Credited and still-awaiting top-ups count; one that is closed unfulfilled does not. The message names the rupees that remain.
 - **Errors.** 400 `VALIDATION_FAILED` (a malformed, missing or unknown field, which is never echoed; an amount that is not whole rupees or is below the minimum; `terms_accepted` anything but `true`; a missing or malformed `Idempotency-Key`). 403 `ACCOUNT_NOT_ACTIVE`. 404 for an unknown, foreign or malformed id. 409 as in section 3.1 (`errors.topups`, `errors.expected_coins`, `errors.terms_version`, `errors.coin_expiry_at`, `errors.amount_paise`, `errors.idempotency_key`; `COIN_SPENDING_CLOSED`). 429 `RATE_LIMITED` with `Retry-After`; 503 when the limit store is unavailable (fail closed) or a database wait timed out (nothing was written; retry).
@@ -786,7 +787,7 @@ Every route is Admin only: `MANAGE_RECONCILIATION` (reconciliation and close-out
 | `GET /api/admin/exports/<kind>?...` | kinds `registrations` (`event`, `state`), `participants` (`participant_type`, `state`), `payments` (`flow`, `from`, `to`), `ledger` (`from`, `to`, `type`), `predictions` (`event`); `from` and `to` are required, Asia/Kolkata dates, at most 31 days | `text/csv` attachment `tf-<kind>-<yyyymmdd-hhmm>.csv` (UTF-8 BOM, CRLF, every cell quoted, formula-safe). Unknown parameter 400; unknown kind 404 |
 
 - **Subject keys** (stable across runs): `PAYMENT:<class>:<PY-ref or gateway payment id>`, `ORDER:<check>:<OR-ref>`, `SHORTFALL:<TX-ref>`. A wrong note is replaced only after a reopen, by `<key>#2`, `#3`, ... ; the effective note is the highest. Notes are immutable.
-- **The close needs every required check to PASS.** Checks that are not built answer `NOT_BUILT` and block; a circulation imbalance (L-1) and an integrity problem (I-1) can never be explained away. Until 4.14b2 the checks E-1, S-1, V-1 and X-1 are `NOT_BUILT`, and L-1 is `NOT_BUILT` until 4.14a1 is integrated, so no close can succeed on the real checks yet.
+- **The close needs every required check to PASS.** Checks that are not built answer `NOT_BUILT` and block; a circulation imbalance (L-1) and an integrity problem (I-1) can never be explained away. Every check is built since 4.14b2 (section 9ae).
 - **Close-out is a signed report, not a lock:** webhooks and corrections still arrive; `GET .../closeout` shows the drift. The report holds refs, codes and counts only. Reopening is refused once personal data has been purged (the database refuses it too).
 - **Exports** audit `reconciliation.exported` (kind, filters, row count, columns version; never a file value) in the same transaction that reads the rows, refuse above 100 000 rows (400 `TOO_MANY_ROWS`, no audit row, no file), and carry no mobile, SAP ID, year, gender, ID document, welfare value, gateway signature or raw body. Standard library only.
 - **Emails.** Closing and reopening queue the security notice `reconciliation_closeout_notice` to each OTHER active Admin.
@@ -810,13 +811,13 @@ Seven read-only routes, **Admin only** (`VIEW_ANALYTICS`; no other role, no name
 
 | Route | Query | Answer |
 |---|---|---|
-| `GET /api/admin/analytics/dashboard/<group>` | — | `{group, computed_at, figures[], available}`; `group` is `registrations`, `orders`, `revenue`, `coins` (adds `balanced`), `predictions`, `vendors`, `accommodation`, `accounts` or `health`. Any other name is `404` (teams, attendance, SideQuest and challenges arrive with 4.14a2) |
+| `GET /api/admin/analytics/dashboard/<group>` | — | `{group, computed_at, figures[], available}`; `group` is `registrations`, `orders`, `revenue`, `coins` (adds `balanced`), `predictions`, `vendors`, `accommodation`, `accounts`, `health`, `teams`, `attendance` or `sidequest` (9ad). Any other name is `404`, `challenges` included (4.9 is not built) |
 | `GET /api/admin/analytics/funnel` | `event=EV-…` optional | Per event: `stages` (registered, paid, confirmed, checked_in, each with `count` and `available`) and `drop_off` (`count`, `percent`, null when the earlier stage is 0). `404` for an unknown event |
 | `GET /api/admin/analytics/circulation` | — | The lines (issued, removed, zero), `issued_total`, `removed_total`, `in_circulation`, `held`, `spendable`, `purchased`, `earned`, `balanced`, the three `checks`, `differences`, `unmapped`, `inventory_value`, `circulation_exceeds_inventory`, `rounding_surplus` |
 | `GET /api/admin/analytics/holds` | `kind`, `older_than_minutes`, `after` | Active holds oldest first, 100 per page (`next_after` is the cursor), with `totals` by kind and age bucket and `unresolved_markets` |
 | `GET /api/admin/analytics/staff-activity` | `from`, `to`, `actor` (account id) | Per staff member: action counts by code |
 | `GET /api/admin/analytics/coin-managers` | `from`, `to` | Per Coin Manager (and Admin, separately): manual credits and debits applied (count, value), approvals requested, granted, refused; and the decisions each Admin made |
-| `GET /api/admin/analytics/indicators` | `kind`, `threshold` (needs `kind`), `from`, `to` | FR-SEC-2 indicators 2, 3 and 4; each result has `status` (`OK` or `NOT_AVAILABLE`), the applied and default thresholds, and rows |
+| `GET /api/admin/analytics/indicators` | `kind`, `threshold` (needs `kind`), `from`, `to` | FR-SEC-2 indicators (the other three: 9ad); each result has `status` (`OK` or `NOT_AVAILABLE`), the applied and default thresholds, and rows |
 
 - **A figure** is `{key, label, value, unit, available, drill}`. `unit` is `count`, `coins`, `paise`, `ratio` or `percent`. `available: false` means the source module is not built (no data yet): the value is 0 and is not a measurement. `drill` is `{route, params}` naming an existing portal page and the filters that narrow it, or `null`.
 - **Windows** (`from`, `to`) are inclusive Asia/Kolkata dates, at most 31 days; the default is the last 7 days. A bad date or a longer period is `400 VALIDATION_FAILED` keyed by the parameter.
@@ -892,6 +893,7 @@ One quest is offered per festival day. Participant role only (`PLAY_MYSTERY_QUES
 - Limits are Admin-configurable (7) and fixed-window; `Retry-After` is the seconds left. Scopes: login failures (per address and per account), signups (per address), signup/reset code requests (per account), reset requests (per address and per account), failed code/token checks (per address), wrong current password (per account; also on a profile email/SAP change, 6.7), profile code requests (per account, their own allowance), and a cooling-off lock after repeated wrong codes (per account and purpose; an unknown identifier is locked the same way, so a lock never reveals whether an account exists).
 - Top-up initiation (slice 4.11a1a, 9m) adds one scope: initiations per participant, Admin-configurable (`topup_initiations_per_participant` over `topup_initiation_window_minutes`) and failing closed. A replay of the same `Idempotency-Key` is not counted.
 - Redemption (slice 4.12a, 9g) adds three scopes, all Admin-configurable and failing closed: scans per participant, starts per participant and wrong redemption codes per stall, over one shared window.
+- Result-file upload (9x, ED-43): 30 uploads per staff account per 10 minutes, a code constant, failing closed; counted before the body is read.
 - If the limit store is unavailable the endpoint answers **503 `SERVER_ERROR`**; it never silently allows the request. Retry later.
 - **Public content (9d, and the event feed of 9b.1) is the one exception (SD-112 (3)).** Its reads are limited per address in two scopes, JSON reads and images (Admin-configurable; IPv6 counted per /64). If the limit store is unavailable, public reads are **served without counting** rather than refused; every other scope stays as above.
 - **"Per address"** means the caller's network address as seen by the platform's own trusted proxies (`TF_TRUSTED_PROXY_COUNT`, AUD-02); an `X-Forwarded-For` value sent by the client is never trusted. If your site relays API calls through its own server, every user shares that server's address and its per-address allowance (OD-04 note). Until OD-04 is decided, the API assumes browsers call it directly; a server-side relay needs an owner decision (OD-04).
@@ -1012,7 +1014,49 @@ Anonymous 401; disallowed roles 403 before payload lookup.
 
 Anonymous 401; disallowed roles 403 before payload lookup.
 
-## 9af. Personal-data export and purge (slice 4.15b) — LIVE-PENDING (plan `docs/phase-4/4.15b-PLAN-REFRESH.md`)
+## 9ac. Challenge pools (slice 4.9a) — LIVE-PENDING (plan `docs/phase-4/4.8d-e-4.9-CP0-PLAN.md` §3; SRS §8.2 to §8.4)
+
+Staff only, under `/api/admin/sidequest/pools`. A pool is addressed as `CP-XXXXXXXX`, a challenge as `CD-XXXXXXXX`.
+
+| Route | Who |
+|---|---|
+| `GET`, `POST /pools`; `GET`, `PATCH /pools/{ref}` | Admin, SideQuest Manager, Coin Manager |
+| `POST /pools/{ref}/definitions`, `PATCH .../definitions/{ref}`, `POST .../apply-fee`, `POST .../submit` | the same |
+| `POST /pools/{ref}/approve`, `.../reject` (`reason` required) | Admin |
+| `POST /pools/{ref}/activate`, `.../retire` | Admin, SideQuest Manager |
+
+- Every write to an existing pool sends `version`, the pool's version as last read; a different stored version is 409 `STALE_VERSION`. Every change to the pool's name, day or challenges raises it (submit, approve, reject, activate and retire do not). An edit that changes nothing is 400 and leaves the pool as it was.
+- A change to an `APPROVED` or `ACTIVE` pool returns it to `PENDING_APPROVAL` (FR-CHL-7b; applied to every term, not only the fee).
+- `is_free: true` stores a fee of 0; `is_free: false` needs a fee of at least 1 whole coin. Leaving `is_free` unset is allowed in a draft and blocks approval (400, `errors["definitions.{ref}"]` names the challenge).
+- One `ACTIVE` pool per festival day (409 `ALREADY_ACTIVE`).
+- `GET /pools/{ref}` returns every challenge, `problems` (what blocks approval), `last_approved` (the snapshot of the last approval) and `changes` (what differs from it, in words). Each challenge carries `described`, every participant-facing term as `[label, text]`.
+
+The participant routes are section 9af.
+
+## 9ad. Analytics completion (slice 4.14a2) — LIVE-PENDING (plan `docs/phase-4/4.14-ANALYTICS-CLOSEOUT-CP0-PLAN.md` section 4.14a; FR-ANL-2, 5 to 7, 9, 10; FR-AUD-6; FR-SEC-2). Admin Portal only
+Same rules as 9w (`VIEW_ANALYTICS`, Admin only, GET, `no-store`, `computed_at`).
+
+- **Dashboard groups** `teams`, `attendance`, `sidequest`. There is no `challenges` group (404) until 4.9 is built.
+- **Funnel:** each event adds `teams` (null for a solo event): `{paid, confirmed, waiting, voided, reasons: {invitations_outstanding, accounts_not_activated, below_minimum, other}, unconfirmed: [{team, status: WAITING|VOIDED, reasons[]}]}`. `unconfirmed` holds at most 200 rows, by team ref only; a team may carry several reasons. Both statuses include a team that had confirmed and fell back (ED-C19 (c)); a voided team's reason comes from its roster-lock void only.
+- **Circulation:** `rounding_surplus` is `{available: true, coins, teams}`: what teams hold above their event's configured reward. Expected 0 under ED-C26.
+- **`GET /api/admin/analytics/oversight?from&to`:** `{window, minimum_volume: 20, medians: {flag_rate, approval_rate}, results: [{actor: {id, name, role}, started, handled, decided, approved, flagged, flag_rate, approval_rate, outlier[]}]}`. Each row also has `proctored`, `lab_flagged` (lab attempts only) and `verified`. The dashboard's `sidequest.approved_share` (of all attempts) is not this approval rate. Staff only; flag rate = lab_flagged / proctored, approval rate = approved / decided, in percent, null on a zero denominator. At most 200 rows, outliers first.
+- **Indicators** add `terminal_mismatch` (default and lowest threshold 1), `lookup_keys` (distinct key types in a day; default 2) and `proctor_outliers` (`threshold` = minimum attempts per rate, default 20; `count` stays attempts handled; rows add `actor`, `flag_rate`, `approval_rate`, `deviates`, and `unique_user_id` is null). `period` may be `period` (the whole window).
+
+## 9ae. Close-out checks E-1, S-1, V-1, X-1 and the new exports (slice 4.14b2) — LIVE-PENDING (plan `docs/phase-4/4.14b2-PLAN.md`; FR-ANL-18, 20, 21, 22; ED-35). Adds to section 9u; Admin Portal only
+
+| Route | Body or query | Success |
+|---|---|---|
+| `GET /api/admin/reconciliation/vendors?after=` | `after` the last `subject_key` | `{results, next, counts}`: the divergent (stall, item) rows and the unattributed debits (100 per page, key order), each with `subject_key`, `class`, `stall`, `item`, `entry`, `flags`, `coins_net`, `expected_coins`, `difference_coins`, `units_dispensed` and `acknowledgement`. `MANAGE_RECONCILIATION`; refs and figures only |
+| `GET /api/admin/exports/attendance?event=` | `event` (`EV-` ref) required | One event's check-ins: registration ref, Unique User ID, name, checked-in at, method |
+| `GET /api/admin/exports/attempts?from=&to=&activity=` | `from`, `to` required (31 days at most); `activity` an activity id | Attempt ref, Unique User ID, activity, tier, state, reviewer Unique User ID, flag count, created at. No answer, photograph, handle, evidence or note |
+| `GET /api/admin/exports/closeout_report?seq=` | `seq` of a `CLOSED` event (400 otherwise; a reopened close stays exportable) | The stored report as `Section, Item, Field, Value`; refs, codes and counts only |
+
+- **Vendor subject keys** (this amends RC-3): `VENDOR:<VN-ref>:<IT-ref>:<fp>` and `VENDOR:UNATTRIBUTED:<TX-ref>`, accepted by the acknowledgement route of 9u. `fp` covers the row's figures and flags, so **any** later movement on the same stall and item gives a new key that needs a new note.
+- **Checks.** E-1: every event `SETTLED`, or cancelled with its cascade finished, or archived with no registration. S-1: no unresolved proctor flag. V-1: every row above is explained. X-1: no expiry set, or the time has passed, the global sweep for it is `DONE` and no expiry run is `RUNNING`. L-4 now also fails for a SideQuest reversal that is neither filed nor waived. I-1 now also runs the attendance, sidequest and results verifiers.
+- **Report.** It gains a `vendors` section (counts); the vendor keys appear in `outstanding` and in the drift.
+- **Still to come:** the `challenges` export (slice 4.9).
+
+## 9ah. Personal-data export and purge (slice 4.15b) — LIVE-PENDING (plan `docs/phase-4/4.15b-PLAN-REFRESH.md`)
 
 Every route is Admin only (`PURGE_PERSONAL_DATA`, never grantable), answers `Cache-Control: no-store`, and CSRF applies to every POST. The purge is **off by default** (`TF_PRIVACY_PURGE_ENABLED`): with it off the dry run, the reads, cancel, halt and close work, and nothing can be exported, downloaded, started or purged. No export or purge happens without both statements. A statement counts for one run: create needs statements naming no run, given since the last run was created; download, start, the end of the wait, resume and every batch need statements naming that run. The latest statement or withdrawal of a kind wins. A refusal's plan name is `detail_code`; a gate refusal also lists every failing code in `gates`.
 
@@ -1038,3 +1082,38 @@ A request that writes to a purged account is refused 409 `ACCOUNT_PURGED` (a not
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.
 - **A breaking change needs an SRS change** and is announced to Team A first. Anything marked LIVE-PENDING or OPEN above may change before it is final; the owner decides when this draft is shared.
+
+## 9af. Participant challenges (slice 4.9b) — LIVE-PENDING (SRS §15.4.3, §8.5, §8.6; plan §3)
+For a signed-in participant (any other role is 403 `FORBIDDEN`). Only the caller's own challenges exist here.
+
+| Route | Meaning |
+|---|---|
+| `GET /api/challenges/current` | `{"challenges": [...]}`: today's festival day, plus any still open from an earlier day, oldest first. Empty before one is assigned. |
+| `POST /api/challenges/{challenge_id}/accept` | Body `{}`. Debits the acceptance fee, if any, and returns `{"challenge": {...}}`. |
+| `POST /api/challenges/{challenge_id}/reject` | Body `{}`. Gives the challenge up, before or after accepting. Final. |
+
+One challenge: `challenge_id` (`CA-...`), `festival_day`, `state`, `name`, `description`, `failure_conditions`, `requires_registration`, `requires_payment`, `requires_evidence`, `required_event` (`{slug, title}` or null), `verification_method`, `is_free`, `acceptance_fee`, `reward_coins`, `assigned_at`, `acceptance_deadline`, `completion_deadline`, `accepted_at` (IST with offset), `rejected_after_accept`, `past_deadline`, `can_accept`, `can_reject`, `unmet` (codes `REGISTRATION`, `PAYMENT`, `EVIDENCE`, `VERIFICATION`). The values are the terms frozen at assignment.
+
+- States: `ASSIGNED`, `PAYMENT_PENDING`, `COMPLETION_PENDING`, `UNDER_REVIEW`, `COMPLETED`, `REWARDED`, `REJECTED`, `EXPIRED`, `FAILED`. Slice 4.9b produces `ASSIGNED`, `PAYMENT_PENDING`, `COMPLETION_PENDING`, `REJECTED`, `EXPIRED` and `FAILED`; the others come with 4.9c.
+- A challenge is assigned after a person approves the participant's first SideQuest attempt of the day; it may appear a little after the approval. Read `current` again, do not assume.
+- The fee is never refunded: not on rejection after accepting, and not on failure.
+- `past_deadline: true` can show before the state changes to `EXPIRED` or `FAILED`; use `can_accept` and `can_reject` to offer actions.
+- Refusals: 404 `NOT_FOUND` (unknown or not the caller's); 409 `CHALLENGE_DEADLINE_PASSED`; 409 `CHALLENGE_ALREADY_RESOLVED`; on accept, 409 `VALIDATION_FAILED` with `reason` `NO_LONGER_COMPLETABLE` (the required event can no longer be joined, or the participant's registration is one whose payment could never count; no fee is taken); 409 `INSUFFICIENT_COINS` (and the other wallet refusals of a debit); 403 `ACCOUNT_NOT_ACTIVE`; 400 for any body field.
+- Evidence submission and the states `UNDER_REVIEW`, `COMPLETED` and `REWARDED`: section 9ag.
+
+## 9ag. Challenge evidence, review and monitor (slice 4.9c) — LIVE-PENDING (SRS §15.4.3, §15.4a, §8.6)
+
+**Participant.** `POST /api/challenges/{challenge_id}/evidence`, `multipart/form-data`, 1 to 3 file parts named `evidence` and no other field, `X-CSRFToken` header. JPEG or PNG only; each at most the configured evidence limit (5 MiB at most), 10 MiB together after metadata is removed. 201 `{"challenge": {...}}` in state `UNDER_REVIEW`. One submission per challenge.
+
+Refusals: 400 (no file, more than 3, another field, not a JPEG or PNG); 413 `FILE_TOO_LARGE`; 404 (unknown or not the caller's); 409 `CHALLENGE_DEADLINE_PASSED`; 409 `CHALLENGE_ALREADY_RESOLVED` (already sent or closed); 409 `VALIDATION_FAILED` with `reason` `NO_EVIDENCE_NEEDED` or `CONDITIONS_UNMET` (pay first); 403 `ACCOUNT_NOT_ACTIVE`; 429 and 503 from the upload limit.
+
+A registration or payment condition needs no request: the challenge updates a little after the registration is confirmed. Read `current` again.
+
+**Staff** (Admin Portal only).
+
+| Route | Who | Meaning |
+|---|---|---|
+| `GET /api/staff/challenges/assignments` | Admin, SideQuest Manager, Coin Manager; Event Coordinator within a `SIDEQUEST_REVIEW` grant | Paged. Filters `state`, `day`, `participant` (Unique User ID), `blocked=true`, `deferred=true` (held over 30 minutes). `counts.states`, and `counts.skipped` for the first three roles. `state=UNDER_REVIEW` is the review queue, oldest first. |
+| `GET /api/staff/challenges/assignments/{ref}` | as above | One assignment. `evidence` and the reviewer's reason only for a reviewer. |
+| `POST /api/staff/challenges/assignments/{ref}/verify` | Admin, SideQuest Manager, Event Coordinator within a grant | `{"decision": "COMPLETE" or "FAIL", "reason": "..."}`. 409 `reason` `CONDITIONS_UNMET` or `AUTOMATIC`; 409 `CHALLENGE_DEADLINE_PASSED` or `CHALLENGE_ALREADY_RESOLVED`. 404 outside a coordinator's grants (also on the evidence route). An evidence challenge can be failed only from `UNDER_REVIEW`. |
+| `GET /api/staff/challenges/assignments/{ref}/evidence/{file_ref}` | as verify | The image as an attachment. Every view is audited. |

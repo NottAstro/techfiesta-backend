@@ -58,6 +58,7 @@ def _problem(response, status=400, code="VALIDATION_FAILED") -> dict:
 # --- T-1 ---------------------------------------------------------------------------------------------------
 
 
+@pytest.mark.srs("FR-REG-38", "FR-REG-39")
 @pytest.mark.srs("FR-REG-38", "FR-REG-39", scope="infrastructure")
 def test_an_admin_submits_the_first_revision_and_the_event_moves_with_no_coin():
     event = live_event()
@@ -94,6 +95,7 @@ def test_an_admin_submits_the_first_revision_and_the_event_moves_with_no_coin():
     assert row.target_id == result.ref and row.reason == "Final standings"
 
 
+@pytest.mark.srs("FR-REG-38")
 @pytest.mark.srs("FR-REG-38", scope="infrastructure")
 def test_a_coordinator_assigned_to_the_event_submits_and_a_foreign_one_is_refused():
     event, other = live_event(), live_event()

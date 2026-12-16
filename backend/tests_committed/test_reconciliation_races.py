@@ -1,9 +1,11 @@
 # ruff: noqa: S101, S608, E501  (test assertions; fixed SQL text)
 """The close-out under concurrency, on real worker connections that commit (4.14b1 plan B.7: R-1, R-2, R-3,
-T-14 and T-15 in their committed forms). Run as its own session: `pytest tests_committed`.
+T-14 and T-15 in their committed forms; 4.14b2 plan section 4: R-4, R-5, R-6). Run as its own session:
+`pytest tests_committed`.
 
 The close-out state is a singleton, so every test leaves it OPEN (a close is followed by a reopen) and the
-checks are replaced by one passing check: these tests prove the engine's locking, not the sources.
+checks are replaced by one passing check: these tests prove the engine's locking, not the sources. R-4 to R-6
+replace it again with the one real check each of them races.
 
 MUTATIONS, expected and NOT run: taking the singleton lock after the checks instead of first would let the two
 closes of R-1 both pass the "already closed" test; opening the close in READ COMMITTED would make the waiting
@@ -22,6 +24,7 @@ from apps.accounts.models import Account
 from apps.audit.models import AuditLog
 from apps.core.db import retry
 from apps.core.errors import ApiError
+from apps.events.models import RegisterableEvent
 from apps.ledger.types import EntryType
 from apps.reconciliation import acknowledgements, checks, closeout
 from apps.reconciliation.checks import CheckResult
@@ -31,6 +34,7 @@ from tests.ledger.helpers import Actor, cid, credit, make_participant, make_staf
 from tests.privacy.helpers import purge_run
 from tests_committed.race import active_admin, committed
 
+REAL_REGISTRY = checks.REGISTRY  # captured before the autouse fixture replaces it
 pytestmark = [pytest.mark.django_db, pytest.mark.srs("FR-ANL-20", scope="infrastructure")]
 REASON = "Closing for the race test"
 
@@ -377,3 +381,196 @@ def test_r2_variant_a_reopen_that_waited_for_a_purge_that_commits_cooling_off_is
         assert committed(closeout.closed_at) is not None  # still closed
     finally:
         observer.execute("DELETE FROM privacy_purgerun")
+
+
+# --- 4.14b2: R-4 to R-6 --------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def probe_source():
+    from apps.ledger import releasers, sources
+
+    if not sources.is_registered("probe"):
+        sources.register("probe", "A test-only business event")
+    releasers.register("probe", releasers.default_releaser)
+    yield
+    releasers.unregister("probe")
+
+
+def _only(monkeypatch, check_id: str, function=None) -> None:
+    """The one real check `check_id`, or `function` in its place."""
+    monkeypatch.setattr(
+        checks,
+        "REGISTRY",
+        tuple((i, t, function or f, a, s) for i, t, f, a, s in REAL_REGISTRY if i == check_id),
+    )
+
+
+def test_r4_an_unsettle_that_commits_during_a_close_is_reported_as_drift_and_leaks_no_40001(
+    observer, monkeypatch, probe_source
+):
+    """The close decides on its own snapshot (the event is SETTLED in it); the unsettle is not blocked by it."""
+    from apps.results import service as results_service
+    from tests_committed.test_results_races import ctx, finalised, settle, world
+
+    w = finalised(world())
+    committed(settle(w))
+    ref = committed(lambda: RegisterableEvent.objects.get(pk=w["event"]).ref)
+    real = checks._events_settled
+
+    def our_event_only():  # earlier race files leave unsettled events behind, which can never be removed
+        refs = [r for r in real().refs if r == ref]
+        status = CheckStatus.FAIL if refs else CheckStatus.PASS
+        return CheckResult("", "", status, refs=refs)
+
+    monkeypatch.setattr(checks, "MAX_REFS", 10**6)
+    _only(monkeypatch, "E-1", our_event_only)
+    admin = active_admin()
+    sha = _digest(admin)
+    before = _events(observer)
+    held, release = threading.Event(), threading.Event()
+    original = closeout.build_report
+
+    def paused_after_the_checks(results):
+        if threading.current_thread().name == "first":
+            held.set()
+            assert release.wait(20)
+        return original(results)
+
+    monkeypatch.setattr(closeout, "build_report", paused_after_the_checks)
+    results: dict = {}
+    first = _in_thread(results, "first", lambda: _close(admin, sha))
+    assert held.wait(15), results
+    committed(
+        lambda: results_service.unsettle(
+            actor_id=w["admin"], event_id=w["event"], body={"reason": "Race unsettle"}, ctx=ctx()
+        )
+    )
+    release.set()
+    first.join(40)
+    assert isinstance(results["first"], tuple) and results["first"][0] == 201, results
+    assert _events(observer) == before + 1
+    assert [(d["id"], d["now"]) for d in committed(closeout.drift) if d["kind"] == "CHECK"] == [
+        ("E-1", "FAIL")
+    ]
+
+
+def test_r5_a_note_racing_new_money_lands_on_the_old_key_and_the_new_key_still_blocks(
+    observer, monkeypatch, probe_source
+):
+    from apps.reconciliation import vendors
+    from tests.reconciliation.test_b2_checks import reverse_after_handover
+    from tests.redemption.world import make_scene
+
+    scene = committed(lambda: make_scene(price=70, stock=10, funds=500))
+    committed(lambda: reverse_after_handover(scene))
+
+    def our_key() -> str:
+        [key] = [k for k in vendors.collect().keys if f":{scene.item.ref}:" in k]
+        return key
+
+    old = committed(our_key)
+    admin = active_admin()
+    held, release = threading.Event(), threading.Event()
+    original = acknowledgements.is_outstanding
+
+    def paused_after_the_read(base):
+        found = original(base)
+        if threading.current_thread().name == "first":
+            held.set()
+            assert release.wait(20)
+        return found
+
+    monkeypatch.setattr(acknowledgements, "is_outstanding", paused_after_the_read)
+
+    def acknowledge():
+        from django.db import transaction
+
+        with transaction.atomic():
+            return acknowledgements.acknowledge(
+                actor_id=admin,
+                subject_key=old,
+                disposition="EXPLAINED",
+                reason="Explained in the race",
+                correlation_id=uuid.uuid4(),
+            )
+
+    results: dict = {}
+    first = _in_thread(results, "first", acknowledge)
+    assert held.wait(15), results
+    committed(lambda: reverse_after_handover(scene))  # not blocked: the money moves while the note is written
+    release.set()
+    first.join(30)
+    assert getattr(results["first"], "subject_key", None) == old, results
+    new = committed(our_key)
+    assert new != old
+    assert not Acknowledgement.objects.filter(subject_key=new).exists()
+    _only(monkeypatch, "V-1")
+    monkeypatch.setattr(checks, "MAX_REFS", 10**6)
+    result = committed(lambda: checks.evaluate("V-1"))
+    assert result.status == CheckStatus.FAIL and new in result.refs and old not in result.refs
+
+
+def test_r6_a_close_against_a_finishing_expiry_sweep_is_decided_on_its_snapshot_without_waiting(
+    observer, monkeypatch, probe_source
+):
+    """The sweep's last transaction stays open while the close runs under a 5 s statement timeout."""
+    from django.db import transaction
+
+    from apps.festival.models import PlatformSettings
+    from apps.ledger import expiry
+    from apps.ledger.models import ExpiryRun
+    from tests.ledger.expiry_helpers import drain, past
+
+    def drain_all():
+        for run in ExpiryRun.objects.filter(state=expiry.RUNNING):
+            drain(run)
+
+    def due_run():
+        credit(make_participant(), 100)
+        PlatformSettings.objects.update(coin_expiry_at=past(60))
+        return expiry.ensure_global_run().pk
+
+    try:
+        committed(drain_all)
+        run_id = committed(due_run)
+        _only(monkeypatch, "X-1")
+        admin = active_admin()
+        held, release = threading.Event(), threading.Event()
+
+        def sweep():
+            with transaction.atomic():
+                drain(ExpiryRun.objects.get(pk=run_id))
+                held.set()
+                assert release.wait(20)
+            return "swept"
+
+        def close_with_a_timeout(sha):
+            with connection.cursor() as cursor:
+                cursor.execute("SET statement_timeout = '5s'")
+            return _close(admin, sha)
+
+        before = _events(observer)
+        sha = _digest(admin)
+        results: dict = {}
+        first = _in_thread(results, "sweep", sweep)
+        assert held.wait(20), results
+        second = _in_thread(results, "close", lambda: close_with_a_timeout(sha))
+        second.join(20)
+        finished_while_the_sweep_was_open = not second.is_alive()
+        release.set()
+        first.join(30)
+        second.join(30)
+        assert finished_while_the_sweep_was_open and results["sweep"] == "swept", results
+        refused = results["close"]
+        assert isinstance(refused, ApiError) and refused.extra["detail_code"] == "CHECKS_FAILED", results
+        assert [c["code"] for c in refused.extra["checks"]] == ["SWEEP_RUNNING"]
+        assert _events(observer) == before
+        assert _close_committed(admin)[0] == 201  # a fresh snapshot sees the finished sweep
+    finally:
+        observer.execute("UPDATE festival_platformsettings SET coin_expiry_at = NULL WHERE id = 1")
+
+
+def _close_committed(admin_pk: int):
+    sha = _digest(admin_pk)
+    return committed(lambda: _close(admin_pk, sha))

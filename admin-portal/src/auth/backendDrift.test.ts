@@ -71,7 +71,8 @@ describe('SETTING_KEYS drift (festival/models.py)', () => {
     // Slice 4.11a1a (plan TU-15): + topup_initiations_per_participant, topup_initiation_window_minutes, 31 -> 33.
     // Slice 4.7b1: + announcement_emails_per_minute, 33 -> 34 (plan AN-9).
     // Slice 4.6c1 (plan TM-9): + team_lookups_per_account, team_lookup_window_minutes, 34 -> 36.
-    expect(backend.length).toBe(36)
+    // Slice 4.9b: + the three challenge settings, 36 -> 39.
+    expect(backend.length).toBe(39)
     expect([...SETTING_KEYS]).toEqual(backend)
   })
 
@@ -79,7 +80,8 @@ describe('SETTING_KEYS drift (festival/models.py)', () => {
     const block = models.split('COIN_SETTING_FIELDS: tuple[str, ...] = (')[1]?.split(')')[0] ?? ''
     const backend = [...block.matchAll(/"(\w+)"/g)].map((m) => m[1])
     // Slice 4.11a: + topup_coins_per_rupee, topup_min_amount_paise and topup_max_total_paise, 2 -> 5 (plan TU-4, TU-6).
-    expect(backend.length).toBe(5)
+    // Slice 4.11b2: + topup_closed, 5 -> 6 (FR-TOP-6c).
+    expect(backend.length).toBe(6)
     expect(backend).toEqual([...COIN_SETTING_KEYS])
   })
 })

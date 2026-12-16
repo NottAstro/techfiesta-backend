@@ -19,6 +19,7 @@ import { toIstIso } from '../permissions/Grants'
 import { ConflictNotice } from '../settings/festivalShared'
 import { EventScreen, isFrozen, istLocal, loadMessage, rupees, toPaise } from './eventShared'
 import type { EventContext } from './eventShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Plan 4.3 section 13, "Event: Details". An Admin edits; an Event Coordinator reads (O-2): the page is
 // read-only for them and the server is the real control. Only changed fields are sent, with `version`.
@@ -218,7 +219,7 @@ function DetailsForm({ ctx, support }: { ctx: EventContext; support: Support }) 
   const [reason, setReason] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<{ n: number; keys: string[] } | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const [confirming, setConfirming] = useState<EventPatch | null>(null)
   const form = useApiForm(FORM_INPUTS)
   const sent = useRef(0)
@@ -346,8 +347,7 @@ function DetailsForm({ ctx, support }: { ctx: EventContext; support: Support }) 
       setF(fromEvent(next))
       setReason('')
       setConfirming(null)
-      setToast('')
-      window.setTimeout(() => setToast(`Event saved. Now at version ${next.version}.`), 50)
+      notify(`Event saved. Now at version ${next.version}.`)
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         try {

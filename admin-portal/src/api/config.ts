@@ -49,6 +49,10 @@ export const SETTING_KEYS = [
   'topup_initiation_window_minutes',
   // Slice 4.7b1 (plan AN-9): announcement emails queued per minute, 1 to 100 (24 -> 25).
   'announcement_emails_per_minute',
+  // Slice 4.9b (ED-14, FR-CHL-14): the challenge minimum window, daily allowance and reminder lead.
+  'challenge_min_window_minutes',
+  'challenge_daily_allowance',
+  'challenge_reminder_minutes',
 ] as const
 
 export type SettingKey = (typeof SETTING_KEYS)[number]
@@ -62,6 +66,7 @@ export const COIN_SETTING_KEYS = [
   'topup_coins_per_rupee',
   'topup_min_amount_paise',
   'topup_max_total_paise',
+  'topup_closed',
 ] as const
 export interface CoinSettings {
   coin_expiry_at: string | null
@@ -73,6 +78,8 @@ export interface CoinSettings {
   topup_min_amount_paise: number | null
   /** Slice 4.11a (TU-6): the same, the most one participant may buy in total, or null (no limit). */
   topup_max_total_paise: number | null
+  /** Slice 4.11b2 (FR-TOP-6c): the Admin's manual close. The rate is kept. */
+  topup_closed: boolean
 }
 /** Slice 4.15b (PG-5): how long personal data is kept after the close-out, in days (1 to 3,650), or null
  *  (unset: every purge is refused). PRIVACY_SETTING_FIELDS on the backend. */

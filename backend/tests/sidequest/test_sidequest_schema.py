@@ -233,6 +233,7 @@ def test_the_grant_scope_checks(world):
     assert sqlstate(make("PROCTOR", scope_lab_session=world.session)) == "23P01"
 
 
+@pytest.mark.srs("AT-SQ-47")
 @pytest.mark.srs("FR-SQ-3a")
 def test_fr_sq_3a_no_vendor_name_in_the_app_or_its_migrations():
     banned = re.compile(

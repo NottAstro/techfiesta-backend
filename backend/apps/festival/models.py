@@ -75,6 +75,12 @@ SETTING_FIELDS: tuple[str, ...] = (
     # minute); festival.0011_announcement_settings (renumbered at
     # integration).
     "announcement_emails_per_minute",
+    # 4.9b (ED-14, FR-CHL-11e, 14; FR-CNT-13): the smallest usable window after the festival-end clamp,
+    # the challenges a participant may be given per day, and how long before the completion deadline the
+    # reminder goes; festival.0015.
+    "challenge_min_window_minutes",
+    "challenge_daily_allowance",
+    "challenge_reminder_minutes",
 )
 MIN_TEAM_LOOKUPS = 5  # 4.6c1 TM-9 (festival_ps_team_lookup_range)
 MAX_TEAM_LOOKUPS = 1000
@@ -96,6 +102,7 @@ COIN_SETTING_FIELDS: tuple[str, ...] = (
     "topup_coins_per_rupee",
     "topup_min_amount_paise",
     "topup_max_total_paise",
+    "topup_closed",
 )
 # 4.8d LB-C1: SideQuest leaderboard display setting. Enum, not a > 0 integer, so it stays outside
 # SETTING_FIELDS (following COIN_SETTING_FIELDS).
@@ -237,6 +244,8 @@ class PlatformSettings(models.Model):
     # 4.11a TU-6 (FR-TOP-6, B-05, TB-60): whole rupees in paise; null = no limit.
     topup_min_amount_paise = models.BigIntegerField(null=True, blank=True)
     topup_max_total_paise = models.BigIntegerField(null=True, blank=True)
+    # 4.11b2 (FR-TOP-6c): the Admin's manual close. It keeps the rate; `sales_gate` orders it against sales.
+    topup_closed = models.BooleanField(default=False, db_default=False)
     # 4.8d LB-C1: whether participant-facing SideQuest leaderboards show names.
     leaderboard_name_display = models.CharField(
         max_length=24,
@@ -258,6 +267,11 @@ class PlatformSettings(models.Model):
     city = models.CharField(max_length=100, null=True, blank=True)
     contact_email = models.CharField(max_length=254, null=True, blank=True)
     social_links = models.JSONField(db_default=Value([], output_field=models.JSONField()))  # [{label, url}]
+
+    # 4.9b (ED-14, FR-CHL-14): see SETTING_FIELDS.
+    challenge_min_window_minutes = models.IntegerField(db_default=60)
+    challenge_daily_allowance = models.IntegerField(db_default=1)
+    challenge_reminder_minutes = models.IntegerField(db_default=60)
 
     updated_at = models.DateTimeField(db_default=Now())
     updated_by = models.ForeignKey(  # NULL = SYSTEM

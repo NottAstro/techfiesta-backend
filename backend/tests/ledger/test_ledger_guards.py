@@ -97,6 +97,8 @@ def test_no_other_model_carries_a_coin_balance_column():
         "sidequest.BoardStanding.reward_coins",
         "sidequest.DaySettlement.payout_coins",
         "sidequest.MysteryQuestConfig.coin_reward",
+        # Deliberate change (4.9a): a challenge's configured reward, not a participant's holdings.
+        "challenges.ChallengeDefinition.reward_coins",
     }
     found = []
     for model in apps.get_models():

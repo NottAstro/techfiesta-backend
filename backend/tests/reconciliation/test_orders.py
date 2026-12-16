@@ -3,10 +3,14 @@
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
+from django.db.models import Sum
 
 from apps.reconciliation import orders
-from apps.registrations.models import RegistrationOrder
+from apps.registrations import expiry
+from apps.registrations.models import OrderLineItem, RegistrationOrder
 from tests.payments.helpers import deliver, signed_in
 from tests.payments.payable_contract import started_ref
 from tests.reconciliation.helpers import scalar
@@ -34,9 +38,13 @@ def test_a_clean_paid_order_has_no_finding(world):
     assert orders.findings() == []
 
 
+@pytest.mark.srs("AT-PAY-23")
 @pytest.mark.srs("FR-ANL-16a", "AT-PAY-23", scope="infrastructure")
 def test_row_1_an_order_total_that_differs_from_its_line_items(world):
     order_id, ref, _ = paid_order(world)
+    lines = OrderLineItem.objects.filter(order_id=order_id).aggregate(total=Sum("fee_amount"))["total"]
+    assert RegistrationOrder.objects.get(pk=order_id).total_amount == lines  # equal, and nothing reported
+    assert orders.findings() == []
     planted(
         [
             (
@@ -54,6 +62,7 @@ def test_row_1_an_order_total_that_differs_from_its_line_items(world):
     )
 
 
+@pytest.mark.srs("AT-PAY-24")
 @pytest.mark.srs("FR-ANL-16a", scope="infrastructure")
 def test_row_2_an_order_paid_with_a_child_never_marked_paid(world):
     order_id, ref, _ = paid_order(world)
@@ -79,8 +88,21 @@ def test_row_2_an_order_paid_with_a_child_never_marked_paid(world):
     assert ("CHILD_NOT_PAID", ref) not in found("CHILD_NOT_PAID")
 
 
+@pytest.mark.srs("AT-PAY-25")
 @pytest.mark.srs("FR-ANL-16a", "AT-PAY-25", scope="infrastructure")
 def test_row_3_an_expired_or_failed_order_that_still_holds_an_active_reservation(world):
+    expired_id, _ = world.target()
+    world.lapse(expired_id)
+    assert expiry.expire_order(order_id=expired_id, correlation_id=uuid.uuid4()) is True
+    # the real expiry leaves no ACTIVE reservation, so there is nothing to report
+    assert (
+        scalar(
+            "SELECT count(*) FROM registrations_capacityreservation WHERE order_id = %s AND state = 'ACTIVE'",
+            [expired_id],
+        )
+        == 0
+    )
+    assert orders.findings() == []
     order_id, ref = world.target()
     world.lapse(order_id)
     planted(
@@ -108,6 +130,7 @@ def test_row_4_an_order_paid_with_no_reservation_converted(world):
     assert ("NO_CONVERTED_RESERVATION", ref) in found()
 
 
+@pytest.mark.srs("AT-REG-22")
 @pytest.mark.srs("FR-ANL-16a", scope="infrastructure")
 def test_row_5_a_child_marked_paid_under_an_order_that_is_not_paid(world):
     order_id, ref, _ = paid_order(world)

@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "apps.analytics",  # 4.14a1: the Admin analytics dashboard (read-only, no model)
     "apps.files",  # 4.8b (TB-11): private stored files
     "apps.sidequest",  # 4.8a: SideQuest lab operations
+    "apps.challenges",  # 4.9: daily challenge pools and assignments
     "apps.reconciliation",  # 4.14b1: reconciliation, close-out and exports
     "apps.privacy",  # 4.15b: personal-data export and purge
 ]
@@ -267,6 +268,11 @@ CELERY_BEAT_SCHEDULE = {
     "sidequest-cleanup-orphan-evidence": {"task": "sidequest.cleanup_orphan_evidence", "schedule": 3600.0},
     # 4.8d LB-07: settle due SideQuest festival days when free of blockers; skips busy/blocked days
     "sidequest-settle-due-days": {"task": "sidequest.settle_due_days", "schedule": 300.0},
+    # 4.9b (FR-CHL-11, 23): assign from pending triggers; expire, fail and remind; never waits
+    "challenges-process-triggers": {"task": "challenges.process_triggers", "schedule": 60.0},
+    "challenges-sweep-deadlines": {"task": "challenges.sweep_deadlines", "schedule": 60.0},
+    "challenges-process-conditions": {"task": "challenges.process_conditions", "schedule": 60.0},
+    "challenges-cleanup-orphan-evidence": {"task": "challenges.cleanup_orphan_evidence", "schedule": 3600.0},
 }
 
 # 4.14b1 B.4 RC-6: the most rows any reconciliation export may hold; one more is refused (400 TOO_MANY_ROWS).

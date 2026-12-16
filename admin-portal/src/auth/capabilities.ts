@@ -37,6 +37,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   // Slice 4.4b (plan section 12): the Coins screens, for Admin and Coin Manager only.
   { label: 'Coins', to: '/coins', capability: 'VIEW_COIN_LEDGER' },
   { label: 'Coin requests', to: '/coins/requests', capability: 'ADJUST_COINS' },
+  // Slice 4.11b2 (FR-TOP-20, 20a): cohort coin expiry, Admin only.
+  { label: 'Coin expiry', to: '/coins/expiry', capability: 'MANAGE_COIN_EXPIRY' },
   // Slice 4.10 (plan section 12): the Admin's prediction markets (MANAGE_PREDICTIONS, Admin only: AT-PRD-13).
   { label: 'Predictions', to: '/predictions', capability: 'MANAGE_PREDICTIONS' },
   // Slice 4.12a / 4.12b2: the stall screen (Vendor, or Volunteer with live assignment), Inventory and Vendors.

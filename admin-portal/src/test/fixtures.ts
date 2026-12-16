@@ -26,7 +26,7 @@ export function fakeAccount(overrides: Partial<Account> = {}): Account {
 export const FAKE_PASSWORD = 'not-a-real-password'
 
 // Shape source: backend/apps/festival/serializers.py config_payload() (29 integer settings plus coin_expiry_at). Fake values.
-export function fakeConfig(overrides: Record<string, number | string | null> = {}) {
+export function fakeConfig(overrides: Record<string, number | string | boolean | null> = {}) {
   return {
     otp_validity_minutes: 10,
     otp_max_failed_verifications: 5,
@@ -66,6 +66,10 @@ export function fakeConfig(overrides: Record<string, number | string | null> = {
     topup_initiation_window_minutes: 60,
     registration_hold_minutes: 20,
     announcement_emails_per_minute: 60,
+    // Slice 4.9b: the three challenge settings (backend defaults).
+    challenge_min_window_minutes: 60,
+    challenge_daily_allowance: 1,
+    challenge_reminder_minutes: 60,
     coin_expiry_at: null as string | null,
     // Slice 4.4b (plan 11.3): the approval threshold, null by default.
     manual_adjustment_approval_threshold: null as number | null,
@@ -73,6 +77,7 @@ export function fakeConfig(overrides: Record<string, number | string | null> = {
     topup_coins_per_rupee: null as number | null,
     topup_min_amount_paise: null as number | null,
     topup_max_total_paise: null as number | null,
+    topup_closed: false,
     ...overrides,
   }
 }

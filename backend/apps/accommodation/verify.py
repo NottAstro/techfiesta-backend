@@ -23,6 +23,8 @@ from datetime import timedelta
 from django.db.models import Count, Sum
 from django.utils import timezone
 
+from apps.audit.actions import AuditAction
+from apps.audit.models import AuditLog
 from apps.notifications.models import EmailLog
 
 from . import clock, selectors
@@ -71,7 +73,16 @@ def problems() -> list[str]:
                 settings.welfare_retention_days is None
                 or application.covered_last_night + timedelta(days=settings.welfare_retention_days) >= today
             )
-            if retained and have != expected_rows:
+            # The retention setting can change after a purge ran; the purge's audit row is the evidence.
+            purged = (
+                have == 0
+                and AuditLog.objects.filter(
+                    action=AuditAction.ACCOMMODATION_WELFARE_PURGED.value,
+                    target_type="accommodation_application",
+                    target_id=ref,
+                ).exists()
+            )
+            if retained and have != expected_rows and not purged:
                 found.append(f"{ref}: {have} welfare rows for {expected_rows} occupants")
         payments = selectors.payments_of(application)
         applied = [p for p in payments if p.state == "SUCCESS" and p.applied_outcome == "APPLIED"]

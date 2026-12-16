@@ -18,6 +18,7 @@ import { resultText } from './AdjustForm'
 import { GATEWAY_REASON_LABEL, KIND_LABEL, STATE_LABEL, StaleNotice } from './coinShared'
 import type { RequestKind } from '../../api/coins'
 import { RequestDecisionForm } from './RequestDecisionForm'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Slice 4.4b (plan section 12): "Coin requests". Admin: the approval queue (oldest first) and an All view for both
 // request kinds. Coin Manager: their own requests, with cancel. Public references only (AJ-/RV-/TX-).
@@ -38,11 +39,7 @@ export function CoinRequests() {
 }
 
 function RequestsPage({ isAdmin }: { isAdmin: boolean }) {
-  const [toast, setToast] = useState('')
-  const notify = useCallback((text: string) => {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }, [])
+  const [toast, notify] = useDelayedToast()
   return (
     <>
       <PageHeading>{isAdmin ? 'Coin requests' : 'My coin requests'}</PageHeading>

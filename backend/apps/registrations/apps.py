@@ -9,6 +9,7 @@ class RegistrationsConfig(AppConfig):
 
     def ready(self) -> None:
         from apps.accounts import hooks as account_hooks
+        from apps.attendance import card as checkin_card
         from apps.core.db.privileges import register_append_only
         from apps.events import cancellation, guards
 
@@ -36,6 +37,9 @@ class RegistrationsConfig(AppConfig):
         account_hooks.register_on_profile_changed(review_flags.on_profile_changed)
         # 4.6d1 (ED-10, RL-3): the event-cancellation dry run and progress read count the registrations.
         cancellation.register_counter(hooks.cancellation_counts)
+        # FR-REG-29 (4.6e CI-8): the team half of the check-in card (`attendance` never imports this app's
+        # teams).
+        checkin_card.team_provider = selectors.checkin_team_card
         from apps.events import blockers, transition_hooks
 
         from . import event_cancellation

@@ -30,6 +30,7 @@ def _hold_in_the_past(
         return hold(participant, amount, kind, source)
 
 
+@pytest.mark.srs("FR-LDG-3", "FR-LDG-19")
 @pytest.mark.srs("AT-PAY-18", "FR-LDG-19")
 def test_AT_PAY_18_an_expired_redemption_hold_is_released_and_the_others_are_untouched(monkeypatch):
     """Mutation (expected, not yet run): selecting PREDICTION holds too releases the old prediction hold."""

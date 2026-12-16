@@ -34,6 +34,8 @@ BUILT_IN_4_6D2 = {"Registration voided at roster lock"}  # 4.6d2: roster-lock vo
 # Deliberate change (4.6f RF-17): "Winner notification on finalisation" maps to `event_winner`, which the
 # `results` app registers.
 BUILT_IN_4_6F = {"Winner notification on finalisation"}
+# Deliberate change (4.9b): the two challenge emails, which the `challenges` app registers.
+BUILT_IN_4_9B = {"Challenge assigned", "Challenge completion deadline approaching"}
 BUILT_IN_4_6B2 = {
     "Registration confirmed, with the per-event QR code",
     "Payment confirmed (registration, top-up or accommodation)",
@@ -73,6 +75,7 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_tho
         | BUILT_IN_4_6F
         | BUILT_IN_4_6B2
         | BUILT_IN_4_6C2
+        | BUILT_IN_4_9B
     )
     for trigger, names in FR_CNT_13_TRIGGERS:
         for name in names:
@@ -99,4 +102,5 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_tho
     # the winner email is built. Deliberate change (4.6d2 RL-11): 8 -> 7 empty rows, voided at lock built.
     # Deliberate change (4.6b2): 7 -> 5 empty rows, QR confirmed and payment confirmed claimed.
     # Deliberate change (4.6c2): 5 -> 2 empty rows, the three team email trigger rows claimed.
-    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 2  # arrive with their slices
+    # Deliberate change (4.9b): 2 -> 0, both challenge emails are built.
+    assert not [t for t, names in FR_CNT_13_TRIGGERS if not names]

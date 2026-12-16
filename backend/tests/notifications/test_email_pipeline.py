@@ -300,6 +300,12 @@ def test_the_retry_sweep_and_session_purge_are_scheduled():
     assert tasks == {
         "notifications.retry_pending_emails",
         "accounts.purge_expired_sessions",
+        # Deliberate change (4.9b): the challenge trigger sweep and the challenge deadline sweep.
+        "challenges.process_triggers",
+        "challenges.sweep_deadlines",
+        # Deliberate change (4.9c): the condition job and the orphan evidence cleanup.
+        "challenges.process_conditions",
+        "challenges.cleanup_orphan_evidence",
         "access.record_expired_grants",  # Task 11, C-7
         # Deliberate change (4.15a plan, "Review round 1" finding 1): the two retention jobs (NFR-PRIV-3,
         # SD-90, SD-92) join the beat schedule, so the pinned set grows from three tasks to five.

@@ -44,6 +44,7 @@ def _row(report: dict, stall_ref: str | None, item_ref: str) -> dict:
     return rows[0]
 
 
+@pytest.mark.srs("AT-RDM-14")
 @pytest.mark.srs("FR-RDM-27", "FR-ANL-18")
 def test_a_clean_stall_reconciles_to_zero_and_is_not_flagged():
     scene = make_scene(price=70, stock=10, funds=500)
@@ -57,6 +58,7 @@ def test_a_clean_stall_reconciles_to_zero_and_is_not_flagged():
     assert report["summary"]["divergent_rows"] == 0 and report["summary"]["unattributed_debits"] == 0
 
 
+@pytest.mark.srs("AT-RDM-14")
 @pytest.mark.srs("FR-RDM-27", "FR-ANL-18")
 def test_coins_debited_without_stock_leaving_is_flagged():
     world = make_world(price=70)
@@ -66,6 +68,7 @@ def test_coins_debited_without_stock_leaving_is_flagged():
     assert (row["coins_net"], row["units_dispensed"], row["difference_coins"]) == (70, 0, 70)
 
 
+@pytest.mark.srs("AT-RDM-14")
 @pytest.mark.srs("FR-RDM-27", "FR-ANL-18")
 def test_stock_gone_without_coins_debited_is_flagged():
     world = make_world(price=70)

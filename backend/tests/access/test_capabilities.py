@@ -74,6 +74,11 @@ SRS_2_4 = {
     # participant stakes and reads their own (FR-PRD-8, 21). No named permission confers either (FR-RBAC-3a).
     Capability.MANAGE_PREDICTIONS: {ADMIN},
     Capability.PLACE_PREDICTIONS: {PART},
+    # Deliberate change (4.9a; SRS §15.4a challenge pools): the Coin Manager configures pools and fees, only
+    # an Admin approves, and the SideQuest Manager may also activate and retire.
+    Capability.MANAGE_CHALLENGE_POOLS: {ADMIN, Role.SIDEQUEST_MANAGER, Role.COIN_MANAGER},
+    Capability.APPROVE_CHALLENGE_POOLS: {ADMIN},
+    Capability.ACTIVATE_CHALLENGE_POOLS: {ADMIN, Role.SIDEQUEST_MANAGER},
     # Deliberate change (4.7b1 plan AN-17; §2.4 "Publish announcements: Admin Y, every other role -";
     # ED-35, ED-C16): only an Admin manages announcements; a participant reads the feed and sets the email
     # preference.
@@ -143,6 +148,12 @@ SRS_2_4 = {
     Capability.ACTIVATE_MYSTERY_QUEST: {ADMIN, SQM},
     Capability.VERIFY_MYSTERY_COMPLETION: {ADMIN, SQM, EC, VOL},
     Capability.PLAY_MYSTERY_QUEST: {PART},
+    # Slice 4.9b (SRS §15.4.3, FR-CHL-16): a participant takes their own challenge.
+    Capability.TAKE_CHALLENGES: {PART},
+    # Slice 4.9c (SRS §2.4; plan CL-20, CL-24): the Coin Manager monitors and never reviews; an Event
+    # Coordinator reviews within a grant and has no platform-wide monitor.
+    Capability.VIEW_CHALLENGE_ASSIGNMENTS: {ADMIN, SQM, Role.COIN_MANAGER},
+    Capability.VERIFY_CHALLENGES: {ADMIN, SQM, EC},
 }
 
 

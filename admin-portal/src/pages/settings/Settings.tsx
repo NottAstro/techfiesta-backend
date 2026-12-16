@@ -17,6 +17,7 @@ import { ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { ConflictNotice, SettingsNav } from './festivalShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Owner-accepted contract (Task 4, SD-35..SD-46). Admin only (CONFIGURE_PLATFORM).
 
@@ -55,6 +56,9 @@ const LABELS: Record<SettingKey | CoinKey | 'personal_data_retention_days', stri
   redemption_limit_window_minutes: 'Redemption limit window (minutes)',
   payment_pending_timeout_minutes: 'Payment pending timeout (minutes)',
   announcement_emails_per_minute: 'Announcement emails per minute (1 to 100)',
+  challenge_min_window_minutes: 'Shortest challenge window at festival end (minutes)',
+  challenge_daily_allowance: 'Challenges per participant per day (1 to 10)',
+  challenge_reminder_minutes: 'Challenge reminder before the deadline (minutes)',
   coin_expiry_at: 'Coin expiry',
   manual_adjustment_approval_threshold: 'Approval threshold (coins)',
   topup_initiations_per_participant: 'Top-up starts per participant',
@@ -63,6 +67,7 @@ const LABELS: Record<SettingKey | CoinKey | 'personal_data_retention_days', stri
   topup_min_amount_paise: 'Minimum top-up (rupees)',
   topup_max_total_paise: 'Maximum total per participant (rupees)',
   personal_data_retention_days: 'Keep personal data for (days after the close-out)',
+  topup_closed: 'Close top-ups',
 }
 
 type CoinKey = (typeof COIN_SETTING_KEYS)[number]
@@ -95,6 +100,12 @@ const GROUPS: Array<{ title: string; keys: SettingKey[]; hint?: string }> = [
   { title: 'Payments', keys: ['payment_pending_timeout_minutes'] },
   // Slice 4.7b1 (AN-9, FR-CNT-11): the rate at which an announcement email is queued; 1 to 100 a minute.
   { title: 'Email', keys: ['announcement_emails_per_minute'] },
+  // Slice 4.9b (ED-14, FR-CHL-11e, FR-CHL-14).
+  {
+    title: 'Challenges',
+    keys: ['challenge_daily_allowance', 'challenge_min_window_minutes', 'challenge_reminder_minutes'],
+    hint: 'A challenge is not assigned when the festival ends before the shortest window.',
+  },
 ]
 
 const WHOLE_NUMBER = /^-?\d+$/
@@ -128,12 +139,14 @@ const NO_THRESHOLD_WARNING = 'No approval threshold is set: every Coin Manager a
 // (unset). The rate is a whole number of coins per rupee from 1 to 10,000; the minimum and the maximum are
 // entered in whole rupees and sent as paise. Nothing is seeded: while the rate is unset, top-ups are closed.
 interface TopupInput {
+  closed: boolean
   rate: string
   min: string
   max: string
 }
 const TOPUP_LIMIT_KEYS: SettingKey[] = ['topup_initiations_per_participant', 'topup_initiation_window_minutes']
 const toTopup = (v: ConfigValues): TopupInput => ({
+  closed: v.topup_closed === true,
   rate: v.topup_coins_per_rupee === null || v.topup_coins_per_rupee === undefined ? '' : String(v.topup_coins_per_rupee),
   min: v.topup_min_amount_paise === null || v.topup_min_amount_paise === undefined ? '' : rupees(v.topup_min_amount_paise),
   max: v.topup_max_total_paise === null || v.topup_max_total_paise === undefined ? '' : rupees(v.topup_max_total_paise),
@@ -142,6 +155,7 @@ const TOPUP_RATE_ERROR = 'Enter a whole number from 1 to 10,000, or leave it emp
 const TOPUP_RUPEE_ERROR = 'Enter whole rupees from 1 to 10,000,000, or leave it empty.'
 const TOPUP_RATE_HELP = 'Top-ups are refused until this is set (FR-TOP-3). Changing it does not revalue coins already issued.'
 const TOPUP_CLOSED_WARNING = 'Top-ups are closed.'
+const TOPUP_CLOSE_HELP = 'Stops new top-ups and new payment attempts at once; the rate is kept (FR-TOP-6c). A payment already under way is still credited. Only this switch is ordered against sales in flight; a rate or limit change may not reach a sale already being processed.'
 const TOPUP_CAP_HELP = 'A per-participant cap is worth setting: it limits fraud exposure and the coin float.'
 /** Whole rupees as paise (1 to 10,000,000 rupees), or null when the text is not that. */
 function wholeRupeesToPaise(text: string): number | null {
@@ -206,7 +220,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
   const [local, setLocal] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<{ n: number; keys: string[] } | null>(null)
   const [confirming, setConfirming] = useState<Partial<ConfigValues> | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const form = useApiForm([...SETTING_KEYS, ...COIN_SETTING_KEYS, 'personal_data_retention_days', 'reason', 'version'])
   const sent = useRef(0)
 
@@ -231,6 +245,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
     if (!thr.none && !(/^\d{1,10}$/.test(thr.value.trim()) && Number(thr.value) <= 1_000_000_000)) errors.manual_adjustment_approval_threshold = 'Enter a whole number from 0 to 1,000,000,000, or choose No threshold.'
     else if (thr.none !== thrBase.none || (!thr.none && Number(thr.value) !== Number(thrBase.value))) changes.manual_adjustment_approval_threshold = thr.none ? null : Number(thr.value)
     const topupBase = toTopup(loaded.values)
+    if (topup.closed !== topupBase.closed) changes.topup_closed = topup.closed
     const rate = topup.rate.trim()
     if (rate !== '' && !(/^\d{1,5}$/.test(rate) && Number(rate) >= 1 && Number(rate) <= 10_000)) errors.topup_coins_per_rupee = TOPUP_RATE_ERROR
     else if (rate !== topupBase.rate.trim()) changes.topup_coins_per_rupee = rate === '' ? null : Number(rate)
@@ -282,8 +297,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
       setTopup(toTopup(next.values))
       setRetention(toRetention(next.values.personal_data_retention_days))
       setReason('')
-      setToast('')
-      window.setTimeout(() => setToast(`Settings saved. Now at version ${next.version}.`), 50)
+      notify(`Settings saved. Now at version ${next.version}.`)
     }
   }
 
@@ -397,7 +411,24 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
             inputMode="numeric"
             hint={`₹1 = this many coins. ${TOPUP_RATE_HELP}`}
           />
-          <div role="status">{topup.rate.trim() === '' && <p className="form-error">{TOPUP_CLOSED_WARNING}</p>}</div>
+          <div className="field">
+            <label htmlFor="setting-topup_closed">
+              <input
+                id="setting-topup_closed"
+                type="checkbox"
+                checked={topup.closed}
+                onChange={(e) => setTopup((t) => ({ ...t, closed: e.target.checked }))}
+                aria-invalid={errorOf('topup_closed') ? true : undefined}
+                aria-describedby="setting-topup_closed-hint"
+              />{' '}
+              {LABELS.topup_closed}
+            </label>
+            <p id="setting-topup_closed-hint" className="hint">
+              {TOPUP_CLOSE_HELP}
+            </p>
+            {errorOf('topup_closed') && <p className="field-error">{errorOf('topup_closed')}</p>}
+          </div>
+          <div role="status">{(topup.closed || topup.rate.trim() === '') && <p className="form-error">{TOPUP_CLOSED_WARNING}</p>}</div>
           <Field
             id="setting-topup_min_amount_paise"
             label={LABELS.topup_min_amount_paise}
@@ -469,5 +500,5 @@ function rebaseCoin(cur: CoinInput, old: CoinInput, fresh: CoinInput): CoinInput
   return cur.none === old.none && cur.at === old.at ? fresh : cur
 }
 function rebaseTopup(cur: TopupInput, old: TopupInput, fresh: TopupInput): TopupInput {
-  return { rate: cur.rate === old.rate ? fresh.rate : cur.rate, min: cur.min === old.min ? fresh.min : cur.min, max: cur.max === old.max ? fresh.max : cur.max }
+  return { closed: cur.closed === old.closed ? fresh.closed : cur.closed, rate: cur.rate === old.rate ? fresh.rate : cur.rate, min: cur.min === old.min ? fresh.min : cur.min, max: cur.max === old.max ? fresh.max : cur.max }
 }

@@ -23,7 +23,9 @@ CHECK_VIOLATION, UNIQUE_VIOLATION, FK_VIOLATION, RESTRICT = "23514", "23505", "2
 # Deliberate change (4.6a1 Phase 2): `registrations_orderpayment` references `payments_payment` too, so it is named as well; so is 4.13a's `accommodation_applicationpayment`; so is 4.11a's `topups_topuppayment`.
 TRUNCATE_ALL = (
     "TRUNCATE payments_payment, payments_webhookreceipt, payments_paymenthistory, registrations_orderpayment,"
-    " accommodation_applicationpayment, topups_topuppayment"
+    " accommodation_applicationpayment, topups_topuppayment,"
+    # Deliberate change (4.9b, 4.9c): an assignment references the payment, and evidence the assignment.
+    " challenges_challengeassignment, challenges_challengeevidence"
 )
 migration = importlib.import_module("apps.payments.migrations.0001_initial")
 
@@ -56,6 +58,7 @@ def test_the_migration_check_text_equals_what_the_types_module_generates():
         )
 
 
+@pytest.mark.srs("FR-PAY-2", "FR-PAY-3")
 @pytest.mark.srs("AT-PAY-06", "FR-PAY-2", "FR-PAY-3", "infrastructure", scope="infrastructure")
 @pytest.mark.parametrize(
     ("flow", "target_type"),

@@ -16,6 +16,7 @@ import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { useLoad } from '../../hooks/useLoad'
 import { VendorFormDialog } from './VendorForms'
 import { OperatorsPanel } from './OperatorsPanel'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Slice 4.12a (plan 4.12 sections 8, 9 and 14): the stalls. Admin may create, edit, suspend, reinstate and rotate
 // the QR (MANAGE_VENDORS); a Coin Manager sees the list only (MANAGE_INVENTORY). The server decides either way.
@@ -39,13 +40,8 @@ function VendorsPage({ canWrite }: { canWrite: boolean }) {
   const [dialog, setDialog] = useState<Dialog>(null)
   const [accounts, setAccounts] = useState<AccountSummary[]>([])
   const [operatorsVendor, setOperatorsVendor] = useState<VendorRecord | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const [loadError, setLoadError] = useState<string | null>(null)
-
-  function notify(text: string) {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }
 
   /** The create form needs the VENDOR accounts that have no stall yet. The account summary carries no stall field
    *  (strict allowlist), so the accounts already shown in this list are left out; the server refuses the rest. */

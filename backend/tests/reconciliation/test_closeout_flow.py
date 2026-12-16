@@ -58,29 +58,27 @@ def test_the_dry_run_returns_every_check_and_the_digest_and_writes_only_its_audi
     ids = [c["id"] for c in answer["checks"]]
     assert ids == list(checks.IDS) and len(answer["report_sha256"]) == 64 and answer["can_close"] is False
     statuses = {c["id"]: c["status"] for c in answer["checks"]}
-    # Deliberate change (4.14b1 + 4.14a1 on int/final): 4.14a1 is integrated, so L-1 is PASS rather than
-    # NOT_BUILT while E-1, S-1, V-1 and X-1 remain NOT_BUILT until 4.14b2.
-    assert statuses["E-1"] == statuses["S-1"] == statuses["V-1"] == statuses["X-1"] == "NOT_BUILT"
-    assert statuses["L-1"] == "PASS"
+    # Deliberate change (4.14b2): every check is built. An empty festival with no end date and no gateway run
+    # still fails F-1 and P-1.
+    assert statuses["E-1"] == statuses["S-1"] == statuses["V-1"] == statuses["X-1"] == "PASS"
+    assert statuses["L-1"] == "PASS" and statuses["F-1"] == statuses["P-1"] == "FAIL"
     after = counts()
     assert (
         after["events"] == before["events"] and after["state"] == "OPEN" and after["mail"] == before["mail"]
     )
     assert after["audit"] == before["audit"] + 1
     row = AuditLog.objects.get(action="reconciliation.closeout_previewed")
-    assert (
-        row.metadata["report_sha256"] == answer["report_sha256"] and "NOT_BUILT" in row.metadata["statuses"]
-    )
+    assert row.metadata["report_sha256"] == answer["report_sha256"] and "FAIL" in row.metadata["statuses"]
     assert closeout.closed_at() is None and closeout.reconciliation_closed() is False
 
 
 @pytest.mark.srs("FR-ANL-20", scope="infrastructure")
-def test_with_the_real_checks_the_close_is_blocked_by_not_built_and_names_the_failing_checks():
+def test_with_the_real_checks_the_close_is_blocked_and_names_the_failing_checks():
     client = signed_in(admin())
     sha = preview(client)["report_sha256"]
     refused = post(client, CLOSE, close_body(sha))
     assert refused.status_code == 409 and refused.json()["detail_code"] == "CHECKS_FAILED"
-    assert {"E-1", "S-1", "V-1", "X-1", "F-1"} <= {c["id"] for c in refused.json()["checks"]}
+    assert {"F-1", "P-1"} <= {c["id"] for c in refused.json()["checks"]}
     assert counts()["events"] == 0 and closeout.closed_at() is None
 
 

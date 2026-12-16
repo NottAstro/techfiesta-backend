@@ -26,7 +26,19 @@ const FUNNEL = {
         { from: 'paid', to: 'confirmed', label: 'Paid to Confirmed', count: 0, percent: null, available: false },
         { from: 'confirmed', to: 'checked_in', label: 'Confirmed to Checked in', count: 0, percent: null, available: false },
       ],
+      teams: {
+        paid: 2, confirmed: 1, waiting: 1, voided: 0,
+        reasons: { invitations_outstanding: 1, accounts_not_activated: 0, below_minimum: 1, other: 0 },
+        unconfirmed: [{ team: 'TM-AAAAAAAA', status: 'WAITING', reasons: ['invitations_outstanding', 'below_minimum'] }],
+      },
     }],
+  },
+}
+const OVERSIGHT = {
+  json: {
+    ok: true, computed_at: AT, window: { from: '2027-02-12', to: '2027-02-18' }, minimum_volume: 20,
+    medians: { flag_rate: 5, approval_rate: null },
+    results: [{ actor: { id: 8, name: 'Lab Volunteer', role: 'VOLUNTEER' }, started: 30, handled: 30, decided: 0, approved: 0, flagged: 29, proctored: 30, lab_flagged: 29, verified: 0, flag_rate: 96.7, approval_rate: null, outlier: ['flag_rate'] }],
   },
 }
 const CIRC = (balanced: boolean) => ({
@@ -70,6 +82,10 @@ function routes(over: Record<string, Handler> = {}, role: Role = 'ADMIN'): Recor
     'GET /api/admin/analytics/holds': HOLDS(),
     'GET /api/admin/analytics/staff-activity': STAFF,
     'GET /api/admin/analytics/coin-managers': MANAGERS,
+    'GET /api/admin/analytics/oversight': OVERSIGHT,
+    'GET /api/admin/analytics/indicators?kind=terminal_mismatch': indicator('terminal_mismatch', 'Results submitted from a terminal other than the assigned one', { threshold: 1, default_threshold: 1 }),
+    'GET /api/admin/analytics/indicators?kind=lookup_keys': indicator('lookup_keys', 'One participant under different lookup keys'),
+    'GET /api/admin/analytics/indicators?kind=proctor_outliers': indicator('proctor_outliers', 'Proctor approval or flag rate far from their peers', { period: 'period', rows: [{ unique_user_id: null, stall: null, period: '2027-02-12 to 2027-02-18', count: 30, actor: { id: 8, name: 'Lab Volunteer', role: 'VOLUNTEER' }, deviates: ['flag_rate'] }] }),
     'GET /api/admin/analytics/indicators?kind=refused_redemptions': indicator('refused_redemptions', 'Repeated redemptions refused for an insufficient balance', { rows: [{ unique_user_id: 'TF26-00000009', stall: null, period: '2027-02-18', count: 4 }] }),
     'GET /api/admin/analytics/indicators?kind=stall_concentration': indicator('stall_concentration', 'Redemptions concentrated at one stall'),
     'GET /api/admin/analytics/indicators?kind=topup_velocity': indicator('topup_velocity', 'Top-up velocity', { period: 'hour', status: 'NOT_AVAILABLE' }),
@@ -90,7 +106,7 @@ describe('navigation and role gating (ED-35, ED-C16)', () => {
   })
 
   it.each(['COIN_MANAGER', 'EVENT_COORDINATOR', 'VOLUNTEER', 'VENDOR', 'SIDEQUEST_MANAGER'] as Role[])('%s sees "No access" and no request', async (role) => {
-    for (const path of ['/reports', '/reports/funnel', '/reports/circulation', '/reports/holds', '/reports/staff', '/reports/coin-managers', '/reports/indicators']) {
+    for (const path of ['/reports', '/reports/funnel', '/reports/circulation', '/reports/holds', '/reports/staff', '/reports/coin-managers', '/reports/indicators', '/reports/oversight']) {
       const { calls } = installFetch({ 'GET /api/auth/me': meAs(role) })
       const view = renderApp(path)
       expect(await screen.findByRole('heading', { name: 'No access' })).toBeInTheDocument()
@@ -133,7 +149,7 @@ describe('coin circulation', () => {
     const lines = screen.getByRole('table', { name: 'Coins by route' })
     expect(within(lines).getByText('Leaderboard rewards')).toBeInTheDocument()
     expect(screen.getByText(/Spendable coins exceed the inventory by 50 coins/)).toBeInTheDocument()
-    expect(screen.getByText(/No data yet \(teams are not built\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Rounding surplus from team coin splitting/)).toHaveTextContent('No data yet')
     expect(screen.queryByText('The coin circulation does not balance.')).toBeNull()
   })
 
@@ -182,6 +198,29 @@ describe('staff and Coin Manager reports', () => {
     const table = await screen.findByRole('table', { name: 'Coin Manager requests' })
     expect(within(table).getByText('2 (540 coins)')).toBeInTheDocument()
     expect(screen.getByRole('table', { name: 'Approvals decided' })).toBeInTheDocument()
+  })
+})
+
+describe('teams in the funnel and Proctor oversight', () => {
+  it('lists paid and unconfirmed teams with their reasons', async () => {
+    await open('/reports/funnel', {}, 'Registration funnel')
+    const table = await screen.findByRole('table', { name: 'Paid and not confirmed teams of Hack Night' })
+    expect(within(table).getByText('TM-AAAAAAAA')).toBeInTheDocument()
+    expect(within(table).getByText('Invitations outstanding, Below the minimum size')).toBeInTheDocument()
+  })
+
+  it('shows each Proctor with their rates and marks the outlier', async () => {
+    await open('/reports/oversight', {}, 'Proctor oversight')
+    const table = await screen.findByRole('table', { name: 'Proctors and reviewers' })
+    expect(within(table).getByText('Lab Volunteer')).toBeInTheDocument()
+    expect(within(table).getByText('96.7%')).toBeInTheDocument()
+    expect(within(table).getByText('Look at: flag rate')).toBeInTheDocument()
+  })
+
+  it('names the staff member of an outlier indicator', async () => {
+    await open('/reports/indicators', {}, 'Fraud indicators')
+    const table = await screen.findByRole('table', { name: 'Rows for Proctor approval or flag rate far from their peers' })
+    expect(within(table).getByText('Lab Volunteer')).toBeInTheDocument()
   })
 })
 

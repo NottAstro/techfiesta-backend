@@ -10,7 +10,8 @@ import { Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { NoteField, WelfareAccessForm } from './WelfareAccessForm'
-import { AccommodationShell, errorMessage, stateLabel, useDelayedToast } from './shared'
+import { AccommodationShell, errorMessage, stateLabel } from './shared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // ED-33: an emergency lookup of ONE person's welfare information (no list, no export), and a record that
 // information was shared outside the system. Both are logged; neither result is kept anywhere but in this page's state.

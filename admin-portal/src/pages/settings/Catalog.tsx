@@ -14,6 +14,7 @@ import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { errorMessage, SettingsPageShell } from './festivalShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Plan 4.1 section 11.1: Campuses and Event categories. Same screen, two labels. No delete (DP-16).
 
@@ -55,7 +56,7 @@ function CatalogList({ kind }: { kind: CatalogKind }) {
   const [pending, setPending] = useState(false)
   const [dialogue, setDialogue] = useState<Dialogue | null>(null)
   const [busy, setBusy] = useState(false)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
 
   useEffect(() => {
     let cancelled = false
@@ -85,10 +86,6 @@ function CatalogList({ kind }: { kind: CatalogKind }) {
     setReload((n) => n + 1)
   }, [])
 
-  function notify(text: string) {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }
   const close = () => setDialogue(null)
 
   return (

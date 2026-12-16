@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { getMarket, MARKET_REF } from '../../api/predictions'
@@ -12,6 +12,7 @@ import { Toast } from '../../components/Toast'
 import { useLoad } from '../../hooks/useLoad'
 import { CloseDialog, OpenDialog, SettleDialog, VoidDialog } from './MarketActions'
 import { STATE_LABEL, STALE_TEXT, StateBadge } from './shared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Slice 4.10 (plan section 12): one market for the Admin. Outcomes with their aggregates (stakes, participants and
 // total staked, as the server reports them), the state history and the actions allowed in the market's state.
@@ -40,14 +41,10 @@ function Loaded({ ref_ }: { ref_: string }) {
   const { state, reload } = useLoad(() => getMarket(ref_), [ref_])
   const location = useLocation()
   const initialNotice = (location.state as { notice?: string } | null)?.notice ?? ''
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const [notice, setNotice] = useState('')
   const [action, setAction] = useState<Action>(null)
   const staleRef = useRef<HTMLParagraphElement>(null)
-  const notify = useCallback((text: string) => {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }, [])
 
   useEffect(() => {
     if (initialNotice !== '') notify(initialNotice)

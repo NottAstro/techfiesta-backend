@@ -17,6 +17,7 @@ import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { EventsGate, loadMessage } from './eventShared'
 import { slugify } from './Events'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Plan 4.3 section 13, "Exhibits" (Admin): list and editor; archive and restore with a required reason. The
 // plan names the exhibit's fields (3.1) but not its JSON, so the response key `exhibit` and the field names
@@ -58,7 +59,7 @@ function ExhibitList() {
   const [pending, setPending] = useState(false)
   const [dialogue, setDialogue] = useState<Dialogue | null>(null)
   const [busy, setBusy] = useState(false)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
 
   useEffect(() => {
     let cancelled = false
@@ -82,10 +83,6 @@ function ExhibitList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appliedQ, archived, page, reload])
 
-  function notify(text: string) {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }
   const close = () => setDialogue(null)
   const title = dialogue === null ? '' : dialogue.kind === 'add' ? 'Add exhibit' : dialogue.kind === 'edit' ? `Edit ${dialogue.item.title}` : `${dialogue.kind === 'archive' ? 'Archive' : 'Restore'} ${dialogue.item.title}`
 

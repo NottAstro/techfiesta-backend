@@ -1,7 +1,7 @@
 import { api } from './client'
 import { buildQuery } from './query'
 
-// Slice 4.14a1 contract: docs/api/CONVENTIONS.md section 9w and backend/apps/analytics. Seven GET routes, Admin
+// Slice 4.14a1 contract: docs/api/CONVENTIONS.md section 9w and backend/apps/analytics. Eight GET routes (4.14a2 added oversight), Admin
 // only (VIEW_ANALYTICS). Aggregates only: the portal shows what the server sends and computes no figure itself.
 
 export const GROUP_KEYS = [
@@ -14,6 +14,9 @@ export const GROUP_KEYS = [
   'accommodation',
   'accounts',
   'health',
+  'teams',
+  'attendance',
+  'sidequest',
 ] as const
 export type GroupKey = (typeof GROUP_KEYS)[number]
 
@@ -27,6 +30,9 @@ export const GROUP_TITLES: Record<GroupKey, string> = {
   accommodation: 'Accommodation',
   accounts: 'Accounts',
   health: 'Operational health',
+  teams: 'Teams',
+  attendance: 'Attendance',
+  sidequest: 'SideQuest',
 }
 
 export interface Drill {
@@ -59,7 +65,15 @@ export const getGroup = (group: GroupKey) => api.get<GroupAnswer>(`${base}/dashb
 
 export interface Stage { key: string; label: string; count: number; available: boolean }
 export interface DropOff { from: string; to: string; label: string; count: number; percent: number | null; available: boolean }
-export interface FunnelEvent { event: { ref: string; title: string }; stages: Stage[]; drop_off: DropOff[] }
+export interface TeamBlock {
+  paid: number
+  confirmed: number
+  waiting: number
+  voided: number
+  reasons: { invitations_outstanding: number; accounts_not_activated: number; below_minimum: number; other: number }
+  unconfirmed: Array<{ team: string; status: 'WAITING' | 'VOIDED'; reasons: string[] }>
+}
+export interface FunnelEvent { event: { ref: string; title: string }; stages: Stage[]; drop_off: DropOff[]; teams: TeamBlock | null }
 export const getFunnel = (event?: string) =>
   api.get<{ ok: true; computed_at: string; events: FunnelEvent[] }>(`${base}/funnel${buildQuery([['event', event]])}`)
 
@@ -146,16 +160,58 @@ export interface CoinManagersAnswer {
 export const getCoinManagers = (f: { from?: string; to?: string }) =>
   api.get<CoinManagersAnswer>(`${base}/coin-managers${buildQuery([['from', f.from], ['to', f.to]])}`)
 
-export const INDICATOR_KINDS = ['refused_redemptions', 'stall_concentration', 'topup_velocity'] as const
+export interface OversightRow {
+  actor: ActorRef
+  started: number
+  handled: number
+  decided: number
+  approved: number
+  flagged: number
+  /** Lab attempts started or flagged: the flag-rate denominator and what makes an account a peer. */
+  proctored: number
+  lab_flagged: number
+  /** Mystery completions verified and approved in one step; in neither decided nor approved. */
+  verified: number
+  flag_rate: number | null
+  approval_rate: number | null
+  outlier: string[]
+}
+export interface OversightAnswer {
+  ok: true
+  computed_at: string
+  window: { from: string; to: string }
+  minimum_volume: number
+  medians: { flag_rate: number | null; approval_rate: number | null }
+  results: OversightRow[]
+}
+export const getOversight = (f: { from?: string; to?: string }) =>
+  api.get<OversightAnswer>(`${base}/oversight${buildQuery([['from', f.from], ['to', f.to]])}`)
+
+export const INDICATOR_KINDS = [
+  'refused_redemptions',
+  'stall_concentration',
+  'topup_velocity',
+  'terminal_mismatch',
+  'lookup_keys',
+  'proctor_outliers',
+] as const
 export type IndicatorKind = (typeof INDICATOR_KINDS)[number]
 export interface IndicatorResult {
   kind: IndicatorKind
   label: string
-  period: 'day' | 'hour'
+  period: 'day' | 'hour' | 'period'
   threshold: number
   default_threshold: number
   status: 'OK' | 'NOT_AVAILABLE'
-  rows: Array<{ unique_user_id: string | null; stall: string | null; period: string; count: number }>
+  rows: Array<{
+    unique_user_id: string | null
+    stall: string | null
+    period: string
+    count: number
+    /** proctor_outliers only: the staff account and what deviates. */
+    actor?: ActorRef
+    deviates?: string[]
+  }>
 }
 export const getIndicators = (f: { kind?: IndicatorKind; threshold?: string; from?: string; to?: string }) =>
   api.get<{ ok: true; computed_at: string; defaults: Record<string, number>; results: IndicatorResult[] }>(

@@ -20,6 +20,7 @@ from django.db.models.functions import Now
 from apps.accounts.models import Role
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
+from apps.festival import sales_gate
 from apps.ledger import engine as ledger
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
@@ -90,6 +91,7 @@ class TopupPayable:
         if topup.state == State.CREDITED:
             raise PayableRefusal("ORDER_ALREADY_PAID", "target", "This top-up is already paid.")
         instant = locking.session_for(lock).instant
+        sales_gate.hold_for_sale()  # FR-TOP-6c: no payment starts once a close has committed
         stamp = selectors.settings_stamp()
         if (
             topup.state != State.AWAITING_PAYMENT
@@ -105,10 +107,15 @@ class TopupPayable:
             label=f"Techfiesta coins: {topup.coins} coins"[:MAX_PAYMENT_LABEL],
         )
 
+    # The core's optional hook (4.11b2): a payment left without an order is a new attempt when resumed.
+    def recheck_new_order(self, *, lock: TargetLock) -> None:
+        self.quote(lock=lock)
+
     @staticmethod
     def _terms_changed(topup: TopUp, stamp: selectors.SettingsStamp, instant) -> bool:
         """Adoption M-4: refuse when the coin expiry is set and the participant was shown none, or a later
-        one; when the terms were re-versioned; or when top-ups are closed now (rate unset, cut-off passed)."""
+        one; when the terms were re-versioned; or when top-ups are closed now (rate
+        unset, cut-off passed, closed by an Admin)."""
         expiry = stamp.coin_expiry_at
         if expiry is not None and (
             topup.disclosed_expiry_at is None or expiry < topup.disclosed_expiry_at or instant >= expiry
@@ -116,7 +123,9 @@ class TopupPayable:
             return True
         if topup.terms_version != TERMS_VERSION:
             return True
-        return not availability.check(rate=stamp.rate, coin_expiry_at=expiry, instant=instant).open
+        return not availability.check(
+            rate=stamp.rate, coin_expiry_at=expiry, closed_by_admin=stamp.closed_by_admin, instant=instant
+        ).open
 
     # S-5: the link row only.
     def on_initiated(self, *, lock: TargetLock, payment: PaymentView) -> None:

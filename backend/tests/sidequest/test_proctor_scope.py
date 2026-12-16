@@ -168,6 +168,7 @@ def test_proctor_expires_exactly_at_expires_at(world):
     assert not holds(world, world.volunteer, grant.expires_at)
 
 
+@pytest.mark.srs("AT-RBAC-10")
 def test_a_revoked_grant_stops_the_lab_desk_at_the_next_request(world):
     grant = world.proctor(session=True)
     api = signed_in(world.volunteer)

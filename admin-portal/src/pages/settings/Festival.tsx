@@ -10,6 +10,7 @@ import { RetryAfter } from '../../components/RetryAfter'
 import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { ConflictNotice, differingKeys, FestivalLoader, SettingsPageShell } from './festivalShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Plan 4.1 section 11.1: Festival screen. Sends only changed keys plus `version` and `reason`.
 
@@ -90,7 +91,7 @@ function FestivalForm({ initial }: { initial: FestivalConfigResponse }) {
   const [reason, setReason] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<{ n: number; keys: string[] } | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const form = useApiForm(INPUTS)
   const sent = useRef(0)
 
@@ -159,8 +160,7 @@ function FestivalForm({ initial }: { initial: FestivalConfigResponse }) {
       setBase(next)
       setF(fromConfig(next.config))
       setReason('')
-      setToast('')
-      window.setTimeout(() => setToast(`Festival saved. Now at version ${next.version}.`), 50)
+      notify(`Festival saved. Now at version ${next.version}.`)
     }
   }
 

@@ -8,6 +8,7 @@ import { Pagination } from '../../components/Pagination'
 import { Empty } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { DeleteDialog, EditorFooter, ListStates, useRecordEditor, useRemoteList, WHOLE, ContentPageShell } from './contentShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Slice 4.2a plan section 13: sponsor tiers. A table with the sponsor count, an add and edit dialog, and a delete
 // dialog with a required reason, which is unavailable while sponsors remain (CS-11), as Catalog.tsx does.
@@ -30,13 +31,9 @@ function TierList() {
   const [page, setPage] = useState(1)
   const list = useRemoteList(() => listTiers({ page, page_size: PAGE_SIZE }), [page], page, setPage)
   const [dialogue, setDialogue] = useState<Dialogue | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const [busy, setBusy] = useState(false)
 
-  function notify(text: string) {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }
   const close = () => setDialogue(null)
   const title = dialogue === null ? '' : dialogue.kind === 'add' ? 'Add sponsor tier' : dialogue.kind === 'edit' ? `Edit ${dialogue.tier.name}` : `Delete ${dialogue.tier.name}`
 

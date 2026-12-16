@@ -36,6 +36,9 @@ const GROUP_FIGURES: Record<string, unknown[]> = {
   accommodation: [figure('accommodation.housed.gender.TEST_G1', 'Housed: Test group one', '<5'), figure('accommodation.revenue', 'Accommodation revenue', 0, { unit: 'paise' })],
   accounts: [figure('accounts.participants', 'Total participants', 40)],
   health: [figure('health.indicator.topup_velocity', 'Top-up velocity', 0, { available: false })],
+  teams: [figure('teams.at_risk', 'Teams at risk of voiding before roster lock', 3)],
+  attendance: [figure('attendance.rate', 'Attendance rate against confirmed', 50, { unit: 'percent' })],
+  sidequest: [figure('sidequest.unresolved_flags', 'Unresolved flags', 1)],
 }
 const answer = (group: string, extra: Record<string, unknown> = {}) => ({
   json: { ok: true, group, computed_at: '2027-02-18T10:00:00+05:30', figures: GROUP_FIGURES[group], available: true, ...extra },
@@ -60,7 +63,7 @@ const ROUTES: Record<Role, Record<string, Handler>> = {
   PARTICIPANT: {},
 }
 
-const GROUP_TITLES = ['Registrations', 'Orders', 'Revenue', 'Coin economy', 'Predictions', 'Vendors', 'Accommodation', 'Accounts', 'Operational health']
+const GROUP_TITLES = ['Registrations', 'Orders', 'Revenue', 'Coin economy', 'Predictions', 'Vendors', 'Accommodation', 'Accounts', 'Operational health', 'Teams', 'Attendance', 'SideQuest']
 const CARDS = ['Festival', ...GROUP_TITLES, 'Recent activity', 'Modules under development']
 const EXPECTED: Record<string, string[]> = {
   ADMIN: CARDS,

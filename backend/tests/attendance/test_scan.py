@@ -35,6 +35,7 @@ def desk():
     return Desk(staff_member(Role.VOLUNTEER, event), event)
 
 
+@pytest.mark.srs("FR-REG-26", "FR-REG-27")
 @pytest.mark.srs("FR-REG-26", "FR-REG-27", "FR-REG-22", scope="infrastructure")
 def test_a_qr_scan_checks_in_with_every_field_one_audit_row_and_no_coins(desk, settled):
     participant, registration = confirmed_in(desk.event)
@@ -72,6 +73,7 @@ def test_a_qr_scan_checks_in_with_every_field_one_audit_row_and_no_coins(desk, s
     assert response["Cache-Control"] == "private, no-store"
 
 
+@pytest.mark.srs("FR-REG-28")
 @pytest.mark.srs("FR-REG-28", scope="infrastructure")
 def test_a_second_scan_is_already_checked_in_with_the_original_and_writes_nothing(desk, settled):
     _, registration = confirmed_in(desk.event)
@@ -93,6 +95,7 @@ def test_a_second_scan_is_already_checked_in_with_the_original_and_writes_nothin
         )
 
 
+@pytest.mark.srs("FR-REG-30")
 @pytest.mark.srs("FR-REG-30", scope="infrastructure")
 @pytest.mark.parametrize(
     ("state", "reason"),
@@ -128,6 +131,7 @@ def test_a_registration_that_is_not_confirmed_is_refused_with_its_reason_and_not
     assert R.objects.get(pk=registration.pk).state == state
 
 
+@pytest.mark.srs("FR-REG-30")
 @pytest.mark.srs("FR-REG-30", "FR-REG-23", scope="infrastructure")
 def test_a_cancelled_registrations_qr_is_refused_cancelled(desk):
     from tests.registrations.helpers import planted

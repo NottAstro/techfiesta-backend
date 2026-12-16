@@ -188,6 +188,7 @@ def _race_1(monkeypatch, observer):
     clean()
 
 
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10")
 @pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", scope="infrastructure")
 def test_race_1_two_checkouts_compete_for_the_last_place_exactly_one_reserves_it(monkeypatch, observer):
     """Mutation (expected, not yet run): with the G8 lock and the pre-check removed, the deferred trigger fails

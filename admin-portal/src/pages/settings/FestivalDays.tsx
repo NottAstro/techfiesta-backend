@@ -11,6 +11,7 @@ import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { ConflictNotice, FestivalLoader, SettingsPageShell } from './festivalShared'
 import { Link } from 'react-router'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Plan 4.1 section 11.1: Festival days. Sends the full `day_labels` list (one entry per derived day).
 
@@ -33,7 +34,7 @@ function DaysForm({ initial }: { initial: FestivalConfigResponse }) {
   const [reason, setReason] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<{ n: number; keys: string[] } | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const form = useApiForm(INPUTS)
   const count = useRef(0)
 
@@ -90,8 +91,7 @@ function DaysForm({ initial }: { initial: FestivalConfigResponse }) {
       setBase(done)
       setLabels(toText(done))
       setReason('')
-      setToast('')
-      window.setTimeout(() => setToast(`Day labels saved. Now at version ${done.version}.`), 50)
+      notify(`Day labels saved. Now at version ${done.version}.`)
     }
   }
 

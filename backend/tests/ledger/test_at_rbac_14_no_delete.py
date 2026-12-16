@@ -99,8 +99,22 @@ def test_AT_RBAC_14_even_the_owner_role_cannot_update_delete_or_truncate_an_entr
         cursor.execute(
             "ALTER TABLE sidequest_boardstanding DISABLE TRIGGER sidequest_boardstanding_no_truncate"
         )
+        # Deliberate change (4.9b, 4.9c): a challenge assignment references entries, and its evidence
+        # references the assignment; a challenge trigger references an attempt. All three join the group.
+        cursor.execute(
+            "ALTER TABLE challenges_challengetrigger DISABLE TRIGGER challenges_challengetrigger_no_truncate"
+        )
+        cursor.execute(
+            "ALTER TABLE challenges_challengeassignment DISABLE TRIGGER "
+            "challenges_challengeassignment_no_truncate"
+        )
+        cursor.execute(
+            "ALTER TABLE challenges_challengeevidence DISABLE TRIGGER "
+            "challenges_challengeevidence_no_truncate"
+        )
         group = (
             "TRUNCATE ledger_ledgerentry, ledger_hold, ledger_balance,"
+            " challenges_challengeassignment, challenges_challengeevidence, challenges_challengetrigger,"
             " ledger_adjustmentrequest, ledger_reversalrequest, ledger_holdexpirymark,"
             " redemption_redemption, redemption_stockmovement, predictions_stake,"
             " topups_topup, topups_topuppayment, results_finalisationaward,"

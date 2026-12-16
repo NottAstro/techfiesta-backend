@@ -216,6 +216,17 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-predictions-market-close": frozenset({"POST"}),
     "admin-predictions-market-settle": frozenset({"POST"}),
     "admin-predictions-market-void": frozenset({"POST"}),
+    # 4.9a challenge pools (SRS §15.4a).
+    "admin-challenge-pools": frozenset({"GET", "POST"}),
+    "admin-challenge-pool": frozenset({"GET", "PATCH"}),
+    "admin-challenge-definitions": frozenset({"POST"}),
+    "admin-challenge-definition": frozenset({"PATCH"}),
+    "admin-challenge-pool-fee": frozenset({"POST"}),
+    "admin-challenge-pool-submit": frozenset({"POST"}),
+    "admin-challenge-pool-approve": frozenset({"POST"}),
+    "admin-challenge-pool-reject": frozenset({"POST"}),
+    "admin-challenge-pool-activate": frozenset({"POST"}),
+    "admin-challenge-pool-retire": frozenset({"POST"}),
     # Deliberate change (4.7b1 plan 8, 13.4): +7 names (8 name-method pairs). One is public (GET only: the
     # active announcements); the dashboard feed and the preferences are participant routes; four are Admin
     # routes (MANAGE_ANNOUNCEMENTS). 97 -> 104 entries.
@@ -234,6 +245,7 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-analytics-staff-activity": frozenset({"GET"}),
     "admin-analytics-coin-managers": frozenset({"GET"}),
     "admin-analytics-indicators": frozenset({"GET"}),
+    "admin-analytics-oversight": frozenset({"GET"}),
     # Deliberate change (4.8a plan A.3, A.12): +24 names (31 name-method pairs), all non-public: 16 Admin
     # configuration routes and 8 lab-desk routes under /api/staff/sidequest. 104 -> 128 entries.
     "admin-sidequest-settings": frozenset({"GET", "PATCH"}),
@@ -277,6 +289,7 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-reconciliation-run": frozenset({"GET"}),
     "admin-reconciliation-orders": frozenset({"GET"}),
     "admin-reconciliation-shortfalls": frozenset({"GET"}),
+    "admin-reconciliation-vendors": frozenset({"GET"}),
     "admin-reconciliation-payment-apply": frozenset({"POST"}),
     "admin-reconciliation-acknowledgements": frozenset({"POST"}),
     "admin-reconciliation-closeout-preview": frozenset({"POST"}),
@@ -334,6 +347,16 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "sidequest-mystery-today": frozenset({"GET"}),
     "sidequest-mystery-answer": frozenset({"POST"}),
     "sidequest-mystery-photo": frozenset({"POST"}),
+    # Slice 4.9b (SRS 15.4.3): the participant challenge routes.
+    "challenge-current": frozenset({"GET"}),
+    "challenge-accept": frozenset({"POST"}),
+    "challenge-reject": frozenset({"POST"}),
+    # Slice 4.9c (SRS §15.4.3, §15.4a): evidence, and the staff monitor, decision and evidence view.
+    "challenge-evidence": frozenset({"POST"}),
+    "staff-challenge-assignments": frozenset({"GET"}),
+    "staff-challenge-assignment": frozenset({"GET"}),
+    "staff-challenge-verify": frozenset({"POST"}),
+    "staff-challenge-evidence": frozenset({"GET"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),

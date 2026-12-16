@@ -43,6 +43,7 @@ def _routes():
     return [(route, resolve(route.url, urlconf="config.urls").view_name) for route in walk("config.urls")]
 
 
+@pytest.mark.srs("AT-REG-16", "FR-REG-33")
 @pytest.mark.srs("AT-REG-16", "FR-REG-33", scope="infrastructure")
 def test_every_route_that_cancels_something_is_an_admin_route():
     """The route inventory: a path or name that cancels, voids or withdraws is under `/api/admin/`, with two
@@ -75,6 +76,7 @@ def test_the_admin_cancel_routes_are_exactly_the_event_and_the_one_registration_
     assert [n for n in names if "order" in n] == []
 
 
+@pytest.mark.srs("AT-REG-16", "FR-REG-33")
 @pytest.mark.srs("AT-REG-16", "FR-REG-33", scope="infrastructure")
 def test_a_participant_has_no_method_but_read_and_checkout_on_the_registration_routes():
     participant = make_participant()

@@ -22,7 +22,7 @@ function Section({ kind, from, to }: { kind: IndicatorKind; from: string; to: st
             <h2>{result.label}</h2>
             <ComputedAt at={data.computed_at} onRefresh={retry} />
             <label>
-              Threshold per {result.period}{' '}
+              {kind === 'proctor_outliers' ? 'Minimum attempts per rate' : `Threshold per ${result.period}`}{' '}
               <input type="number" min={1} aria-label={`Threshold for ${result.label}`} value={threshold} placeholder={String(result.default_threshold)} onChange={(e) => setThreshold(e.target.value)} />
             </label>{' '}
             <span>
@@ -36,13 +36,22 @@ function Section({ kind, from, to }: { kind: IndicatorKind; from: string; to: st
               <DataTable
                 caption={`Rows for ${result.label}`}
                 rows={result.rows}
-                rowKey={(r) => `${r.unique_user_id}-${r.stall}-${r.period}`}
-                columns={[
-                  { header: 'Participant', cell: (r) => r.unique_user_id ?? '\u2014' },
-                  { header: 'Stall', cell: (r) => r.stall ?? '\u2014' },
-                  { header: 'Period', cell: (r) => r.period },
-                  { header: 'Count', cell: (r) => number(r.count) },
-                ]}
+                rowKey={(r) => `${r.unique_user_id ?? r.actor?.id}-${r.stall}-${r.period}`}
+                columns={
+                  kind === 'proctor_outliers'
+                    ? [
+                        { header: 'Staff member', cell: (r) => r.actor?.name ?? '\u2014' },
+                        { header: 'Deviates in', cell: (r) => (r.deviates ?? []).map((d) => d.replace('_', ' ')).join(', ') },
+                        { header: 'Period', cell: (r) => r.period },
+                        { header: 'Attempts handled', cell: (r) => number(r.count) },
+                      ]
+                    : [
+                        { header: 'Participant', cell: (r) => r.unique_user_id ?? '\u2014' },
+                        { header: 'Stall', cell: (r) => r.stall ?? '\u2014' },
+                        { header: 'Period', cell: (r) => r.period },
+                        { header: 'Count', cell: (r) => number(r.count) },
+                      ]
+                }
               />
             )}
           </section>

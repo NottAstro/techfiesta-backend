@@ -430,8 +430,9 @@ def test_the_partial_unique_index_covers_only_announcement_emails():
 
 
 def _restore(executor: MigrationExecutor, app: str) -> None:
+    # Deliberate change (4.9c integration): every app, because `challenges` depends on `notifications`.
     executor.loader.build_graph()
-    executor.migrate(executor.loader.graph.leaf_nodes(app))
+    executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 def _exists(table: str) -> bool:

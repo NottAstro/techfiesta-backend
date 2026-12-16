@@ -305,6 +305,28 @@ class AuditAction(StrEnum):
     MYSTERY_ANSWER_SUBMITTED = "sidequest.mystery_answer_submitted"
     MYSTERY_PHOTO_SUBMITTED = "sidequest.mystery_photo_submitted"
     MYSTERY_COMPLETION_VERIFIED = "sidequest.mystery_completion_verified"  # a reason is required
+    # 4.9a challenge pools (FR-AUD-1 Challenges).
+    CHALLENGE_POOL_CREATED = "challenges.pool_created"
+    CHALLENGE_POOL_EDITED = "challenges.pool_edited"
+    CHALLENGE_POOL_SUBMITTED = "challenges.pool_submitted"
+    CHALLENGE_POOL_APPROVED = "challenges.pool_approved"
+    CHALLENGE_POOL_REJECTED = "challenges.pool_rejected"  # a reason is required
+    CHALLENGE_POOL_ACTIVATED = "challenges.pool_activated"
+    CHALLENGE_POOL_RETIRED = "challenges.pool_retired"
+    # 4.9b challenge assignments.
+    CHALLENGE_ASSIGNED = "challenges.assigned"
+    CHALLENGE_ASSIGNMENT_SKIPPED = "challenges.assignment_skipped"
+    CHALLENGE_ACCEPTED = "challenges.accepted"
+    CHALLENGE_REJECTED = "challenges.rejected"  # the participant's own: no reason asked (FR-CHL-16)
+    CHALLENGE_EXPIRED = "challenges.expired"
+    CHALLENGE_FAILED = "challenges.failed"
+    # 4.9c conditions, evidence, verification and reward (FR-CHL-19 to 27).
+    CHALLENGE_PAYMENT_CONFIRMED = "challenges.payment_confirmed"
+    CHALLENGE_EVIDENCE_SUBMITTED = "challenges.evidence_submitted"
+    CHALLENGE_EVIDENCE_VIEWED = "challenges.evidence_viewed"
+    CHALLENGE_VERIFIED = "challenges.verified"  # a reason is required
+    CHALLENGE_COMPLETED = "challenges.completed"
+    CHALLENGE_REWARD_BLOCKED = "challenges.reward_blocked"
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -395,5 +417,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.SIDEQUEST_LEADERBOARD_CONFIGURED,
         AuditAction.MYSTERY_CONFIG_REJECTED,
         AuditAction.MYSTERY_COMPLETION_VERIFIED,
+        AuditAction.CHALLENGE_POOL_REJECTED,
+        AuditAction.CHALLENGE_VERIFIED,
     }
 )

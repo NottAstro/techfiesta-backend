@@ -149,6 +149,28 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
                 "",
             ]
         )
+    if key.startswith("challenge_"):  # 4.9b: new in 4.9b; the built-in wording, written out
+        from apps.challenges.models import ChallengeAssignment
+
+        column = "assigned_email_id" if key == "challenge_assigned" else "reminder_email_id"
+        assigned = ChallengeAssignment.objects.get(**{column: row.pk})
+        by = {
+            name: timezone.localtime(getattr(assigned, f"{name}_deadline")).strftime("%d %b %Y, %H:%M %Z")
+            for name in ("acceptance", "completion")
+        }
+        if key == "challenge_assigned":
+            return "Techfiesta: you have a new challenge", (
+                f"{greeting}\n\n"
+                f"You have a new challenge: Visit the stall ({assigned.ref}).\n\n"
+                f"Accept by: {by['acceptance']}\n"
+                f"Complete by: {by['completion']}\n\n"
+                "Sign in to read what it asks for, then accept or reject it.\n"
+            )
+        return "Techfiesta: your challenge deadline is close", (
+            f"{greeting}\n\n"
+            f"Your challenge Visit the stall ({assigned.ref}) is not complete yet.\n\n"
+            f"Complete by: {by['completion']}\n"
+        )
     if key == "topup_confirmed":  # 4.11a plan section 8.3: the wording as the plan states it
         from apps.ledger.models import LedgerEntry
         from apps.topups.models import TopUp

@@ -68,6 +68,7 @@ def _spend(participant, amount: int) -> None:
         )
 
 
+@pytest.mark.srs("AT-REG-11", "FR-REG-12")
 @pytest.mark.srs("AT-REG-11", "FR-REG-12", scope="infrastructure")
 def test_at_reg_11_a_cancelled_place_comes_back_and_a_new_checkout_takes_it_at_once(boss):
     _, client = boss
@@ -86,6 +87,7 @@ def test_at_reg_11_a_cancelled_place_comes_back_and_a_new_checkout_takes_it_at_o
     assert verify.problems() == []
 
 
+@pytest.mark.srs("AT-REG-18", "FR-REG-36")
 @pytest.mark.srs("AT-REG-18", "FR-REG-35", "FR-REG-36", "FR-REG-23", "FR-REG-6f", scope="infrastructure")
 def test_at_reg_18_the_admin_cancel_ends_the_row_reverses_the_reward_kills_the_qr_and_emails(boss):
     account, client = boss
@@ -151,6 +153,7 @@ def test_the_same_cancellation_again_is_a_200_replay_and_another_reason_is_409(b
     assert other["errors"]["registration"] == "This registration was already cancelled."
 
 
+@pytest.mark.srs("AT-REG-19", "FR-REG-37")
 @pytest.mark.srs("AT-REG-19", "FR-REG-37", "FR-LDG-10", scope="infrastructure")
 def test_at_reg_19_a_spent_reward_recovers_the_rest_and_records_the_shortfall(boss):
     _, client = boss

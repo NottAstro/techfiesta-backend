@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { getOrders, getShortfalls, getSummary, rupees, startRun } from '../../api/reconciliation'
-import type { Flow, OrderFinding, Shortfall } from '../../api/reconciliation'
+import { getOrders, getShortfalls, getSummary, getVendors, rupees, startRun } from '../../api/reconciliation'
+import type { Flow, OrderFinding, Shortfall, VendorDivergence } from '../../api/reconciliation'
 import { formatInstant } from '../../auth/roleLabels'
 import { DataTable } from '../../components/DataTable'
 import { FormError } from '../../components/FormError'
@@ -15,6 +15,13 @@ import { AcknowledgeDialog, DISPOSITION_LABEL, refusalText } from './shared'
 // ends), the order checks and the shortfalls, each with "Explain". Admin only (MANAGE_RECONCILIATION).
 
 export const POLL_MS = 3000
+const VENDOR_FLAG: Record<string, string> = {
+  COINS_WITHOUT_STOCK: 'Coins taken, nothing handed out',
+  STOCK_WITHOUT_COINS: 'Item handed out, no coins kept',
+  AMOUNT_MISMATCH: 'Coins do not match the price',
+  STOCK_ADJUSTED: 'Stock was adjusted',
+  UNATTRIBUTED_DEBIT: 'Coins taken with no redemption',
+}
 const FLOW_LABEL: Record<Flow, string> = { REGISTRATION: 'Registrations', TOPUP: 'Top-ups', ACCOMMODATION: 'Accommodation' }
 
 export function Reconciliation() {
@@ -25,6 +32,8 @@ function Overview() {
   const summary = useLoad(getSummary, [])
   const orders = useLoad(() => getOrders(), [])
   const shortfalls = useLoad(() => getShortfalls(), [])
+  const [vendorsAfter, setVendorsAfter] = useState<string | undefined>(undefined)
+  const vendors = useLoad(() => getVendors(vendorsAfter), [vendorsAfter])
   const [subject, setSubject] = useState<string | null>(null)
   const [runError, setRunError] = useState<string | null>(null)
   const [starting, setStarting] = useState<Flow | null>(null)
@@ -52,6 +61,7 @@ function Overview() {
     summary.reload({ quiet: true })
     orders.reload({ quiet: true })
     shortfalls.reload({ quiet: true })
+    vendors.reload({ quiet: true })
   }
 
   return (
@@ -134,6 +144,38 @@ function Overview() {
             ]}
           />
         </>
+      )}
+      <h2>Vendor divergences</h2>
+      {vendors.state.kind === 'loading' && <Loading />}
+      {vendors.state.kind === 'error' && <ErrorState message={vendors.state.message} onRetry={vendors.state.noAccess ? undefined : () => vendors.reload({ quiet: false })} />}
+      {vendors.state.kind === 'ready' && vendors.state.data.results.length === 0 && <Empty>{vendorsAfter === undefined ? 'No vendor divergence.' : 'No more rows.'}</Empty>}
+      {vendors.state.kind === 'ready' && vendors.state.data.results.length > 0 && (
+        <>
+          <p>Coins taken against stock handed out. A new movement on the same stall and item needs a new explanation.</p>
+          <DataTable<VendorDivergence>
+            caption="Vendor divergences"
+            rowKey={(r) => r.subject_key}
+            rows={vendors.state.data.results}
+            columns={[
+              { header: 'Stall', cell: (r) => r.stall ?? '—' },
+              { header: 'Item or entry', cell: (r) => r.item ?? r.entry },
+              { header: 'Problem', cell: (r) => r.flags.map((f) => VENDOR_FLAG[f] ?? f).join(', ') },
+              { header: 'Coins kept', cell: (r) => r.coins_net ?? '—' },
+              { header: 'Coins expected', cell: (r) => r.expected_coins ?? '—' },
+              { header: 'Explanation', cell: (r) => <Explain subjectKey={r.subject_key} done={r.acknowledgement} onExplain={setSubject} /> },
+            ]}
+          />
+        </>
+      )}
+      {vendorsAfter !== undefined && (
+        <button type="button" className="button-secondary" onClick={() => setVendorsAfter(undefined)}>
+          First vendor rows
+        </button>
+      )}
+      {vendors.state.kind === 'ready' && vendors.state.data.next !== null && (
+        <button type="button" className="button-secondary" onClick={() => setVendorsAfter((vendors.state.kind === 'ready' && vendors.state.data.next) || undefined)}>
+          Next vendor rows
+        </button>
       )}
       <AcknowledgeDialog subjectKey={subject} onClose={() => setSubject(null)} onDone={refresh} />
     </>

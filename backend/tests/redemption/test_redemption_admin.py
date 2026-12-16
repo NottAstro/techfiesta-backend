@@ -84,6 +84,7 @@ def _adjust(client, ref: str, body: dict, key: str | None = None):
 # --- Stalls -----------------------------------------------------------------------------------------------
 
 
+@pytest.mark.srs("FR-RDM-3", "FR-RDM-4")
 @pytest.mark.srs("FR-RDM-3", "FR-RDM-4", scope="infrastructure")
 def test_an_admin_creates_a_stall_for_a_vendor_account_and_nobody_else_can():
     account = make_staff(Role.VENDOR)
@@ -222,6 +223,7 @@ def test_suspend_reinstate_and_rotate_each_need_a_reason_and_are_audited():
 # --- Items ------------------------------------------------------------------------------------------------
 
 
+@pytest.mark.srs("FR-RDM-1", "FR-RDM-19")
 @pytest.mark.srs("FR-RDM-1", "FR-RDM-19", scope="infrastructure")
 def test_an_item_has_the_four_categories_and_the_fr_rdm_19_fields():
     manager = _staff(Role.COIN_MANAGER)
@@ -252,6 +254,7 @@ def test_an_item_has_the_four_categories_and_the_fr_rdm_19_fields():
     assert AuditLog.objects.filter(action="redemption.item_created").count() == 4
 
 
+@pytest.mark.srs("FR-RDM-23")
 @pytest.mark.srs("FR-RDM-23", "FR-RDM-24", scope="infrastructure")
 def test_scope_and_threshold_are_admin_only_and_a_coin_manager_sending_them_is_403():
     manager, admin = _staff(Role.COIN_MANAGER), _staff(Role.ADMIN)
@@ -379,6 +382,7 @@ def test_assignments_are_admin_only_and_an_unassigned_stall_no_longer_offers_the
 # --- Adjustments ------------------------------------------------------------------------------------------
 
 
+@pytest.mark.srs("AT-RDM-12", "FR-RDM-22", "FR-RDM-18")
 @pytest.mark.srs("FR-RDM-22", "FR-RBAC-4", scope="infrastructure")
 def test_a_coin_manager_restocks_writes_off_and_corrects_each_with_a_reason_and_audit():
     manager = _staff(Role.COIN_MANAGER)
@@ -427,6 +431,7 @@ def test_a_coin_manager_restocks_writes_off_and_corrects_each_with_a_reason_and_
     assert verify.problems() == []
 
 
+@pytest.mark.srs("AT-RDM-12", "FR-RDM-22")
 @pytest.mark.srs("FR-RDM-22", scope="infrastructure")
 def test_an_adjustment_needs_a_reason_a_valid_shape_and_cannot_remove_more_than_the_free_units():
     manager = _staff(Role.COIN_MANAGER)
@@ -489,6 +494,7 @@ def test_an_adjustment_key_replays_the_original_and_another_body_conflicts():
 # --- PER_VENDOR stock (RD-4; AT-RDM-08) -------------------------------------------------------------------
 
 
+@pytest.mark.srs("FR-RDM-18", "FR-RDM-23")
 @pytest.mark.srs("FR-RDM-18", "FR-RDM-20", "FR-RDM-23", scope="infrastructure")
 def test_per_vendor_stock_is_counted_per_stall_and_another_stalls_stock_does_not_help():
     scene = make_scene(scope="PER_VENDOR", stock=2)

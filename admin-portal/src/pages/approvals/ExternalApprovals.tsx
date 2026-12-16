@@ -13,6 +13,7 @@ import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { DecisionForm } from './DecisionForm'
 import { IdDocument } from './IdDocument'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Owner-accepted contract (Task 8, FR-TEAM-11..14). Admin only (APPROVE_EXTERNAL).
 
@@ -36,7 +37,7 @@ function ApprovalsPage() {
   const [quiet, setQuiet] = useState(false)
   const [pending, setPending] = useState(false)
   const [dialogue, setDialogue] = useState<Dialogue | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const [busy, setBusy] = useState(false) // a decision is in flight: the dialog cannot be dismissed
 
   useEffect(() => {
@@ -68,11 +69,6 @@ function ApprovalsPage() {
     setQuiet(true)
     setReload((n) => n + 1)
   }, [])
-
-  function notify(text: string) {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }
 
   function renderDialogue(d: Dialogue) {
     if (d.kind === 'document') return <IdDocument request={d.target} onClose={() => setDialogue(null)} />

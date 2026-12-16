@@ -42,7 +42,7 @@ from apps.ledger.types import EntryType
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 
-from . import cancellation, capacity, qr, readiness, roster_lock, team_end
+from . import cancellation, capacity, confirm_hooks, qr, readiness, roster_lock, team_end
 from .models import (
     CapacityReservation,
     OrderLineItem,
@@ -169,6 +169,7 @@ def confirm_locked(
 
     payer = Account.objects.get(pk=order.payer_id)
     confirmed = held = cancelled = 0
+    solo_confirmed: list[int] = []  # team rows are announced by `confirm_team_locked`
     events = {event.pk: event for event in RegisterableEvent.objects.filter(pk__in=event_ids)}
     base = {"order": order.ref, "payment": payment_ref}
     for item in items:
@@ -264,6 +265,7 @@ def confirm_locked(
                 purpose=registration.ref,
             )
             confirmed += 1
+            solo_confirmed.append(registration.pk)
         else:
             Registration.objects.filter(pk=registration.pk).update(
                 state=RegistrationState.PENDING_TEAM_CONFIRMATION.value,
@@ -283,6 +285,11 @@ def confirm_locked(
                 metadata={**base, "held_reason": "ACCOUNT_NOT_ACTIVE"},
             )
             held += 1
+    confirm_hooks.fire(
+        solo_confirmed,
+        instant=instant,
+        cause=confirm_hooks.PAYMENT if order.total_amount > 0 else confirm_hooks.ZERO_TOTAL,
+    )
     after_confirmed()
     audit.record(
         AuditAction.REGISTRATION_ORDER_PAID,
@@ -529,6 +536,7 @@ def confirm_team_locked(
                 "cause": cause,
             },
         )
+    confirm_hooks.fire([row.pk for row in waiting], instant=instant, cause=confirm_hooks.TEAM)
     return confirmed
 
 
@@ -570,4 +578,5 @@ def confirm_held_solo_locked(
         correlation_id=correlation_id,
         purpose=registration.ref,
     )
+    confirm_hooks.fire([registration.pk], instant=instant, cause=confirm_hooks.REINSTATEMENT)
     return True

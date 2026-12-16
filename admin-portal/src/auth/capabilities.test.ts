@@ -56,8 +56,11 @@ describe('capabilities mirror', () => {
     // Slice 4.8d (plan §1.3): + VIEW_SIDEQUEST_LEADERBOARD, VIEW_SIDEQUEST_BOARDS, CONFIGURE_LEADERBOARD_REWARDS, SETTLE_SIDEQUEST_DAY, 56 -> 60.
     // Slice 4.6c2 (plan §21): + VIEW_TEAM_ROSTERS (ADMIN, EVENT_COORDINATOR), 60 -> 61.
     // Slice 4.8e (plan §2.3): + AUTHOR_MYSTERY_QUEST, APPROVE_MYSTERY_QUEST, ACTIVATE_MYSTERY_QUEST, VERIFY_MYSTERY_COMPLETION, PLAY_MYSTERY_QUEST, 61 -> 66.
-    // Slice 4.15b: + PURGE_PERSONAL_DATA (ADMIN), 66 -> 67.
-    expect(Object.keys(backend).length).toBe(67)
+    // Slice 4.9a (SRS §2.4): + MANAGE_CHALLENGE_POOLS, APPROVE_CHALLENGE_POOLS, ACTIVATE_CHALLENGE_POOLS, 66 -> 69.
+    // Slice 4.9b (FR-CHL-05): + TAKE_CHALLENGES (PARTICIPANT), 69 -> 70.
+    // Slice 4.9c: + VIEW_CHALLENGE_ASSIGNMENTS, VERIFY_CHALLENGES, 70 -> 72.
+    // Slice 4.15b: + PURGE_PERSONAL_DATA (ADMIN), 72 -> 73.
+    expect(Object.keys(backend).length).toBe(73)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )
@@ -76,7 +79,8 @@ describe('navItemsFor', () => {
     // Slice 4.6e (deliberate change, plan section 11): 'Check-in' follows 'Events' for Admin, Coordinator and Volunteer.
     // Slice 4.7b1 (deliberate change, plan section 14): Admin gains 'Announcements' after 'Content'; no other role does.
     // Slice 4.8a (deliberate change, plan A.8): 'SideQuest' follows 'Check-in' for every role holding OPERATE_LAB.
-    ['ADMIN', [...home, 'Events', 'Check-in', 'SideQuest', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Reconciliation', 'Close-out', 'Exports', 'Data retention', 'Permissions', 'Reports', 'Audit log', 'Settings']],
+    // Slice 4.11b2 (deliberate change, FR-TOP-20): Admin gains 'Coin expiry' after 'Coin requests'.
+    ['ADMIN', [...home, 'Events', 'Check-in', 'SideQuest', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Coin expiry', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Reconciliation', 'Close-out', 'Exports', 'Data retention', 'Permissions', 'Reports', 'Audit log', 'Settings']],
     // Deliberate change, ED-C16 (SD-122): a Coordinator no longer sees Staff accounts.
     // Deliberate change, ED-C17 (SD-123): no Permissions link below Admin.
     // Slice 4.6e (deliberate change): the check-in desk for Admin, Coordinator and Volunteer.

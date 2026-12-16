@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('festival', '0013_leaderboard_name_display'),
+        ('festival', '0015_challenge_settings'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

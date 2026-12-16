@@ -2,7 +2,7 @@ import { api, downloadPost } from './client'
 import { buildQuery } from './query'
 import type { Page } from './types'
 
-// Slice 4.15b contract: docs/api/CONVENTIONS.md section 9af and backend/apps/privacy. Admin only
+// Slice 4.15b contract: docs/api/CONVENTIONS.md section 9ah and backend/apps/privacy. Admin only
 // (PURGE_PERSONAL_DATA). A refusal's plan name is `detail_code`; its message is shown as sent.
 
 export type PurgeState = 'EXPORTED' | 'COOLING_OFF' | 'PURGING' | 'HALTED' | 'COMPLETED' | 'CANCELLED' | 'CLOSED_INCOMPLETE'

@@ -645,14 +645,14 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the twenty-five templates (4.15b the purge notice, OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled, 4.6f event_winner, 4.6d2 registration_voided & team_changed_by_admin, 4.6c2 three team emails), password_changed is the SECURITY kind (FR-CNT-15)",
+        "GET /api/admin/email-templates: 200, the twenty-seven templates (4.15b the purge notice, OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled, 4.6f event_winner, 4.6d2 registration_voided & team_changed_by_admin, 4.6c2 three team emails, 4.9b two challenge emails), password_changed is the SECURITY kind (FR-CNT-15)",
         status == 200
-        and len(kinds) == 25
+        and len(kinds) == 27
         and kinds.get("password_changed") == "SECURITY"
         and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 25 templates, password_changed SECURITY",
+        "200, 27 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -4019,6 +4019,55 @@ def main() -> int:
         401,
         "AUTHENTICATION_REQUIRED",
     )
+
+    # Slice 4.11b2 (FR-TOP-6c): the Admin's manual close. The rate is kept; an unpaid top-up cannot be paid
+    # while closed (not walked: a refused attempt still spends one of the participant's few payment-order
+    # slots, which later steps need; test_manual_close.py and the R9 races cover it over HTTP and the service).
+    def set_closed(client, closed: bool):
+        _, current = admin.call("GET", "/admin/config")
+        return client.call(
+            "PATCH",
+            "/admin/config",
+            {
+                "version": current.get("version"),
+                "reason": "Runtime walk: manual top-up switch",
+                "topup_closed": closed,
+            },
+        )
+
+    expect(
+        "a Coin Manager cannot close top-ups: 403 (section 2.4)",
+        set_closed(coin_manager, True),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "Admin closes top-ups with a reason: 200 (FR-TOP-6c)",
+        set_closed(admin, True),
+        200,
+    )
+    status, shown = coin_user.call("GET", "/topups/terms")
+    topups = shown.get("topups", {})
+    check(
+        "GET /api/topups/terms while closed: CLOSED_BY_ADMIN, the rate is kept",
+        status == 200
+        and topups.get("open") is False
+        and topups.get("closed_reason") == "CLOSED_BY_ADMIN"
+        and topups.get("rate") == {"rupees": 1, "coins": 10},
+        status,
+        shown,
+        "200 CLOSED_BY_ADMIN",
+    )
+    expect(
+        "POST /api/topups/initiate while closed: 409",
+        coin_user.call_full(
+            "POST", "/topups/initiate", ack, headers=topup_headers("closed")
+        )[:2],
+        409,
+        "VALIDATION_FAILED",
+    )
+    expect("Admin reopens top-ups with a reason: 200", set_closed(admin, False), 200)
+
     mail_mark = mail.size()
     status, paid, _ = coin_user.call_full(
         "POST",
@@ -4652,11 +4701,11 @@ def main() -> int:
     )
 
     # Slice 4.14b1 (reconciliation, close-out, exports): Admin only. No gateway is configured in the walk, so a
-    # run FAILS with a code; the dry run answers every check, the real close is blocked (NOT_BUILT), and the
-    # CSV exports are audited.
-    print("== reconciliation, close-out and exports (4.14b1)")
+    # run FAILS with a code; the dry run answers every check (none NOT_BUILT since 4.14b2), the real close is
+    # blocked by the failing ones, and the CSV exports are audited.
+    print("== reconciliation, close-out and exports (4.14b1, 4.14b2)")
     rec = "/admin/reconciliation"
-    for path in ("/summary", "/runs", "/orders", "/shortfalls", "/closeout"):
+    for path in ("/summary", "/runs", "/orders", "/shortfalls", "/vendors", "/closeout"):
         expect(
             f"a participant on {rec}{path}: 403",
             coin_user.call("GET", rec + path),
@@ -4734,6 +4783,44 @@ def main() -> int:
         dry,
         "17 checks",
     )
+    states = {c.get("id"): c.get("status") for c in dry.get("checks", [])}
+    check(
+        "4.14b2: no check is NOT_BUILT",
+        "NOT_BUILT" not in states.values(),
+        status,
+        states,
+        "every check built",
+    )
+    integrity = next((c for c in dry.get("checks", []) if c.get("id") == "I-1"), {})
+    check(
+        "4.14b2: the ten integrity modules are clean on the walk's data (I-1 PASS)",
+        integrity.get("status") == "PASS" and len(integrity.get("detail", {})) == 10,
+        status,
+        integrity,
+        "PASS over 10 modules",
+    )
+    day = dry.get("report", {}).get("computed_at", "")[:10]
+    status, content, headers = admin.call_bytes(
+        "GET", f"/admin/exports/attempts?from={day}&to={day}"
+    )
+    check(
+        "Admin attempts export: 200, a CSV, no-store",
+        status == 200
+        and headers.get("cache-control") == "no-store"
+        and content.startswith(b"\xef\xbb\xbf"),
+        status,
+        {"bytes": len(content)},
+        "200 csv",
+    )
+    for query, field in (("attendance", "event"), ("closeout_report?seq=1", "seq")):
+        refused_status, refused = admin.call("GET", f"/admin/exports/{query}")
+        check(
+            f"the {query} export without a valid {field}: 400",
+            refused_status == 400 and field in refused.get("errors", {}),
+            refused_status,
+            refused,
+            "400",
+        )
     status, closed = admin.call_full(
         "POST",
         rec + "/closeout/close",
@@ -5055,6 +5142,9 @@ def main() -> int:
         "accommodation",
         "accounts",
         "health",
+        "teams",
+        "attendance",
+        "sidequest",
     )
     bodies = []
     for name in groups:
@@ -5085,6 +5175,7 @@ def main() -> int:
         "staff-activity",
         "coin-managers",
         "indicators",
+        "oversight",
     ):
         status, body = admin.call("GET", f"/admin/analytics/{path}")
         check(
@@ -5118,6 +5209,12 @@ def main() -> int:
         coin_user.call("GET", "/admin/analytics/dashboard/coins"),
         403,
         "FORBIDDEN",
+    )
+    expect(
+        "the challenges group does not exist while 4.9 is not built: 404",
+        admin.call("GET", "/admin/analytics/dashboard/challenges"),
+        404,
+        "NOT_FOUND",
     )
     expect(
         "an unknown dashboard group: 404",
@@ -6221,6 +6318,232 @@ def main() -> int:
             ),
             409,
         )
+
+    # 4.9a: challenge pools through the approval chain (FR-CHL-7a, 7b, 7f; AT-CHL-05b, 23, 24)
+    pools = "/admin/sidequest/pools"
+    status, made = sq_manager.call("POST", pools, {"name": "Walk pool", "festival_day": 1})
+    expect("W-f1: SideQuest Manager creates a challenge pool: 201", (status, made), 201)
+    pool = made.get("pool", {})
+    status, made = sq_manager.call(
+        "POST",
+        f"{pools}/{pool.get('ref')}/definitions",
+        {
+            "version": pool.get("version"),
+            "name": "Walk challenge",
+            "description": "Visit the walk stall.",
+            "failure_conditions": "Not done in time.",
+            "acceptance_offset_minutes": 30,
+            "completion_offset_minutes": 90,
+            "verification_method": "STAFF_VERIFIED",
+            "reward_coins": 8,
+        },
+    )
+    expect("W-f2: a challenge with an undecided fee is stored in a draft: 201", (status, made), 201)
+    pool = made.get("pool", {})
+    status, made = sq_manager.call("POST", f"{pools}/{pool.get('ref')}/submit", {"version": pool.get("version")})
+    expect("W-f3: the pool is submitted: 200", (status, made), 200)
+    pool = made.get("pool", {})
+    expect(
+        "W-f4: the SideQuest Manager cannot approve it: 403",
+        sq_manager.call("POST", f"{pools}/{pool.get('ref')}/approve", {"version": pool.get("version")}),
+        403,
+    )
+    status, refusal = admin.call("POST", f"{pools}/{pool.get('ref')}/approve", {"version": pool.get("version")})
+    check(
+        "W-f5: approval is blocked and the challenge is named: 400",
+        status == 400 and "Walk challenge" in str(refusal.get("errors")),
+        status,
+        refusal,
+        "400 naming the challenge",
+    )
+    status, made = sq_manager.call(
+        "POST",
+        f"{pools}/{pool.get('ref')}/apply-fee",
+        {"version": pool.get("version"), "is_free": False, "acceptance_fee": 3},
+    )
+    expect("W-f6: a fee is applied to every challenge: 200", (status, made), 200)
+    pool = made.get("pool", {})
+    status, made = admin.call("POST", f"{pools}/{pool.get('ref')}/approve", {"version": pool.get("version")})
+    expect("W-f7: Admin approves the pool, rewards and fees as one package: 200", (status, made), 200)
+    pool = made.get("pool", {})
+    status, made = sq_manager.call("POST", f"{pools}/{pool.get('ref')}/activate", {"version": pool.get("version")})
+    expect("W-f8: SideQuest Manager activates the approved pool: 200", (status, made), 200)
+    pool = made.get("pool", {})
+    ref = (pool.get("definitions") or [{}])[0].get("ref")
+    status, made = sq_manager.call(
+        "PATCH",
+        f"{pools}/{pool.get('ref')}/definitions/{ref}",
+        {"version": pool.get("version"), "acceptance_fee": 4},
+    )
+    check(
+        "W-f9: a fee change returns the active pool to PENDING_APPROVAL",
+        status == 200 and made.get("pool", {}).get("state") == "PENDING_APPROVAL",
+        status,
+        made,
+        "200 PENDING_APPROVAL",
+    )
+
+    # 4.9b: assignment, acceptance and withdrawal (FR-CHL-8, 11, 15, 17; ED-13, ED-17). sq_p1's Lab attempt
+    # was approved by a human above, so its trigger waits for an active pool; the walk has no beat.
+    pool = made.get("pool", {})
+    status, made = admin.call("POST", f"{pools}/{pool.get('ref')}/approve", {"version": pool.get("version")})
+    expect("W-g1: Admin approves the changed pool: 200", (status, made), 200)
+    pool = made.get("pool", {})
+    sent_from = mail.size()
+    status, made = sq_manager.call("POST", f"{pools}/{pool.get('ref')}/activate", {"version": pool.get("version")})
+    expect("W-g2: SideQuest Manager activates it again: 200", (status, made), 200)
+    expect("W-g3: staff have no challenge of their own: 403", sq_manager.call("GET", "/challenges/current"), 403)
+    run_django(
+        "from django.utils import timezone; "
+        "from apps.challenges import assignment; from apps.challenges.models import ChallengeTrigger; "
+        "ChallengeTrigger.objects.filter(state='PENDING').update(next_try_at=timezone.now()); "
+        "print(assignment.process_due())"
+    )
+    status, now_open = sq_p1.call("GET", "/challenges/current")
+    mine = (now_open.get("challenges") or [{}])[0]
+    check(
+        "W-g4: the approved participant was assigned one challenge with its terms and deadlines: 200",
+        status == 200
+        and len(now_open.get("challenges", [])) == 1
+        and mine.get("state") == "ASSIGNED"
+        and mine.get("acceptance_fee") == 4
+        and mine.get("can_accept") is True
+        and bool(mine.get("acceptance_deadline"))
+        and "candidate_ids" not in mine,
+        status,
+        now_open,
+        "200 ASSIGNED, fee 4",
+    )
+    check(
+        "W-g5: the Challenge assigned email is delivered",
+        mail.has_text(sq_p1_email, "You have a new challenge", sent_from),
+        status,
+        {},
+        "an email in the worker log",
+    )
+    accept_path = f"/challenges/{mine.get('challenge_id')}/accept"
+    expect(
+        "W-g6: another participant cannot accept it: 404",
+        sq_p2.call("POST", accept_path, {}),
+        404,
+        "NOT_FOUND",
+    )
+    expect("W-g7: the accept route takes no fields: 400", sq_p1.call("POST", accept_path, {"fee": 0}), 400)
+    _, before = sq_p1.call("GET", "/coins/balance")
+    status, taken = sq_p1.call("POST", accept_path, {})
+    _, after = sq_p1.call("GET", "/coins/balance")
+    check(
+        "W-g8: accepting debits the acceptance fee once: 200",
+        status == 200
+        and taken.get("challenge", {}).get("state") == "COMPLETION_PENDING"
+        and before.get("confirmed_balance", 0) - after.get("confirmed_balance", 0) == 4,
+        status,
+        taken,
+        "200 COMPLETION_PENDING, 4 coins less",
+    )
+    expect(
+        "W-g9: a second acceptance is refused: 409",
+        sq_p1.call("POST", accept_path, {}),
+        409,
+        "CHALLENGE_ALREADY_RESOLVED",
+    )
+    status, given_up = sq_p1.call("POST", f"/challenges/{mine.get('challenge_id')}/reject", {})
+    _, final = sq_p1.call("GET", "/coins/balance")
+    check(
+        "W-g10: withdrawing after acceptance is final and keeps the fee (ED-13): 200",
+        status == 200
+        and given_up.get("challenge", {}).get("state") == "REJECTED"
+        and given_up.get("challenge", {}).get("rejected_after_accept") is True
+        and final.get("confirmed_balance") == after.get("confirmed_balance"),
+        status,
+        given_up,
+        "200 REJECTED, no refund",
+    )
+
+    # 4.9c: a review and its reward, and the staff monitor, as the runtime role (FR-CHL-24 to 26).
+    staff_path = "/staff/challenges/assignments"
+    # Walk setup: sq_p2 has no human-approved attempt, so the trigger is put in as the 4.8c hook would.
+    run_django(
+        "from django.utils import timezone; "
+        "from apps.challenges import assignment; from apps.challenges.models import ChallengeTrigger; "
+        "from apps.sidequest.models import Attempt; "
+        f"a = Attempt.objects.filter(participant__unique_user_id={second_uid!r}).order_by('-pk')[0]; "
+        "assignment._insert_trigger(a.participant_id, a.festival_day, a.pk); "
+        "ChallengeTrigger.objects.filter(state='PENDING').update(next_try_at=timezone.now()); "
+        "print(assignment.process_due())"
+    )
+    status, other = sq_p2.call("GET", "/challenges/current")
+    theirs = (other.get("challenges") or [{}])[0].get("challenge_id")
+    # Walk setup: the fee of 4 needs coins, so the Coin Manager credits them.
+    status, credit, _ = coin_manager.call_full(
+        "POST",
+        "/admin/coins/adjust",
+        {
+            "unique_user_id": second_uid,
+            "kind": "MANUAL_CREDIT",
+            "amount": 4,
+            "reason": "Runtime walk: challenge fee",
+        },
+        headers={"Idempotency-Key": f"walk-chl-fee-{run}"},
+    )
+    if status == 202:
+        status, credit = admin.call(
+            "POST",
+            f"/admin/coins/adjustments/{(credit.get('request') or {}).get('id', '')}/approve",
+            {"note": "Runtime walk: challenge fee"},
+        )
+    check(
+        "W-h0: the fee is credited (the Admin approves where approval is required)",
+        status in (200, 201) and (credit.get("request") or {}).get("state") == "APPLIED",
+        status,
+        credit,
+        "APPLIED",
+    )
+    expect(
+        "W-h1: the second participant accepts their challenge: 200",
+        sq_p2.call("POST", f"/challenges/{theirs}/accept", {}),
+        200,
+    )
+    status, listed = sq_manager.call("GET", staff_path)
+    check(
+        "W-h2: the staff monitor lists both challenges with counts: 200",
+        status == 200 and listed.get("count", 0) >= 2 and bool(listed.get("counts", {}).get("states")),
+        status,
+        listed,
+        "200 with counts",
+    )
+    expect("W-h3: a participant has no monitor: 403", sq_p2.call("GET", staff_path), 403)
+    decision = {"decision": "COMPLETE", "reason": "Seen at the stall"}
+    _, before = sq_p2.call("GET", "/coins/balance")
+    status, decided = sq_manager.call("POST", f"{staff_path}/{theirs}/verify", decision)
+    _, after = sq_p2.call("GET", "/coins/balance")
+    reward = decided.get("assignment", {}).get("reward_coins", 0)
+    check(
+        "W-h4: SideQuest Manager completes it and the reward is credited once: 200",
+        status == 200
+        and decided.get("assignment", {}).get("state") == "REWARDED"
+        and reward > 0
+        and after.get("confirmed_balance", 0) - before.get("confirmed_balance", 0) == reward,
+        status,
+        decided,
+        "200 REWARDED",
+    )
+    expect(
+        "W-h5: a second decision is refused: 409",
+        sq_manager.call("POST", f"{staff_path}/{theirs}/verify", decision),
+        409,
+        "CHALLENGE_ALREADY_RESOLVED",
+    )
+    expect(
+        "W-h6: an unknown evidence file is not found: 404",
+        sq_manager.call("GET", f"{staff_path}/{theirs}/evidence/SF-00000000"),
+        404,
+        "NOT_FOUND",
+    )
+    run_django(
+        "from apps.challenges import submissions, worker; from django.core.management import call_command; "
+        "print(worker.process_due(), submissions.cleanup_orphans()); call_command('challenges_verify')"
+    )
 
     # Slice 4.15b (personal-data export and purge): Admin only, and OFF by default. The walk proves the
     # refusals and the dry run; it never enables the switch, records no statement and exports nothing.

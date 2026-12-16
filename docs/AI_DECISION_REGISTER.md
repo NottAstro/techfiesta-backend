@@ -394,3 +394,94 @@ Coordinator decisions under delegated authority, from the independent reviews of
 | ID | Decision needed | Recommendation | Interim (built) |
 |---|---|---|---|
 | ED-C27 | May one participant be rewarded more than once for the same Mystery Quest when the attempt limit is above 1? | No | Once per quest (ED-41) |
+
+### ED-43: rate limit on the staff result-file upload (16 December)
+
+- **ED-43 (Class A, team technical decision): 30 result-file uploads per staff account per 10 minutes, fail-closed (SD-40).**
+  - NFR-SEC-8 names result upload; neither the SRS nor an owner decision gives a number. The participant evidence limit (10 an hour) is sized for one person's own photos and could block a manager correcting files across several lab sessions.
+  - 30 in 10 minutes is above a manual correction loop and bounds a runaway script, each request of which may parse a file up to the configured maximum size.
+  - Every request by an account that may upload counts, refused files and idempotent replays included, and it is counted before the body is read. A code constant (`throttles.RESULT_UPLOADS`), as for check-in (CI-14): no setting, no migration.
+  - The same review found staff Mystery Quest verification (QR or typed identifier) unlimited. It now counts against the operator's existing lab lookup limit (`SideQuestSettings.lookup_limit_per_window`, plan I-10); no new number.
+
+### ED-44: challenge conditions and evidence, readings from the 4.9c plan (16 December)
+
+**Class B, AI-RECOMMENDED — PENDING OWNER REVIEW. None of these is approved.** Each is the conservative reading; the CL numbers are those of `phase-4/4.9c-PLAN.md`.
+
+- **CL-17:** a payment condition is met only by a signed webhook capture, judged on the earliest such receipt time. An Admin-applied missed capture does not meet it (FR-CHL-20 says "webhook-confirmed"), even when the gateway's own time was in time. As built, a receipt the payment refused (order or amount mismatch, late or second capture) does not count either.
+- **CL-19:** registration and payment must fall between assignment and the completion deadline. Before acceptance but after assignment counts.
+- **CL-20:** an Event Coordinator may verify and view evidence only with a live `SIDEQUEST_REVIEW` that covers the challenge's required event, or an unscoped one when it has none.
+- **CL-21:** the participant must be the payer. A team member whose leader paid does not meet a payment condition.
+- **CL-22:** one evidence submission (1 to 3 files) per assignment; later uploads are refused.
+- **CL-23:** no event resolver for the challenge ledger source, so reversing a challenge reward is not blocked by a settled event.
+- **CL-24:** the Coin Manager may read the assignments monitor but never an evidence file.
+
+Team technical choices made while building 4.9c (Class A, not owner decisions):
+
+- The monitor also admits an Event Coordinator, who sees only what a grant lets them review (they are the reviewer and need a queue).
+- A missing condition answers 409 `VALIDATION_FAILED` with `reason` `CONDITIONS_UNMET`; no error code was added.
+- Verification takes no `version`: the row lock and the state decide the one winner.
+- The minute job re-judges open assignments directly instead of inserting signals, so it also sees a re-confirmation and a webhook applied late.
+- `completed_at` is the SRS `verified_at`; no second column.
+- The deadline sweep waits for an unprocessed payment capture for 24 hours past the deadline and its margin, then fails the challenge (review M-3). Only a payment condition waits.
+
+### ED-C28: OWNER decisions on the daily challenge after a late approval (17 December, 4.9b)
+
+**ED-C28 (OWNER decision).** As relayed to the 4.9b slice, in two parts.
+
+1. Eligibility for the daily challenge is judged on the original SideQuest submission, never the approval time. A valid
+   in-period submission approved on any later day still gets its challenge: no day cutoff on approval.
+2. Keep the submission's original festival day (pool selection, allowance).
+3. Deadlines stay as configured (relative to assignment, FR-CHL-11c); never extend them for slow review.
+4. No duplicate challenge or reward (idempotency).
+5. Audit submission, approval and issuance.
+6. A submission originally outside its eligible period gets nothing.
+
+Second part, "Option 1, retain SRS v1.4": if approval arrives after the festival ends, or too late to leave the minimum
+usable window, do **not** assign; preserve the eligibility record, the original submission timestamp, the approval
+timestamp and the non-assignment reason; the SideQuest reward is still processed independently. With enough time left,
+assign normally with the existing deadline rules. No deadline extension, no uncompletable challenge, no challenge coins
+for unassigned challenges. FR-CHL-11c, 11d, 11e and AT-CHL-21 stay as written; no SRS change.
+
+How 4.9b reads and builds it (team choices, Class A unless stated):
+
+- "Eligible period" is the existing attempt rules applied when the attempt is created: a Lab start inside the operating
+  window of a festival day, or a retrospective record whose `started_at` falls on a festival day, with the eligibility
+  and limit checks, and the event not `SETTLED`. Outside it there is no attempt and so no trigger.
+- The preserved record is the `ChallengeTrigger` and its attempt: `completed_at`, `started_at`, `submitted_at`,
+  `reviewed_at`, and `skip_reason`. The audit log holds the submission, approval and issuance or skip actions.
+- A day with no `ACTIVE` pool is waited for until the end (IST) of the day on which the approval was seen.
+- A challenge with a required event is not drawn once that event is `LIVE` or later, or the last slot of its schedule
+  has ended, whether or not it needs a registration. An event with no schedule is not taken to be over.
+
+Open items (not built):
+
+| ID | Decision needed | Recommendation | Interim (built) |
+|---|---|---|---|
+| ED-C29 | At a late approval the original day's pool is retired, or has no eligible candidate: should another pool or challenge be offered? Retiring a day's pool therefore decides whether a late approval still gets its challenge. | No; keep the reason on record | Skipped (`NO_ACTIVE_POOL` or `NO_ELIGIBLE_CHALLENGE`) |
+| ED-C30 | What is the "eligible period" for a retrospective paper record? | The existing attempt rules | `started_at` on a festival day |
+| ED-C31 | Should a skipped but eligible trigger be issuable later (an operator re-issue)? | Decide with the festival-end wording in ED-C28 | No re-issue path; a skipped trigger is final, its data is kept |
+| ED-C32 (OWNER, open) | Reconciliation backfills every approval made before the feature went live. The late-approval rule (ED-C28) does not cover this. Should those approvals get a challenge? | OWNER to decide; the alternative is a challenges-live-since marker, with no trigger for an earlier approval | Every human-approved attempt without a trigger gets one, whatever its date |
+| ED-C33 | A challenge tied to a day but naming no event (its description refers to something that has passed): may it be drawn on a later day for a late approval? | Admin words day-pool challenges so they stay completable, or marks the event they need | Drawn like any other; nothing tells the system it is day-tied |
+
+### ED-C34: a required event that can no longer be joined (17 December, 4.9c)
+
+SRS v1.4 gives no rule for an event that goes live, ends, is cancelled or fills up after a challenge is assigned.
+**AI-RECOMMENDED, PENDING OWNER REVIEW:**
+
+- Built: acceptance is refused (409, reason `NO_LONGER_COMPLETABLE`), so no fee is taken; the challenge stays
+  `ASSIGNED` and expires at its acceptance deadline. A registration already held counts. An event that needs no
+  registration may still be attended while `LIVE`.
+- **Open (not built):** a challenge already accepted, whose event becomes unavailable before the condition is met,
+  ends `FAILED` at its deadline and keeps the fee (FR-CHL-23, ED-13). Should the fee be returned, for example on a
+  cancellation? Until decided, a coin correction (4.4b) is the only way to return it.
+
+### ED-C35: a condition met, then cancelled or refunded before the reward (17 December, 4.9c review M-1)
+
+**OWNER question, open. Behaviour not changed.**
+
+- FR-CHL-20: "**Payment satisfying a challenge must be webhook-confirmed before the deadline** (FR-PAY-5). A client-side payment success page **must not** satisfy it. Late, failed, cancelled, expired or unverified payment means the challenge **fails** and **no reward is issued**."
+- FR-CHL-24: "A challenge reward **must** issue **only when every configured condition is verified**."
+
+As built, a registration or payment condition is recorded once, when met in the window. A later cancellation or refund
+before the reward (while evidence or a staff check is outstanding, or a reward is blocked) does not clear it. Should the
+challenge then fail, or the reward stand?

@@ -355,7 +355,7 @@ perm = "Every role (§2.4 View own action history)"
 
 [req."FR-AUD-6"]
 module = "Analytics"
-api = "GET /api/admin/reports/*"
+api = "GET /api/admin/analytics/staff-activity; /api/admin/analytics/oversight"
 perm = "Admin"
 
 [section."3.5"]
@@ -379,8 +379,8 @@ entity = "PROPOSED: StoredFile (TB-11); *_ref fields"
 api = "Upload endpoints (signup/external, results/import, evidence, sponsor logos, speaker photos)"
 
 [req."FR-SEC-2"]
-entity = "PROPOSED: ReviewFlag (TB-24)"
-api = "GET /api/admin/reports/*"
+entity = "AuditLog, Redemption, TopUp, Attempt, ProctorFlag (read only)"
+api = "GET /api/admin/analytics/indicators"
 perm = "Admin"
 
 [req."FR-SEC-3"]

@@ -16,6 +16,7 @@ import { AccommodationHome, HostelRequestsSection } from './pages/accommodation/
 import { AuditLog } from './pages/audit/AuditLog'
 import { EmailLog } from './pages/audit/EmailLog'
 import { CoinRequests } from './pages/coins/CoinRequests'
+import { CoinExpiry } from './pages/coins/CoinExpiry'
 import { Coins } from './pages/coins/Coins'
 import { AnnouncementDetail } from './pages/announcements/AnnouncementDetail'
 import { CreateAnnouncement, EditAnnouncement } from './pages/announcements/AnnouncementForm'
@@ -44,6 +45,8 @@ import { LeaderboardConfigPage } from './pages/sidequest/leaderboards/Leaderboar
 import { LeaderboardsPage } from './pages/sidequest/leaderboards/LeaderboardsPage'
 import { MysteryQuestsPage } from './pages/sidequest/mystery/MysteryQuestsPage'
 import { MysteryVerifyPage } from './pages/sidequest/mystery/MysteryVerifyPage'
+import { ChallengeAssignmentsPage, ChallengeReviewPage } from './pages/challenges/AssignmentsPage'
+import { ChallengePoolsPage } from './pages/challenges/ChallengePoolsPage'
 import { Setup } from './pages/sidequest/Setup'
 import { SideQuestHome } from './pages/sidequest/SideQuestHome'
 import { Inventory } from './pages/inventory/Inventory'
@@ -79,6 +82,7 @@ import { Circulation } from './pages/analytics/Circulation'
 import { Funnel } from './pages/analytics/Funnel'
 import { Holds } from './pages/analytics/Holds'
 import { Indicators } from './pages/analytics/Indicators'
+import { Oversight } from './pages/analytics/Oversight'
 import { ReportsHome } from './pages/analytics/ReportsHome'
 import { CoinManagers, StaffActivity } from './pages/analytics/Staff'
 import { Home } from './pages/Home'
@@ -175,6 +179,7 @@ export function App() {
           <Route path="/accommodation/welfare" element={<EmergencyLookup />} />
           <Route path="/coins" element={<Coins />} />
           <Route path="/coins/requests" element={<CoinRequests />} />
+          <Route path="/coins/expiry" element={<CoinExpiry />} />
           <Route path="/announcements" element={<Announcements />} />
           <Route path="/announcements/new" element={<CreateAnnouncement />} />
           <Route path="/announcements/:ref" element={<AnnouncementDetail />} />
@@ -202,6 +207,9 @@ export function App() {
           <Route path="/sidequest/leaderboards/settlement" element={<DaySettlementPage />} />
           <Route path="/sidequest/mystery" element={<MysteryQuestsPage />} />
           <Route path="/sidequest/mystery/verify" element={<MysteryVerifyPage />} />
+          <Route path="/sidequest/challenges" element={<ChallengePoolsPage />} />
+          <Route path="/sidequest/challenge-assignments" element={<ChallengeAssignmentsPage />} />
+          <Route path="/sidequest/challenge-review" element={<ChallengeReviewPage />} />
           <Route path="/stall" element={<Stall />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/vendors" element={<Vendors />} />
@@ -219,6 +227,7 @@ export function App() {
           <Route path="/reports/staff" element={<StaffActivity />} />
           <Route path="/reports/coin-managers" element={<CoinManagers />} />
           <Route path="/reports/indicators" element={<Indicators />} />
+          <Route path="/reports/oversight" element={<Oversight />} />
           <Route path="/audit" element={<AuditLog />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/settings/festival" element={<Festival />} />

@@ -7,7 +7,7 @@ import type { Handler } from '../../test/fetchMock'
 import { fakeAccount } from '../../test/fixtures'
 import { renderApp } from '../../test/render'
 
-// Slice 4.15b (CONVENTIONS 9af): export and purge. Fake values only (A-10).
+// Slice 4.15b (CONVENTIONS 9ah): export and purge. Fake values only (A-10).
 
 const meAs = (role: Role): Handler => ({ json: { ok: true, account: fakeAccount({ role }) } })
 const run = (over: Record<string, unknown> = {}) => ({

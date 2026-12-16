@@ -43,9 +43,12 @@ from apps.events.models import RegisterableEvent
 from apps.ledger import engine, locks, releasers, sources, verify
 from apps.predictions import hooks, service, settlement, tasks
 from apps.predictions.models import Market
+from apps.redemption import verify as redemption_verify
 from tests.ledger.helpers import cid, credit, make_participant
+from tests.redemption.world import make_scene
 from tests_committed.race import active_admin, committed, pause_race
 from tests_committed.test_event_races import _actor, category, new_event
+from tests_committed.test_redemption_races import start_as
 
 pytestmark = [
     pytest.mark.django_db,
@@ -708,3 +711,39 @@ def test_race_11_the_close_job_skips_a_market_busy_with_a_stake_and_the_next_run
     assert committed(tasks.close_due_markets) == 1
     assert state_of(observer, w["ref"]) == "CLOSED" and stakes_of(observer, w["ref"]) == 0
     assert engine and Account and releasers  # (module imports kept for the shared fixtures)
+
+
+# --- A redemption against a stake on one balance (FR-LDG-9), both orders -----------------------------------
+
+
+@pytest.mark.srs("FR-LDG-9")
+@pytest.mark.parametrize("winner", ["stake", "redemption"])
+def test_a_redemption_and_a_stake_against_one_balance_give_one_hold_and_one_refusal(
+    monkeypatch, observer, winner
+):
+    """70 (stake) and 70 (redemption start) against 100: the two routes meet only at the participant's G3
+    balance lock. Mutation (run, 16 December): taking the balance rows with no lock in `ledger.locks` fails
+    both orders (the second is never seen waiting)."""
+    w = world(funds=100)
+    pid = w["people"][0]
+    scene = committed(lambda: make_scene(price=70, funds=0))
+    stake = do_stake(pid, w["ref"], amount=70)
+    redeem = start_as(pid, scene)
+    first, second = (stake, redeem) if winner == "stake" else (redeem, stake)
+
+    results = at_balances(monkeypatch, observer, first, second)
+
+    assert results["first"][0] == "ok", results
+    assert results["second"][:3] == ("refused", 409, "INSUFFICIENT_COINS"), results
+    assert held(observer, pid) == 70 and balance(observer, pid) == 100
+    assert stakes_of(observer, w["ref"], pid) == (1 if winner == "stake" else 0)
+    redemptions = scalar(
+        observer, "SELECT count(*) FROM redemption_redemption WHERE participant_id = %s", [pid]
+    )
+    assert redemptions == (0 if winner == "stake" else 1)
+    reserved = scalar(
+        observer, "SELECT reserved FROM redemption_inventoryitem WHERE id = %s", [scene.item.pk]
+    )
+    assert reserved == redemptions
+    assert committed(redemption_verify.problems) == []
+    clean(pid)

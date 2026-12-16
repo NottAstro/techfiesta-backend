@@ -27,6 +27,9 @@ GROUPS = (
     "accommodation",
     "accounts",
     "health",
+    "teams",
+    "attendance",
+    "sidequest",
 )
 _n = itertools.count(1)
 

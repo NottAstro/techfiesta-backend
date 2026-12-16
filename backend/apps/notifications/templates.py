@@ -54,6 +54,8 @@ class Template(StrEnum):
     ACCOMMODATION_EXPORT_NOTICE = "accommodation_export_notice"  # 4.13b WX-15: to the OTHER Admin
     RECONCILIATION_CLOSEOUT_NOTICE = "reconciliation_closeout_notice"  # 4.14b1 RC-8: to the OTHER Admin
     PRIVACY_PURGE_NOTICE = "privacy_purge_notice"  # 4.15b PG-20: to the OTHER Admin
+    CHALLENGE_ASSIGNED = "challenge_assigned"  # FR-CNT-13 (4.9b): registered by `apps.challenges.emails`
+    CHALLENGE_DEADLINE_REMINDER = "challenge_deadline_reminder"  # FR-CNT-13 (4.9b): the same
     EVENT_WINNER = "event_winner"  # FR-CNT-13 "Winner notification on finalisation" (4.6f RF-17); `results`
 
 
@@ -455,8 +457,8 @@ FR_CNT_13_TRIGGERS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "Accommodation confirmed or rejected",
         (str(Template.ACCOMMODATION_CONFIRMED), str(Template.ACCOMMODATION_REJECTED)),
     ),
-    ("Challenge assigned", ()),
-    ("Challenge completion deadline approaching", ()),
+    ("Challenge assigned", (str(Template.CHALLENGE_ASSIGNED),)),  # 4.9b: registered by `challenges`
+    ("Challenge completion deadline approaching", (str(Template.CHALLENGE_DEADLINE_REMINDER),)),
     ("Announcements marked for email", (str(Template.ANNOUNCEMENT),)),  # 4.7b1: registered by `content`
     ("Winner notification on finalisation", (str(Template.EVENT_WINNER),)),  # 4.6f: registered by `results`
 )

@@ -142,6 +142,17 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-predictions-market-close": {"POST": ADMIN_ONLY},
     "admin-predictions-market-settle": {"POST": ADMIN_ONLY},
     "admin-predictions-market-void": {"POST": ADMIN_ONLY},
+    # 4.9a challenge pools: the Coin Manager configures, only an Admin approves or rejects.
+    "admin-challenge-pools": {"GET": ADMIN_SQM_COIN, "POST": ADMIN_SQM_COIN},
+    "admin-challenge-pool": {"GET": ADMIN_SQM_COIN, "PATCH": ADMIN_SQM_COIN},
+    "admin-challenge-definitions": {"POST": ADMIN_SQM_COIN},
+    "admin-challenge-definition": {"PATCH": ADMIN_SQM_COIN},
+    "admin-challenge-pool-fee": {"POST": ADMIN_SQM_COIN},
+    "admin-challenge-pool-submit": {"POST": ADMIN_SQM_COIN},
+    "admin-challenge-pool-approve": {"POST": ADMIN_ONLY},
+    "admin-challenge-pool-reject": {"POST": ADMIN_ONLY},
+    "admin-challenge-pool-activate": {"POST": ADMIN_SQM},
+    "admin-challenge-pool-retire": {"POST": ADMIN_SQM},
     "admin-sponsor-tiers": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-sponsor-tier": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY, "DELETE": ADMIN_ONLY},
     "admin-sponsors": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
@@ -161,6 +172,7 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-reconciliation-run": {"GET": ADMIN_ONLY},
     "admin-reconciliation-orders": {"GET": ADMIN_ONLY},
     "admin-reconciliation-shortfalls": {"GET": ADMIN_ONLY},
+    "admin-reconciliation-vendors": {"GET": ADMIN_ONLY},
     "admin-reconciliation-payment-apply": {"POST": ADMIN_ONLY},
     "admin-reconciliation-acknowledgements": {"POST": ADMIN_ONLY},
     "admin-reconciliation-closeout-preview": {"POST": ADMIN_ONLY},
@@ -252,6 +264,7 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-analytics-staff-activity": {"GET": ADMIN_ONLY},
     "admin-analytics-coin-managers": {"GET": ADMIN_ONLY},
     "admin-analytics-indicators": {"GET": ADMIN_ONLY},
+    "admin-analytics-oversight": {"GET": ADMIN_ONLY},
 }
 
 

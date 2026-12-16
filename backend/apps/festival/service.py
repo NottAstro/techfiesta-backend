@@ -37,7 +37,7 @@ from apps.accounts.services.actors import current_actor
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 
-from . import days, registry
+from . import days, registry, sales_gate
 from .models import (
     COIN_SETTING_FIELDS,
     FESTIVAL_SETTING_FIELDS,
@@ -120,6 +120,10 @@ BOUNDS: dict[str, int] = {
     "topup_initiation_window_minutes": MAX_MINUTES,
     # 4.7b1 AN-9 (TD-14): at most 100 a minute (the sweep's own ceiling; the lower bound is MINIMUMS = 1).
     "announcement_emails_per_minute": MAX_ANNOUNCEMENT_RATE,
+    # 4.9b (TD-14): technical guards, as for the other counts and minute settings.
+    "challenge_min_window_minutes": MAX_MINUTES,
+    "challenge_daily_allowance": 10,  # a participant-day is never offered more
+    "challenge_reminder_minutes": MAX_MINUTES,
 }
 # A lower bound above zero, for the settings that have one (4.5 PY-18, 4.6a1 CK-13, 4.7b1 AN-9); every other
 # setting only needs > 0.
@@ -235,6 +239,8 @@ def update_settings(
     parsed = _validate_request(changes, reason, actor)
     with transaction.atomic():
         current = PlatformSettings.objects.select_for_update().get(pk=1)
+        if "topup_closed" in parsed:  # FR-TOP-6c: wait for sales in flight; later ones see this change
+            sales_gate.hold_for_change()
         # AUD-30: judge the actor as stored now, after the settings row lock was granted. A plain re-read
         # (no account row lock) so no account-then-settings lock order is introduced here.
         actor = current_actor(actor.pk, roles={Role.ADMIN})

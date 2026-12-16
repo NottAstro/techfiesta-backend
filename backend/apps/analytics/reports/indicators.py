@@ -1,15 +1,20 @@
-"""The FR-SEC-2 fraud indicators whose data exists (plan A.2; B-3, B-4; FR-SEC-3).
+"""The FR-SEC-2 fraud indicators (plan A.2; B-1, B-3, B-4; FR-SEC-3).
 
 * `refused_redemptions`: repeated redemption starts refused for INSUFFICIENT_COINS (`redemption.start_refused`
   audit rows, RD-19), per participant per Asia/Kolkata day.
 * `stall_concentration`: one participant's CONFIRMED redemptions at one stall, per day.
 * `topup_velocity`: one payer's top-ups, per clock-aligned hour (Asia/Kolkata); only while `apps.topups` is
   installed, else the indicator answers NOT_AVAILABLE.
+* `terminal_mismatch`: results whose reported terminal is not the assigned one, per participant per day of
+  submission. One is already a signal, so its default and floor are 1.
+* `lookup_keys`: the distinct key types (SAP ID, Unique User ID) one participant was looked up or checked in
+  under in a day.
+* `proctor_outliers`: staff whose flag or approval rate deviates from the peer median over the period (B-1;
+  the threshold is the minimum number of attempts).
 
-Indicators 1 (terminal), 5 (lookup keys) and 6 (Proctor outliers) are 4.14a2's. The threshold is a request
-parameter with the defaults below (B-3): no stored setting, no migration. This module READS only (B-4,
-FR-SEC-3): nothing is flagged, blocked, reversed or cancelled. It names a participant by Unique User ID and a
-stall by its `VN-` ref.
+The threshold is a request parameter with the defaults below (B-3): no stored setting, no migration. This
+module READS only (B-4, FR-SEC-3): nothing is flagged, blocked, reversed or cancelled. It names a participant
+by Unique User ID, a stall by its `VN-` ref, and (proctor outliers only) a staff account by name.
 """
 
 from __future__ import annotations
@@ -21,17 +26,42 @@ from django.apps import apps as django_apps
 from apps.audit.actions import AuditAction
 from apps.core.errors import ErrorCode
 
-from . import common
+from . import common, oversight
 from .common import Snapshot, Window, figure
 
-KINDS = ("refused_redemptions", "stall_concentration", "topup_velocity")
-DEFAULT_THRESHOLDS = {"refused_redemptions": 3, "stall_concentration": 5, "topup_velocity": 3}
+KINDS = (
+    "refused_redemptions",
+    "stall_concentration",
+    "topup_velocity",
+    "terminal_mismatch",
+    "lookup_keys",
+    "proctor_outliers",
+)
+DEFAULT_THRESHOLDS = {
+    "refused_redemptions": 3,
+    "stall_concentration": 5,
+    "topup_velocity": 3,
+    "terminal_mismatch": 1,
+    "lookup_keys": 2,
+    "proctor_outliers": oversight.MINIMUM_VOLUME,
+}
+MINIMUM_THRESHOLDS = {"terminal_mismatch": 1}  # every other kind needs at least 2
 LABELS = {
     "refused_redemptions": "Repeated redemptions refused for an insufficient balance",
     "stall_concentration": "Redemptions concentrated at one stall",
     "topup_velocity": "Top-up velocity",
+    "terminal_mismatch": "Results submitted from a terminal other than the assigned one",
+    "lookup_keys": "One participant under different lookup keys",
+    "proctor_outliers": "Proctor approval or flag rate far from their peers",
 }
-PERIODS = {"refused_redemptions": "day", "stall_concentration": "day", "topup_velocity": "hour"}
+PERIODS = {
+    "refused_redemptions": "day",
+    "stall_concentration": "day",
+    "topup_velocity": "hour",
+    "terminal_mismatch": "day",
+    "lookup_keys": "day",
+    "proctor_outliers": "period",
+}
 LIMIT = 100
 NOT_AVAILABLE = "NOT_AVAILABLE"
 
@@ -74,6 +104,44 @@ def _inner(kind: str, window: Window, threshold: int) -> tuple[str, list]:
             """,
             [start, end, threshold],
         )
+    if kind == "terminal_mismatch":
+        return (
+            """
+            SELECT acc.unique_user_id AS who, NULL::text AS stall,
+                   to_char((a.submitted_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS period,
+                   count(*) AS n
+            FROM sidequest_attempt a
+            JOIN accounts_account acc ON acc.id = a.participant_id
+            JOIN sidequest_terminal t ON t.id = a.terminal_assigned_id
+            WHERE a.terminal_reported <> '' AND upper(a.terminal_reported) <> upper(t.code)
+              AND a.submitted_at >= %s AND a.submitted_at < %s
+            GROUP BY a.participant_id, acc.unique_user_id, period HAVING count(*) >= %s
+            """,
+            [start, end, threshold],
+        )
+    if kind == "lookup_keys":
+        return (
+            """
+            SELECT acc.unique_user_id AS who, NULL::text AS stall,
+                   to_char((a.created_at AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS period,
+                   count(DISTINCT a.metadata ->> 'key_type') AS n
+            FROM audit_auditlog a JOIN accounts_account acc ON acc.id = a.participant_id
+            WHERE a.action = ANY(%s) AND a.metadata ->> 'key_type' IN ('sap_id', 'unique_user_id')
+              AND a.created_at >= %s AND a.created_at < %s
+            GROUP BY a.participant_id, acc.unique_user_id, period
+            HAVING count(DISTINCT a.metadata ->> 'key_type') >= %s
+            """,
+            [
+                [
+                    AuditAction.SIDEQUEST_LOOKUP.value,
+                    AuditAction.SIDEQUEST_CHECKIN.value,
+                    AuditAction.SIDEQUEST_CHECKIN_REFUSED.value,
+                ],
+                start,
+                end,
+                threshold,
+            ],
+        )
     return (
         """
         SELECT acc.unique_user_id AS who, NULL::text AS stall,
@@ -88,7 +156,26 @@ def _inner(kind: str, window: Window, threshold: int) -> tuple[str, list]:
     )
 
 
+def _outlier_rows(window: Window, minimum: int) -> list[dict[str, Any]]:
+    period = f"{window.first.isoformat()} to {window.last.isoformat()}"
+    return [
+        {
+            "unique_user_id": None,
+            "stall": None,
+            "period": period,
+            "count": row["handled"],
+            "actor": row["actor"],
+            "flag_rate": row["flag_rate"],
+            "approval_rate": row["approval_rate"],
+            "deviates": row["outlier"],
+        }
+        for row in oversight.outliers(window, minimum)[:LIMIT]
+    ]
+
+
 def rows_of(kind: str, window: Window, threshold: int) -> list[dict[str, Any]]:
+    if kind == "proctor_outliers":
+        return _outlier_rows(window, threshold)
     inner, params = _inner(kind, window, threshold)
     sql = f"SELECT who, stall, period, n FROM ({inner}) s ORDER BY n DESC, period DESC, who LIMIT %s"  # noqa: S608
     rows = common.fetch(sql, [*params, LIMIT])
@@ -99,6 +186,8 @@ def rows_of(kind: str, window: Window, threshold: int) -> list[dict[str, Any]]:
 
 
 def count_of(kind: str, window: Window, threshold: int) -> int:
+    if kind == "proctor_outliers":
+        return len(oversight.outliers(window, threshold))
     inner, params = _inner(kind, window, threshold)
     ((n,),) = common.fetch(f"SELECT count(*) FROM ({inner}) s", params)  # noqa: S608
     return n

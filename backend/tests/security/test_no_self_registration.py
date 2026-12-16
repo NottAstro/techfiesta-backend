@@ -663,6 +663,8 @@ def _creation_shaped_calls() -> dict[str, set[str]]:
 # What exists today. The accounts/ entries are the ways to make an Account; the rest create other tables'
 # rows (tokens, OTPs, sessions, audit and email logs, settings history), listed so that a change is seen.
 KNOWN_CREATION_CALLS = {
+    # 4.9a: pool and definition rows (one helper draws the ref) and the approved-terms snapshot; no accounts.
+    "challenges/service.py": {"ChallengePoolVersion.objects.create", "model.objects.create"},
     "access/services.py": {"PermissionGrant.objects.create"},  # Task 11: the one place grants are made
     "accounts/managers.py": {"self.model", "self.create_account"},  # the manager's own constructor
     "accounts/services/signup.py": {"Account.objects.create_account"},  # NMIMS participant
@@ -856,6 +858,11 @@ KNOWN_CREATION_CALLS = {
     },
     # Slice 4.8e (plan §2.12, TD-38 pattern): Mystery Quest configs, versions and attempts;
     # no Account is made.
+    # Slice 4.9b: the challenge worker assigns a challenge; no Account is made.
+    "challenges/assignment.py": {"ChallengeAssignment.objects.create"},
+    # Slice 4.9c: the condition signal and the submitted evidence; no Account is made.
+    "challenges/signals.py": {"ChallengeConditionSignal.objects.bulk_create"},
+    "challenges/submissions.py": {"ChallengeEvidence.objects.create"},
     "sidequest/mystery.py": {
         "DifficultyTier.objects.create",
         "MysteryQuestConfig.objects.create",

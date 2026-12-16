@@ -242,3 +242,18 @@ def test_sidequest_verify_re_hashes_the_stored_files_and_checks_the_links(world,
     assert any("does not match its size and hash" in p and rf.ref in p for p in verify.problems())
     os.remove(path)
     assert any("cannot be read" in p for p in verify.problems())
+
+
+def test_the_close_out_integrity_check_reads_no_stored_file(world, private_media, monkeypatch):
+    """M-4: I-1 runs inside every dry run, close and drift view, so it keeps to database checks."""
+    from apps.files import service as files
+    from apps.reconciliation import checks
+    from apps.sidequest import verify
+
+    _, rf, _ = imported(world)
+    with open(os.path.join(private_media, rf.stored_file.storage_name), "ab") as fh:
+        fh.write(b"x")
+    real, read = files.hash_stored, []
+    monkeypatch.setattr(files, "hash_stored", lambda stored: read.append(stored.pk) or real(stored))
+    assert checks.evaluate("I-1").detail["sidequest"] == "PASS" and read == []
+    assert any("does not match its size and hash" in p for p in verify.problems())  # the command still does

@@ -25,6 +25,7 @@ import { Pagination } from '../../components/Pagination'
 import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { WelfareAccessForm } from './WelfareAccessForm'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Hostel accommodation requests from the public site. Admin only (MANAGE_ACCOMMODATION).
 
@@ -51,7 +52,7 @@ function HostelRequestsPage() {
   const [reload, setReload] = useState(0)
   const [pending, setPending] = useState(false)
   const [open, setOpen] = useState<HostelRequest | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
 
   useEffect(() => {
     let cancelled = false
@@ -163,8 +164,7 @@ function HostelRequestsPage() {
             onCancel={() => setOpen(null)}
             onDone={(status) => {
               setOpen(null)
-              setToast('')
-              window.setTimeout(() => setToast(`Marked ${STATUS_LABEL[status].toLowerCase()}.`), 50)
+              notify(`Marked ${STATUS_LABEL[status].toLowerCase()}.`)
               refetch()
             }}
           />

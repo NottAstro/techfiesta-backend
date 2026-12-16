@@ -265,6 +265,9 @@ def review_attempt(
     dec_kind = v.choice("decision", decision, tuple(ReviewDecisionKind.values))
     clean_code = v.text("reason_code", reason_code, high=64, required=False)
     clean_notes = v.text("notes", notes, high=2000, required=False)
+    # codes the service writes itself (force settlement, direct verification): a reviewer may not claim one
+    if clean_code.upper() == "MYSTERY_VERIFIED" or clean_code.upper().startswith("FORCE_SETTLE"):
+        raise errors.invalid("reason_code", "This reason code is reserved.")
     action_reason = clean_notes or clean_code
     if dec_kind in (ReviewDecisionKind.REJECT, ReviewDecisionKind.DISQUALIFY) and not action_reason:
         raise errors.invalid("notes", "Provide notes or a reason code for rejection or disqualification.")
