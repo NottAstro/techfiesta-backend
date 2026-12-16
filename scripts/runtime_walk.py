@@ -6222,6 +6222,70 @@ def main() -> int:
             409,
         )
 
+    # 4.9a: challenge pools through the approval chain (FR-CHL-7a, 7b, 7f; AT-CHL-05b, 23, 24)
+    pools = "/admin/sidequest/pools"
+    status, made = sq_manager.call("POST", pools, {"name": "Walk pool", "festival_day": 1})
+    expect("W-f1: SideQuest Manager creates a challenge pool: 201", (status, made), 201)
+    pool = made.get("pool", {})
+    status, made = sq_manager.call(
+        "POST",
+        f"{pools}/{pool.get('ref')}/definitions",
+        {
+            "version": pool.get("version"),
+            "name": "Walk challenge",
+            "description": "Visit the walk stall.",
+            "failure_conditions": "Not done in time.",
+            "acceptance_offset_minutes": 30,
+            "completion_offset_minutes": 90,
+            "verification_method": "STAFF_VERIFIED",
+            "reward_coins": 8,
+        },
+    )
+    expect("W-f2: a challenge with an undecided fee is stored in a draft: 201", (status, made), 201)
+    pool = made.get("pool", {})
+    status, made = sq_manager.call("POST", f"{pools}/{pool.get('ref')}/submit", {"version": pool.get("version")})
+    expect("W-f3: the pool is submitted: 200", (status, made), 200)
+    pool = made.get("pool", {})
+    expect(
+        "W-f4: the SideQuest Manager cannot approve it: 403",
+        sq_manager.call("POST", f"{pools}/{pool.get('ref')}/approve", {"version": pool.get("version")}),
+        403,
+    )
+    status, refusal = admin.call("POST", f"{pools}/{pool.get('ref')}/approve", {"version": pool.get("version")})
+    check(
+        "W-f5: approval is blocked and the challenge is named: 400",
+        status == 400 and "Walk challenge" in str(refusal.get("errors")),
+        status,
+        refusal,
+        "400 naming the challenge",
+    )
+    status, made = sq_manager.call(
+        "POST",
+        f"{pools}/{pool.get('ref')}/apply-fee",
+        {"version": pool.get("version"), "is_free": False, "acceptance_fee": 3},
+    )
+    expect("W-f6: a fee is applied to every challenge: 200", (status, made), 200)
+    pool = made.get("pool", {})
+    status, made = admin.call("POST", f"{pools}/{pool.get('ref')}/approve", {"version": pool.get("version")})
+    expect("W-f7: Admin approves the pool, rewards and fees as one package: 200", (status, made), 200)
+    pool = made.get("pool", {})
+    status, made = sq_manager.call("POST", f"{pools}/{pool.get('ref')}/activate", {"version": pool.get("version")})
+    expect("W-f8: SideQuest Manager activates the approved pool: 200", (status, made), 200)
+    pool = made.get("pool", {})
+    ref = (pool.get("definitions") or [{}])[0].get("ref")
+    status, made = sq_manager.call(
+        "PATCH",
+        f"{pools}/{pool.get('ref')}/definitions/{ref}",
+        {"version": pool.get("version"), "acceptance_fee": 4},
+    )
+    check(
+        "W-f9: a fee change returns the active pool to PENDING_APPROVAL",
+        status == 200 and made.get("pool", {}).get("state") == "PENDING_APPROVAL",
+        status,
+        made,
+        "200 PENDING_APPROVAL",
+    )
+
     run_django(
         "from django.core.management import call_command; call_command('sidequest_verify')"
     )

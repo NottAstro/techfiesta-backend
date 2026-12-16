@@ -288,6 +288,14 @@ class AuditAction(StrEnum):
     MYSTERY_ANSWER_SUBMITTED = "sidequest.mystery_answer_submitted"
     MYSTERY_PHOTO_SUBMITTED = "sidequest.mystery_photo_submitted"
     MYSTERY_COMPLETION_VERIFIED = "sidequest.mystery_completion_verified"  # a reason is required
+    # 4.9a challenge pools (FR-AUD-1 Challenges).
+    CHALLENGE_POOL_CREATED = "challenges.pool_created"
+    CHALLENGE_POOL_EDITED = "challenges.pool_edited"
+    CHALLENGE_POOL_SUBMITTED = "challenges.pool_submitted"
+    CHALLENGE_POOL_APPROVED = "challenges.pool_approved"
+    CHALLENGE_POOL_REJECTED = "challenges.pool_rejected"  # a reason is required
+    CHALLENGE_POOL_ACTIVATED = "challenges.pool_activated"
+    CHALLENGE_POOL_RETIRED = "challenges.pool_retired"
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -370,5 +378,6 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.SIDEQUEST_LEADERBOARD_CONFIGURED,
         AuditAction.MYSTERY_CONFIG_REJECTED,
         AuditAction.MYSTERY_COMPLETION_VERIFIED,
+        AuditAction.CHALLENGE_POOL_REJECTED,
     }
 )

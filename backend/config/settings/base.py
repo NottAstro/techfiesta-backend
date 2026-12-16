@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "apps.analytics",  # 4.14a1: the Admin analytics dashboard (read-only, no model)
     "apps.files",  # 4.8b (TB-11): private stored files
     "apps.sidequest",  # 4.8a: SideQuest lab operations
+    "apps.challenges",  # 4.9: daily challenge pools and assignments
     "apps.reconciliation",  # 4.14b1: reconciliation, close-out and exports
 ]
 # django.contrib.admin is deliberately not installed (Phase 1 assumption A5): §16.2 Account defines no
