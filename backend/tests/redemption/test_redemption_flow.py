@@ -6,7 +6,7 @@ Each test asserts the code, the field and what was (not) written."""
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from django.db import IntegrityError, connection, transaction
@@ -17,6 +17,7 @@ from apps.accounts.models import AccountState, Role
 from apps.audit.models import AuditLog
 from apps.festival.models import PlatformSettings
 from apps.ledger.models import Hold, LedgerEntry
+from apps.ledger.tasks import release_expired_holds
 from apps.redemption import verify
 from apps.redemption.models import InventoryItem, Redemption, StockMovement, Vendor
 from tests.ledger.helpers import credit, make_participant, make_staff, state_of
@@ -234,6 +235,28 @@ def test_after_the_coin_expiry_a_start_is_refused_but_an_earlier_hold_still_conf
         key=new_key(),
     )
     assert response.status_code == 200, response.content  # SD-114 (2): judged at the start
+
+
+@pytest.mark.srs("FR-LDG-19")
+def test_a_redemption_hold_lives_for_the_configured_minutes_and_is_released_after_them(monkeypatch):
+    """FR-LDG-19, the REDEMPTION row: "Admin-configurable in minutes" (10 by default), then released by the
+    job."""
+    PlatformSettings.objects.filter(pk=1).update(redemption_hold_expiry_minutes=30)
+    scene, other = make_scene(), make_scene()
+    with in_the_past(monkeypatch, 29):  # past the default, inside the configured lifetime
+        running = _started(scene)
+    with in_the_past(monkeypatch, 31):
+        lapsed = _started(other)
+    for body in (running, lapsed):
+        row = Redemption.objects.get(ref=body["ref"])
+        hold = Hold.objects.get(pk=row.hold_id)
+        assert hold.expires_at - hold.created_at == timedelta(minutes=30)
+    release_expired_holds.run()
+    assert Redemption.objects.get(ref=running["ref"]).state == "PENDING"
+    assert Redemption.objects.get(ref=lapsed["ref"]).state == "EXPIRED"
+    assert state_of(scene.participant)[1] > 0 and state_of(other.participant)[1] == 0  # still held; released
+    assert _counters(scene.item) == (10, 9, 1, 0) and _counters(other.item) == (10, 10, 0, 0)
+    _assert_verified()
 
 
 @pytest.mark.srs("FR-RDM-12")

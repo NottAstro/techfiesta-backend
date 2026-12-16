@@ -152,6 +152,8 @@ def test_the_same_capture_three_times_confirms_once(shopper):
         and OrderStateChange.objects.filter(order__ref=ref, to_state="PAID").count() == 1
     )
     assert AuditLog.objects.filter(action="registration.confirmed").count() == 1
+    assert Registration.objects.filter(participant=account).count() == 1  # no duplicate registration
+    assert EmailLog.objects.filter(template="registration_confirmed").count() == 1
     assert refresh(payment).applied_outcome == "APPLIED"
 
 

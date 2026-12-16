@@ -45,7 +45,7 @@ def test_initiation_after_the_coin_expiry_is_refused_with_coin_spending_closed()
     assert _credits() == 0 and not LedgerEntry.objects.exists()
 
 
-@pytest.mark.srs("FR-TOP-22", "FR-PAY-11")
+@pytest.mark.srs("FR-TOP-22")
 def test_the_window_is_clamped_by_the_coin_expiry_and_the_database_proves_it():
     tw.open_topups(10)
     client = tw.signed_in()
@@ -122,7 +122,7 @@ def test_a_capture_after_the_expiry_moved_earlier_is_not_credited_and_is_listed_
     ]
 
 
-@pytest.mark.srs("FR-PAY-11", "FR-TOP-19c")
+@pytest.mark.srs("FR-TOP-19c")
 def test_the_job_closes_every_awaiting_top_up_once_the_coin_expiry_has_passed():
     """Adoption H-1: later captures then fall under SD-120 B3 (LATE_CAPTURE), not the interim NOT_APPLIED."""
     account, client, shown = _started()
@@ -149,7 +149,6 @@ def test_a_capture_after_the_top_up_expired_is_a_late_capture_and_never_credited
     assert _credits() == 0 and tw.balance_of(account) == 0
 
 
-@pytest.mark.srs("FR-PAY-11")
 @pytest.mark.parametrize(
     ("event", "reason"), [("order.failed", "PAYMENT_FAILED"), ("payment.cancelled", "PAYMENT_CANCELLED")]
 )
