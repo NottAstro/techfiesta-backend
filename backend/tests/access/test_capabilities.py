@@ -74,8 +74,8 @@ SRS_2_4 = {
     # participant stakes and reads their own (FR-PRD-8, 21). No named permission confers either (FR-RBAC-3a).
     Capability.MANAGE_PREDICTIONS: {ADMIN},
     Capability.PLACE_PREDICTIONS: {PART},
-    # Deliberate change (4.9a; SRS §15.4a challenge pools): the Coin Manager configures pools and fees, only an
-    # Admin approves, and the SideQuest Manager may also activate and retire.
+    # Deliberate change (4.9a; SRS §15.4a challenge pools): the Coin Manager configures pools and fees, only
+    # an Admin approves, and the SideQuest Manager may also activate and retire.
     Capability.MANAGE_CHALLENGE_POOLS: {ADMIN, Role.SIDEQUEST_MANAGER, Role.COIN_MANAGER},
     Capability.APPROVE_CHALLENGE_POOLS: {ADMIN},
     Capability.ACTIVATE_CHALLENGE_POOLS: {ADMIN, Role.SIDEQUEST_MANAGER},
