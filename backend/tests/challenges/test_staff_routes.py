@@ -52,7 +52,6 @@ def grant(world, who, *, event=None):
         permission="SIDEQUEST_REVIEW",
         scope_event=event,
         granted_by=world.admin,
-        reason="Test grant",
     )
 
 

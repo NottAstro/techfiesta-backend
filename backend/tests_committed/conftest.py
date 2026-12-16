@@ -94,3 +94,13 @@ def _no_active_admin_left(observer):
     yield
     assert_throwaway_database(observer)
     observer.execute(neutralise)
+
+
+@pytest.fixture(autouse=True)
+def _no_challenge_signal_dispatch(monkeypatch):
+    """4.9c: a committed confirmation would run the eager condition task from a racing thread. Celery's
+    eager mode keeps its "inside a task" flag per process, so two threads can leave it set and break another
+    test's `apply().get()`. A lost dispatch is what the minute job is for."""
+    from apps.challenges import signals
+
+    monkeypatch.setattr(signals, "_dispatch", lambda registration_ids: None)

@@ -6363,6 +6363,56 @@ def main() -> int:
         "200 REJECTED, no refund",
     )
 
+    # 4.9c: a review and its reward, and the staff monitor, as the runtime role (FR-CHL-24 to 26).
+    staff_path = "/staff/challenges/assignments"
+    status, other = sq_p2.call("GET", "/challenges/current")
+    theirs = (other.get("challenges") or [{}])[0].get("challenge_id")
+    expect(
+        "W-h1: the second participant accepts their challenge: 200",
+        sq_p2.call("POST", f"/challenges/{theirs}/accept", {}),
+        200,
+    )
+    status, listed = sq_manager.call("GET", staff_path)
+    check(
+        "W-h2: the staff monitor lists both challenges with counts: 200",
+        status == 200 and listed.get("count", 0) >= 2 and bool(listed.get("counts", {}).get("states")),
+        status,
+        listed,
+        "200 with counts",
+    )
+    expect("W-h3: a participant has no monitor: 403", sq_p2.call("GET", staff_path), 403)
+    decision = {"decision": "COMPLETE", "reason": "Seen at the stall"}
+    _, before = sq_p2.call("GET", "/coins/balance")
+    status, decided = sq_manager.call("POST", f"{staff_path}/{theirs}/verify", decision)
+    _, after = sq_p2.call("GET", "/coins/balance")
+    reward = decided.get("assignment", {}).get("reward_coins", 0)
+    check(
+        "W-h4: SideQuest Manager completes it and the reward is credited once: 200",
+        status == 200
+        and decided.get("assignment", {}).get("state") == "REWARDED"
+        and reward > 0
+        and after.get("confirmed_balance", 0) - before.get("confirmed_balance", 0) == reward,
+        status,
+        decided,
+        "200 REWARDED",
+    )
+    expect(
+        "W-h5: a second decision is refused: 409",
+        sq_manager.call("POST", f"{staff_path}/{theirs}/verify", decision),
+        409,
+        "CHALLENGE_ALREADY_RESOLVED",
+    )
+    expect(
+        "W-h6: an unknown evidence file is not found: 404",
+        sq_manager.call("GET", f"{staff_path}/{theirs}/evidence/SF-00000000"),
+        404,
+        "NOT_FOUND",
+    )
+    run_django(
+        "from apps.challenges import submissions, worker; from django.core.management import call_command; "
+        "print(worker.process_due(), submissions.cleanup_orphans()); call_command('challenges_verify')"
+    )
+
     run_django(
         "from django.core.management import call_command; call_command('sidequest_verify')"
     )

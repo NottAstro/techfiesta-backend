@@ -1,7 +1,7 @@
-# ruff: noqa: S101
-"""4.9c concurrency on real committed connections (plan section 11: C-3, C-4, C-7, C-8, C-12 to C-16; C-10 is a
-single-connection fault test in `tests/challenges/test_conditions.py`). The `sidequest` prefix keeps the
-committed rows after the suites that change the festival days.
+# ruff: noqa: S101, F811  (the fixtures of the 4.9b races are imported by name)
+"""4.9c concurrency on real committed connections (plan section 11: C-3, C-4, C-7, C-8,
+C-12 to C-16; C-10 is a single-connection fault test in `tests/challenges/test_conditions.py`). The
+`sidequest` prefix keeps the committed rows after the suites that change the festival days.
 
 The AUTOMATIC races switch the time window off (`judge._in_window`): a committed registration carries the
 database's real time while the SideQuest clock is pinned to the festival day. The window itself is tested in
@@ -147,7 +147,10 @@ def test_c3_c12_the_sweep_never_fails_a_condition_met_in_time(
     world, monkeypatch, observer, _clock, sweep_first
 ):
     _, row, signal = automatic(world, monkeypatch)
-    judged = lambda: worker.process_signal(signal)  # noqa: E731
+
+    def judged():
+        return worker.process_signal(signal)
+
     _clock.add("first" if sweep_first else "second")
     first, second = (sweep.fail_due, judged) if sweep_first else (judged, sweep.fail_due)
     results = pause_race(
@@ -159,7 +162,8 @@ def test_c3_c12_the_sweep_never_fails_a_condition_met_in_time(
         name="lock_for_update",
         second_blocks=sweep_first,
     )
-    assert results["first" if sweep_first else "second"] == ("ok", 0)
+    # the sweep also meets rows other tests committed, so only this assignment is asserted
+    assert results["first" if sweep_first else "second"][0] == "ok"
     assert state_of(row) == ("REWARDED", 1)
 
 
@@ -273,5 +277,5 @@ def test_c8_a_submission_and_the_sweep_give_exactly_one_outcome(
         assert results["second"][:2] == ("refused", 409)
         assert state_of(row) == ("FAILED", 0) and files_on_disk(settings) == []
     else:
-        assert results["second"] == ("ok", 0)
+        assert results["second"][0] == "ok"
         assert state_of(row) == ("UNDER_REVIEW", 0) and len(files_on_disk(settings)) == 1
