@@ -615,7 +615,11 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "terms_snapshot": JSON,
         "failure_reason": FIXED,
         "reward_blocked_reason": FIXED,
+        "evidence_ref": FIXED,
+        "verification_reason": FREE,
     },
+    # 4.9c: the condition signal holds codes only.
+    "challenges.ChallengeConditionSignal": {"cause": FIXED, "state": FIXED},
     # 4.8e (deliberate addition, plan §2.12, TD-38 pattern): Mystery Quest configs & immutable snapshots.
     "sidequest.MysteryQuestConfig": {
         "ref": FIXED,

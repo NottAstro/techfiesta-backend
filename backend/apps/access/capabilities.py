@@ -147,6 +147,9 @@ class Capability(StrEnum):
     ACTIVATE_CHALLENGE_POOLS = "ACTIVATE_CHALLENGE_POOLS"
     # Slice 4.9b (SRS §15.4.3: the participant's own challenge).
     TAKE_CHALLENGES = "TAKE_CHALLENGES"
+    # Slice 4.9c (the assignment monitor; the reviewer's decision and evidence view).
+    VIEW_CHALLENGE_ASSIGNMENTS = "VIEW_CHALLENGE_ASSIGNMENTS"
+    VERIFY_CHALLENGES = "VERIFY_CHALLENGES"
 
 
 _ADMIN = frozenset({Role.ADMIN})
@@ -249,6 +252,9 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.ACTIVATE_CHALLENGE_POOLS: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER}),
     # Slice 4.9b.
     Capability.TAKE_CHALLENGES: frozenset({Role.PARTICIPANT}),
+    # Slice 4.9c (CL-20, CL-24).
+    Capability.VIEW_CHALLENGE_ASSIGNMENTS: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.COIN_MANAGER}),
+    Capability.VERIFY_CHALLENGES: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR}),
 }
 
 

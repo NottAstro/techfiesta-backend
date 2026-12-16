@@ -857,6 +857,9 @@ KNOWN_CREATION_CALLS = {
     # no Account is made.
     # Slice 4.9b: the challenge worker assigns a challenge; no Account is made.
     "challenges/assignment.py": {"ChallengeAssignment.objects.create"},
+    # Slice 4.9c: the condition signal and the submitted evidence; no Account is made.
+    "challenges/signals.py": {"ChallengeConditionSignal.objects.bulk_create"},
+    "challenges/submissions.py": {"ChallengeEvidence.objects.create"},
     "sidequest/mystery.py": {
         "DifficultyTier.objects.create",
         "MysteryQuestConfig.objects.create",

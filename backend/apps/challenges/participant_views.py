@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django.db.models import Q
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -11,10 +12,11 @@ from apps.access.permissions import requires
 from apps.audit import service as audit
 from apps.audit.service import client_address
 from apps.core.responses import ok
-from apps.sidequest import clock
+from apps.sidequest import clock, errors
 from apps.sidequest import validation as v
+from apps.sidequest.uploads import ENVELOPE_ALLOWANCE, HeaderCsrfAuthentication, MultiFileCappedUploadHandler
 
-from . import participation
+from . import evidence, participation, submissions
 from .models import ChallengeAssignment
 from .serializers import OPEN_STATES, participant_assignment
 
@@ -59,3 +61,48 @@ class AcceptView(_ActionView):
 
 class RejectView(_ActionView):
     operation = staticmethod(participation.reject)
+
+
+class EvidenceView(APIView):
+    """`POST /api/challenges/:ref/evidence`: 1 to 3 image parts named `evidence`, once (FR-CHL-22). The body
+    is not read before the session, the CSRF header and the capability are checked."""
+
+    authentication_classes = [HeaderCsrfAuthentication]
+    permission_classes = [IsAuthenticated, CanTake]
+    parser_classes = [MultiPartParser]
+    handler: MultiFileCappedUploadHandler | None = None
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        limit = evidence.upload_cap_bytes()
+        declared = request.META.get("CONTENT_LENGTH", "")
+        if declared.isdigit() and int(declared) > limit * 3 + ENVELOPE_ALLOWANCE:
+            raise errors.evidence_too_large(limit)
+        self.handler = MultiFileCappedUploadHandler(request._request, limit)
+        request._request.upload_handlers = [self.handler]
+
+    def post(self, request, ref: str):
+        handler = self.handler
+        uploaded = []
+        try:
+            form = request.POST
+            if handler.exceeded:
+                raise errors.evidence_too_large(handler.limit)
+            if handler.too_many_files:
+                raise errors.evidence_limit()
+            if handler.bad_shape or form:
+                raise errors.evidence_shape()
+            uploaded = request.FILES.getlist("evidence")
+            checked = evidence.prepare_upload(request.user.pk, uploaded)
+            done = submissions.submit(
+                account=request.user,
+                ref=ref,
+                checked=checked,
+                correlation_id=audit.new_correlation_id(),
+                source_address=client_address(request),
+            )
+        finally:
+            for part in uploaded:
+                part.close()
+            handler.close()
+        return ok({"challenge": participant_assignment(done, clock.instant())}, status=201)

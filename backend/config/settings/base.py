@@ -259,6 +259,8 @@ CELERY_BEAT_SCHEDULE = {
     # 4.9b (FR-CHL-11, 23): assign from pending triggers; expire, fail and remind; never waits
     "challenges-process-triggers": {"task": "challenges.process_triggers", "schedule": 60.0},
     "challenges-sweep-deadlines": {"task": "challenges.sweep_deadlines", "schedule": 60.0},
+    "challenges-process-conditions": {"task": "challenges.process_conditions", "schedule": 60.0},
+    "challenges-cleanup-orphan-evidence": {"task": "challenges.cleanup_orphan_evidence", "schedule": 3600.0},
 }
 
 # 4.14b1 B.4 RC-6: the most rows any reconciliation export may hold; one more is refused (400 TOO_MANY_ROWS).

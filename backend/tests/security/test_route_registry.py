@@ -338,6 +338,12 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "challenge-current": frozenset({"GET"}),
     "challenge-accept": frozenset({"POST"}),
     "challenge-reject": frozenset({"POST"}),
+    # Slice 4.9c (SRS §15.4.3, §15.4a): evidence, and the staff monitor, decision and evidence view.
+    "challenge-evidence": frozenset({"POST"}),
+    "staff-challenge-assignments": frozenset({"GET"}),
+    "staff-challenge-assignment": frozenset({"GET"}),
+    "staff-challenge-verify": frozenset({"POST"}),
+    "staff-challenge-evidence": frozenset({"GET"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),

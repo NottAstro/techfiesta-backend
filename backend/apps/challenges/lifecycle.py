@@ -59,6 +59,7 @@ def record(
     correlation_id: uuid.UUID,
     previous: str = "",
     source_address: str | None = None,
+    reason: str = "",
     **metadata: Any,
 ) -> None:
     audit.record(
@@ -66,6 +67,7 @@ def record(
         actor=actor,
         correlation_id=correlation_id,
         source_address=source_address,
+        reason=reason,
         participant=participant,
         target=("challenge_assignment", assignment.ref),
         previous_status=previous,

@@ -295,6 +295,11 @@ class ChallengeAssignment(models.Model):
         "ledger.LedgerEntry", null=True, on_delete=models.PROTECT, related_name="+", db_index=False
     )
     reward_blocked_reason = models.CharField(max_length=40, blank=True, default="", db_default="")
+    # The instant the registration condition was judged on (CL-17), the one submission of evidence (CL-22)
+    # and the reviewer's reason. `completed_at` is the SRS `verified_at`. Each is written once (0007).
+    registration_confirmed_at = models.DateTimeField(null=True)
+    evidence_ref = models.CharField(max_length=11, null=True)  # noqa: DJ001  (CE-; unique)
+    verification_reason = models.CharField(max_length=500, blank=True, default="", db_default="")
 
     class Meta:
         constraints = [
@@ -315,6 +320,11 @@ class ChallengeAssignment(models.Model):
                 condition=Q(state=AssignmentState.REWARDED, reward_entry__isnull=False)
                 | ~Q(state=AssignmentState.REWARDED) & Q(reward_entry__isnull=True),
                 name="challenges_assignment_rewarded_entry",
+            ),
+            models.UniqueConstraint(fields=["evidence_ref"], name="challenges_assignment_evidence_ref"),
+            models.CheckConstraint(
+                condition=Q(evidence_ref__isnull=True) | Q(evidence_submitted_at__isnull=False),
+                name="challenges_assignment_evidence_time",
             ),
         ]
         indexes = [
@@ -391,3 +401,32 @@ class ChallengeConditionSignal(models.Model):
 
     def __str__(self) -> str:
         return f"signal for registration {self.registration_id}"
+
+
+# --- 4.9c: submitted evidence -------------------------------------------------------------------------------
+
+
+class ChallengeEvidence(models.Model):
+    """One file of an assignment's single submission. Append-only; the bytes are a `files.StoredFile`."""
+
+    assignment = models.ForeignKey(
+        ChallengeAssignment, on_delete=models.PROTECT, related_name="evidence", db_index=False
+    )
+    stored_file = models.ForeignKey(
+        "files.StoredFile", on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    position = models.PositiveSmallIntegerField()
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["assignment", "position"], name="challenges_evidence_position"),
+            models.UniqueConstraint(fields=["stored_file"], name="challenges_evidence_file"),
+            models.CheckConstraint(
+                condition=Q(position__gte=1) & Q(position__lte=3), name="challenges_evidence_count"
+            ),
+        ]
+        ordering = ["assignment_id", "position"]
+
+    def __str__(self) -> str:
+        return f"{self.assignment_id}/{self.position}"

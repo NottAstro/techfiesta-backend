@@ -1,4 +1,5 @@
-import { api } from './client'
+import { api, download } from './client'
+import type { Page } from './types'
 
 // Slice 4.9a contract: docs/api/CONVENTIONS.md and backend/apps/challenges. A pool and a challenge are
 // addressed by their public `CP-` and `CD-` references. Every write sends the pool version last read, so an
@@ -66,3 +67,85 @@ export const poolAction = (ref: string, version: number, action: 'submit' | 'app
   api.post<One>(`${BASE}/${ref}/${action}`, { version }).then(pool)
 export const rejectPool = (ref: string, version: number, reason: string) =>
   api.post<One>(`${BASE}/${ref}/reject`, { version, reason }).then(pool)
+
+// Slice 4.9c: the assignment monitor, the review queue, the decision and the evidence view (backend
+// apps/challenges/monitor.py and verification.py). Another role's scope reads as not found.
+
+export interface AssignmentSummary {
+  ref: string
+  participant: string | null
+  festival_day: number
+  state: string
+  name: string
+  verification_method: VerificationMethod
+  assigned_at: string
+  completion_deadline: string
+  evidence_ref: string | null
+  evidence_submitted_at: string | null
+  reward_coins: number
+  reward_blocked_reason: string
+  sweep_deferred_at: string | null
+}
+
+export interface EvidenceFile {
+  file_ref: string
+  position: number
+  type: 'jpg' | 'png'
+  size_bytes: number
+  removed: boolean
+}
+
+export interface Assignment extends AssignmentSummary {
+  description: string
+  failure_conditions: string
+  challenge_ref: string
+  definition_version: number
+  requires_registration: boolean
+  requires_payment: boolean
+  requires_evidence: boolean
+  unmet: string[]
+  accepted_at: string | null
+  acceptance_deadline: string
+  registration_ref: string | null
+  registration_confirmed_at: string | null
+  payment_ref: string | null
+  payment_confirmed_at: string | null
+  completed_at: string | null
+  closed_at: string | null
+  failure_reason: string
+  verified_by: string | null
+  verification_reason: string
+  reward_entry_ref: string | null
+  evidence: EvidenceFile[]
+  can_review: boolean
+}
+
+export type AssignmentPage = Page<AssignmentSummary> & {
+  counts: { states: Record<string, number>; skipped?: Record<string, number> }
+}
+
+export interface AssignmentFilters {
+  state?: string
+  day?: string
+  participant?: string
+  blocked?: boolean
+  deferred?: boolean
+  page?: number
+}
+
+const ASSIGNMENTS = '/staff/challenges/assignments'
+
+export function listAssignments(filters: AssignmentFilters) {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== '' && value !== false) query.set(key, String(value))
+  }
+  const text = query.toString()
+  return api.get<AssignmentPage>(text ? `${ASSIGNMENTS}?${text}` : ASSIGNMENTS)
+}
+
+type OneAssignment = { ok: true; assignment: Assignment }
+export const getAssignment = (ref: string) => api.get<OneAssignment>(`${ASSIGNMENTS}/${ref}`).then((d) => d.assignment)
+export const decideAssignment = (ref: string, decision: 'COMPLETE' | 'FAIL', reason: string) =>
+  api.post<OneAssignment>(`${ASSIGNMENTS}/${ref}/verify`, { decision, reason }).then((d) => d.assignment)
+export const downloadEvidence = (ref: string, fileRef: string) => download(`${ASSIGNMENTS}/${ref}/evidence/${fileRef}`)

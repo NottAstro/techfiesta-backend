@@ -303,6 +303,13 @@ class AuditAction(StrEnum):
     CHALLENGE_REJECTED = "challenges.rejected"  # the participant's own: no reason asked (FR-CHL-16)
     CHALLENGE_EXPIRED = "challenges.expired"
     CHALLENGE_FAILED = "challenges.failed"
+    # 4.9c conditions, evidence, verification and reward (FR-CHL-19 to 27).
+    CHALLENGE_PAYMENT_CONFIRMED = "challenges.payment_confirmed"
+    CHALLENGE_EVIDENCE_SUBMITTED = "challenges.evidence_submitted"
+    CHALLENGE_EVIDENCE_VIEWED = "challenges.evidence_viewed"
+    CHALLENGE_VERIFIED = "challenges.verified"  # a reason is required
+    CHALLENGE_COMPLETED = "challenges.completed"
+    CHALLENGE_REWARD_BLOCKED = "challenges.reward_blocked"
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -386,5 +393,6 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.MYSTERY_CONFIG_REJECTED,
         AuditAction.MYSTERY_COMPLETION_VERIFIED,
         AuditAction.CHALLENGE_POOL_REJECTED,
+        AuditAction.CHALLENGE_VERIFIED,
     }
 )

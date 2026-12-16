@@ -58,7 +58,8 @@ describe('capabilities mirror', () => {
     // Slice 4.8e (plan §2.3): + AUTHOR_MYSTERY_QUEST, APPROVE_MYSTERY_QUEST, ACTIVATE_MYSTERY_QUEST, VERIFY_MYSTERY_COMPLETION, PLAY_MYSTERY_QUEST, 61 -> 66.
     // Slice 4.9a (SRS §2.4): + MANAGE_CHALLENGE_POOLS, APPROVE_CHALLENGE_POOLS, ACTIVATE_CHALLENGE_POOLS, 66 -> 69.
     // Slice 4.9b (FR-CHL-05): + TAKE_CHALLENGES (PARTICIPANT), 69 -> 70.
-    expect(Object.keys(backend).length).toBe(70)
+    // Slice 4.9c: + VIEW_CHALLENGE_ASSIGNMENTS, VERIFY_CHALLENGES, 70 -> 72.
+    expect(Object.keys(backend).length).toBe(72)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )

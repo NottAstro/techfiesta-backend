@@ -193,6 +193,22 @@ def target_ids_with_outcome(
     return frozenset(ids)
 
 
+def unapplied_capture_exists(
+    *, target_type: str, target_ids: Collection[int], payer_id: int, received_by: datetime
+) -> bool:
+    """4.9c (CL-14). Whether a signed webhook capture for one of the payer's payments reached us by
+    `received_by` and is still waiting to be processed. A plain read."""
+    return WebhookReceipt.objects.filter(
+        payment__target_type=str(target_type),
+        payment__target_id__in=list(target_ids),
+        payment__payer_id=payer_id,
+        source=ReceiptSource.WEBHOOK.value,
+        event_kind=EventKind.CAPTURED.value,
+        outcome=ReceiptOutcome.RECEIVED.value,
+        received_at__lte=received_by,
+    ).exists()
+
+
 def first_webhook_capture_at(*, payment_id: int) -> datetime | None:
     """S-11 (4.9c, CL-13 and CL-17). When our server first received a signed webhook capture that this payment
     accepted (applied, or a repeat of one). None when only an Admin's reconciliation confirmed it, or when

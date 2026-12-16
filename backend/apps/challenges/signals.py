@@ -1,15 +1,20 @@
 """The registration confirm hook of the challenges app (slice 4.9c, plan sections 4 and 5.2). Insert only: it
 runs inside the confirming transaction (a payment's included), so it judges nothing, locks no challenge row
-and posts no coin."""
+and posts no coin. `worker.py` judges after the commit."""
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Collection
 from datetime import datetime
 
+from django.db import transaction
+
 from apps.registrations.models import Registration
 
-from .models import ChallengeConditionSignal
+from .models import ChallengeConditionSignal, SignalState
+
+logger = logging.getLogger(__name__)
 
 
 def record_confirmations(registration_ids: Collection[int], *, instant: datetime, cause: str) -> None:
@@ -32,3 +37,18 @@ def record_confirmations(registration_ids: Collection[int], *, instant: datetime
         ],
         ignore_conflicts=True,
     )
+    ids = list(registration_ids)
+    transaction.on_commit(lambda: _dispatch(ids), robust=True)
+
+
+def _dispatch(registration_ids: list[int]) -> None:
+    from .tasks import process_signal
+
+    pending = ChallengeConditionSignal.objects.filter(
+        registration_id__in=registration_ids, state=SignalState.PENDING
+    ).values_list("pk", flat=True)
+    try:
+        for signal_id in pending:
+            process_signal.delay(signal_id)
+    except Exception:  # noqa: BLE001  (the minute job picks it up)
+        logger.warning("Could not queue a challenge condition signal.", exc_info=True)
