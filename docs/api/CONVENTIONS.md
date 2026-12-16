@@ -1075,7 +1075,7 @@ One challenge: `challenge_id` (`CA-...`), `festival_day`, `state`, `name`, `desc
 - A challenge is assigned after a person approves the participant's first SideQuest attempt of the day; it may appear a little after the approval. Read `current` again, do not assume.
 - The fee is never refunded: not on rejection after accepting, and not on failure.
 - `past_deadline: true` can show before the state changes to `EXPIRED` or `FAILED`; use `can_accept` and `can_reject` to offer actions.
-- Refusals: 404 `NOT_FOUND` (unknown or not the caller's); 409 `CHALLENGE_DEADLINE_PASSED`; 409 `CHALLENGE_ALREADY_RESOLVED`; on accept, 409 `VALIDATION_FAILED` with `reason` `NO_LONGER_COMPLETABLE` (the required event can no longer be joined; no fee is taken); 409 `INSUFFICIENT_COINS` (and the other wallet refusals of a debit); 403 `ACCOUNT_NOT_ACTIVE`; 400 for any body field.
+- Refusals: 404 `NOT_FOUND` (unknown or not the caller's); 409 `CHALLENGE_DEADLINE_PASSED`; 409 `CHALLENGE_ALREADY_RESOLVED`; on accept, 409 `VALIDATION_FAILED` with `reason` `NO_LONGER_COMPLETABLE` (the required event can no longer be joined, or the participant's registration is one whose payment could never count; no fee is taken); 409 `INSUFFICIENT_COINS` (and the other wallet refusals of a debit); 403 `ACCOUNT_NOT_ACTIVE`; 400 for any body field.
 - Evidence submission and the states `UNDER_REVIEW`, `COMPLETED` and `REWARDED`: section 9ag.
 
 ## 9ag. Challenge evidence, review and monitor (slice 4.9c) — LIVE-PENDING (SRS §15.4.3, §15.4a, §8.6)
@@ -1092,5 +1092,5 @@ A registration or payment condition needs no request: the challenge updates a li
 |---|---|---|
 | `GET /api/staff/challenges/assignments` | Admin, SideQuest Manager, Coin Manager; Event Coordinator within a `SIDEQUEST_REVIEW` grant | Paged. Filters `state`, `day`, `participant` (Unique User ID), `blocked=true`, `deferred=true` (held over 30 minutes). `counts.states`, and `counts.skipped` for the first three roles. `state=UNDER_REVIEW` is the review queue, oldest first. |
 | `GET /api/staff/challenges/assignments/{ref}` | as above | One assignment. `evidence` and the reviewer's reason only for a reviewer. |
-| `POST /api/staff/challenges/assignments/{ref}/verify` | Admin, SideQuest Manager, Event Coordinator within a grant | `{"decision": "COMPLETE" or "FAIL", "reason": "..."}`. 409 `reason` `CONDITIONS_UNMET` or `AUTOMATIC`; 409 `CHALLENGE_DEADLINE_PASSED` or `CHALLENGE_ALREADY_RESOLVED`. |
+| `POST /api/staff/challenges/assignments/{ref}/verify` | Admin, SideQuest Manager, Event Coordinator within a grant | `{"decision": "COMPLETE" or "FAIL", "reason": "..."}`. 409 `reason` `CONDITIONS_UNMET` or `AUTOMATIC`; 409 `CHALLENGE_DEADLINE_PASSED` or `CHALLENGE_ALREADY_RESOLVED`. 404 outside a coordinator's grants (also on the evidence route). An evidence challenge can be failed only from `UNDER_REVIEW`. |
 | `GET /api/staff/challenges/assignments/{ref}/evidence/{file_ref}` | as verify | The image as an attachment. Every view is audited. |

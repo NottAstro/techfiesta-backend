@@ -107,7 +107,7 @@ def test_evidence_goes_under_review_once_and_a_reviewer_completes_it(world, at):
     for role in (Role.COIN_MANAGER, Role.VOLUNTEER, Role.EVENT_COORDINATOR, Role.PARTICIPANT):
         with pytest.raises(ApiError) as caught:
             view(make_account(role), row, first.ref)
-        assert caught.value.status == 403, role
+        assert caught.value.status == (404 if role == Role.EVENT_COORDINATOR else 403), role
     with pytest.raises(ApiError) as caught:
         view(world.sqm, row, "SF-00000000")
     assert caught.value.status == 404

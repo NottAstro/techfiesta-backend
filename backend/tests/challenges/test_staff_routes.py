@@ -99,7 +99,7 @@ def test_a_coordinator_sees_and_decides_only_within_a_grant(world):
     for who in (scoped_elsewhere, nobody):
         assert get(who).json()["count"] == 0
         assert get(who, f"/{row.ref}").status_code == 404
-        assert decide(who, row, {"decision": "COMPLETE", "reason": "ok"}).status_code == 403
+        assert decide(who, row, {"decision": "COMPLETE", "reason": "ok"}).status_code == 404
     # the challenge has no required event, so only an unscoped grant counts
     holder = make_account(Role.EVENT_COORDINATOR)
     grant(world, holder)

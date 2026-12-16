@@ -9,7 +9,7 @@ receipt (CL-17), so a webhook that waited behind a lock still counts."""
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from apps.accounts.passwords import participant_of
@@ -19,13 +19,17 @@ from apps.payments import api as payments
 from apps.payments.payables import TargetType
 from apps.registrations.models import Registration
 from apps.registrations.types import CONFIRMED_STATES
+from apps.sidequest import clock
 
 from . import facts, lifecycle, rewards
 from .models import AssignmentState as S
 from .models import ChallengeAssignment, VerificationMethod
+from .sweep import RECEIPT_COMMIT_MARGIN
 
 # UNDER_REVIEW only records what is met: a reviewer decides it.
 EVALUABLE = (S.PAYMENT_PENDING, S.COMPLETION_PENDING, S.UNDER_REVIEW)
+# Team decision (ED-44): payments retries a RECEIVED receipt every minute; a day outlasts a passing fault.
+UNAPPLIED_RECEIPT_LIMIT = timedelta(hours=24)
 
 
 def _in_window(assignment: ChallengeAssignment, instant: datetime) -> bool:
@@ -69,14 +73,20 @@ def new_facts(assignment: ChallengeAssignment) -> dict[str, Any]:
 
 def waiting_on_us(assignment: ChallengeAssignment) -> bool:
     """The sweep's deferral (CL-14): a condition met in time that we have not recorded yet, or the
-    participant's own payment capture received in time and not yet processed."""
+    participant's own payment capture received in time and not yet processed. The wait for a capture ends
+    `UNAPPLIED_RECEIPT_LIMIT` after the deadline and its margin: a receipt that never applies must not hold
+    a challenge open."""
     if assignment.state not in EVALUABLE:
         return False
     if new_facts(assignment):
         return True
-    event_id = assignment.terms_snapshot["required_event_id"]
-    if event_id is None or assignment.registration_id is not None and assignment.payment_confirmed_at:
+    terms = assignment.terms_snapshot
+    if not terms["requires_payment"] or assignment.payment_confirmed_at is not None:
         return False
+    give_up = assignment.completion_deadline + RECEIPT_COMMIT_MARGIN + UNAPPLIED_RECEIPT_LIMIT
+    if clock.instant() >= give_up:
+        return False
+    event_id = terms["required_event_id"]
     orders = list(
         Registration.objects.filter(
             participant_id=assignment.participant_id, event_id=event_id, order_id__isnull=False

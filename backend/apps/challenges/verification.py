@@ -19,7 +19,7 @@ from apps.events import scope as event_scope
 from apps.events.models import RegisterableEvent
 from apps.ledger import engine
 from apps.sidequest import clock
-from apps.sidequest.errors import coded, conflict, forbidden, invalid, not_found
+from apps.sidequest.errors import coded, conflict, invalid, not_found
 
 from . import judge, lifecycle, refs, rewards
 from .models import AssignmentState as S
@@ -93,7 +93,7 @@ def verify(
             now = clock.instant()
             reviewer = session.actor_account
             if not may_review(reviewer, assignment.terms_snapshot, now=now):
-                raise forbidden("You may not review this challenge.")
+                raise not_found(NOT_FOUND)  # outside their grants it reads like unknown
             participant = participant_of(session.accounts[participant_id])
             _decide(
                 session,
@@ -137,6 +137,8 @@ def _decide(
     if decision == FAIL:
         if assignment.state == S.PAYMENT_PENDING:
             raise _unmet_conditions("The payment condition is still open.")
+        if method == VerificationMethod.EVIDENCE_REVIEWED and assignment.state != S.UNDER_REVIEW:
+            raise _unmet_conditions("No evidence has been submitted yet.")
         lifecycle.move(
             assignment,
             S.FAILED,

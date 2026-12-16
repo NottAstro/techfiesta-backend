@@ -287,7 +287,7 @@ def test_verification_refusals(world):
     refused(world.sqm, row, status=400, decision="MAYBE")
     for role in (Role.COIN_MANAGER, Role.VOLUNTEER):
         refused(make_account(role), row, status=403)
-    refused(make_account(Role.EVENT_COORDINATOR), row, status=403)  # no grant
+    refused(make_account(Role.EVENT_COORDINATOR), row, status=404)  # no grant: told nothing
     assert reload(row).state == S.COMPLETION_PENDING
 
 

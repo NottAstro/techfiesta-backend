@@ -21,7 +21,7 @@ from apps.files import service as files
 from apps.files.models import FilePurpose, StoredFile
 from apps.ledger import locks as account_locks
 from apps.sidequest import clock
-from apps.sidequest.errors import InvariantBreach, coded, conflict, forbidden, not_found
+from apps.sidequest.errors import InvariantBreach, coded, conflict, not_found
 
 from . import lifecycle, refs, verification
 from .models import AssignmentState as S
@@ -127,7 +127,7 @@ def view(
             raise not_found(NO_FILE)
         assignment, stored = found.assignment, found.stored_file
         if not verification.may_review(me, assignment.terms_snapshot, now=clock.instant()):
-            raise forbidden("You may not view this evidence.")
+            raise not_found(NO_FILE)  # outside their grants it reads like unknown
         if stored.deleted_at is not None:
             raise not_found("This evidence file has been removed.")
         try:

@@ -422,6 +422,7 @@ Team technical choices made while building 4.9c (Class A, not owner decisions):
 - Verification takes no `version`: the row lock and the state decide the one winner.
 - The minute job re-judges open assignments directly instead of inserting signals, so it also sees a re-confirmation and a webhook applied late.
 - `completed_at` is the SRS `verified_at`; no second column.
+- The deadline sweep waits for an unprocessed payment capture for 24 hours past the deadline and its margin, then fails the challenge (review M-3). Only a payment condition waits.
 
 ### ED-C28: OWNER decisions on the daily challenge after a late approval (17 December, 4.9b)
 
@@ -473,3 +474,14 @@ SRS v1.4 gives no rule for an event that goes live, ends, is cancelled or fills 
 - **Open (not built):** a challenge already accepted, whose event becomes unavailable before the condition is met,
   ends `FAILED` at its deadline and keeps the fee (FR-CHL-23, ED-13). Should the fee be returned, for example on a
   cancellation? Until decided, a coin correction (4.4b) is the only way to return it.
+
+### ED-C35: a condition met, then cancelled or refunded before the reward (17 December, 4.9c review M-1)
+
+**OWNER question, open. Behaviour not changed.**
+
+- FR-CHL-20: "**Payment satisfying a challenge must be webhook-confirmed before the deadline** (FR-PAY-5). A client-side payment success page **must not** satisfy it. Late, failed, cancelled, expired or unverified payment means the challenge **fails** and **no reward is issued**."
+- FR-CHL-24: "A challenge reward **must** issue **only when every configured condition is verified**."
+
+As built, a registration or payment condition is recorded once, when met in the window. A later cancellation or refund
+before the reward (while evidence or a staff check is outstanding, or a reward is blocked) does not clear it. Should the
+challenge then fail, or the reward stand?

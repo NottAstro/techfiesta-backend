@@ -142,7 +142,9 @@ def detail(account: Account, assignment: ChallengeAssignment, now: datetime) -> 
         account, terms, now=now
     )
     open_states = (*ACCEPTED_OPEN_STATES, AssignmentState.UNDER_REVIEW)
-    reviewable = reviewer and terms["verification_method"] != "AUTOMATIC" and assignment.state in open_states
+    method = terms["verification_method"]
+    wanted = (AssignmentState.UNDER_REVIEW,) if method == "EVIDENCE_REVIEWED" else open_states
+    reviewable = reviewer and method != "AUTOMATIC" and assignment.state in wanted
     verifier = None
     if assignment.completed_at or assignment.state == AssignmentState.FAILED:
         verifier = assignment.verified_by.role if assignment.verified_by_id else "SYSTEM"

@@ -27,13 +27,15 @@ from apps.festival.service import current_settings
 from apps.ledger import locks as account_locks
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
+from apps.payments import api as payments
+from apps.payments.payables import TargetType
 from apps.registrations import capacity, features
 from apps.registrations.models import Registration
 from apps.registrations.types import CONFIRMED_STATES, INACTIVE_REGISTRATION_STATES
 from apps.sidequest import clock
 from apps.sidequest.models import Attempt
 
-from . import lifecycle, refs
+from . import facts, lifecycle, refs
 from .models import (
     ChallengeAssignment,
     ChallengeDefinition,
@@ -234,11 +236,24 @@ def still_completable(terms: dict, account: Account, now) -> bool:
         held = Registration.objects.filter(participant=account, event_id=event_id).exclude(
             state__in=INACTIVE_REGISTRATION_STATES
         )
-        if held.exists():
-            return True
+        registration = held.select_related("order").first()
+        if registration is not None:
+            return not terms["requires_payment"] or _payment_can_count(registration, account)
         return _completable(event, account, terms, _confirmed_events(account), now, now)
     over = event.state in (event_lifecycle.LIVE_OR_LATER_STATES - {EventState.LIVE})
     return not over and not _schedule_over(event, now)
+
+
+def _payment_can_count(registration: Registration, account: Account) -> bool:
+    """For a registration already held: the participant is, or was, the payer (CL-21), and a payment already
+    made was confirmed by a signed webhook (CL-17). An unpaid order of their own can still be paid."""
+    order = registration.order
+    if order is None or order.payer_id != account.pk or order.total_amount <= 0:
+        return False
+    paid = payments.succeeded_payment(target_type=TargetType.REGISTRATION_ORDER.value, target_id=order.pk)
+    if paid is None:
+        return True
+    return facts.payment_fact(registration_id=registration.pk, participant_id=account.pk) is not None
 
 
 def _confirmed_events(account: Account) -> set[int]:
