@@ -21,19 +21,27 @@ class SidequestConfig(AppConfig):
         register_append_only("sidequest_attemptnote")
         register_append_only("sidequest_reviewdecision")
         register_append_only("sidequest_firstcompletion")
+        # 4.8d (FR-SQ-63..66): settlements and published standings are append-only.
+        register_append_only("sidequest_daysettlement")
+        register_append_only("sidequest_boardstanding")
 
         from apps.events import blockers as event_blockers
         from apps.events.models import EventState
+        from apps.festival import days as festival_days
         from apps.ledger import sources as ledger_sources
 
-        from . import blockers, limits
+        from . import blockers, limits, settlement
 
         limits.register_defaults()
         event_blockers.register(EventState.ADMIN_FINALIZED, blockers.unresolved_flags)
+        event_blockers.register(EventState.SETTLED, blockers.unsettled_days)
+        festival_days.register_day_reference_check(settlement.leaderboard_day_references)
         ledger_sources.register("quest_attempt", "A SideQuest attempt reward (4.8c)")
         ledger_sources.register("quest_first", "A participant's first-completion SideQuest reward (4.8c)")
+        ledger_sources.register("leaderboard_rank", "A SideQuest daily leaderboard prize (4.8d)")
         ledger_sources.register_event_resolver("quest_attempt", _event_for_attempt)
         ledger_sources.register_event_resolver("quest_first", _event_for_first_completion)
+        ledger_sources.register_event_resolver("leaderboard_rank", _event_for_leaderboard_rank)
 
 
 def _event_for_attempt(source_id: str) -> int | None:
@@ -54,3 +62,13 @@ def _event_for_first_completion(source_id: str) -> int | None:
         .values_list("attempt__event_id", flat=True)
         .first()
     )
+
+
+def _event_for_leaderboard_rank(source_id: str) -> int | None:
+    from .models import QuestActivity
+
+    # source_id shape: d{day}-a{activity_id}-t{tier_id}-r{rank}-v{cfg_ver}
+    for part in source_id.split("-"):
+        if part.startswith("a") and part[1:].isdigit():
+            return QuestActivity.objects.filter(pk=int(part[1:])).values_list("event_id", flat=True).first()
+    return None

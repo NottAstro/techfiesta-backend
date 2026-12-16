@@ -838,6 +838,16 @@ KNOWN_CREATION_CALLS = {
         "FlagResolution.objects.create",
         "ReviewDecision.objects.create",
     },
+    # Slice 4.8d (plan §1.12, TD-38 pattern): leaderboard config and day settlement records.
+    # No Account is made.
+    "sidequest/leaderboard.py": {
+        "LeaderboardConfig.objects.create",
+        "LeaderboardReward.objects.bulk_create",
+    },
+    "sidequest/settlement.py": {
+        "DaySettlement.objects.create",
+        "BoardStanding.objects.bulk_create",
+    },
 }
 
 

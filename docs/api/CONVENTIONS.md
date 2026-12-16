@@ -967,6 +967,19 @@ Anonymous 401; any other role 403 before any lookup.
 
 Anonymous 401; disallowed roles 403 before payload lookup.
 
+## 9aa. SideQuest leaderboards and day settlement (slice 4.8d) — LIVE-PENDING (plan `docs/phase-4/4.8d-e-4.9-CP0-PLAN.md` §1)
+| Route | Who / Capability | Notes |
+|---|---|---|
+| `GET /api/sidequest/leaderboard` | `VIEW_SIDEQUEST_LEADERBOARD` (Participant) | `?day=&activity_id=&tier_id=`. Live APPROVED/REWARDED boards or settled `BoardStanding` rows; `display_name` respects `leaderboard_name_display` (`NONE` / `FIRST_NAME_INITIAL`), never exposes SAP ID, UUID, email, or terminal. |
+| `GET /api/staff/sidequest/leaderboards` | `VIEW_SIDEQUEST_BOARDS` (Admin, SQM, granted EC `SIDEQUEST_MANAGE` or `SIDEQUEST_REVIEW`) | Includes `provisional_entries` (ranking `APPROVED`, `REWARDED`, and `SUBMITTED`) on unsettled days and `late_results` on settled days. |
+| `GET /api/admin/sidequest/leaderboards/config` | `SETTLE_SIDEQUEST_DAY` (Admin, SQM) | Configured boards + unconfigured active tiers (default no-prize rules). |
+| `PUT /api/admin/sidequest/leaderboards/config/save` | `CONFIGURE_LEADERBOARD_REWARDS` (Admin only) | `{activity_id, scope, tier_id?, prizes_enabled, rewards, tie_breaker, tie_payout, min_participation, settlement_local_time?, reason, version?, day?}`; optimistic `version` -> `409 STALE_VERSION`; refused `409 DAY_SETTLED` if day already settled. |
+| `GET /api/staff/sidequest/days/{day}/settlement` | `SETTLE_SIDEQUEST_DAY` (Admin, SQM) | Dry run: blockers (`unresolved_flags`, `flagged_attempts`, `unreviewed_submitted`, `recent_incomplete`), non-blocking `held` / `excluded_incomplete`, board summaries, and projected `totals.payout_coins`. |
+| `POST /api/staff/sidequest/days/{day}/settle` | `SETTLE_SIDEQUEST_DAY` (Admin, SQM) | `{confirm_total, reason?}`. Refused `409` on blockers or stale `confirm_total` (`SETTLEMENT_PREVIEW_STALE`). Atomically writes `DaySettlement`, `BoardStanding`, and `LEADERBOARD_REWARD` (`leaderboard_rank`) entries; replay is idempotent (`200`, `replayed: true`). |
+| `GET /api/staff/sidequest/days/{day}/amendments` | `SETTLE_SIDEQUEST_DAY` (Admin, SQM) | Derived read-time amendments (`DISQUALIFIED_AFTER_SETTLEMENT`, `REWARD_REVERSED`, `LATE_FLAG_APPROVED`, `LATE_RESULT`) without mutating published standings. |
+
+Anonymous 401; disallowed roles 403 before payload lookup.
+
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.
 - **A breaking change needs an SRS change** and is announced to Team A first. Anything marked LIVE-PENDING or OPEN above may change before it is final; the owner decides when this draft is shared.

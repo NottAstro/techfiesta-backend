@@ -5,7 +5,7 @@ under `/api/staff/sidequest/`. References are plain `str` segments checked by th
 
 from django.urls import path
 
-from . import views, views_results, views_review
+from . import leaderboard_urls, views, views_results, views_review
 
 urlpatterns = [
     path("admin/sidequest/settings", views.SettingsView.as_view(), name="admin-sidequest-settings"),
@@ -160,4 +160,5 @@ urlpatterns = [
         views_review.EvidenceDownloadView.as_view(),
         name="staff-sidequest-evidence-download",
     ),
+    *leaderboard_urls.urlpatterns,
 ]

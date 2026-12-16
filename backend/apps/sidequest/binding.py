@@ -25,7 +25,7 @@ from apps.events import locks as event_locks
 from apps.events.scope import lock_actor
 
 from . import attempts as attempt_service
-from . import clock, errors, refs, routing, settlement_guard
+from . import clock, errors, refs, routing
 from . import locks as sq_locks
 from .models import Attempt, AttemptState, ResultRow, RowOutcome
 
@@ -80,7 +80,8 @@ def bind_row(
             raise errors.attempt_not_bindable("ATTEMPT_NOT_IN_SESSION")
         if attempt.state not in (AttemptState.STARTED, AttemptState.RESULT_PENDING):
             raise errors.attempt_not_bindable("ATTEMPT_NOT_OPEN")
-        settlement_guard.refuse_if_settled(attempt.festival_day)
+        # LB-09: manual bind on a settled day is accepted as a late result (never re-ranks); G0 shared lock
+        # above serialises it with settlement.
         completed_at = routing.effective_completed_at(
             attempt, row.time_taken_ms, started_at=attempt.started_at
         )

@@ -98,3 +98,16 @@ def lock_open_flags_share(attempt_id: int) -> list:
     from .models import ProctorFlag
 
     return list(ProctorFlag.objects.filter(attempt_id=attempt_id, resolution__isnull=True).order_by("id"))
+
+
+def lock_leaderboard_configs(config_ids: list[int], mode: str = SHARE) -> list[int]:
+    """Lock leaderboard configs in ascending id order (LB-06: taken after `engine.lock`)."""
+    if not config_ids:
+        return []
+    if mode not in event_locks.MODES:
+        raise ValueError(f"Unsupported lock mode: {mode!r}")
+    ordered = sorted(set(config_ids))
+    sql = f"SELECT id FROM sidequest_leaderboardconfig WHERE id = ANY(%s) ORDER BY id {mode}"  # noqa: S608
+    with connection.cursor() as cursor:
+        cursor.execute(sql, [ordered])
+        return [row[0] for row in cursor.fetchall()]

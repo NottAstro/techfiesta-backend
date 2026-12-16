@@ -266,6 +266,10 @@ class AuditAction(StrEnum):
     SIDEQUEST_REVERSAL_DUE_FILED = "sidequest.reversal_due_filed"
     SIDEQUEST_REVERSAL_DUE_WAIVED = "sidequest.reversal_due_waived"  # a reason is required
     SIDEQUEST_FLAG_REVERSAL_REQUESTED = "sidequest.flag_reversal_requested"  # a reason is required
+    # 4.8d: leaderboards & day settlement
+    SIDEQUEST_LEADERBOARD_CONFIGURED = "sidequest.leaderboard_configured"  # a reason is required
+    SIDEQUEST_DAY_SETTLED = "sidequest.day_settled"
+    SIDEQUEST_DAY_SETTLEMENT_REFUSED = "sidequest.day_settlement_refused"
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -340,5 +344,6 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.SIDEQUEST_ATTEMPT_REJECTED,
         AuditAction.SIDEQUEST_REVERSAL_DUE_WAIVED,
         AuditAction.SIDEQUEST_FLAG_REVERSAL_REQUESTED,
+        AuditAction.SIDEQUEST_LEADERBOARD_CONFIGURED,
     }
 )

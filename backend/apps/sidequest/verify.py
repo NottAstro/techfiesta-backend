@@ -27,8 +27,10 @@ from .models import (
     Attempt,
     AttemptNote,
     AttemptState,
+    BoardStanding,
     ConfigCounter,
     ConfigVersion,
+    DaySettlement,
     FirstCompletion,
     ResultFile,
     ReversalDue,
@@ -68,6 +70,7 @@ def problems() -> list[str]:
         found.append(f"{ref}: STARTED in a closed session")
     found.extend(_result_problems())
     found.extend(_review_problems())
+    found.extend(_leaderboard_problems())
     return found
 
 
@@ -115,12 +118,31 @@ def _review_problems() -> list[str]:
         ).values_list("reverses_id", flat=True)
     )
     due_by_entry = {due.entry_id: due for due in ReversalDue.objects.all()}
-    for attempt in Attempt.objects.filter(state=AttemptState.DISQUALIFIED).only(
-        "id", "ref", "reward_entry_id", "first_completion_entry_id", "reviewed_at"
-    ):
-        for entry_id in (attempt.reward_entry_id, attempt.first_completion_entry_id):
-            if entry_id is None or entry_id in reversed_ids:
+    disqualified = list(
+        Attempt.objects.filter(state=AttemptState.DISQUALIFIED).only(
+            "id", "ref", "reward_entry_id", "first_completion_entry_id", "reviewed_at"
+        )
+    )
+    disq_ids = [a.pk for a in disqualified]
+    standing_entries_by_attempt: dict[int, list[int]] = {}
+    if disq_ids:
+        for att_id, eid in (
+            BoardStanding.objects.filter(attempt_id__in=disq_ids, reward_entry_id__isnull=False)
+            .order_by("id")
+            .values_list("attempt_id", "reward_entry_id")
+        ):
+            standing_entries_by_attempt.setdefault(att_id, []).append(eid)
+
+    for attempt in disqualified:
+        seen_eids: set[int] = set()
+        for entry_id in (
+            attempt.reward_entry_id,
+            attempt.first_completion_entry_id,
+            *standing_entries_by_attempt.get(attempt.pk, ()),
+        ):
+            if entry_id is None or entry_id in seen_eids or entry_id in reversed_ids:
                 continue
+            seen_eids.add(entry_id)
             due = due_by_entry.get(entry_id)
             if due is not None and due.waived_at is not None:
                 continue
@@ -194,6 +216,44 @@ def _review_problems() -> list[str]:
             else:
                 if size != sf.size_bytes or digest != sf.sha256:
                     found.append(f"{sf.ref}: the evidence file does not match its size and hash")
+    return found
+
+
+def _leaderboard_problems() -> list[str]:
+    """4.8d integrity checks: DaySettlement counts, BoardStanding <-> LEADERBOARD_REWARD ledger entries."""
+    found: list[str] = []
+    standing_counts = {
+        row["settlement_id"]: row["n"]
+        for row in BoardStanding.objects.values("settlement_id").annotate(n=Count("id"))
+    }
+    payout_stats = {
+        row["settlement_id"]: row
+        for row in BoardStanding.objects.filter(reward_coins__gt=0)
+        .values("settlement_id")
+        .annotate(n=Count("id"), total=models.Sum("reward_coins"))
+    }
+    for ds in DaySettlement.objects.order_by("id"):
+        actual_count = standing_counts.get(ds.pk, 0)
+        if actual_count != ds.standing_count:
+            found.append(f"{ds.ref}: standing_count {ds.standing_count} != {actual_count}")
+        stats = payout_stats.get(ds.pk) or {"n": 0, "total": 0}
+        if stats["n"] != ds.payout_count or (stats["total"] or 0) != ds.payout_coins:
+            found.append(f"{ds.ref}: payout summary mismatches its BoardStanding rows")
+    standing_by_entry: dict[int, tuple[int, int]] = {}
+    for st in BoardStanding.objects.select_related("reward_entry").filter(reward_entry_id__isnull=False):
+        entry = st.reward_entry
+        standing_by_entry[st.reward_entry_id] = (st.participant_id, st.reward_coins)
+        if (
+            entry is None
+            or entry.type != EntryType.LEADERBOARD_REWARD.value
+            or entry.participant_id != st.participant_id
+            or entry.amount != st.reward_coins
+        ):
+            found.append(f"BoardStanding#{st.pk}: LEADERBOARD_REWARD entry mismatch")
+    for entry in LedgerEntry.objects.filter(source_type="leaderboard_rank"):
+        pair = standing_by_entry.get(entry.pk)
+        if pair is None or pair != (entry.participant_id, entry.amount):
+            found.append(f"{entry.ref}: leaderboard_rank entry lacks matching BoardStanding")
     return found
 
 

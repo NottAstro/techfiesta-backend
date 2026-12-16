@@ -32,6 +32,7 @@ from .models import (
     Attempt,
     AttemptNote,
     AttemptState,
+    BoardStanding,
     FlagObservation,
     FlagResolution,
     NoteKind,
@@ -308,12 +309,23 @@ def resolve_flag(
 
         dues: list[ReversalDue] = []
         if decision == "DISQUALIFY" and attempt.state != AttemptState.DISQUALIFIED:
-            if attempt.state == AttemptState.REWARDED:
-                entry_ids = [
-                    eid
-                    for eid in (attempt.reward_entry_id, attempt.first_completion_entry_id)
-                    if eid is not None
-                ]
+            entry_ids: list[int] = []
+            if attempt.state in (AttemptState.APPROVED, AttemptState.REWARDED):
+                if attempt.state == AttemptState.REWARDED:
+                    entry_ids.extend(
+                        eid
+                        for eid in (attempt.reward_entry_id, attempt.first_completion_entry_id)
+                        if eid is not None
+                    )
+                standing_entry_ids = list(
+                    BoardStanding.objects.filter(attempt_id=attempt.pk, reward_entry_id__isnull=False)
+                    .order_by("id")
+                    .values_list("reward_entry_id", flat=True)
+                )
+                for eid in standing_entry_ids:
+                    if eid not in entry_ids:
+                        entry_ids.append(eid)
+            if entry_ids:
                 entry_refs = dict(LedgerEntry.objects.filter(pk__in=entry_ids).values_list("id", "ref"))
                 for eid in entry_ids:
                     if ReversalDue.objects.filter(entry_id=eid).exists():

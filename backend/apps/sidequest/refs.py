@@ -16,6 +16,8 @@ CHECKIN = "LC-"
 RESULT_FILE = "RF-"
 PROCTOR_FLAG = "PF-"
 REVERSAL_DUE = "RD-"
+LEADERBOARD = "LB-"
+DAY_SETTLEMENT = "DS-"
 _PATTERN = "[0-9A-HJKMNP-TV-Z]{8}"
 SESSION_PATTERN = re.compile(rf"^LS-{_PATTERN}\Z")
 ATTEMPT_PATTERN = re.compile(rf"^AT-{_PATTERN}\Z")
@@ -23,6 +25,8 @@ CHECKIN_PATTERN = re.compile(rf"^LC-{_PATTERN}\Z")
 RESULT_FILE_PATTERN = re.compile(rf"^RF-{_PATTERN}\Z")
 FLAG_PATTERN = re.compile(rf"^PF-{_PATTERN}\Z")
 REVERSAL_DUE_PATTERN = re.compile(rf"^RD-{_PATTERN}\Z")
+LEADERBOARD_PATTERN = re.compile(rf"^LB-{_PATTERN}\Z")
+DAY_SETTLEMENT_PATTERN = re.compile(rf"^DS-{_PATTERN}\Z")
 
 
 def new_ref(prefix: str) -> str:

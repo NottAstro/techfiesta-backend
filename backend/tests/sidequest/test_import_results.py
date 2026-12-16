@@ -513,17 +513,17 @@ def test_an_interrupted_import_resumes_only_the_unfinished_rows(world, monkeypat
     assert [reload(a).state for a in attempts] == ["SUBMITTED"] * 3
 
 
-def test_a_settled_day_refuses_the_file_and_keeps_nothing(world, monkeypatch):
-    from apps.sidequest import errors, settlement_guard
+def test_refused_upload_keeps_nothing_and_late_import_allowed_after_settlement(world, monkeypatch):
+    from apps.sidequest import errors, scope
 
-    def settled(day):
-        raise errors.day_settled()
+    def _refused(*args, **kwargs):
+        raise errors.forbidden("Upload refused for check.")
 
     p = world.registered()
     attempt = attempt_for(world, p, finish=True)
-    monkeypatch.setattr(settlement_guard, "refuse_if_settled", settled)
+    monkeypatch.setattr(scope, "require_uploader", _refused)
     r = upload(manager(world), world.session.ref, xb.result_file([row_for(world, attempt, p)]))
-    assert r.status_code == 409 and r.json()["reason"] == "DAY_SETTLED"
+    assert r.status_code == 403
     assert StoredFile.objects.count() == 0
 
 

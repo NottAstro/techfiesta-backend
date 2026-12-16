@@ -95,6 +95,10 @@ def test_AT_RBAC_14_even_the_owner_role_cannot_update_delete_or_truncate_an_entr
         cursor.execute(
             "ALTER TABLE sidequest_reviewdecision DISABLE TRIGGER sidequest_reviewdecision_no_truncate"
         )
+        # Deliberate change (4.8d, LB-08): `sidequest_boardstanding` references `reward_entry`.
+        cursor.execute(
+            "ALTER TABLE sidequest_boardstanding DISABLE TRIGGER sidequest_boardstanding_no_truncate"
+        )
         group = (
             "TRUNCATE ledger_ledgerentry, ledger_hold, ledger_balance,"
             " ledger_adjustmentrequest, ledger_reversalrequest, ledger_holdexpirymark,"
@@ -102,7 +106,7 @@ def test_AT_RBAC_14_even_the_owner_role_cannot_update_delete_or_truncate_an_entr
             " topups_topup, topups_topuppayment, results_finalisationaward,"
             " sidequest_attempt, sidequest_resultrow, sidequest_proctorflag,"
             " sidequest_flagresolution, sidequest_reversaldue, sidequest_firstcompletion,"
-            " sidequest_attemptnote, sidequest_reviewdecision"
+            " sidequest_attemptnote, sidequest_reviewdecision, sidequest_boardstanding"
         )
     assert sqlstate(group) == RESTRICT_VIOLATION
 

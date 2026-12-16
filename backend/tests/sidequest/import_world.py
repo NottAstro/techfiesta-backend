@@ -26,11 +26,11 @@ def new_handle() -> str:
 
 
 def attempt_for(world: World, who: Account, *, handle: str | None = None, terminal: str = "LAB-A-01",
-                tier: str = "EASY", finish: bool = False, operator: Account | None = None) -> Attempt:  # fmt: skip
+                tier: str = "EASY", finish: bool = False, operator: Account | None = None, session=None) -> Attempt:  # fmt: skip
     """Check `who` in and start an attempt (the real routes, signed in as `operator` or an Admin)."""
     api = signed_in(operator or world.admin)
     handle = handle or new_handle()
-    checkin = do_checkin(api, world, who)
+    checkin = do_checkin(api, world, who, session=session)
     assert checkin.status_code in (200, 201), checkin.content
     started = do_start(
         api, checkin.json()["checkin"]["ref"], terminal=terminal, tier=tier, external_handle=handle

@@ -23,6 +23,9 @@ export function SideQuestHome() {
             {can(role, 'REVIEW_ATTEMPTS') && <li><Link to="/sidequest/review">Review queue</Link></li>}
             {can(role, 'REVIEW_ATTEMPTS') && <li><Link to="/sidequest/flags/unresolved">Unresolved flags</Link></li>}
             {can(role, 'ADJUST_COINS') && <li><Link to="/sidequest/reversals-due">Reversals due</Link></li>}
+            {can(role, 'VIEW_SIDEQUEST_BOARDS') && <li><Link to="/sidequest/leaderboards">Leaderboards</Link></li>}
+            {can(role, 'SETTLE_SIDEQUEST_DAY') && <li><Link to="/sidequest/leaderboards/settlement">Day settlement</Link></li>}
+            {can(role, 'CONFIGURE_LEADERBOARD_REWARDS') && <li><Link to="/sidequest/leaderboards/config">Configure leaderboard prizes</Link></li>}
           </ul>
         </>
       )}

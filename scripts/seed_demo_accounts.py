@@ -24,7 +24,10 @@ def refuse(reason: str) -> None:
 
 if os.environ.get("TF_DEMO_SEED") != "disposable-only":
     refuse("TF_DEMO_SEED=disposable-only is not set")
-if (os.environ.get("TF_DB_HOST"), os.environ.get("TF_DB_PORT")) != ("127.0.0.1", "55433"):
+if (os.environ.get("TF_DB_HOST"), os.environ.get("TF_DB_PORT")) != (
+    "127.0.0.1",
+    "55433",
+):
     refuse("the database is not the disposable test server 127.0.0.1:55433")
 if os.environ.get("DJANGO_SETTINGS_MODULE") != "config.settings.dev":
     refuse("expected the development settings module on the disposable stack")
@@ -40,11 +43,21 @@ django.setup()
 from django.conf import settings  # noqa: E402
 
 _db = settings.DATABASES["default"]
-if (_db.get("HOST"), str(_db.get("PORT"))) != ("127.0.0.1", "55433") or len(settings.DATABASES) != 1:
-    refuse("the resolved Django database is not the disposable test server 127.0.0.1:55433")
+if (_db.get("HOST"), str(_db.get("PORT"))) != ("127.0.0.1", "55433") or len(
+    settings.DATABASES
+) != 1:
+    refuse(
+        "the resolved Django database is not the disposable test server 127.0.0.1:55433"
+    )
 
 from apps.accounts.identifiers import new_unique_user_id  # noqa: E402
-from apps.accounts.models import Account, AccountState, ParticipantType, Role, SecurityState  # noqa: E402
+from apps.accounts.models import (
+    Account,
+    AccountState,
+    ParticipantType,
+    Role,
+    SecurityState,
+)  # noqa: E402
 from apps.festival.models import Campus  # noqa: E402
 
 campus, _ = Campus.objects.get_or_create(name="Walk Test Campus")
@@ -58,12 +71,19 @@ for role in Role.values:
     fields = {
         "full_name": f"Demo {Role(role).label}",
         "role": role,
-        "participant_type": ParticipantType.NMIMS if participant else ParticipantType.STAFF,
+        "participant_type": ParticipantType.NMIMS
+        if participant
+        else ParticipantType.STAFF,
         "state": AccountState.ACTIVE,
         "security_state": SecurityState.NONE,
     }
     if participant:
-        fields.update(sap_id="70009999001", unique_user_id=new_unique_user_id(), campus=campus, mobile="9876500001")
+        fields.update(
+            sap_id="70009999001",
+            unique_user_id=new_unique_user_id(),
+            campus=campus,
+            mobile="9876500001",
+        )
     Account.objects.create_account(email, password=password, **fields)
     rows.append((role, email, "created"))
 

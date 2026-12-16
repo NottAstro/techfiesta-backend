@@ -253,6 +253,8 @@ CELERY_BEAT_SCHEDULE = {
     "reconciliation-fail-stale-runs": {"task": "reconciliation.fail_stale_runs", "schedule": 300.0},
     # 4.8c C.5: remove unreferenced evidence files older than 24 h; never waits (SKIP LOCKED)
     "sidequest-cleanup-orphan-evidence": {"task": "sidequest.cleanup_orphan_evidence", "schedule": 3600.0},
+    # 4.8d LB-07: settle due SideQuest festival days when free of blockers; skips busy/blocked days
+    "sidequest-settle-due-days": {"task": "sidequest.settle_due_days", "schedule": 300.0},
 }
 
 # 4.14b1 B.4 RC-6: the most rows any reconciliation export may hold; one more is refused (400 TOO_MANY_ROWS).

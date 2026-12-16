@@ -33,11 +33,19 @@ from .models import (
     MIN_TOPUP_PAISE,
     MIN_TOPUP_RATE,
     SETTING_FIELDS,
+    SIDEQUEST_SETTING_FIELDS,
     TOPUP_PAISE_STEP,
+    LeaderboardNameDisplay,
 )
 
 DAY_LABELS = "day_labels"  # a pseudo-setting: one label per derived day (FestivalDay rows)
-EDITABLE: tuple[str, ...] = (*SETTING_FIELDS, *FESTIVAL_SETTING_FIELDS, *COIN_SETTING_FIELDS, DAY_LABELS)
+EDITABLE: tuple[str, ...] = (
+    *SETTING_FIELDS,
+    *FESTIVAL_SETTING_FIELDS,
+    *COIN_SETTING_FIELDS,
+    *SIDEQUEST_SETTING_FIELDS,
+    DAY_LABELS,
+)
 
 MAX_SOCIAL_LINKS = 12
 MAX_LABEL_LENGTH = 40  # day labels and social-link labels
@@ -310,6 +318,13 @@ def _parse_topup_amount(name: str, raw: Any) -> int | None:
     return raw
 
 
+def _parse_leaderboard_name_display(name: str, raw: Any) -> str:
+    """4.8d LB-C1: NONE or FIRST_NAME_INITIAL."""
+    if not isinstance(raw, str) or raw not in LeaderboardNameDisplay.values:
+        raise ValueProblems({name: f"Must be one of: {', '.join(LeaderboardNameDisplay.values)}."})
+    return raw
+
+
 SPECS: dict[str, FieldSpec] = {
     **{name: FieldSpec("integer", None) for name in SETTING_FIELDS},
     "festival_start_date": FieldSpec("date", _parse_date, _date_json),
@@ -323,6 +338,7 @@ SPECS: dict[str, FieldSpec] = {
     "topup_coins_per_rupee": FieldSpec("integer", _parse_topup_rate),
     "topup_min_amount_paise": FieldSpec("integer", _parse_topup_amount),
     "topup_max_total_paise": FieldSpec("integer", _parse_topup_amount),
+    "leaderboard_name_display": FieldSpec("enum", _parse_leaderboard_name_display),
     DAY_LABELS: FieldSpec("labels", _parse_day_labels),
 }
 assert set(SPECS) == set(EDITABLE)  # noqa: S101  (a registry gap is a programming error, caught at import)

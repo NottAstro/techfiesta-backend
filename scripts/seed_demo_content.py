@@ -46,7 +46,9 @@ def fail(step: str, status: int, payload: dict) -> None:
         detail += f": {payload['message']}"
     if payload.get("errors"):
         detail += f" errors={payload['errors']}"
-    sys.exit(f"seed_demo_content: FAILED at '{step}' ({detail}). Nothing further was created.")
+    sys.exit(
+        f"seed_demo_content: FAILED at '{step}' ({detail}). Nothing further was created."
+    )
 
 
 class Seeder:
@@ -55,7 +57,14 @@ class Seeder:
         self.counts: dict[str, list[str]] = {}
 
     def write(
-        self, step: str, method: str, path: str, body: dict, *, ok_status=(200, 201), headers=None
+        self,
+        step: str,
+        method: str,
+        path: str,
+        body: dict,
+        *,
+        ok_status=(200, 201),
+        headers=None,
     ) -> dict:
         status, payload, _ = self.api.call_full(method, path, body, headers=headers)
         if status not in ok_status or payload.get("ok") is False:
@@ -78,7 +87,9 @@ def sign_in(password: str) -> Client:
         sys.exit(
             "seed_demo_content: the backend did not answer GET /api/auth/me with 401 (is the serve stack up?)"
         )
-    status, payload = client.call("POST", "/auth/login", {"id": ADMIN_EMAIL, "password": password})
+    status, payload = client.call(
+        "POST", "/auth/login", {"id": ADMIN_EMAIL, "password": password}
+    )
     if status != 200:
         fail("sign in as the demo Admin", status, payload)
     status, me = client.call("GET", "/auth/me")
@@ -108,7 +119,8 @@ def seed_festival(s: Seeder) -> None:
         ok_status=(200,),
     )
     s.made(
-        "festival configuration", "NMIMS TechFiesta'27, 2027 Edition (theme, tagline and dates left unset)"
+        "festival configuration",
+        "NMIMS TechFiesta'27, 2027 Edition (theme, tagline and dates left unset)",
     )
 
 
@@ -135,7 +147,11 @@ def seed_catalogue(s: Seeder) -> dict[str, int]:
             f"create category {name}",
             "POST",
             "/admin/event-categories",
-            {"name": name, "display_order": order, "reason": "Demo setup: event category"},
+            {
+                "name": name,
+                "display_order": order,
+                "reason": "Demo setup: event category",
+            },
             ok_status=(201,),
         )
         categories[name] = body["category"]["id"]
@@ -172,7 +188,12 @@ PUBLISH_REASON = "Confirmed TechFiesta'27 event (details to be announced)"
 
 def slugify(title: str) -> str:
     """A mechanical slug: lower-case ASCII letters and digits, runs of anything else become one hyphen."""
-    ascii_title = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode("ascii").lower()
+    ascii_title = (
+        unicodedata.normalize("NFKD", title)
+        .encode("ascii", "ignore")
+        .decode("ascii")
+        .lower()
+    )
     return re.sub(r"[^a-z0-9]+", "-", ascii_title).strip("-")
 
 
@@ -201,7 +222,11 @@ def seed_events(s: Seeder, categories: dict[str, int]) -> None:
                 f"publish {title}",
                 "POST",
                 f"/admin/events/{event['id']}/transition",
-                {"to": "PUBLISHED", "expected_state": event["state"], "reason": PUBLISH_REASON},
+                {
+                    "to": "PUBLISHED",
+                    "expected_state": event["state"],
+                    "reason": PUBLISH_REASON,
+                },
                 ok_status=(200,),
             )
             s.made(f"events: {category_name}", f"{title} [{body['event']['state']}]")
@@ -237,9 +262,21 @@ def seed_content(s: Seeder) -> None:
 
     for order, (name, tier, url) in enumerate(
         (
-            ("Sample Sponsor Co.", "Gold Partner", "https://sample-sponsor.example.test"),
-            ("Placeholder Labs Ltd.", "Silver Partner", "https://placeholder-labs.example.test"),
-            ("Imaginary Foods Pvt. Ltd.", "Community Partner", "https://imaginary-foods.example.test"),
+            (
+                "Sample Sponsor Co.",
+                "Gold Partner",
+                "https://sample-sponsor.example.test",
+            ),
+            (
+                "Placeholder Labs Ltd.",
+                "Silver Partner",
+                "https://placeholder-labs.example.test",
+            ),
+            (
+                "Imaginary Foods Pvt. Ltd.",
+                "Community Partner",
+                "https://imaginary-foods.example.test",
+            ),
         ),
         start=1,
     ):
@@ -334,8 +371,15 @@ def seed_content(s: Seeder) -> None:
 
 
 def seed_coins(s: Seeder) -> str:
-    listing = s.read("find the demo participant", f"/admin/accounts?q={PARTICIPANT_EMAIL}&role=PARTICIPANT")
-    rows = [r for r in listing.get("results", []) if (r.get("email") or "").lower() == PARTICIPANT_EMAIL]
+    listing = s.read(
+        "find the demo participant",
+        f"/admin/accounts?q={PARTICIPANT_EMAIL}&role=PARTICIPANT",
+    )
+    rows = [
+        r
+        for r in listing.get("results", [])
+        if (r.get("email") or "").lower() == PARTICIPANT_EMAIL
+    ]
     if not rows or not rows[0].get("unique_user_id"):
         fail(
             "find the demo participant (was seed_demo_accounts.py run?)",
@@ -360,9 +404,15 @@ def seed_coins(s: Seeder) -> str:
             headers={"Idempotency-Key": f"demo-seed-{RUN}-{number}"},
         )
         if (body.get("request") or {}).get("state") != "APPLIED":
-            fail(f"coin {kind.lower()} applied at once", 201, {"message": "the request is not APPLIED"})
+            fail(
+                f"coin {kind.lower()} applied at once",
+                201,
+                {"message": "the request is not APPLIED"},
+            )
         s.made("coin entries", f"{kind} {amount} for {PARTICIPANT_EMAIL}")
-    balance = s.read("read the participant's coin balance", f"/admin/coins/participants/{uid}")
+    balance = s.read(
+        "read the participant's coin balance", f"/admin/coins/participants/{uid}"
+    )
     s.made("coin balance", str((balance.get("balance") or {}).get("available_balance")))
     return uid
 
@@ -377,7 +427,9 @@ def seed_pending_request(password: str, uid: str, s: Seeder) -> None:
     manager.bootstrap()
     status, _ = manager.call("POST", "/auth/login", {"id": email, "password": password})
     if status != 200:
-        print(f"seed_demo_content: note: pending request not staged (coin manager sign-in HTTP {status})")
+        print(
+            f"seed_demo_content: note: pending request not staged (coin manager sign-in HTTP {status})"
+        )
         return
     status, body, _ = manager.call_full(
         "POST",
@@ -392,9 +444,14 @@ def seed_pending_request(password: str, uid: str, s: Seeder) -> None:
     )
     request = body.get("request") or {}
     if status != 202 or request.get("state") != "PENDING_APPROVAL":
-        print(f"seed_demo_content: note: pending request not staged (HTTP {status} {body.get('code', '')})")
+        print(
+            f"seed_demo_content: note: pending request not staged (HTTP {status} {body.get('code', '')})"
+        )
         return
-    s.made("requests waiting for approval", f"MANUAL_CREDIT 150 (request {request.get('id')})")
+    s.made(
+        "requests waiting for approval",
+        f"MANUAL_CREDIT 150 (request {request.get('id')})",
+    )
 
 
 def hide_test_campus(s: Seeder) -> None:
@@ -410,12 +467,17 @@ def hide_test_campus(s: Seeder) -> None:
     status, body, _ = s.api.call_full(
         "PATCH",
         f"/admin/campuses/{rows[0]['id']}",
-        {"is_active": False, "reason": "Hide the test-harness campus in the demonstration"},
+        {
+            "is_active": False,
+            "reason": "Hide the test-harness campus in the demonstration",
+        },
     )
     if status == 200:
         s.made("campuses deactivated", "Walk Test Campus")
     else:
-        print(f"seed_demo_content: note: test campus not hidden (HTTP {status} {body.get('code', '')})")
+        print(
+            f"seed_demo_content: note: test campus not hidden (HTTP {status} {body.get('code', '')})"
+        )
 
 
 # --- 6. a Volunteer (optional) ---------------------------------------------------------------------------------
@@ -425,7 +487,11 @@ def seed_volunteer(s: Seeder) -> None:
     status, payload, _ = s.api.call_full(
         "POST",
         "/admin/accounts",
-        {"name": "Demo Volunteer Sample", "email": "demo-volunteer-new@example.test", "role": "VOLUNTEER"},
+        {
+            "name": "Demo Volunteer Sample",
+            "email": "demo-volunteer-new@example.test",
+            "role": "VOLUNTEER",
+        },
     )
     if status == 201:
         s.made("volunteer accounts (password setup pending)", "Demo Volunteer Sample")
@@ -452,16 +518,20 @@ def main() -> int:
     # no `stop` file yet. That password exists only on the disposable database (seed_demo_accounts.py checks the
     # disposable port before creating the accounts).
     if not re.fullmatch(r"testonly-demo-[0-9a-f]{18}", password):
-        refuse("TF_DEMO_PASSWORD is not a per-run test-only password from scripts/test-isolated.sh serve")
+        refuse(
+            "TF_DEMO_PASSWORD is not a per-run test-only password from scripts/test-isolated.sh serve"
+        )
     runs = (Path(__file__).resolve().parents[1] / ".test-runs").resolve()
     run_dir = Path(os.environ.get("TF_DEMO_RUN_DIR", "")).resolve()
     if run_dir.parent != runs or not (run_dir / "demo-credentials.txt").is_file():
-        refuse("TF_DEMO_RUN_DIR must be the .test-runs/<run> folder of a live `serve` run")
+        refuse(
+            "TF_DEMO_RUN_DIR must be the .test-runs/<run> folder of a live `serve` run"
+        )
     if (run_dir / "stop").exists():
         refuse("that serve run has been asked to stop")
-    if f"Password for every demo account: {password}" not in (run_dir / "demo-credentials.txt").read_text(
-        encoding="utf-8"
-    ):
+    if f"Password for every demo account: {password}" not in (
+        run_dir / "demo-credentials.txt"
+    ).read_text(encoding="utf-8"):
         refuse("TF_DEMO_PASSWORD does not belong to that serve run")
 
     s = Seeder(sign_in(password))
