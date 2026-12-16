@@ -19,6 +19,7 @@ import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { Grants } from '../permissions/Grants'
 import { CreateForm, CredentialForm, ReasonForm, RoleForm } from './AccountForms'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // SUBJECT TO CP-Z: the Admin accounts contract (Task 10, SD-70..SD-87) is not yet ratified by the owner.
 // There is no GET-by-id route, so every action opens a dialog from its list row.
@@ -69,7 +70,7 @@ function AccountsPage({ actor }: { actor: Role }) {
   const [secretShown, setSecretShown] = useState(false)
   const [busy, setBusy] = useState(false) // an account action is in flight: the dialog cannot be dismissed
   const [escNote, setEscNote] = useState(false)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
 
   // Each run of this effect cancels the previous one, so only the latest request is applied: a slow earlier
   // reload can never overwrite the result of a newer one.
@@ -109,12 +110,6 @@ function AccountsPage({ actor }: { actor: Role }) {
 
   const onSecret = useCallback((shown: boolean) => setSecretShown(shown), [])
   const onBusy = useCallback((b: boolean) => setBusy(b), [])
-
-  /** Clear then set, so an identical message is announced again. */
-  function notify(text: string) {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }
 
   function closeDialogue() {
     setDialogue(null)

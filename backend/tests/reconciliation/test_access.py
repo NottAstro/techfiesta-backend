@@ -13,7 +13,7 @@ from tests.festival.fest_helpers import make_account
 from tests.reconciliation.helpers import BASE, admin, post, signed_in
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
-GETS = ["summary", "runs", "runs/RR-AAAAAAAA", "orders", "shortfalls", "closeout"]
+GETS = ["summary", "runs", "runs/RR-AAAAAAAA", "orders", "shortfalls", "closeout", "vendors"]
 POSTS = [
     "runs",
     "payments/PY-AAAAAAAA/apply",

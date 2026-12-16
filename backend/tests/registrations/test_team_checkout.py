@@ -36,6 +36,8 @@ def _blocking(response) -> dict:
     return refused(response, 409, "CHECKOUT_BLOCKED")["blocking"][0]
 
 
+@pytest.mark.srs("FR-REG-4")
+@pytest.mark.srs("FR-PAY-3d")
 @pytest.mark.srs("FR-REG-5", "FR-TEAM-20", "FR-TEAM-21", "FR-TEAM-24", "FR-API-21", "FR-REG-9")
 def test_a_team_checkout_makes_one_place_one_team_a_leader_slot_and_invited_slots():
     leader, active = person(), person()

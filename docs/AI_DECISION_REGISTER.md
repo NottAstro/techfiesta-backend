@@ -395,7 +395,15 @@ Coordinator decisions under delegated authority, from the independent reviews of
 |---|---|---|---|
 | ED-C27 | May one participant be rewarded more than once for the same Mystery Quest when the attempt limit is above 1? | No | Once per quest (ED-41) |
 
-### ED-43: challenge conditions and evidence, readings from the 4.9c plan (16 December)
+### ED-43: rate limit on the staff result-file upload (16 December)
+
+- **ED-43 (Class A, team technical decision): 30 result-file uploads per staff account per 10 minutes, fail-closed (SD-40).**
+  - NFR-SEC-8 names result upload; neither the SRS nor an owner decision gives a number. The participant evidence limit (10 an hour) is sized for one person's own photos and could block a manager correcting files across several lab sessions.
+  - 30 in 10 minutes is above a manual correction loop and bounds a runaway script, each request of which may parse a file up to the configured maximum size.
+  - Every request by an account that may upload counts, refused files and idempotent replays included, and it is counted before the body is read. A code constant (`throttles.RESULT_UPLOADS`), as for check-in (CI-14): no setting, no migration.
+  - The same review found staff Mystery Quest verification (QR or typed identifier) unlimited. It now counts against the operator's existing lab lookup limit (`SideQuestSettings.lookup_limit_per_window`, plan I-10); no new number.
+
+### ED-44: challenge conditions and evidence, readings from the 4.9c plan (16 December)
 
 **Class B, AI-RECOMMENDED — PENDING OWNER REVIEW. None of these is approved.** Each is the conservative reading; the CL numbers are those of `phase-4/4.9c-PLAN.md`.
 

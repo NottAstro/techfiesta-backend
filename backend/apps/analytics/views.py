@@ -18,7 +18,7 @@ from apps.core.responses import ok
 
 from .limits import AnalyticsLimiter
 from .permissions import CanViewAnalytics
-from .reports import circulation, common, dashboard, funnel, holds, indicators, staff
+from .reports import circulation, common, dashboard, funnel, holds, indicators, oversight, staff
 
 EVENT_REF = re.compile(r"^EV-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII)
 
@@ -117,12 +117,22 @@ class CoinManagersView(AnalyticsView):
         return ok({"computed_at": snap.iso(), **report})
 
 
+class OversightView(AnalyticsView):
+    def get(self, request):
+        window = common.window_from(request.query_params)
+        with common.snapshot() as snap:
+            report = oversight.report(window)
+        return ok({"computed_at": snap.iso(), **report})
+
+
 class IndicatorsView(AnalyticsView):
     def get(self, request):
         params = request.query_params
         kind = _choice(params, "kind", indicators.KINDS)
-        # a floor of 2 (review L4): a threshold of 1 would list every participant who did the thing once
-        threshold = common.positive_int(params, "threshold", minimum=2, maximum=100_000)
+        # a floor of 2 (review L4): a threshold of 1 would list every participant who did the thing once.
+        # Only an indicator whose single occurrence is itself the signal lowers it (terminal_mismatch).
+        floor = indicators.MINIMUM_THRESHOLDS.get(kind, 2)
+        threshold = common.positive_int(params, "threshold", minimum=floor, maximum=100_000)
         if threshold is not None and kind is None:
             raise _invalid("kind", "Choose the indicator the threshold applies to.")
         window = common.window_from(params)

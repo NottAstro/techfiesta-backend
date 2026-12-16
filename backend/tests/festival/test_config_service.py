@@ -116,6 +116,7 @@ DEFAULT_FESTIVAL_SNAPSHOT = {
     "topup_coins_per_rupee": None,
     "topup_min_amount_paise": None,
     "topup_max_total_paise": None,
+    "topup_closed": False,
     "leaderboard_name_display": "NONE",
     "day_labels": [],
 }

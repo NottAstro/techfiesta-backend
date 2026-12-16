@@ -39,7 +39,7 @@ def test_a_mixed_ledger_balances_and_splits_purchased_from_earned():
     assert lines["redeemed"] == 70 and lines["expired"] == 40 and lines["challenge_fee"] == 10
     assert report["purchased"] == 1000 + 500 and report["earned"] == 200 + 300 + 100 + 50
     assert report["issued_total"] - report["removed_total"] == report["in_circulation"]
-    assert report["rounding_surplus"] == {"available": False, "coins": 0}
+    assert report["rounding_surplus"] == {"available": True, "coins": 0, "teams": 0}
 
 
 def test_every_entry_type_is_mapped_and_a_balance_moving_type_is_never_on_the_zero_line():

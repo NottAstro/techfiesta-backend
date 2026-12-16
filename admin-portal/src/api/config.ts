@@ -66,6 +66,7 @@ export const COIN_SETTING_KEYS = [
   'topup_coins_per_rupee',
   'topup_min_amount_paise',
   'topup_max_total_paise',
+  'topup_closed',
 ] as const
 export interface CoinSettings {
   coin_expiry_at: string | null
@@ -77,6 +78,8 @@ export interface CoinSettings {
   topup_min_amount_paise: number | null
   /** Slice 4.11a (TU-6): the same, the most one participant may buy in total, or null (no limit). */
   topup_max_total_paise: number | null
+  /** Slice 4.11b2 (FR-TOP-6c): the Admin's manual close. The rate is kept. */
+  topup_closed: boolean
 }
 export type ConfigValues = Settings & CoinSettings
 

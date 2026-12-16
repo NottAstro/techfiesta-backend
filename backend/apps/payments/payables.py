@@ -151,7 +151,11 @@ class PayableMisuse(Exception):
 
 
 class Payable(Protocol):
-    """The handler a business app registers (S-2 to S-9). Every method is keyword-only."""
+    """The handler a business app registers (S-2 to S-9). Every method is keyword-only.
+
+    Optional, so not declared here: `recheck_new_order(*, lock)`. The core calls it under the target lock
+    before a resumed request opens the FIRST gateway order of an INITIATED payment; `PayableRefusal` cancels
+    that payment and answers 409. A handler without it resumes as before."""
 
     target_type: ClassVar[str]
 

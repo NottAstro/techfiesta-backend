@@ -185,8 +185,9 @@ describe('signed-in pages', () => {
     // Slice 4.7b1: + the announcement email rate, 36 -> 37.
     // Slice 4.11a1b: + the Top-ups group (rate, minimum, maximum and the limiter pair), 37 -> 42.
     // Slice 4.6c1: + the two team lookup limits, 42 -> 44.
-    // Slice 4.9b: + the three challenge settings, 44 -> 47.
-    expect(document.querySelectorAll(CONTROLS).length).toBe(47)
+    // Slice 4.11b2: + the "Close top-ups" checkbox (FR-TOP-6c), 44 -> 45.
+    // Slice 4.9b: + the three challenge settings, 45 -> 48.
+    expect(document.querySelectorAll(CONTROLS).length).toBe(48)
   })
 
   it('the scan-or-enter demo', async () => {

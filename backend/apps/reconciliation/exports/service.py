@@ -44,14 +44,21 @@ def parse(kind: str, params: Mapping[str, str]) -> tuple[kinds.Kind, dict[str, o
     return spec, spec.parse(dict(params))
 
 
+def _collect(spec: kinds.Kind, filters: dict[str, object], limit: int) -> list:
+    if spec.rows is not None:
+        return spec.rows(filters, limit)
+    sql, args = spec.query(filters, limit)
+    with connection.cursor() as cursor:
+        cursor.execute(sql, args)  # cap + 1 rows in one query: no COUNT a concurrent insert could skew
+        return cursor.fetchall()
+
+
 def export(kind: str, params: Mapping[str, str], *, actor: Account, source_address: str | None) -> Export:
     spec, filters = parse(kind, params)
     cap = settings.RECONCILIATION_EXPORT_MAX_ROWS
-    sql, args = spec.query(filters, cap + 1)
     with transaction.atomic():
-        with local_timeouts(statement=120), connection.cursor() as cursor:
-            cursor.execute(sql, args)  # cap + 1 rows in one query: no COUNT a concurrent insert could skew
-            rows = cursor.fetchall()
+        with local_timeouts(statement=120):
+            rows = _collect(spec, filters, cap + 1)
         if len(rows) > cap:
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED,

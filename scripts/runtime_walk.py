@@ -4019,6 +4019,55 @@ def main() -> int:
         401,
         "AUTHENTICATION_REQUIRED",
     )
+
+    # Slice 4.11b2 (FR-TOP-6c): the Admin's manual close. The rate is kept; an unpaid top-up cannot be paid
+    # while closed (not walked: a refused attempt still spends one of the participant's few payment-order
+    # slots, which later steps need; test_manual_close.py and the R9 races cover it over HTTP and the service).
+    def set_closed(client, closed: bool):
+        _, current = admin.call("GET", "/admin/config")
+        return client.call(
+            "PATCH",
+            "/admin/config",
+            {
+                "version": current.get("version"),
+                "reason": "Runtime walk: manual top-up switch",
+                "topup_closed": closed,
+            },
+        )
+
+    expect(
+        "a Coin Manager cannot close top-ups: 403 (section 2.4)",
+        set_closed(coin_manager, True),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "Admin closes top-ups with a reason: 200 (FR-TOP-6c)",
+        set_closed(admin, True),
+        200,
+    )
+    status, shown = coin_user.call("GET", "/topups/terms")
+    topups = shown.get("topups", {})
+    check(
+        "GET /api/topups/terms while closed: CLOSED_BY_ADMIN, the rate is kept",
+        status == 200
+        and topups.get("open") is False
+        and topups.get("closed_reason") == "CLOSED_BY_ADMIN"
+        and topups.get("rate") == {"rupees": 1, "coins": 10},
+        status,
+        shown,
+        "200 CLOSED_BY_ADMIN",
+    )
+    expect(
+        "POST /api/topups/initiate while closed: 409",
+        coin_user.call_full(
+            "POST", "/topups/initiate", ack, headers=topup_headers("closed")
+        )[:2],
+        409,
+        "VALIDATION_FAILED",
+    )
+    expect("Admin reopens top-ups with a reason: 200", set_closed(admin, False), 200)
+
     mail_mark = mail.size()
     status, paid, _ = coin_user.call_full(
         "POST",
@@ -4652,11 +4701,11 @@ def main() -> int:
     )
 
     # Slice 4.14b1 (reconciliation, close-out, exports): Admin only. No gateway is configured in the walk, so a
-    # run FAILS with a code; the dry run answers every check, the real close is blocked (NOT_BUILT), and the
-    # CSV exports are audited.
-    print("== reconciliation, close-out and exports (4.14b1)")
+    # run FAILS with a code; the dry run answers every check (none NOT_BUILT since 4.14b2), the real close is
+    # blocked by the failing ones, and the CSV exports are audited.
+    print("== reconciliation, close-out and exports (4.14b1, 4.14b2)")
     rec = "/admin/reconciliation"
-    for path in ("/summary", "/runs", "/orders", "/shortfalls", "/closeout"):
+    for path in ("/summary", "/runs", "/orders", "/shortfalls", "/vendors", "/closeout"):
         expect(
             f"a participant on {rec}{path}: 403",
             coin_user.call("GET", rec + path),
@@ -4734,6 +4783,44 @@ def main() -> int:
         dry,
         "17 checks",
     )
+    states = {c.get("id"): c.get("status") for c in dry.get("checks", [])}
+    check(
+        "4.14b2: no check is NOT_BUILT",
+        "NOT_BUILT" not in states.values(),
+        status,
+        states,
+        "every check built",
+    )
+    integrity = next((c for c in dry.get("checks", []) if c.get("id") == "I-1"), {})
+    check(
+        "4.14b2: the ten integrity modules are clean on the walk's data (I-1 PASS)",
+        integrity.get("status") == "PASS" and len(integrity.get("detail", {})) == 10,
+        status,
+        integrity,
+        "PASS over 10 modules",
+    )
+    day = dry.get("report", {}).get("computed_at", "")[:10]
+    status, content, headers = admin.call_bytes(
+        "GET", f"/admin/exports/attempts?from={day}&to={day}"
+    )
+    check(
+        "Admin attempts export: 200, a CSV, no-store",
+        status == 200
+        and headers.get("cache-control") == "no-store"
+        and content.startswith(b"\xef\xbb\xbf"),
+        status,
+        {"bytes": len(content)},
+        "200 csv",
+    )
+    for query, field in (("attendance", "event"), ("closeout_report?seq=1", "seq")):
+        refused_status, refused = admin.call("GET", f"/admin/exports/{query}")
+        check(
+            f"the {query} export without a valid {field}: 400",
+            refused_status == 400 and field in refused.get("errors", {}),
+            refused_status,
+            refused,
+            "400",
+        )
     status, closed = admin.call_full(
         "POST",
         rec + "/closeout/close",
@@ -5055,6 +5142,9 @@ def main() -> int:
         "accommodation",
         "accounts",
         "health",
+        "teams",
+        "attendance",
+        "sidequest",
     )
     bodies = []
     for name in groups:
@@ -5085,6 +5175,7 @@ def main() -> int:
         "staff-activity",
         "coin-managers",
         "indicators",
+        "oversight",
     ):
         status, body = admin.call("GET", f"/admin/analytics/{path}")
         check(
@@ -5118,6 +5209,12 @@ def main() -> int:
         coin_user.call("GET", "/admin/analytics/dashboard/coins"),
         403,
         "FORBIDDEN",
+    )
+    expect(
+        "the challenges group does not exist while 4.9 is not built: 404",
+        admin.call("GET", "/admin/analytics/dashboard/challenges"),
+        404,
+        "NOT_FOUND",
     )
     expect(
         "an unknown dashboard group: 404",

@@ -25,14 +25,14 @@ def refuse_reverse_while_changed(apps, schema_editor):
             )
             if cursor.fetchone()[0]:
                 raise RuntimeError(
-                    f"Refusing to unapply festival.0014: {column} differs from its default (TD-42)."
+                    f"Refusing to unapply festival.0015: {column} differs from its default (TD-42)."
                 )
 
 
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('festival', '0013_leaderboard_name_display'),
+        ('festival', '0014_topup_closed'),
     ]
 
     operations = [

@@ -17,6 +17,7 @@ import { RetryAfter } from '../../components/RetryAfter'
 import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { useRetryAfter } from '../../hooks/useRetryAfter'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // SUBJECT TO CP-Z: the audit-reading contract is provisional (OD-39, C-14/C-16, owner ratification pending).
 // Every value is rendered as text. Metadata is shown only as JSON.stringify text inside <pre>.
@@ -57,7 +58,7 @@ function AuditPage() {
   const retry = useRetryAfter()
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const formRef = useRef<HTMLFormElement>(null)
 
   // Focus moves to the first invalid filter (plan section 6).
@@ -112,8 +113,7 @@ function AuditPage() {
     try {
       const { blob } = await exportAudit(applied)
       saveBlob(blob, AUDIT_EXPORT_FILENAME)
-      setToast('')
-      window.setTimeout(() => setToast('Export downloaded.'), 50)
+      notify('Export downloaded.')
     } catch (error) {
       if (!(error instanceof ApiError)) return setExportError('Something went wrong. Try again.')
       const shown = presentError(error)

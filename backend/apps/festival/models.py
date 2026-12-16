@@ -77,7 +77,7 @@ SETTING_FIELDS: tuple[str, ...] = (
     "announcement_emails_per_minute",
     # 4.9b (ED-14, FR-CHL-11e, 14; FR-CNT-13): the smallest usable window after the festival-end clamp,
     # the challenges a participant may be given per day, and how long before the completion deadline the
-    # reminder goes; festival.0014.
+    # reminder goes; festival.0015.
     "challenge_min_window_minutes",
     "challenge_daily_allowance",
     "challenge_reminder_minutes",
@@ -102,6 +102,7 @@ COIN_SETTING_FIELDS: tuple[str, ...] = (
     "topup_coins_per_rupee",
     "topup_min_amount_paise",
     "topup_max_total_paise",
+    "topup_closed",
 )
 # 4.8d LB-C1: SideQuest leaderboard display setting. Enum, not a > 0 integer, so it stays outside
 # SETTING_FIELDS (following COIN_SETTING_FIELDS).
@@ -238,6 +239,8 @@ class PlatformSettings(models.Model):
     # 4.11a TU-6 (FR-TOP-6, B-05, TB-60): whole rupees in paise; null = no limit.
     topup_min_amount_paise = models.BigIntegerField(null=True, blank=True)
     topup_max_total_paise = models.BigIntegerField(null=True, blank=True)
+    # 4.11b2 (FR-TOP-6c): the Admin's manual close. It keeps the rate; `sales_gate` orders it against sales.
+    topup_closed = models.BooleanField(default=False, db_default=False)
     # 4.8d LB-C1: whether participant-facing SideQuest leaderboards show names.
     leaderboard_name_display = models.CharField(
         max_length=24,

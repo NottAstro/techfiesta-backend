@@ -12,6 +12,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.parsers import MultiPartParser
 
+from apps.accounts import throttles
 from apps.accounts.models import Role
 from apps.audit.models import AuditLog
 from apps.events.models import EventStaffAssignment, StaffKind
@@ -510,3 +511,36 @@ def test_the_payloads_carry_no_name_identifier_or_contact(world):
             assert secret.encode() not in text
     # the handle of an unmatched row is shown only where a manager needs it: the detail and the bind queue
     assert b"nobody-1" in texts[2] and b"nobody-1" in texts[1] and b"nobody-1" not in texts[0]
+
+
+# --- NFR-SEC-8: the upload is rate limited -----------------------------------------------------------------
+
+
+@pytest.mark.srs("NFR-SEC-8")
+def test_uploads_are_rate_limited_per_account_before_the_body_is_parsed(world, monkeypatch):
+    """TD: 30 uploads per staff account per 10 minutes (ED-43). Every request of an uploader counts, refused
+    files included; past the limit nothing is parsed or stored; another account is unaffected."""
+    monkeypatch.setattr(throttles, "_now", lambda: 1_800_000_001.0)  # no window boundary can be crossed
+    api = signed_in(world.sqm)
+    for _ in range(30):
+        assert upload(api, world.session.ref, b"not a workbook").status_code != 429
+    stored = ResultFile.objects.count()
+    spies = Spies(monkeypatch)
+    r = upload(api, world.session.ref, b"not a workbook")
+    assert r.status_code == 429 and r.json()["code"] == "RATE_LIMITED"
+    assert int(r.headers["Retry-After"]) > 0
+    assert (spies.parsed, spies.handled) == (0, 0) and ResultFile.objects.count() == stored
+    assert upload(signed_in(world.admin), world.session.ref, b"not a workbook").status_code != 429
+
+
+def test_an_upload_is_refused_when_the_rate_limit_store_is_unavailable(world, monkeypatch):
+    """SD-40: fail closed."""
+    api = signed_in(world.sqm)
+    spies = Spies(monkeypatch)
+
+    def down(*args, **kwargs):
+        raise throttles.RateLimitStoreUnavailable
+
+    monkeypatch.setattr(throttles.AttemptLimiter, "consume", down)
+    r = upload(api, world.session.ref, b"not a workbook")
+    assert r.status_code == 503 and (spies.parsed, spies.handled) == (0, 0)

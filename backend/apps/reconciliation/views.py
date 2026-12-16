@@ -20,7 +20,18 @@ from apps.core.pagination import EnvelopePageNumberPagination
 from apps.core.responses import ok
 from apps.payments import reconcile
 
-from . import acknowledgements, checks, closeout, idempotent, orders, presenters, runs, shortfalls, validation
+from . import (
+    acknowledgements,
+    checks,
+    closeout,
+    idempotent,
+    orders,
+    presenters,
+    runs,
+    shortfalls,
+    validation,
+    vendors,
+)
 from .errors import invalid, not_found
 from .exports import service as exports
 from .models import Run
@@ -28,6 +39,11 @@ from .permissions import CanExportFestivalData, CanManageReconciliation
 from .types import PAGE_SIZE
 
 _ORDER_KEY = re.compile(r"^ORDER:[A-Z_]+:OR-[0-9A-HJKMNP-TV-Z]{8}\Z", re.ASCII)
+_VENDOR_KEY = re.compile(
+    r"^VENDOR:(?:(?:VN-[0-9A-HJKMNP-TV-Z]{8}|PLATFORM):IT-[0-9A-HJKMNP-TV-Z]{8}:[0-9a-f]{12}"
+    r"|UNATTRIBUTED:TX-[0-9A-HJKMNP-TV-Z]{8})\Z",
+    re.ASCII,
+)
 IDEMPOTENCY_HEADER = "Idempotency-Key"
 
 
@@ -142,6 +158,24 @@ class ShortfallsView(ManageView):
             row["acknowledgement"] = presenters.ack_dict(effective.get(row["subject_key"]))
         entries, coins = shortfalls.total()
         return ok({"results": rows, "next": cursor, "entries": entries, "coins": coins})
+
+
+class VendorsView(ManageView):
+    """`GET /api/admin/reconciliation/vendors?after=`: the V-1 rows (100 per page), in subject-key order."""
+
+    def get(self, request):
+        after = request.query_params.get("after") or None
+        if after is not None and not _VENDOR_KEY.fullmatch(after):
+            raise invalid("after", "Must be the subject key of the last row you have.")
+        facts = vendors.collect()
+        found = [dict(row) for row in facts.rows if after is None or row["subject_key"] > after]
+        effective = acknowledgements.effective_map()
+        page, more = found[:PAGE_SIZE], len(found) > PAGE_SIZE
+        for row in page:
+            row["acknowledgement"] = presenters.ack_dict(effective.get(row["subject_key"]))
+        return ok(
+            {"results": page, "next": page[-1]["subject_key"] if more else None, "counts": facts.counts}
+        )
 
 
 class ApplyView(ManageView):

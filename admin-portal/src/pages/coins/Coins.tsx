@@ -15,6 +15,7 @@ import { can } from '../../auth/capabilities'
 import { AdjustForm, resultText } from './AdjustForm'
 import { ReversalForm } from './ReversalForm'
 import { TopUpsTab } from './topups/TopUpsTab'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Slice 4.4b + 4.11a2: the Coins screen for Admin and Coin Manager (VIEW_COIN_LEDGER). Corrections need
 // ADJUST_COINS. Only public references are shown.
@@ -34,14 +35,9 @@ function CoinsPage({ canAdjust, isAdmin }: { canAdjust: boolean; isAdmin: boolea
   const [txError, setTxError] = useState<string | undefined>()
   const [entry, setEntry] = useState<EntryDetail | null>(null)
   const [busy, setBusy] = useState(false)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const lookup = useApiForm(['unique_user_id'])
   const entryLookup = useApiForm(['transaction_id'])
-
-  function notify(text: string) {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }
 
   async function reload(id: string) {
     try {

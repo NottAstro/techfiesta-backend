@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ANNOUNCEMENT_REF, getAnnouncement, listDeliveries, unpublishAnnouncement } from '../../api/announcements'
@@ -14,6 +14,7 @@ import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { useLoad } from '../../hooks/useLoad'
 import { isStale, SeverityChip, STALE_TEXT, StateChip } from './shared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Slice 4.7b1 (plan section 14): one announcement for the Admin: its details, the email counts (re-read every 10
 // seconds while the email is being queued), the per-recipient deliveries and the unpublish action. The server's
@@ -51,14 +52,10 @@ function Loaded({ ref_ }: { ref_: string }) {
   const { state, reload } = useLoad(() => getAnnouncement(ref_), [ref_])
   const location = useLocation()
   const initialNotice = (location.state as { notice?: string } | null)?.notice ?? ''
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const [notice, setNotice] = useState('')
   const [emailNotice, setEmailNotice] = useState('')
   const [unpublishing, setUnpublishing] = useState(false)
-  const notify = useCallback((text: string) => {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }, [])
   useEffect(() => {
     if (initialNotice !== '') notify(initialNotice)
   }, [initialNotice, notify])

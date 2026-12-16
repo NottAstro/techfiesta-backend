@@ -16,6 +16,7 @@ import { AccommodationHome, HostelRequestsSection } from './pages/accommodation/
 import { AuditLog } from './pages/audit/AuditLog'
 import { EmailLog } from './pages/audit/EmailLog'
 import { CoinRequests } from './pages/coins/CoinRequests'
+import { CoinExpiry } from './pages/coins/CoinExpiry'
 import { Coins } from './pages/coins/Coins'
 import { AnnouncementDetail } from './pages/announcements/AnnouncementDetail'
 import { CreateAnnouncement, EditAnnouncement } from './pages/announcements/AnnouncementForm'
@@ -80,6 +81,7 @@ import { Circulation } from './pages/analytics/Circulation'
 import { Funnel } from './pages/analytics/Funnel'
 import { Holds } from './pages/analytics/Holds'
 import { Indicators } from './pages/analytics/Indicators'
+import { Oversight } from './pages/analytics/Oversight'
 import { ReportsHome } from './pages/analytics/ReportsHome'
 import { CoinManagers, StaffActivity } from './pages/analytics/Staff'
 import { Home } from './pages/Home'
@@ -176,6 +178,7 @@ export function App() {
           <Route path="/accommodation/welfare" element={<EmergencyLookup />} />
           <Route path="/coins" element={<Coins />} />
           <Route path="/coins/requests" element={<CoinRequests />} />
+          <Route path="/coins/expiry" element={<CoinExpiry />} />
           <Route path="/announcements" element={<Announcements />} />
           <Route path="/announcements/new" element={<CreateAnnouncement />} />
           <Route path="/announcements/:ref" element={<AnnouncementDetail />} />
@@ -222,6 +225,7 @@ export function App() {
           <Route path="/reports/staff" element={<StaffActivity />} />
           <Route path="/reports/coin-managers" element={<CoinManagers />} />
           <Route path="/reports/indicators" element={<Indicators />} />
+          <Route path="/reports/oversight" element={<Oversight />} />
           <Route path="/audit" element={<AuditLog />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/settings/festival" element={<Festival />} />

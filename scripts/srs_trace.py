@@ -31,7 +31,8 @@ DEFAULT_MAP = ROOT / "docs" / "traceability" / "map.toml"
 MATRIX_PATH = ROOT / "docs" / "REQUIREMENT_TRACEABILITY.md"
 ANALYSIS_PATH = ROOT / "docs" / "SRS_ANALYSIS.md"
 DECISIONS_PATH = ROOT / "docs" / "OPEN_DECISIONS.md"
-TEST_ROOTS = [ROOT / "backend" / "tests"]
+# The race suite (tests_committed) holds the real two-connection proofs of the concurrency acceptance tests.
+TEST_ROOTS = [ROOT / "backend" / "tests", ROOT / "backend" / "tests_committed"]
 
 BEGIN_MARK = "<!-- BEGIN GENERATED: srs_trace stats -->"
 END_MARK = "<!-- END GENERATED: srs_trace stats -->"
@@ -709,12 +710,6 @@ HELD_PARTIAL: dict[str, str] = {
         "permission (the named permissions gate result upload and review, which 4.8b and 4.8c build)."
     ),
     # FR-TEAM-50's hold ended 2026-12-09: the owner decided OD-38 P-2/P-3 and the FR-TEAM-11 freeze (SD-101).
-    "NFR-SEC-8": (
-        "4.2a: the public content routes are now limited per address (CS-9, SD-112: fail-open behind a circuit "
-        "breaker, the one exception to SD-40); 4.12a RD-15: QR scans and redemption starts are limited per "
-        "participant and code misses per stall, failing closed; top-up and result upload are rate-limited "
-        "when their endpoints arrive in Phase 4"
-    ),
     "FR-TEAM-3": (
         "AUD-08: its only acceptance test (AT-ACC-08) proves the SAP ID digit count. The campus must come "
         "'from the Admin-maintained campus list', and no Admin campus management exists until Phase 4.1 "
@@ -774,18 +769,6 @@ HELD_PARTIAL: dict[str, str] = {
         "the ledger_verify converse check confine correction postings to the approval workflow; remains held "
         "until any remaining module reversal paths complete."
     ),
-    "FR-PAY-7": (
-        "4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one "
-        "transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or "
-        "registrations' are consumer effects: 4.11a re-proved the coins for the TOPUP flow (AT-TOP-04, race "
-        "R1) and 4.6b1a re-proves them for registration orders (one PAID, one reward per registration)."
-    ),
-    "FR-PAY-11": (
-        "4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at "
-        "infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, "
-        "proven per slice by the payable contract suite: re-proved for TOPUP by 4.11a (C-1 to C-7, race R2) and "
-        "for registration orders by 4.6b1a; still to come for accommodation (4.13)."
-    ),
     "FR-TOP-5": (
         "4.11a adoption M-5 (OD-01): ACTIVE is required to start a top-up and the TOPUP flow runs end to end "
         "with the signed fake gateway, but the live-gateway clause is FR-PAY-4's, which stays Partial until a "
@@ -800,21 +783,7 @@ HELD_PARTIAL: dict[str, str] = {
         "reversal is refused (AT-PAY-16), now proven for 4.4b paths and top-up reversals (4.11a2; "
         "AT-TOP-08); remains held while remaining module reversal paths complete."
     ),
-    "FR-REG-4": (
-        "4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per "
-        "event) and 4.6b1a adds the Base Coin award and the QR, but the per-record team association comes "
-        "with 4.6c."
-    ),
-    "FR-REG-6b": (
-        "4.6b plan section 1 (TD-24): AT-REG-03b and AT-REG-21 pass for solo registrations, but step 4's "
-        "'PENDING_TEAM_CONFIRMATION where invitations remain' needs teams (slice 4.6c)."
-    ),
     # Slice 4.6e (plan section 1, TD-24): held where a half of the requirement belongs to a later slice.
-    "FR-REG-29": (
-        "4.6e plan section 1 (TD-24): the card (name, Unique User ID, event, registration, the scanned "
-        "participant's own flag and state) is proven for solo registrations; the team name and members come "
-        "with 4.6c1, which registers `attendance.card.team_provider`."
-    ),
     "FR-REG-31": (
         "4.6e plan section 1 (TD-24): the per-event counts are proven; the section 14.2 funnel that reads them "
         "is 4.14a."
@@ -829,10 +798,6 @@ HELD_PARTIAL: dict[str, str] = {
     ),
     # Slice 4.6f (plan section 1, TD-24): FR-REG-43, FR-REG-38 released earlier.
     # Slice 4.8c releases FR-REG-42 and FR-CFG-17 (`sidequest.unresolved_flags` provider & AT-CFG-11 proved).
-    "FR-LDG-9": (
-        "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "
-        "race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route."
-    ),
     "NFR-PRIV-1": (
         "4.12a plan section 1 (TD-24): AT-RBAC-13 is its only acceptance test and passes for the redemption "
         "routes; every later slice that returns personal data must re-prove it."
@@ -856,27 +821,13 @@ HELD_PARTIAL: dict[str, str] = {
     # 4.14a1: FR-PRD-19 is released from HELD_PARTIAL: the active-holds report (FR-ANL-14) is built and tested.
     # 4.14a1 (plan A.1): what the first analytics slice cannot yet prove.
     "FR-ANL-1": "4.14a1 plan A.1: the Admin dashboard; the scoped subsets of the other roles are the owner's (C-1).",
+    "FR-ANL-12": "4.14a2: the report is built; its team rounding-surplus line waits on AT-ANL-03's wording (ED-C26).",
     "FR-ANL-2": (
-        "4.14a1 plan A.1: nine groups are built; Teams, Attendance, SideQuest and Challenges are 4.14a2's, after "
-        "4.6c, 4.6e, 4.8c and 4.9."
-    ),
-    "FR-ANL-5": (
-        "4.14a1 plan A.1: the Registered stage is real; Paid, Confirmed and Checked in are produced by 4.6b1 and "
-        "4.6e (AT-ANL-01 re-runs in 4.14a2 on real transitions)."
-    ),
-    "FR-ANL-6": "4.14a1 plan A.1: drop-off arithmetic is proven on seeded states; real transitions in 4.14a2.",
-    "FR-ANL-12": "4.14a1 plan A.1: the rounding-surplus line needs 4.6b1's team Base Coins (4.14a2).",
-    "FR-SEC-2": (
-        "4.14a1 plan A.1: indicators 2, 3 and 4 are built; the terminal, lookup-key and Proctor indicators are "
-        "4.14a2's (4.8c)."
+        "4.14a2: every group but Challenges is built; the Challenges group needs slice 4.9, which is not built."
     ),
     "FR-PRD-21": (
         "4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a "
         "and 4.6b; until it exists every participant is eligible."
-    ),
-    "FR-LDG-19": (
-        "4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but "
-        "'returning the stock to inventory' is FR-RDM-14, slice 4.12."
     ),
     # 4.13b: FR-ACM-9 is released from HELD_PARTIAL: the warden-export half is built and tested (WX-16, WX-17).
     "FR-ACM-12": (
@@ -888,22 +839,11 @@ HELD_PARTIAL: dict[str, str] = {
         "states it is the participant website's (Team A)."
     ),
     # 4.14b1 (plan 4.14b B.1): the per-flow reconciliation report is built, so FR-LDG-18 and FR-ACM-14 are
-    # released; the requirements below are built in part and held until 4.14b2 or the owner.
-    "FR-ANL-16a": (
-        "4.14b1 plan B.1: the six order checks are built and proven; rows 2 and 5 can only arise through 4.6b1's "
-        "PAID path (AT-PAY-24, AT-REG-22, 4.14b2)."
-    ),
-    "FR-ANL-17": (
-        "4.14b1 plan B.1: the Admin apply route is proven on the ACCOMMODATION flow; the REGISTRATION effect "
-        "needs 4.6b1's payable (AT-PAY-26)."
-    ),
-    "FR-ANL-20": (
-        "4.14b1 plan B.1: the close-out engine, the marker and every check whose source exists are built; the "
-        "SETTLED, flag, vendor-reconciliation and expiry checks are 4.14b2 and answer NOT_BUILT, which blocks."
-    ),
+    # released. 4.14b2 released FR-ANL-16a, FR-ANL-17, FR-ANL-20, AT-ANL-09 and AT-PRD-17; the two below
+    # are still built in part (slice 4.9) or wait for the owner.
     "FR-ANL-21": (
-        "4.14b1 plan B.1: registrations, participants, payments, the ledger and predictions are exported; "
-        "attendance (4.6e), SideQuest attempts (4.8) and challenge assignments (4.9) are later."
+        "4.14b2: registrations, participants, payments, the ledger, predictions, attendance and SideQuest "
+        "attempts are exported; the challenge assignments export waits for slice 4.9."
     ),
     "FR-ANL-23": (
         "4.14b1 plan C-2 (and 4.6e TD-24): the Event Coordinator scoped export (including attendance via "
@@ -919,9 +859,10 @@ HELD_PARTIAL: dict[str, str] = {
 # stays Partial through AT-SEC-06 and the other upload paths. Every upload path added later (Phase 4) must
 # cite AT-SEC-07 in its own test, or AT-SEC-07 is added here.
 HELD_PARTIAL_ATS: dict[str, str] = {
-    "AT-ANL-01": "4.14a1 plan A.1: stages and drop-off proven on seeded states; real transitions in 4.14a2.",
-    "AT-ANL-03": "4.14a1 plan A.1: balances proven; the rounding surplus of team splitting is 4.14a2's.",
-    "AT-PRD-17": "4.14a1 plan A.1: the active-holds half; the close-out half is 4.14b.",
+    "AT-ANL-03": (
+        "4.14a2: balances and the team-holdings line are built, but the surplus this AT expects comes from "
+        "rounding shares up, which ED-C26 replaced; the wording (with AT-REG-06 and A-21) is the owner's."
+    ),
     "AT-SEC-01": _SEC5_HOLD,
     "AT-RBAC-20": (
         "AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; "
@@ -949,9 +890,6 @@ HELD_PARTIAL_ATS: dict[str, str] = {
     "AT-ACM-06": (
         "4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the "
         "participant website's screen (Team A)."
-    ),
-    "AT-ANL-09": (
-        "4.14b1 plan B.1: the close-out engine is proven with stood-in checks; the full report needs 4.14b2."
     ),
     "AT-ANL-07": (
         "4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23)."

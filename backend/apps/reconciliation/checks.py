@@ -13,25 +13,34 @@ lets the close go ahead:
 `evaluate_all()` runs every check in the caller's snapshot (a read-only snapshot for the dry run, the close's
 own REPEATABLE READ transaction for the close), so one report is one instant.
 
-The four checks owned by 4.14b2 (E-1 events SETTLED, S-1 flagged attempts, V-1 vendor reconciliation, X-1 coin
-expiry) answer NOT_BUILT until 4.14b2 replaces them, whatever else is integrated: this slice does not guess
-at a source it has not been asked to build."""
+E-1 (events), S-1 (flagged attempts), V-1 (vendor reconciliation) and X-1 (coin expiry) are 4.14b2's; only
+V-1 of the four accepts acknowledgements."""
 
 from __future__ import annotations
 
 import importlib
 import logging
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from django.apps import apps as django_apps
 from django.db import connection, transaction
+from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from apps.festival.models import PlatformSettings
 
-from . import acknowledgements, orders, runs, shortfalls
-from .types import FLOWS, OPEN_RECEIPT_MINUTES, VERIFY_MODULES, CheckStatus, RunState, Scope
+from . import acknowledgements, orders, runs, shortfalls, vendors
+from .types import (
+    FLOWS,
+    OPEN_RECEIPT_MINUTES,
+    VERIFY_MODULES,
+    VERIFY_OPTIONS,
+    CheckStatus,
+    RunState,
+    Scope,
+)
 
 logger = logging.getLogger(__name__)
 MAX_REFS = 20
@@ -254,7 +263,9 @@ def _markets() -> CheckResult:
 
 
 def _corrections() -> CheckResult:
-    from apps.ledger.models import AdjustmentRequest, ReversalRequest
+    from apps.ledger.models import AdjustmentRequest, LedgerEntry, ReversalRequest
+    from apps.ledger.types import EntryType
+    from apps.sidequest.models import ReversalDue
 
     refs = [
         *AdjustmentRequest.objects.filter(state="PENDING_APPROVAL")
@@ -264,11 +275,25 @@ def _corrections() -> CheckResult:
         .order_by("id")
         .values_list("ref", flat=True),
     ]
-    if refs:
+    # A disqualified reward whose reversal was never filed or waived is a coin correction still owed.
+    reversed_already = LedgerEntry.objects.filter(
+        type__in=(EntryType.REVERSAL.value,), reverses_id=OuterRef("entry_id")
+    )
+    unfiled = list(
+        ReversalDue.objects.filter(reversal_request_ref="", waived_at__isnull=True)
+        .exclude(Exists(reversed_already))
+        .order_by("id")
+        .values_list("ref", flat=True)
+    )
+    counts = {"pending": len(refs), "unfiled_reversals": len(unfiled)}
+    if refs or unfiled:
         return _fail(
-            "PENDING_CORRECTIONS", "A coin correction is waiting for approval.", refs, pending=len(refs)
+            "PENDING_CORRECTIONS",
+            "A coin correction is waiting for approval, or a SideQuest reversal is not filed or waived.",
+            refs + unfiled,
+            **counts,
         )
-    return _pass("No coin correction is waiting.", pending=0)
+    return _pass("No coin correction is waiting.", **counts)
 
 
 def _shortfalls() -> CheckResult:
@@ -293,7 +318,7 @@ def _integrity() -> CheckResult:
         label = name.split(".")[1]
         try:
             module = importlib.import_module(name)
-            found = module.problems()
+            found = module.problems(**VERIFY_OPTIONS.get(name, {}))
         except ImportError:
             detail[label] = "NOT_BUILT"
             continue
@@ -351,11 +376,72 @@ def _topups() -> CheckResult:
     return _pass("No top-up is awaiting payment.", open=0)
 
 
-def _later(source: str) -> Callable[[], CheckResult]:
-    def check() -> CheckResult:
-        raise NotBuilt(source)
+# --- E-1, S-1, V-1, X-1 (4.14b2) ----------------------------------------------------------------------------
 
-    return check
+
+def _events_settled() -> CheckResult:
+    """SETTLED, or cancelled with the cascade finished, or archived with no registration ever (ED-10)."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT e.ref, CASE WHEN e.cancelled_at IS NOT NULL THEN 'cancellation_unfinished' "
+            "ELSE lower(e.state) END FROM events_registerableevent e WHERE NOT ("
+            "e.state = 'SETTLED' "
+            "OR (e.cancelled_at IS NOT NULL AND e.cancellation_completed_at IS NOT NULL) "
+            "OR (e.archived_at IS NOT NULL AND NOT EXISTS "
+            "(SELECT 1 FROM registrations_registration r WHERE r.event_id = e.id))) ORDER BY e.id"
+        )
+        rows = cursor.fetchall()
+    if rows:
+        by_state = Counter(state for _, state in rows)
+        return _fail(
+            "UNSETTLED_EVENTS", "An event is not settled, cancelled or unused and archived.",
+            [ref for ref, _ in rows[:MAX_REFS]], unsettled=len(rows), **by_state,
+        )  # fmt: skip
+    return _pass("Every event is settled, cancelled or unused and archived.", unsettled=0)
+
+
+def _flags_resolved() -> CheckResult:
+    from apps.sidequest.models import ProctorFlag
+
+    open_flags = ProctorFlag.objects.filter(resolution__isnull=True)
+    count = open_flags.count()
+    if count:
+        refs = list(open_flags.order_by("id").values_list("ref", flat=True)[:MAX_REFS])
+        return _fail("OPEN_FLAGS", "A flagged attempt is not resolved.", refs, open_flags=count)
+    return _pass("Every flag is resolved.", open_flags=0)
+
+
+def _vendor_reconciliation() -> CheckResult:
+    facts = vendors.collect()
+    acknowledged = acknowledgements.acknowledged_bases()
+    missing = [key for key in facts.keys if key not in acknowledged]
+    counts = {
+        "divergent_rows": facts.counts["divergent_rows"],
+        "unattributed_debits": facts.counts["unattributed_debits"],
+        "unacknowledged": len(missing),
+    }
+    if missing:
+        return _fail("UNEXPLAINED_DIVERGENCE", "A vendor divergence is not explained.", missing, **counts)
+    return _pass("Every vendor divergence is explained.", **counts)
+
+
+def _coin_expiry() -> CheckResult:
+    from apps.ledger import clock, expiry
+    from apps.ledger.models import ExpiryRun
+
+    running = list(
+        ExpiryRun.objects.filter(state=expiry.RUNNING).order_by("id").values_list("ref", flat=True)
+    )
+    if running:  # first: a cohort run can be moving coins with no global expiry time set
+        return _fail("SWEEP_RUNNING", "An expiry run is still running.", running, running=len(running))
+    at = PlatformSettings.objects.only("coin_expiry_at").get().coin_expiry_at
+    if at is None:
+        return _pass("No coin expiry is set.")
+    if clock.posting_instant() < at:
+        return _fail("EXPIRY_NOT_REACHED", "The coin expiry time has not passed yet.")
+    if not ExpiryRun.objects.filter(kind=expiry.GLOBAL, expiry_at=at, state=expiry.DONE).exists():
+        return _fail("SWEEP_NOT_DONE", "The expiry sweep for the configured time has not completed.")
+    return _pass("The expiry sweep has completed.")
 
 
 # (id, title, function, acknowledgeable, sub-slice): the fixed list, in the report's order.
@@ -372,10 +458,10 @@ REGISTRY: tuple[tuple[str, str, Callable[[], CheckResult], bool, str], ...] = (
     ("L-5", "Every shortfall explained", _shortfalls, True, "b1"),
     ("I-1", "Integrity checks are clean", _integrity, False, "b1"),
     ("A-1", "Accommodation money closed", _accommodation, False, "b1"),
-    ("E-1", "Every event settled", _later("4.6f (event settlement)"), False, "b2"),
-    ("S-1", "Flagged attempts resolved", _later("4.8 (SideQuest flags)"), False, "b2"),
-    ("V-1", "Vendor reconciliation", _later("4.12b1 (vendor settlement)"), True, "b2"),
-    ("X-1", "Coin expiry settled", _later("4.11b (expiry sweep)"), False, "b2"),
+    ("E-1", "Every event settled", _events_settled, False, "b2"),
+    ("S-1", "Flagged attempts resolved", _flags_resolved, False, "b2"),
+    ("V-1", "Vendor reconciliation", _vendor_reconciliation, True, "b2"),
+    ("X-1", "Coin expiry settled", _coin_expiry, False, "b2"),
     ("T-1", "Top-ups closed", _topups, False, "b1"),
 )
 IDS = tuple(entry[0] for entry in REGISTRY)

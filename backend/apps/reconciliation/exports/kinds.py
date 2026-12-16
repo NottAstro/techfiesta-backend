@@ -2,9 +2,10 @@
 """One function per export kind (RC-6, B-6 "minimum necessary"; FR-ANL-21).
 
 Each kind declares its exact columns, parses its own query parameters (an unknown parameter is refused) and
-builds one parameterised SELECT that returns at most `limit` rows. No kind reads a welfare value (medical,
-accessibility, emergency contact), a mobile number, a SAP ID, a year, a gender, an ID document, a gateway
-signature or a raw body. The attendance, attempts and challenges kinds belong to 4.14b2.
+builds one parameterised SELECT that returns at most `limit` rows (`closeout_report` instead flattens one
+stored report). No kind reads a welfare value (medical, accessibility, emergency contact), a mobile number, a
+SAP ID, a year, a gender, an ID document, a gateway signature or a raw body, and `attempts` never reads an
+answer, a photograph, a handle, evidence or a note. The challenges kind waits for slice 4.9.
 
 `COLUMNS_VERSION` is recorded in the audit row, so a later change of a kind's columns is visible there."""
 
@@ -22,11 +23,13 @@ from apps.ledger.types import EntryType
 from apps.registrations.types import RegistrationState
 
 from ..errors import invalid
-from ..types import EXPORT_WINDOW_DAYS, FLOWS
+from ..models import CloseoutEvent
+from ..types import EXPORT_WINDOW_DAYS, FLOWS, EventKind
 
 COLUMNS_VERSION = 1
 _EVENT_REF = re.compile(r"^EV-[0-9A-HJKMNP-TV-Z]{8}\Z", re.ASCII)
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}\Z", re.ASCII)
+_ID = re.compile(r"^[1-9][0-9]{0,8}\Z", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -35,8 +38,9 @@ class Kind:
     columns: tuple[str, ...]
     allowed: frozenset[str]
     parse: Callable[[dict[str, str]], dict[str, object]]
-    query: Callable[[dict[str, object], int], tuple[str, list]]
+    query: Callable[[dict[str, object], int], tuple[str, list]] | None
     window_required: bool = False
+    rows: Callable[[dict[str, object], int], list] | None = None  # instead of `query`
 
 
 # --- parameter helpers --------------------------------------------------------------------------------------
@@ -226,6 +230,108 @@ def _predictions_query(filters, limit):
     )
 
 
+# --- attendance ---------------------------------------------------------------------------------------------
+
+
+def _attendance_parse(params):
+    event = _event(params)
+    if event is None:
+        raise invalid("event", "Choose the event.")
+    return {"event": event}
+
+
+def _attendance_query(filters, limit):
+    return (
+        "SELECT g.ref, a.unique_user_id, a.full_name, r.attended_at, r.method "
+        "FROM attendance_attendancerecord r "
+        "JOIN registrations_registration g ON g.id = r.registration_id "
+        "JOIN accounts_account a ON a.id = r.participant_id "
+        "JOIN events_registerableevent e ON e.id = r.event_id "
+        "WHERE e.ref = %s ORDER BY r.id LIMIT %s",
+        [filters["event"], limit],
+    )
+
+
+# --- SideQuest attempts -------------------------------------------------------------------------------------
+
+
+def _attempts_parse(params):
+    activity = params.get("activity") or None
+    if activity is not None and not _ID.fullmatch(activity):
+        raise invalid("activity", "Must be an activity id.")
+    return {"activity": activity, **_window(params)}
+
+
+def _attempts_query(filters, limit):
+    where, args = ["t.created_at >= %s", "t.created_at < %s"], [filters["_start"], filters["_end"]]
+    if filters["activity"]:
+        where.append("t.activity_id = %s")
+        args.append(int(filters["activity"]))
+    return (
+        "SELECT t.ref, a.unique_user_id, q.title, d.code, t.state, s.unique_user_id, coalesce(f.n, 0), "
+        "t.created_at "
+        "FROM sidequest_attempt t "
+        "JOIN accounts_account a ON a.id = t.participant_id "
+        "JOIN sidequest_questactivity q ON q.id = t.activity_id "
+        "JOIN sidequest_difficultytier d ON d.id = t.tier_id "
+        "LEFT JOIN accounts_account s ON s.id = t.reviewed_by_id "
+        "LEFT JOIN (SELECT attempt_id, count(*) AS n FROM sidequest_proctorflag GROUP BY attempt_id) f "
+        "ON f.attempt_id = t.id "
+        f"WHERE {' AND '.join(where)} ORDER BY t.created_at, t.id LIMIT %s",  # noqa: S608
+        [*args, limit],
+    )
+
+
+# --- the close-out report (plan 4.14b B.5.4) ----------------------------------------------------------------
+
+
+def _closeout_parse(params):
+    seq = params.get("seq")
+    if seq is None or not _ID.fullmatch(seq):
+        raise invalid("seq", "Send the number of a close in the history.")
+    return {"seq": seq}
+
+
+def _flatten(prefix: str, value: object) -> list[tuple[str, object]]:
+    if isinstance(value, dict):
+        return [
+            row
+            for key in sorted(value)
+            for row in _flatten(f"{prefix}.{key}" if prefix else str(key), value[key])
+        ]
+    if isinstance(value, list):
+        return [row for n, item in enumerate(value, 1) for row in _flatten(f"{prefix}.{n}", item)]
+    return [(prefix, "" if value is None else value)]
+
+
+def _closeout_rows(filters, limit):
+    """One stored CLOSED report as (section, item, field, value). It holds refs, codes and counts only; check
+    refs, details and notes are left out."""
+    event = CloseoutEvent.objects.filter(seq=int(filters["seq"]), kind=EventKind.CLOSED.value).first()
+    if event is None:
+        raise invalid("seq", "That is not a close in the history.")
+    report = event.report
+    rows = [
+        ("report", "", "seq", event.seq),
+        ("report", "", "report_sha256", event.report_sha256),
+        ("report", "", "computed_at", report.get("computed_at", "")),
+    ]
+    for check in report.get("checks", []):
+        rows.append(("check", check["id"], "status", check["status"]))
+        rows.append(("check", check["id"], "code", check.get("code", "")))
+        rows.extend(("check", check["id"], name, v) for name, v in _flatten("count", check.get("counts", {})))
+    for flow, figures in sorted(report.get("flows", {}).items()):
+        rows.extend(("flow", flow, name, v) for name, v in _flatten("", figures))
+    for item in report.get("outstanding", []):
+        rows.extend(
+            ("outstanding", item["subject_key"], name, "" if item.get(name) is None else item[name])
+            for name in ("class", "disposition", "acknowledged_at")
+        )
+    for section in ("counts", "circulation", "holds", "markets", "shortfalls", "vendors", "events"):
+        rows.extend((section, "", name, v) for name, v in _flatten("", report.get(section) or {}))
+    return rows[:limit]
+
+
 KINDS: dict[str, Kind] = {
     "registrations": Kind(
         "registrations",
@@ -320,5 +426,37 @@ KINDS: dict[str, Kind] = {
         frozenset({"event"}),
         _predictions_parse,
         _predictions_query,
+    ),
+    "attendance": Kind(
+        "attendance",
+        ("Registration ref", "Participant Unique User ID", "Participant name", "Checked in at", "Method"),
+        frozenset({"event"}),
+        _attendance_parse,
+        _attendance_query,
+    ),
+    "attempts": Kind(
+        "attempts",
+        (
+            "Attempt ref",
+            "Participant Unique User ID",
+            "Activity",
+            "Tier",
+            "State",
+            "Reviewer Unique User ID",
+            "Flags",
+            "Created at",
+        ),  # fmt: skip
+        frozenset({"from", "to", "activity"}),
+        _attempts_parse,
+        _attempts_query,
+        window_required=True,
+    ),
+    "closeout_report": Kind(
+        "closeout_report",
+        ("Section", "Item", "Field", "Value"),
+        frozenset({"seq"}),
+        _closeout_parse,
+        None,
+        rows=_closeout_rows,
     ),
 }

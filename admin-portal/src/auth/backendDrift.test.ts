@@ -80,7 +80,8 @@ describe('SETTING_KEYS drift (festival/models.py)', () => {
     const block = models.split('COIN_SETTING_FIELDS: tuple[str, ...] = (')[1]?.split(')')[0] ?? ''
     const backend = [...block.matchAll(/"(\w+)"/g)].map((m) => m[1])
     // Slice 4.11a: + topup_coins_per_rupee, topup_min_amount_paise and topup_max_total_paise, 2 -> 5 (plan TU-4, TU-6).
-    expect(backend.length).toBe(5)
+    // Slice 4.11b2: + topup_closed, 5 -> 6 (FR-TOP-6c).
+    expect(backend.length).toBe(6)
     expect(backend).toEqual([...COIN_SETTING_KEYS])
   })
 })

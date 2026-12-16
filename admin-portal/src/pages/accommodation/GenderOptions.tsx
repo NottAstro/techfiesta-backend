@@ -10,7 +10,8 @@ import { RetryAfter } from '../../components/RetryAfter'
 import { Empty } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
-import { AccommodationShell, LoadView, useAccommodationLoad, useDelayedToast } from './shared'
+import { AccommodationShell, LoadView, useAccommodationLoad } from './shared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Plan section 14, "Gender options tab": list, add (code and label), edit label and order, deactivate (never
 // delete). The values come from the hostel office (ED-C5); nothing is seeded. A person's gender is not shown here.

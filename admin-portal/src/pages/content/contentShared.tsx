@@ -18,6 +18,7 @@ import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { parseId } from '../events/eventShared'
 import { ConflictNotice, errorMessage } from '../settings/festivalShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Slice 4.2a portal screens (plan section 13). Every screen is gated by MANAGE_CONTENT (Admin only) through the
 // Content navigation item, so NavGate checks "/content" for all of them. Hiding is a convenience (FR-RBAC-3):
@@ -230,16 +231,12 @@ export function useRecordEditor<R extends Stamped, F extends FormValues>(cfg: Ed
   const [reason, setReason] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<{ n: number; keys: string[] } | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const form = useApiForm([...cfg.inputs, 'reason', 'version'])
   const sent = useRef(0)
   const cfgRef = useRef(cfg)
   cfgRef.current = cfg
 
-  const notify = useCallback((text: string) => {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }, [])
 
   const set = <K extends keyof F>(key: K, value: F[K]) => setF((cur) => ({ ...cur, [key]: value }))
 
@@ -437,7 +434,7 @@ export function ImagePanel<R>({ field, ownerName, image, version, upload, remove
   const [fileProblem, setFileProblem] = useState<string | null>(null)
   const [inputKey, setInputKey] = useState(0)
   const [reason, setReason] = useState('')
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const form = useApiForm([field, 'reason', 'version'])
   const url = image?.url ?? null
 
@@ -462,11 +459,6 @@ export function ImagePanel<R>({ field, ownerName, image, version, upload, remove
       if (objectUrl !== null) URL.revokeObjectURL(objectUrl)
     }
   }, [url])
-
-  function notify(text: string) {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }
 
   function onPick(picked: File | null) {
     form.clearErrors()

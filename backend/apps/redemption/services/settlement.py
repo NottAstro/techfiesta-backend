@@ -296,15 +296,22 @@ def reconcile(*, divergent: bool | None = None, vendor_ref: str | None = None) -
     return {"results": rows, "summary": summary}
 
 
-def _unattributed_debits() -> int:
+def _unattributed():
     """`REDEMPTION_DEBIT` entries of the redemption source that no redemption row points at: a coin movement
-    the stall side cannot explain. Counted, never repaired here."""
+    the stall side cannot explain. Read, never repaired here."""
     pointed_at = Redemption.objects.filter(debit_entry_id=OuterRef("pk"))
-    return (
-        LedgerEntry.objects.filter(type=EntryType.REDEMPTION_DEBIT.value, source_type="redemption")
-        .exclude(Exists(pointed_at))
-        .count()
-    )
+    return LedgerEntry.objects.filter(
+        type=EntryType.REDEMPTION_DEBIT.value, source_type="redemption"
+    ).exclude(Exists(pointed_at))
+
+
+def _unattributed_debits() -> int:
+    return _unattributed().count()
+
+
+def unattributed_debit_refs() -> list[str]:
+    """Their `TX-` refs, for close-out check V-1 (4.14b2)."""
+    return list(_unattributed().order_by("id").values_list("ref", flat=True))
 
 
 # --- Exports (FR-RDM-28; FR-ANL-21, 22) ------------------------------------------------------------------

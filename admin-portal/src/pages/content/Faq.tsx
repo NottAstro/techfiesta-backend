@@ -12,6 +12,7 @@ import { Pagination } from '../../components/Pagination'
 import { Empty } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { ContentPageShell, DeleteDialog, EditorFooter, ListStates, MARKDOWN_NOTE, RecordLoader, useNavNotice, useRecordEditor, useRemoteList, WHOLE } from './contentShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Slice 4.2a plan section 13: FAQ. The answer is Markdown source shown in a textarea and never rendered. Keywords are
 // chips; a published entry needs at least one (CS-15). The list saves a changed display order row by row.
@@ -40,14 +41,9 @@ function Listing() {
   const [orders, setOrders] = useState<Record<number, string>>({})
   const [orderError, setOrderError] = useState<string | null>(null)
   const [savingOrder, setSavingOrder] = useState(false)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const navNotice = useNavNotice()
   const list = useRemoteList(() => listFaq({ published, category: appliedCategory, q: appliedQ, page, page_size: PAGE_SIZE }), [published, appliedCategory, appliedQ, page], page, setPage)
-
-  function notify(text: string) {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }
 
   function onSearch(event: FormEvent) {
     event.preventDefault()

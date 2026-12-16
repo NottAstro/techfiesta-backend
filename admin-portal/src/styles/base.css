@@ -570,3 +570,13 @@ button:disabled { background: var(--color-surface-2); border-color: var(--color-
 .checkin-ok { border-color: var(--color-ok); }
 .checkin-warn { border-color: var(--color-sun); }
 .checkin-bad { border-color: var(--color-danger); }
+
+/* The print view of a close-out report (4.14b2): print the report alone. */
+@media print {
+  nav,
+  header,
+  .print-report button,
+  body:has(.print-report) main > :not(.print-report) {
+    display: none;
+  }
+}

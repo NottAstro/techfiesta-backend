@@ -338,6 +338,7 @@ SPECS: dict[str, FieldSpec] = {
     "topup_coins_per_rupee": FieldSpec("integer", _parse_topup_rate),
     "topup_min_amount_paise": FieldSpec("integer", _parse_topup_amount),
     "topup_max_total_paise": FieldSpec("integer", _parse_topup_amount),
+    "topup_closed": FieldSpec("boolean", _parse_bool),
     "leaderboard_name_display": FieldSpec("enum", _parse_leaderboard_name_display),
     DAY_LABELS: FieldSpec("labels", _parse_day_labels),
 }

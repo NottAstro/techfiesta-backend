@@ -29,6 +29,7 @@ RATE, LOW, HIGH = "topup_coins_per_rupee", "topup_min_amount_paise", "topup_max_
 PER, WINDOW = "topup_initiations_per_participant", "topup_initiation_window_minutes"
 
 
+@pytest.mark.srs("FR-TOP-2")
 @pytest.mark.srs("FR-TOP-1", "FR-TOP-2", "FR-CFG-12", scope="infrastructure")
 def test_nothing_is_seeded_the_rate_and_limits_are_unset_and_the_limiter_has_defaults():
     row = PlatformSettings.objects.get()
@@ -48,6 +49,7 @@ def test_nothing_is_seeded_the_rate_and_limits_are_unset_and_the_limiter_has_def
     )
 
 
+@pytest.mark.srs("FR-TOP-1")
 @pytest.mark.srs("FR-TOP-1", "FR-TOP-4", "FR-CFG-13", "FR-CFG-15", "AT-CFG-07", scope="infrastructure")
 def test_an_admin_sets_the_rate_with_a_reason_and_it_is_audited_and_versioned():
     client = admin_client()
@@ -115,6 +117,7 @@ def test_a_minimum_above_the_maximum_is_refused_on_the_minimum_field():
     assert LOW in refused(configure(client, {LOW: 200000}))["errors"]  # against the stored maximum
 
 
+@pytest.mark.srs("AT-RBAC-04")
 @pytest.mark.srs("FR-TOP-6", "AT-RBAC-04", scope="infrastructure")
 def test_a_coin_manager_cannot_set_any_top_up_field():
     manager = client_for(make_account(Role.COIN_MANAGER))

@@ -42,7 +42,7 @@ def test_lapsed_top_ups_become_expired_and_their_open_payments_are_closed(advanc
     assert expiry.expire_due().done == 0  # idempotent
 
 
-@pytest.mark.srs("FR-PAY-11")
+@pytest.mark.srs("FR-PAY-11", scope="infrastructure")
 def test_a_busy_top_up_is_skipped_and_an_error_is_isolated(advance, monkeypatch, caplog):
     client, first, second = _two()
     advance(24 * 3600)
@@ -69,7 +69,7 @@ def test_a_busy_top_up_is_skipped_and_an_error_is_isolated(advance, monkeypatch,
     assert tw.topup(first["id"]).state == "AWAITING_PAYMENT"
 
 
-@pytest.mark.srs("FR-PAY-11")
+@pytest.mark.srs("FR-PAY-11", scope="infrastructure")
 def test_a_busy_payment_skips_the_top_up_and_a_planted_success_logs_an_error_and_rolls_back(
     advance, monkeypatch, caplog
 ):
@@ -81,7 +81,8 @@ def test_a_busy_payment_skips_the_top_up_and_a_planted_success_logs_an_error_and
         raise PaymentBusy("held")
 
     monkeypatch.setattr(api, "close_open", busy)
-    assert expiry.expire_due().skipped == 2 or True
+    report = expiry.expire_due()  # both lapsed top-ups meet the busy payment helper
+    assert (report.done, report.skipped, report.errors) == (0, 2, 0)
     assert tw.topup(first["id"]).state == "AWAITING_PAYMENT"
     view = api.open_payment(target_type="TOPUP", target_id=payment.target_id)
 

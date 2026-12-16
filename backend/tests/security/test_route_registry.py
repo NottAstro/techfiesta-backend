@@ -245,6 +245,7 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-analytics-staff-activity": frozenset({"GET"}),
     "admin-analytics-coin-managers": frozenset({"GET"}),
     "admin-analytics-indicators": frozenset({"GET"}),
+    "admin-analytics-oversight": frozenset({"GET"}),
     # Deliberate change (4.8a plan A.3, A.12): +24 names (31 name-method pairs), all non-public: 16 Admin
     # configuration routes and 8 lab-desk routes under /api/staff/sidequest. 104 -> 128 entries.
     "admin-sidequest-settings": frozenset({"GET", "PATCH"}),
@@ -277,6 +278,7 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-reconciliation-run": frozenset({"GET"}),
     "admin-reconciliation-orders": frozenset({"GET"}),
     "admin-reconciliation-shortfalls": frozenset({"GET"}),
+    "admin-reconciliation-vendors": frozenset({"GET"}),
     "admin-reconciliation-payment-apply": frozenset({"POST"}),
     "admin-reconciliation-acknowledgements": frozenset({"POST"}),
     "admin-reconciliation-closeout-preview": frozenset({"POST"}),

@@ -5,8 +5,7 @@ original time, method and recording staff member's name. **Never** email, mobile
 personal detail, the QR token or payload, or gender or welfare data (ED-35, TD-40).
 
 The flag and the registration state are the scanned participant's own, never a teammate's (FR-REG-29, ED-C16
-item 8). The team name and members belong to 4.6c1, which is not on this branch: `team_card` answers None
-until that slice registers `team_provider` (dependency recorded in the slice record)."""
+item 8). The team name and members come from `registrations`, which registers `team_provider` at start-up."""
 
 from __future__ import annotations
 
@@ -23,7 +22,7 @@ CARD_KEYS = frozenset(
     {"name", "unique_user_id", "event", "registration", "account_flag", "team", "attendance"}
 )
 
-# 4.6c1 registers `(registration) -> {"name": ..., "members": [{"name", "unique_user_id"}]} | None`.
+# `RegistrationsConfig.ready()` registers it: {"name", "members": [{"name", "unique_user_id"}]} or None.
 team_provider: Callable[[Registration], dict | None] | None = None
 
 

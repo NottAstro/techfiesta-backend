@@ -30,6 +30,7 @@ def imports_of(path: Path) -> set[str]:
     return found
 
 
+@pytest.mark.srs("AT-PAY-01", "FR-PAY-1")
 @pytest.mark.srs("AT-PAY-01", "FR-PAY-1", "infrastructure", scope="infrastructure")
 def test_coins_offered_as_payment_are_refused_and_the_amount_is_the_quotes(probe):
     account = payer()

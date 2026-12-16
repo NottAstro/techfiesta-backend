@@ -59,6 +59,7 @@ class Plan:
     payment_id: int
     create_order: bool
     replayed: bool
+    refusal: ApiError | None = None  # raised after Tx1 commits, so what the refusal wrote is kept
 
 
 @dataclass(frozen=True)
@@ -110,6 +111,8 @@ def initiate(
             continue
     if plan is None:
         raise _busy("idempotency_key", "A request with this Idempotency-Key is still being processed.")
+    if plan.refusal is not None:
+        raise plan.refusal
     if plan.create_order:
         payment = _create_gateway_order(handler, plan.payment_id, correlation_id)
     else:
@@ -118,6 +121,12 @@ def initiate(
 
 
 # --- Tx1 -----------------------------------------------------------------------------------------------
+
+
+def _refused(refusal: PayableRefusal) -> ApiError:
+    return ApiError(
+        ErrorCode(refusal.code), refusal.message, status=409, errors={refusal.field: refusal.message}
+    )
 
 
 def _lookup_record(*, account_id: int, key: str):
@@ -155,13 +164,13 @@ def _tx1(
         if record is not None:
             if record.request_hash != fingerprint:
                 raise _busy("idempotency_key", "This Idempotency-Key was used with a different request.")
-            return _resume(handler, lock, record, now, correlation_id)
+            return _resume(handler, lock, record, now, payer_id, correlation_id)
         return _create(
             handler, lock, payer_id, target_type, target_id, target_ref, key, fingerprint, now, correlation_id
         )
 
 
-def _resume(handler: Payable, lock, record, now, correlation_id: uuid.UUID) -> Plan:
+def _resume(handler: Payable, lock, record, now, payer_id: int, correlation_id: uuid.UUID) -> Plan:
     payment = Payment.objects.filter(ref=record.resource_ref).first()
     if payment is None:
         raise PayableMisuse("An idempotency record names no payment.")
@@ -172,6 +181,14 @@ def _resume(handler: Payable, lock, record, now, correlation_id: uuid.UUID) -> P
     if wants_order:
         if _lease_active(payment, now):
             raise _busy("idempotency_key", "A request with this Idempotency-Key is still being processed.")
+        # A payable may forbid a first order for a payment it admitted earlier (4.11b2: top-ups closed).
+        recheck = getattr(handler, "recheck_new_order", None)
+        if recheck is not None:
+            try:
+                recheck(lock=lock)
+            except PayableRefusal as refusal:
+                _supersede(payment, correlation_id, payer_id)
+                return Plan(payment.pk, create_order=False, replayed=True, refusal=_refused(refusal))
         Payment.objects.filter(pk=payment.pk).update(order_lease_until=now + timedelta(seconds=LEASE_SECONDS))
         return Plan(payment.pk, create_order=True, replayed=True)
     if record.state == records.IN_PROGRESS:
@@ -203,9 +220,7 @@ def _create(
     try:
         quote = handler.quote(lock=lock)
     except PayableRefusal as refusal:
-        raise ApiError(
-            ErrorCode(refusal.code), refusal.message, status=409, errors={refusal.field: refusal.message}
-        ) from refusal
+        raise _refused(refusal) from refusal
     open_row = (
         Payment.objects.filter(
             target_type=target_type, target_id=target_id, state__in=[State.INITIATED, State.PENDING]
@@ -275,7 +290,8 @@ def _create(
 
 
 def _supersede(open_row: Payment, correlation_id: uuid.UUID, payer_id: int) -> None:
-    """OQ-P3 (a): a stale INITIATED payment with no gateway order is cancelled when a new one starts."""
+    """OQ-P3 (a): a stale INITIATED payment with no gateway order is cancelled when a new one starts, or when
+    its payable refuses it a first order."""
     row = locking.lock_payment(open_row.pk, skip_locked=False)
     if row is None or row.state != State.INITIATED or row.gateway_order_id is not None:
         raise _busy("target", "A payment is already in progress for this order.")

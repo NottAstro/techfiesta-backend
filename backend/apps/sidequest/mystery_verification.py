@@ -466,6 +466,9 @@ def verify_completion(
     if approve and not can_review:
         raise errors.forbidden(scope.NOT_REVIEWER)
 
+    # NFR-SEC-8, SD-40: a scan or a typed identifier is a lookup (plan I-10); 429 past the operator's limit,
+    # 503 without the store, before anyone is looked up.
+    ratelimit.enforce_lookup(actor_id)
     participant_id = _resolve_participant(key_type, value, event)
     if participant_id is None:
         raise errors.not_registered()

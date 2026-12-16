@@ -9,6 +9,10 @@ import { renderApp } from '../../test/render'
 
 // Slice 4.14b1 (plan B.8; CONVENTIONS 9u): reconciliation, close-out and exports. Fake values only (A-10).
 
+const pickers: Record<string, Handler> = {
+  'GET /api/admin/events?page_size=200': { json: { ok: true, count: 1, next: null, previous: null, results: [{ ref: 'EV-AAAAAAAA', title: 'Robo Race' }] } },
+  'GET /api/admin/sidequest/activities': { json: { ok: true, results: [] } },
+}
 const meAs = (role: Role): Handler => ({ json: { ok: true, account: fakeAccount({ role }) } })
 const SHA = 'a'.repeat(64)
 const run = (over: Record<string, unknown> = {}) => ({
@@ -31,6 +35,7 @@ const base = (over: Record<string, Handler> = {}, role: Role = 'ADMIN'): Record<
   'GET /api/admin/reconciliation/summary': { json: summary() },
   'GET /api/admin/reconciliation/orders': { json: { ok: true, results: [], next: null } },
   'GET /api/admin/reconciliation/shortfalls': { json: { ok: true, results: [], next: null, entries: 0, coins: 0 } },
+  'GET /api/admin/reconciliation/vendors': { json: { ok: true, results: [], next: null } },
   ...over,
 })
 async function open(path: string, routes: Record<string, Handler>, heading: string | RegExp) {
@@ -92,6 +97,37 @@ describe('reconciliation overview', () => {
     const post = calls.find((c) => c.path.endsWith('/acknowledgements'))
     expect(post?.body).toEqual({ subject_key: 'SHORTFALL:TX-AAAAAAAA', disposition: 'ACCEPTED_LOSS', reason: 'The participant spent the coins' })
     expect(post?.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f]{32}$/)
+  })
+})
+
+describe('vendor divergences (4.14b2)', () => {
+  it('pages past the first 100 rows so every one can be explained', async () => {
+    const row = (ref: string) => ({ subject_key: `VENDOR:UNATTRIBUTED:${ref}`, class: 'UNATTRIBUTED_DEBIT', stall: null, item: null, entry: ref, flags: ['UNATTRIBUTED_DEBIT'], coins_net: null, expected_coins: null, difference_coins: null, units_dispensed: null, acknowledgement: null })
+    const second = 'GET /api/admin/reconciliation/vendors?after=VENDOR%3AUNATTRIBUTED%3ATX-FIRST'
+    const { user, calls } = await open('/reconciliation', base({ 'GET /api/admin/reconciliation/vendors': { json: { ok: true, results: [row('TX-FIRST')], next: 'VENDOR:UNATTRIBUTED:TX-FIRST' } }, [second]: { json: { ok: true, results: [row('TX-SECOND')], next: null } } }), 'Reconciliation')
+    await user.click(await screen.findByRole('button', { name: 'Next vendor rows' }))
+    expect(await screen.findByRole('button', { name: 'Explain VENDOR:UNATTRIBUTED:TX-SECOND' })).toBeInTheDocument()
+    expect(calls.filter((c) => c.path.includes('/vendors')).length).toBe(2)
+    expect(screen.getByRole('button', { name: 'First vendor rows' })).toBeInTheDocument()
+  })
+
+  it('explains a divergent row by its fingerprinted key', async () => {
+    const key = 'VENDOR:VN-AAAAAAAA:IT-AAAAAAAA:0123456789ab'
+    const row = { subject_key: key, class: 'STOCK_WITHOUT_COINS', stall: 'VN-AAAAAAAA', item: 'IT-AAAAAAAA', entry: null, flags: ['STOCK_WITHOUT_COINS'], coins_net: 0, expected_coins: 70, difference_coins: -70, units_dispensed: 1, acknowledgement: null }
+    const { user, calls } = await open(
+      '/reconciliation',
+      base({
+        'GET /api/admin/reconciliation/vendors': { json: { ok: true, results: [row], next: null } },
+        'POST /api/admin/reconciliation/acknowledgements': { status: 201, json: { ok: true, acknowledgement: { subject_key: key, disposition: 'EXPLAINED', created_at: 'x', note: 1 } } },
+      }),
+      'Reconciliation',
+    )
+    await user.click(await screen.findByRole('button', { name: `Explain ${key}` }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByLabelText(/Reason/), 'Counted at the stall')
+    await user.click(within(dialog).getByRole('button', { name: 'Save explanation' }))
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/acknowledgements'))).toBe(true))
+    expect(calls.find((c) => c.path.endsWith('/acknowledgements'))?.body).toEqual({ subject_key: key, disposition: 'EXPLAINED', reason: 'Counted at the stall' })
   })
 })
 
@@ -180,10 +216,29 @@ describe('close-out', () => {
   })
 })
 
+describe('the close-out report (4.14b2)', () => {
+  it('shows the stored report from the audited export', async () => {
+    const csv = '\uFEFF"Section","Item","Field","Value"\r\n"check","V-1","status","PASS"\r\n"report","","note","a ""quoted"", value"\r\n'
+    const { user, calls } = await open(
+      '/closeout',
+      base({
+        'GET /api/admin/reconciliation/closeout': { json: closeoutState({ events: [{ seq: 1, kind: 'CLOSED', actor: 'Fest Admin', reason: 'Done', report_sha256: SHA, created_at: null }] }) },
+        'GET /api/admin/exports/closeout_report?seq=1': { text: csv, headers: { 'Content-Type': 'text/csv' } },
+      }),
+      'Close-out',
+    )
+    await user.click(await screen.findByRole('button', { name: 'Print view of report 1' }))
+    const table = await screen.findByRole('table', { name: 'Close-out report 1' })
+    expect(within(table).getByText('V-1')).toBeInTheDocument()
+    expect(within(table).getByText('a "quoted", value')).toBeInTheDocument()
+    expect(calls.some((c) => c.path.startsWith('/api/admin/exports/closeout_report'))).toBe(true)
+  })
+})
+
 describe('exports', () => {
   it('needs the handling-rule tick, then downloads and audits through the route', async () => {
-    const { user, calls } = await open('/exports', { 'GET /api/auth/me': meAs('ADMIN'), 'GET /api/admin/exports/participants': { text: 'a,b', headers: { 'Content-Type': 'text/csv' } } }, 'Exports')
-    for (const name of ['Registrations', 'Participants', 'Payments of one flow', 'Coin ledger', 'Prediction markets']) expect(screen.getByRole('region', { name })).toBeInTheDocument()
+    const { user, calls } = await open('/exports', { ...pickers, 'GET /api/auth/me': meAs('ADMIN'), 'GET /api/admin/exports/participants': { text: 'a,b', headers: { 'Content-Type': 'text/csv' } } }, 'Exports')
+    for (const name of ['Registrations', 'Participants', 'Payments of one flow', 'Coin ledger', 'Prediction markets', 'Attendance of one event', 'SideQuest attempts']) expect(screen.getByRole('region', { name })).toBeInTheDocument()
     const button = screen.getByRole('button', { name: 'Download Participants' })
     expect(button).toBeDisabled()
     await user.click(screen.getByRole('checkbox', { name: /handling rule/ }))
@@ -192,5 +247,25 @@ describe('exports', () => {
     URL.revokeObjectURL = () => undefined
     await user.click(button)
     await waitFor(() => expect(calls.some((c) => c.path === '/api/admin/exports/participants')).toBe(true))
+  })
+  it('asks for the event before the attendance export', async () => {
+    const { user, calls } = await open(
+      '/exports',
+      {
+        ...pickers,
+        'GET /api/auth/me': meAs('ADMIN'),
+        'GET /api/admin/exports/attendance?event=EV-AAAAAAAA': { text: 'a,b', headers: { 'Content-Type': 'text/csv' } },
+      },
+      'Exports',
+    )
+    await user.click(screen.getByRole('checkbox', { name: /handling rule/ }))
+    const button = screen.getByRole('button', { name: 'Download Attendance of one event' })
+    expect(button).toBeDisabled()
+    await screen.findByRole('option', { name: 'Robo Race' })
+    await user.selectOptions(screen.getByLabelText('Event'), 'EV-AAAAAAAA')
+    URL.createObjectURL = () => 'blob:x'
+    URL.revokeObjectURL = () => undefined
+    await user.click(button)
+    await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/admin/exports/attendance'))).toBe(true))
   })
 })

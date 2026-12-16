@@ -161,6 +161,7 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-reconciliation-run": {"GET": ADMIN_ONLY},
     "admin-reconciliation-orders": {"GET": ADMIN_ONLY},
     "admin-reconciliation-shortfalls": {"GET": ADMIN_ONLY},
+    "admin-reconciliation-vendors": {"GET": ADMIN_ONLY},
     "admin-reconciliation-payment-apply": {"POST": ADMIN_ONLY},
     "admin-reconciliation-acknowledgements": {"POST": ADMIN_ONLY},
     "admin-reconciliation-closeout-preview": {"POST": ADMIN_ONLY},
@@ -252,6 +253,7 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-analytics-staff-activity": {"GET": ADMIN_ONLY},
     "admin-analytics-coin-managers": {"GET": ADMIN_ONLY},
     "admin-analytics-indicators": {"GET": ADMIN_ONLY},
+    "admin-analytics-oversight": {"GET": ADMIN_ONLY},
 }
 
 
