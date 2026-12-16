@@ -43,6 +43,7 @@ import { LeaderboardConfigPage } from './pages/sidequest/leaderboards/Leaderboar
 import { LeaderboardsPage } from './pages/sidequest/leaderboards/LeaderboardsPage'
 import { MysteryQuestsPage } from './pages/sidequest/mystery/MysteryQuestsPage'
 import { MysteryVerifyPage } from './pages/sidequest/mystery/MysteryVerifyPage'
+import { ChallengePoolsPage } from './pages/challenges/ChallengePoolsPage'
 import { Setup } from './pages/sidequest/Setup'
 import { SideQuestHome } from './pages/sidequest/SideQuestHome'
 import { Inventory } from './pages/inventory/Inventory'
@@ -201,6 +202,7 @@ export function App() {
           <Route path="/sidequest/leaderboards/settlement" element={<DaySettlementPage />} />
           <Route path="/sidequest/mystery" element={<MysteryQuestsPage />} />
           <Route path="/sidequest/mystery/verify" element={<MysteryVerifyPage />} />
+          <Route path="/sidequest/challenges" element={<ChallengePoolsPage />} />
           <Route path="/stall" element={<Stall />} />
           <Route path="/inventory" element={<Inventory />} />
           <Route path="/vendors" element={<Vendors />} />

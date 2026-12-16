@@ -1012,6 +1012,25 @@ Anonymous 401; disallowed roles 403 before payload lookup.
 
 Anonymous 401; disallowed roles 403 before payload lookup.
 
+## 9ac. Challenge pools (slice 4.9a) — LIVE-PENDING (plan `docs/phase-4/4.8d-e-4.9-CP0-PLAN.md` §3; SRS §8.2 to §8.4)
+
+Staff only, under `/api/admin/sidequest/pools`. A pool is addressed as `CP-XXXXXXXX`, a challenge as `CD-XXXXXXXX`.
+
+| Route | Who |
+|---|---|
+| `GET`, `POST /pools`; `GET`, `PATCH /pools/{ref}` | Admin, SideQuest Manager, Coin Manager |
+| `POST /pools/{ref}/definitions`, `PATCH .../definitions/{ref}`, `POST .../apply-fee`, `POST .../submit` | the same |
+| `POST /pools/{ref}/approve`, `.../reject` (`reason` required) | Admin |
+| `POST /pools/{ref}/activate`, `.../retire` | Admin, SideQuest Manager |
+
+- Every write to an existing pool sends `version`, the pool's version as last read; a different stored version is 409 `STALE_VERSION`. Every change to the pool's name, day or challenges raises it (submit, approve, reject, activate and retire do not). An edit that changes nothing is 400 and leaves the pool as it was.
+- A change to an `APPROVED` or `ACTIVE` pool returns it to `PENDING_APPROVAL` (FR-CHL-7b; applied to every term, not only the fee).
+- `is_free: true` stores a fee of 0; `is_free: false` needs a fee of at least 1 whole coin. Leaving `is_free` unset is allowed in a draft and blocks approval (400, `errors["definitions.{ref}"]` names the challenge).
+- One `ACTIVE` pool per festival day (409 `ALREADY_ACTIVE`).
+- `GET /pools/{ref}` returns every challenge, `problems` (what blocks approval), `last_approved` (the snapshot of the last approval) and `changes` (what differs from it, in words). Each challenge carries `described`, every participant-facing term as `[label, text]`.
+
+No participant route exists yet: assignment and acceptance are slice 4.9b.
+
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.
 - **A breaking change needs an SRS change** and is announced to Team A first. Anything marked LIVE-PENDING or OPEN above may change before it is final; the owner decides when this draft is shared.

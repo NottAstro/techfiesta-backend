@@ -1,0 +1,28 @@
+"""Challenge pool routes (slice 4.9a; SRS §15.4a keeps the paths under `admin/sidequest/pools`)."""
+
+from django.urls import path
+
+from . import views
+
+BASE = "admin/sidequest/pools"
+
+urlpatterns = [
+    path(BASE, views.PoolListView.as_view(), name="admin-challenge-pools"),
+    path(f"{BASE}/<str:ref>", views.PoolDetailView.as_view(), name="admin-challenge-pool"),
+    path(
+        f"{BASE}/<str:ref>/definitions",
+        views.DefinitionListView.as_view(),
+        name="admin-challenge-definitions",
+    ),
+    path(
+        f"{BASE}/<str:ref>/definitions/<str:definition_ref>",
+        views.DefinitionDetailView.as_view(),
+        name="admin-challenge-definition",
+    ),
+    path(f"{BASE}/<str:ref>/apply-fee", views.ApplyFeeView.as_view(), name="admin-challenge-pool-fee"),
+    path(f"{BASE}/<str:ref>/submit", views.SubmitView.as_view(), name="admin-challenge-pool-submit"),
+    path(f"{BASE}/<str:ref>/approve", views.ApproveView.as_view(), name="admin-challenge-pool-approve"),
+    path(f"{BASE}/<str:ref>/reject", views.RejectView.as_view(), name="admin-challenge-pool-reject"),
+    path(f"{BASE}/<str:ref>/activate", views.ActivateView.as_view(), name="admin-challenge-pool-activate"),
+    path(f"{BASE}/<str:ref>/retire", views.RetireView.as_view(), name="admin-challenge-pool-retire"),
+]
