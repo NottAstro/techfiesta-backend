@@ -516,7 +516,7 @@ def test_the_payloads_carry_no_name_identifier_or_contact(world):
 # --- NFR-SEC-8: the upload is rate limited -----------------------------------------------------------------
 
 
-@pytest.mark.srs("NFR-SEC-8", scope="infrastructure")
+@pytest.mark.srs("NFR-SEC-8")
 def test_uploads_are_rate_limited_per_account_before_the_body_is_parsed(world, monkeypatch):
     """TD: 30 uploads per staff account per 10 minutes (ED-43). Every request of an uploader counts, refused
     files included; past the limit nothing is parsed or stored; another account is unaffected."""

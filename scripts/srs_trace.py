@@ -710,12 +710,6 @@ HELD_PARTIAL: dict[str, str] = {
         "permission (the named permissions gate result upload and review, which 4.8b and 4.8c build)."
     ),
     # FR-TEAM-50's hold ended 2026-12-09: the owner decided OD-38 P-2/P-3 and the FR-TEAM-11 freeze (SD-101).
-    "NFR-SEC-8": (
-        "4.2a: the public content routes are now limited per address (CS-9, SD-112: fail-open behind a circuit "
-        "breaker, the one exception to SD-40); 4.12a RD-15: QR scans and redemption starts are limited per "
-        "participant and code misses per stall, failing closed; top-up and result upload are rate-limited "
-        "when their endpoints arrive in Phase 4"
-    ),
     "FR-TEAM-3": (
         "AUD-08: its only acceptance test (AT-ACC-08) proves the SAP ID digit count. The campus must come "
         "'from the Admin-maintained campus list', and no Admin campus management exists until Phase 4.1 "
@@ -789,11 +783,6 @@ HELD_PARTIAL: dict[str, str] = {
         "AT-TOP-08); remains held while remaining module reversal paths complete."
     ),
     # Slice 4.6e (plan section 1, TD-24): held where a half of the requirement belongs to a later slice.
-    "FR-REG-29": (
-        "4.6e plan section 1 (TD-24): the card (name, Unique User ID, event, registration, the scanned "
-        "participant's own flag and state) is proven for solo registrations; the team name and members come "
-        "with 4.6c1, which registers `attendance.card.team_provider`."
-    ),
     "FR-REG-31": (
         "4.6e plan section 1 (TD-24): the per-event counts are proven; the section 14.2 funnel that reads them "
         "is 4.14a."
@@ -808,10 +797,6 @@ HELD_PARTIAL: dict[str, str] = {
     ),
     # Slice 4.6f (plan section 1, TD-24): FR-REG-43, FR-REG-38 released earlier.
     # Slice 4.8c releases FR-REG-42 and FR-CFG-17 (`sidequest.unresolved_flags` provider & AT-CFG-11 proved).
-    "FR-LDG-9": (
-        "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "
-        "race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route."
-    ),
     "NFR-PRIV-1": (
         "4.12a plan section 1 (TD-24): AT-RBAC-13 is its only acceptance test and passes for the redemption "
         "routes; every later slice that returns personal data must re-prove it."
