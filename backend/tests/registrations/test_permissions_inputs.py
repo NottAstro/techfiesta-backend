@@ -30,7 +30,6 @@ pytestmark = [
 READS = ["/api/registrations", "/api/orders", "/api/registrations/RG-00000000", "/api/orders/OR-00000000"]
 
 
-@pytest.mark.srs("AT-ACC-13", "FR-TEAM-15")
 @pytest.mark.srs("AT-REG-01", "FR-REG-1", "FR-REG-2")
 @pytest.mark.parametrize(
     ("state", "code"),
