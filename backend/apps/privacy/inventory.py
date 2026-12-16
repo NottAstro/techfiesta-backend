@@ -151,7 +151,7 @@ INVENTORY: dict[str, Entry] = {
         keep="id ref purpose storage_name detected_type size_bytes sha256 owner_account created_at "
         "deleted_at",
         reason="the BYTES are deleted (deleted_at set once). SQ_RESULT bytes are HELD (C-8); "
-        "CHALLENGE_EVIDENCE is PLANNED (4.9c)",
+        "CHALLENGE_EVIDENCE bytes are deleted the same way",
     ),
     "sidequest.ExternalHandle": delete_rows(
         "id participant handle set_by set_at version", "external platform handle (FR-SQ-35c)"
@@ -412,11 +412,31 @@ INVENTORY: dict[str, Entry] = {
         public("public figures or staff text, not participants"),
     ),
     "access.PermissionGrant": public("staff (C-2)"),
-    # --- PLANNED: 4.9a configuration, not yet on this branch ------------------------------------------------
-    **group(
-        "challenges",
-        "ChallengePool ChallengeDefinition ChallengePoolVersion",
-        Entry(NOT_PERSONAL, "4.9a staff configuration", planned=True),
+    # --- challenges (4.9) -----------------------------------------------------------------------------------
+    **group("challenges", "ChallengePool ChallengeDefinition ChallengePoolVersion", public()),
+    "challenges.ChallengeTrigger": kept(
+        "assignment outbox: ids and states",
+        keep="id participant festival_day seq attempt state skip_reason created_at processed_at "
+        "next_try_at tries errors",
+    ),
+    "challenges.ChallengeAssignment": kept(
+        "challenge record: ids, frozen configuration, times and ledger links",
+        keep="id ref participant definition pool_version definition_version trigger festival_day state "
+        "terms_snapshot candidate_ids assigned_at acceptance_deadline completion_deadline accepted_at "
+        "closed_at rejected_after_accept failure_reason acceptance_fee_entry assigned_email "
+        "reminder_email reminded_at sweep_deferred_at registration payment payment_confirmed_at "
+        "evidence_submitted_at completed_at verified_by reward_entry reward_blocked_reason "
+        "registration_confirmed_at evidence_ref",
+        keep_text="verification_reason",
+    ),
+    "challenges.ChallengeConditionSignal": kept(
+        "condition outbox: ids, times and codes",
+        keep="id registration participant_id event_id registration_confirmed_at cause state processed_at "
+        "created_at",
+    ),
+    "challenges.ChallengeEvidence": kept(
+        "append-only link to a stored file; the BYTES are deleted",
+        keep="id assignment stored_file position created_at",
     ),
 }
 
@@ -426,7 +446,8 @@ FILE_STORES = {
     "MYSTERY_PHOTO": "FILE per account (MQ-C2 open for any earlier period)",
     "SQ_EVIDENCE": "FILE per account, through AttemptNote.attempt.participant, never by owner",
     "SQ_RESULT": "HELD (C-8)",
-    "CHALLENGE_EVIDENCE": "PLANNED (4.9c; CL-C2): the run does not complete while any row exists",
+    "CHALLENGE_EVIDENCE": "FILE per account, through ChallengeEvidence.assignment.participant or the "
+    "uploader, who is the participant",
     "privacy-exports": "deleted 30 days after creation",
 }
 

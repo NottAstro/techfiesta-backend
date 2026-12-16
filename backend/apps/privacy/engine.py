@@ -19,8 +19,9 @@ from apps.accounts import retention
 from apps.accounts import storage as account_storage
 from apps.accounts.models import Account, ParticipantType, Role
 from apps.audit.actions import AuditAction
+from apps.challenges import purge_hooks as challenge_hooks
 from apps.files import purge_hooks as file_hooks
-from apps.files.models import FilePurpose, StoredFile
+from apps.files.models import StoredFile
 from apps.idempotency import purge_hooks as idempotency_hooks
 from apps.notifications import purge_hooks as notification_hooks
 from apps.registrations.models import TeamMembership
@@ -223,6 +224,7 @@ def _purge_one(account: Account, now: datetime) -> tuple[dict[str, int], list[st
     counts |= sidequest_hooks.purge_handle(pk)
     counts |= idempotency_hooks.purge_account(pk)
     files = list(sidequest_hooks.participant_files([pk]).select_for_update())
+    files += challenge_hooks.participant_files([pk]).select_for_update()
     file_hooks.mark_deleted(files, now=now)
     account_hooks.pseudonymise(pk, now=now)
     return counts, [f.storage_name for f in files]
@@ -265,18 +267,15 @@ def _end_of_pass(run: PurgeRun, now: datetime, exported: dict[int, str]) -> str:
 def _finalise(run: PurgeRun, now: datetime) -> str:
     run.heartbeat_at = now
     unpurged = len(_remaining(run))
-    unhandled = StoredFile.objects.filter(
-        purpose=FilePurpose.CHALLENGE_EVIDENCE, deleted_at__isnull=True
-    ).count()  # no handler until 4.9b/4.9c add one
     purged = Account.objects.filter(role=Role.PARTICIPANT, personal_data_purged_at__isnull=False)
     held_keys = TeamMembership.objects.filter(
         account_id__in=purged.values("pk"), held_sap_id__isnull=False
     ).count()
-    if unpurged or unhandled or held_keys:
+    if unpurged or held_keys:
         service.halt_locked(
             run,
             cause=HaltCause.INCOMPLETE_SCOPE,
-            detail={"unpurged": unpurged, "unhandled_files": unhandled, "held_keys": held_keys},
+            detail={"unpurged": unpurged, "held_keys": held_keys},
         )
         return STOP
 
@@ -324,5 +323,6 @@ def _has_residue(account_id: int) -> bool:
         or notification_hooks.has_residue(account_id)
         or accommodation_hooks.has_residue(account_id)
         or sidequest_hooks.has_residue(account_id)
+        or challenge_hooks.has_residue(account_id)
         or idempotency_hooks.has_residue(account_id)
     )

@@ -1077,7 +1077,7 @@ Every route is Admin only (`PURGE_PERSONAL_DATA`, never grantable), answers `Cac
 
 A run halts `NO_EXPORT` when its export is deleted, expired or altered while people remain, and `BATCH_ERRORS` after five failed batches in a row. A record that differs from its row in the export is not purged (`CHANGED_SINCE_EXPORT`).
 
-A request that writes to a purged account is refused 409 `ACCOUNT_PURGED` (a notice email to a purged person is recorded unsent instead, so the business operation succeeds); a purged account's session ends with 401; a deleted result-evidence file answers 410 (`FILE_PURGED`). State routes are idempotent on their target state.
+A request that writes to a purged account is refused 409 `ACCOUNT_PURGED` (a notice email to a purged person is recorded unsent instead, so the business operation succeeds); a purged account's session ends with 401; a deleted result-evidence file answers 410 (`FILE_PURGED`) and a deleted challenge-evidence file 404. The blocker `OPEN_CHALLENGE` counts a participant with an accepted challenge that has no outcome, or a completed one whose reward can still be posted; an offer not accepted does not count. State routes are idempotent on their target state.
 
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.

@@ -26,6 +26,7 @@ from apps.accounts.models import Account, Role
 from apps.accounts.services.actors import current_actor
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
+from apps.challenges import purge_hooks as challenge_hooks
 from apps.core.db.snapshot import read_snapshot
 from apps.core.db.timeouts import local_timeouts
 from apps.files import purge_hooks as file_hooks
@@ -126,6 +127,7 @@ def blockers(account_ids) -> dict[str, set[int]]:
         | ids(ReversalRequest.objects.filter(state="PENDING_APPROVAL"), "participant_id"),
         "OPEN_REDEMPTION": ids(Redemption.objects.filter(state="PENDING"), "participant_id"),
         "OPEN_STAKE": ids(Stake.objects.filter(state="ACTIVE"), "participant_id"),
+        "OPEN_CHALLENGE": challenge_hooks.unfinished(account_ids),
         "UNRECOGNISED_FILE_NAME": account_hooks.unrecognised_document_holders(account_ids),
     }
     return {kind: who for kind, who in found.items() if who}
@@ -221,7 +223,10 @@ def preview(*, actor_id: int, correlation_id: uuid.UUID) -> dict:
             and not account_storage.generated_name_exists(name)
         )
         files: dict[str, dict] = {}
-        for stored in sidequest_hooks.participant_files(ids):
+        for stored in [
+            *sidequest_hooks.participant_files(ids),
+            *challenge_hooks.participant_files(ids),
+        ]:
             row = files.setdefault(stored.purpose, {"files": 0, "bytes": 0, "missing": 0})
             row["files"] += 1
             row["bytes"] += stored.size_bytes
