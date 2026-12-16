@@ -18,7 +18,7 @@ function Teams({ title, teams }: { title: string; teams: TeamBlock }) {
     <>
       <p>
         Teams that paid: {number(teams.paid)}. Confirmed: {number(teams.confirmed)}. Paid and waiting: {number(teams.waiting)}.
-        Voided without confirming: {number(teams.voided)}.
+        Voided unconfirmed: {number(teams.voided)}.
       </p>
       {teams.unconfirmed.length > 0 && (
         <>

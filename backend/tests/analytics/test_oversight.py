@@ -17,6 +17,11 @@ from apps.sidequest.models import Attempt
 from tests.analytics.world import admin_api, fetch, group, value
 from tests.sidequest import xlsx_build as xb
 from tests.sidequest.import_world import allow_attempts, attempt_for, row_for, upload
+from tests.sidequest.mystery.test_mystery_config_and_api import (
+    MYSTERY_VERIFY,
+    _create_submit_approve_activate,
+    _make_level,
+)
 from tests.sidequest.world import LAB, World, call, ist, signed_in
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
@@ -37,6 +42,7 @@ def test_the_outlier_rule_is_median_two_mads_or_fifteen_points_with_a_minimum_vo
         return {
             "actor": {"id": pk},
             "handled": handled,
+            "proctored": handled,
             "flagged": flagged,
             "approved": approved,
             "decided": decided,
@@ -74,6 +80,12 @@ def test_the_outlier_rule_is_median_two_mads_or_fifteen_points_with_a_minimum_vo
     found = [person(0, approved=a, decided=20) for a in (10, 10, 10, 20)]
     oversight.judge(found, 20)
     assert [r["outlier"] for r in found] == [[], [], [], ["approval_rate"]]
+    # a reviewer who neither starts nor flags is not a flag-rate peer: pooled, their 0% would make the median
+    # 0 and every ordinary Proctor (20%) an outlier
+    proctors = [person(4), person(4), person(4), person(4)]
+    reviewers = [{**person(0, handled=40), "proctored": 0} for _ in range(5)]
+    assert oversight.judge(proctors + reviewers, 20)["flag_rate"] == 20.0
+    assert not any(r["outlier"] for r in proctors + reviewers)
 
 
 @pytest.fixture
@@ -126,7 +138,7 @@ def test_the_oversight_report_and_the_sidequest_group_count_the_real_actions(lab
             for k in mine:
                 mine[k] = max(mine[k], row[k])
     assert rows[world.admin.pk]["started"] == 3
-    assert (rows[world.sqm.pk]["approved"], rows[world.sqm.pk]["decided"]) == (1, 1)
+    assert (rows[world.sqm.pk]["approved"], rows[world.sqm.pk]["decided"]) == (1, 1)  # a review approval
     assert rows[world.volunteer.pk]["flagged"] == 1
     assert not {p.pk for p in who} & set(rows)
 
@@ -134,7 +146,7 @@ def test_the_oversight_report_and_the_sidequest_group_count_the_real_actions(lab
     assert value(body, "sidequest.attempts") == 3
     assert value(body, "sidequest.active.day1") == 3
     assert value(body, "sidequest.tier.EASY") == 3
-    assert value(body, "sidequest.flag_rate") == 33.3 and value(body, "sidequest.approval_rate") == 33.3
+    assert value(body, "sidequest.flag_rate") == 33.3 and value(body, "sidequest.approved_share") == 33.3
     assert value(body, "sidequest.unresolved_flags") == 1
     text = json.dumps([body, fetch(api, "oversight")])
     for participant in who:
@@ -182,6 +194,7 @@ def test_an_outlying_proctor_is_surfaced_in_the_indicator_and_the_health_figure(
                 "actor": {"id": pk, "name": f"Staff {pk}", "role": "VOLUNTEER"},
                 "handled": 30,
                 "started": 30,
+                "proctored": 30,
                 "decided": 0,
                 "approved": 0,
                 "flagged": flagged,
@@ -199,3 +212,35 @@ def test_an_outlying_proctor_is_surfaced_in_the_indicator_and_the_health_figure(
     report = fetch(api, "oversight")
     assert report["results"][0]["actor"]["id"] == 4 and report["results"][0]["outlier"] == ["flag_rate"]
     assert value(group(api, "health"), "health.indicator.proctor_outliers") == 1
+
+
+@pytest.mark.srs("FR-ANL-9", "FR-AUD-6")
+def test_a_staff_mystery_verification_is_started_and_verified_never_a_review_approval():
+    world = World()
+    level = _make_level(world, reward_coins=25)
+    _create_submit_approve_activate(world, level_id=level["id"], activity_kind="MANUAL", coin_reward=25)
+    participant = world.registered()
+    response = call(
+        signed_in(world.admin),
+        "POST",
+        MYSTERY_VERIFY,
+        {
+            "identifier_type": "unique_user_id",
+            "identifier": participant.unique_user_id,
+            "reason": "Seen",
+            "approve": True,
+        },
+    )
+    assert response.status_code == 201 and response.json()["attempt"]["state"] == "REWARDED", response.content
+    api = admin_api()
+    rows = {}
+    for span in spans():
+        for row in fetch(api, "oversight", **span)["results"]:
+            if row["actor"]["id"] == world.admin.pk:
+                for key in ("started", "handled", "decided", "approved", "verified", "flagged"):
+                    rows[key] = max(rows.get(key, 0), row[key])
+                rows.setdefault("rates", set()).add((row["flag_rate"], row["approval_rate"]))
+    rates = rows.pop("rates")
+    assert rows == {"started": 1, "handled": 1, "decided": 0, "approved": 0, "verified": 1, "flagged": 0}
+    assert {approval for _flag, approval in rates} == {None}
+    assert all(flag in (0.0, None) for flag, _approval in rates)

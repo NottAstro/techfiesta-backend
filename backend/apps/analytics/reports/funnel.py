@@ -10,9 +10,10 @@ the portal says "no data yet" instead of presenting a zero as a measurement:
   Checked in comes from 4.6e (attendance).
 
 A team event also carries `teams` (FR-ANL-7, AT-ANL-02): the teams whose order was paid, how many are
-confirmed, and those that paid and are not: WAITING (a row pending team confirmation now, including a team
-that was confirmed and fell back, ED-C19 (c)) or VOIDED without ever confirming. A waiting team's reasons are
-read from its slots now; a voided team's reason is the one the void recorded in the audit log. A team may have
+confirmed, and those that paid and are not: WAITING (a row pending team confirmation now) or VOIDED (voided
+at roster lock or by its event ending, and not confirmed now). Both include a team that was confirmed and fell
+back (ED-C19 (c)). A waiting team's reasons are read from its slots now; a voided team's reason is the one the
+roster-lock void recorded in the audit log ("other" where there is none). A team may have
 several reasons, so the reason counts can add up to more than the teams. Teams are named by ref only.
 """
 
@@ -83,8 +84,7 @@ def team_blocks(event_ids: list[int]) -> dict[int, dict[str, Any]]:
         SELECT t.event_id, t.ref,
                bool_or(r.state IN ('CONFIRMED', 'CHECKED_IN')),
                bool_or(r.state = 'PENDING_TEAM_CONFIRMATION'),
-               bool_or(r.state = 'VOID'),
-               bool_or(r.confirmed_at IS NOT NULL),
+               bool_or(r.state = 'VOID' AND r.void_reason IN ('ROSTER_LOCK', 'EVENT_ENDED')),
                EXISTS (SELECT 1 FROM registrations_teammembership m
                        WHERE m.team_id = t.id AND m.state = 'INVITED'),
                EXISTS (SELECT 1 FROM registrations_teammembership m
@@ -106,13 +106,14 @@ def team_blocks(event_ids: list[int]) -> dict[int, dict[str, Any]]:
     recorded = dict(
         common.fetch(
             "SELECT DISTINCT ON (metadata ->> 'team') metadata ->> 'team', metadata ->> 'held_reason' "
-            "FROM audit_auditlog WHERE action = %s AND metadata ->> 'team' IS NOT NULL "
+            "FROM audit_auditlog WHERE action = %s AND metadata ->> 'void_reason' = 'ROSTER_LOCK' "
+            "AND metadata ->> 'team' IS NOT NULL "
             "ORDER BY metadata ->> 'team', id DESC",
             [AuditAction.REGISTRATION_VOIDED.value],
         )
     )
     blocks: dict[int, dict[str, Any]] = {}
-    for event_id, ref, confirmed, waiting, void, ever, invited, inactive, small in found:
+    for event_id, ref, confirmed, waiting, voided, invited, inactive, small in found:
         block = blocks.setdefault(event_id, empty_team_block())
         block["paid"] += 1
         if confirmed:
@@ -125,11 +126,11 @@ def team_blocks(event_ids: list[int]) -> dict[int, dict[str, Any]]:
                 for name, applies in zip(TEAM_REASONS[:3], (invited, inactive, small), strict=True)
                 if applies
             ] or ["other"]
-        elif void and not ever:
+        elif voided:
             status = "VOIDED"
             reasons = [VOID_REASONS.get(recorded.get(ref), "other")]
         else:
-            continue  # cancelled by an Admin, or voided after it had confirmed
+            continue  # cancelled: an Admin's decision, not a team left unconfirmed
         block["waiting" if status == "WAITING" else "voided"] += 1
         for reason in reasons:
             block["reasons"][reason] += 1

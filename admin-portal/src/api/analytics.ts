@@ -167,6 +167,10 @@ export interface OversightRow {
   decided: number
   approved: number
   flagged: number
+  /** Started or flagged: what makes an account a flag-rate peer. */
+  proctored: number
+  /** Mystery completions verified and approved in one step; in neither decided nor approved. */
+  verified: number
   flag_rate: number | null
   approval_rate: number | null
   outlier: string[]

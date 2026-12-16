@@ -855,6 +855,7 @@ HELD_PARTIAL: dict[str, str] = {
     # 4.14a1: FR-PRD-19 is released from HELD_PARTIAL: the active-holds report (FR-ANL-14) is built and tested.
     # 4.14a1 (plan A.1): what the first analytics slice cannot yet prove.
     "FR-ANL-1": "4.14a1 plan A.1: the Admin dashboard; the scoped subsets of the other roles are the owner's (C-1).",
+    "FR-ANL-12": "4.14a2: the report is built; its team rounding-surplus line waits on AT-ANL-03's wording (ED-C26).",
     "FR-ANL-2": (
         "4.14a2: every group but Challenges is built; the Challenges group needs slice 4.9, which is not built."
     ),
@@ -907,6 +908,10 @@ HELD_PARTIAL: dict[str, str] = {
 # stays Partial through AT-SEC-06 and the other upload paths. Every upload path added later (Phase 4) must
 # cite AT-SEC-07 in its own test, or AT-SEC-07 is added here.
 HELD_PARTIAL_ATS: dict[str, str] = {
+    "AT-ANL-03": (
+        "4.14a2: balances and the team-holdings line are built, but the surplus this AT expects comes from "
+        "rounding shares up, which ED-C26 replaced; the wording (with AT-REG-06 and A-21) is the owner's."
+    ),
     "AT-PRD-17": "4.14a1 plan A.1: the active-holds half; the close-out half is 4.14b.",
     "AT-SEC-01": _SEC5_HOLD,
     "AT-RBAC-20": (

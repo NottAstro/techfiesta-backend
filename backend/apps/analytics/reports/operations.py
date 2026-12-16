@@ -164,11 +164,11 @@ def sidequest(snap: Snapshot):
     ]
     figures += [figure(f"sidequest.tier.{code}", f"Attempts at tier {code}", n) for code, n in tiers]
     figures += [
-        figure(f"sidequest.{key}_rate", label, percent(part, total), unit=UNIT_PERCENT)
+        figure(f"sidequest.{key}", label, percent(part, total), unit=UNIT_PERCENT)
         for key, label, part in (
-            ("approval", "Attempts approved", approved),
-            ("flag", "Attempts flagged", flagged),
-            ("disqualification", "Attempts disqualified", disqualified),
+            ("approved_share", "Share of all attempts approved", approved),
+            ("flag_rate", "Attempts flagged", flagged),
+            ("disqualification_rate", "Attempts disqualified", disqualified),
         )
     ]
     figures.append(

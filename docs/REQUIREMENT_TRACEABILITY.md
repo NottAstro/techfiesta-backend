@@ -48,6 +48,7 @@
 | **Held at Partial: FR-PRD-5** | 4.10 adoption (SD-120 C3): markets close at their time and `close_open_markets(event)` closes the rest, but the call belongs inside the event's move to RESULTS_PENDING, which slice 4.6f builds. |
 | **Held at Partial: FR-PRD-14** | 4.10 plan PR-10: the per-market restriction (default on, B-18 (a)) is enforced through a hook, and the registration checker that fills it is slices 4.6a and 4.6b's. |
 | **Held at Partial: FR-ANL-1** | 4.14a1 plan A.1: the Admin dashboard; the scoped subsets of the other roles are the owner's (C-1). |
+| **Held at Partial: FR-ANL-12** | 4.14a2: the report is built; its team rounding-surplus line waits on AT-ANL-03's wording (ED-C26). |
 | **Held at Partial: FR-ANL-2** | 4.14a2: every group but Challenges is built; the Challenges group needs slice 4.9, which is not built. |
 | **Held at Partial: FR-PRD-21** | 4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a and 4.6b; until it exists every participant is eligible. |
 | **Held at Partial: FR-LDG-19** | 4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but 'returning the stock to inventory' is FR-RDM-14, slice 4.12. |
@@ -58,6 +59,7 @@
 | **Held at Partial: FR-ANL-20** | 4.14b1 plan B.1: the close-out engine, the marker and every check whose source exists are built; the SETTLED, flag, vendor-reconciliation and expiry checks are 4.14b2 and answer NOT_BUILT, which blocks. |
 | **Held at Partial: FR-ANL-21** | 4.14b1 plan B.1: registrations, participants, payments, the ledger and predictions are exported; attendance (4.6e), SideQuest attempts (4.8) and challenge assignments (4.9) are later. |
 | **Held at Partial: FR-ANL-23** | 4.14b1 plan C-2 (and 4.6e TD-24): the Event Coordinator scoped export (including attendance via `attendance.selectors`) is the owner's question; every 4.14 export is Admin only. |
+| **Held at Partial (acceptance test): AT-ANL-03** | 4.14a2: balances and the team-holdings line are built, but the surplus this AT expects comes from rounding shares up, which ED-C26 replaced; the wording (with AT-REG-06 and A-21) is the owner's. |
 | **Held at Partial (acceptance test): AT-PRD-17** | 4.14a1 plan A.1: the active-holds half; the close-out half is 4.14b. |
 | **Held at Partial (acceptance test): AT-SEC-01** | SD-96/R-1 implemented (header trusted only with TF_TRUSTED_PROXY_COUNT >= 1), but production terminates TLS at a proxy: rejection of plain HTTP reaching the app directly, and a proxy that overwrites X-Forwarded-Proto, depend on deployment topology; held until the Phase 7 deployment check. |
 | **Held at Partial (acceptance test): AT-RBAC-20** | AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8. |
@@ -70,7 +72,7 @@
 | **Held at Partial (acceptance test): AT-ANL-07** | 4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23). |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 418 `Tested`; 147 `Partial`; 87 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 416 `Tested`; 149 `Partial`; 87 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -711,8 +713,8 @@
 | FR-ANL-9 | 14.3 (L2964) | The system must report, per Proctor and reviewer: attempts started, attempts approved, attempts flagged, and flag rate as a proportion of attempts handled (FR-AUD-6). | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | AT-AUD-05 | Tested |
 | FR-ANL-10 | 14.3 (L2966) | Proctors whose flag or approval rate deviates markedly from the peer median must be surfaced for Admin attention. | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | AT-AUD-05 | Tested |
 | FR-ANL-11 | 14.3 (L2970) | Admin must be able to report per Coin Manager: manual credits and debits issued, total value, approvals requested, and approvals granted or refused. | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin | No SRS AT | Tested |
-| FR-ANL-12 | 14.4 (L2974) | The system must produce a coin circulation report: | B-15 (unconfirmed) | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | AT-ANL-03, AT-SQ-45e | Tested |
-| FR-ANL-13 | 14.4 (L2989) | The report must balance: coins issued, minus coins removed by every route, must equal coins in circulation. | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | AT-ANL-03, AT-ANL-04 | Tested |
+| FR-ANL-12 | 14.4 (L2974) | The system must produce a coin circulation report: | B-15 (unconfirmed) | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | AT-ANL-03, AT-SQ-45e | Partial |
+| FR-ANL-13 | 14.4 (L2989) | The report must balance: coins issued, minus coins removed by every route, must equal coins in circulation. | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | AT-ANL-03, AT-ANL-04 | Partial |
 | FR-ANL-14 | 14.4 (L2991) | The system must report all active holds with their type, participant, amount and age, so that no hold is left unresolved (FR-LDG-20, FR-PRD-19). | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | AT-ANL-05 | Tested |
 | FR-ANL-15 | 14.4 (L2993) | Admin must be able to view any participant's complete coin history: every entry, type, amount, balance after, reason, actor and linked transaction. | — | Analytics | LedgerEntry | GET /api/admin/reports/* | Admin (Coin Mgr may also view coin history, §2.4) | No SRS AT | Tested |
 | FR-ANL-16 | 14.5 (L2997) | The system must provide a payment reconciliation report per flow, listing: | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-PAY-19 | Partial |
@@ -1210,7 +1212,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-AUD-05 | L4182 | Per-actor flag rates reviewed | FR-AUD-6, FR-ANL-9, FR-ANL-10 | Tested |
 | AT-ANL-01 | L4183 | Registration funnel requested per event | FR-ANL-5, FR-ANL-6 | Tested |
 | AT-ANL-02 | L4184 | Team-event funnel inspected | FR-ANL-7 | Tested |
-| AT-ANL-03 | L4185 | Coin circulation report balances | FR-ANL-12, FR-ANL-13 | Tested |
+| AT-ANL-03 | L4185 | Coin circulation report balances | FR-ANL-12, FR-ANL-13 | Partial |
 | AT-ANL-04 | L4186 | Circulation report deliberately broken | FR-ANL-13 | Tested |
 | AT-ANL-05 | L4187 | Active holds report requested | FR-ANL-14 | Tested |
 | AT-ANL-06 | L4188 | Dashboard figure drilled into | FR-ANL-3 | Tested |

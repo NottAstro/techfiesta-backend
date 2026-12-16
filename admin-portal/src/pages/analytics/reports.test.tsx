@@ -38,7 +38,7 @@ const OVERSIGHT = {
   json: {
     ok: true, computed_at: AT, window: { from: '2027-02-12', to: '2027-02-18' }, minimum_volume: 20,
     medians: { flag_rate: 5, approval_rate: null },
-    results: [{ actor: { id: 8, name: 'Lab Volunteer', role: 'VOLUNTEER' }, started: 30, handled: 30, decided: 0, approved: 0, flagged: 29, flag_rate: 96.7, approval_rate: null, outlier: ['flag_rate'] }],
+    results: [{ actor: { id: 8, name: 'Lab Volunteer', role: 'VOLUNTEER' }, started: 30, handled: 30, decided: 0, approved: 0, flagged: 29, proctored: 30, verified: 0, flag_rate: 96.7, approval_rate: null, outlier: ['flag_rate'] }],
   },
 }
 const CIRC = (balanced: boolean) => ({

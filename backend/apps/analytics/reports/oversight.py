@@ -1,16 +1,21 @@
 """Proctor and reviewer oversight (FR-ANL-9, 10; FR-AUD-6; AT-AUD-05; plan B-1).
 
 One grouped statement. Per STAFF account, in the window:
-* started: attempts they started (the operator), Mystery self-service excluded;
-* decided: attempts they approved, rejected or disqualified; approved: the APPROVE ones;
+* started: attempts they started (the operator). A self-operated attempt (the participant's own Mystery
+  submission) is nobody's; a Mystery attempt a staff member operates counts;
+* decided: attempts they approved, rejected or disqualified on review; approved: the APPROVE ones. Forced
+  settlements and direct Mystery verifications are not review choices and are in neither;
+* verified: Mystery completions they verified and approved in one step (`MYSTERY_VERIFIED`);
 * flagged: attempts they flagged;
-* handled: the distinct attempts in any of the three, or escalated by them.
+* handled: the distinct attempts in any of the above, or escalated or force-settled by them.
 flag rate = flagged / handled; approval rate = approved / decided (None where the denominator is 0).
 
 A participant is the operator of their own self-service Mystery attempt: participants are excluded here, so
 no participant can appear by name in a staff report.
 
-Outliers (B-1): among the accounts with at least `minimum` handled (flag rate) or decided (approval rate), a
+Outliers (B-1): peers are only the accounts that do the thing the rate measures, at least `minimum` times:
+for the flag rate, attempts they started or flagged (a pure reviewer is not a Proctor peer); for the approval
+rate, attempts they decided. Among those peers, a
 rate outside median +/- 2 x MAD, or, when MAD is 0, differing from the median by more than 15 percentage
 points. With fewer than three peers no rate can exceed 2 x MAD, so a tiny group flags nobody by that rule.
 """
@@ -27,7 +32,10 @@ MINIMUM_VOLUME = 20
 MAD_MULTIPLE = 2.0
 FLAT_DEVIATION = 0.15
 MAX_ROWS = 200
-METRICS = (("flag_rate", "flagged", "handled"), ("approval_rate", "approved", "decided"))
+METRICS = (  # rate, numerator, denominator, the count that makes an account a peer
+    ("flag_rate", "flagged", "handled", "proctored"),
+    ("approval_rate", "approved", "decided", "decided"),
+)
 
 
 def rows(window: Window) -> list[dict[str, Any]]:
@@ -39,12 +47,18 @@ def rows(window: Window) -> list[dict[str, Any]]:
                count(DISTINCT x.attempt) FILTER (WHERE x.kind = 'STARTED'),
                count(DISTINCT x.attempt) FILTER (WHERE x.kind IN ('APPROVE', 'REJECT', 'DISQUALIFY')),
                count(DISTINCT x.attempt) FILTER (WHERE x.kind = 'APPROVE'),
-               count(DISTINCT x.attempt) FILTER (WHERE x.kind = 'FLAGGED')
+               count(DISTINCT x.attempt) FILTER (WHERE x.kind = 'FLAGGED'),
+               count(DISTINCT x.attempt) FILTER (WHERE x.kind IN ('STARTED', 'FLAGGED')),
+               count(DISTINCT x.attempt) FILTER (WHERE x.kind = 'VERIFIED')
         FROM (
             SELECT operator_id AS actor, id AS attempt, 'STARTED' AS kind FROM sidequest_attempt
-            WHERE mystery_config_id IS NULL AND started_at >= %s AND started_at < %s
+            WHERE operator_id <> participant_id AND started_at >= %s AND started_at < %s
             UNION ALL
-            SELECT reviewer_id, attempt_id, decision FROM sidequest_reviewdecision
+            SELECT reviewer_id, attempt_id,
+                   CASE WHEN forced THEN 'FORCED'
+                        WHEN reason_code = 'MYSTERY_VERIFIED' THEN 'VERIFIED'
+                        ELSE decision END
+            FROM sidequest_reviewdecision
             WHERE decided_at >= %s AND decided_at < %s
             UNION ALL
             SELECT raised_by_id, attempt_id, 'FLAGGED' FROM sidequest_proctorflag
@@ -64,8 +78,10 @@ def rows(window: Window) -> list[dict[str, Any]]:
             "decided": decided,
             "approved": approved,
             "flagged": flagged,
+            "proctored": proctored,
+            "verified": verified,
         }
-        for pk, name, role, handled, started, decided, approved, flagged in found
+        for pk, name, role, handled, started, decided, approved, flagged, proctored, verified in found
     ]
 
 
@@ -74,11 +90,11 @@ def judge(found: list[dict[str, Any]], minimum: int) -> dict[str, float | None]:
     returns the peer medians."""
     for row in found:
         row["outlier"] = []
-        for metric, part, whole in METRICS:
+        for metric, part, whole, _volume in METRICS:
             row[metric] = percent(row[part], row[whole])
     medians: dict[str, float | None] = {}
-    for metric, part, whole in METRICS:
-        peers = [row for row in found if row[whole] >= minimum and row[whole] > 0]
+    for metric, part, whole, volume in METRICS:
+        peers = [row for row in found if row[volume] >= minimum and row[whole] > 0]
         if not peers:
             medians[metric] = None
             continue
