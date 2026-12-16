@@ -54,7 +54,8 @@ def checkin_team_card(registration: Registration) -> dict | None:
         .select_related("account")
         .order_by("id")
     )
-    if not any(slot.account_id == registration.participant_id for slot in slots):
+    # The slot names its registration: an earlier, cancelled one of a member who came back shows no roster.
+    if not any(slot.registration_id == registration.pk for slot in slots):
         return None
     name, leader_id = Team.objects.values_list("name", "leader_id").get(pk=registration.team_id)
     slots.sort(key=lambda slot: slot.account_id != leader_id)  # stable: invitation order after the leader
