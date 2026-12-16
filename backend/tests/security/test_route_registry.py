@@ -216,6 +216,17 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-predictions-market-close": frozenset({"POST"}),
     "admin-predictions-market-settle": frozenset({"POST"}),
     "admin-predictions-market-void": frozenset({"POST"}),
+    # 4.9a challenge pools (SRS §15.4a).
+    "admin-challenge-pools": frozenset({"GET", "POST"}),
+    "admin-challenge-pool": frozenset({"GET", "PATCH"}),
+    "admin-challenge-definitions": frozenset({"POST"}),
+    "admin-challenge-definition": frozenset({"PATCH"}),
+    "admin-challenge-pool-fee": frozenset({"POST"}),
+    "admin-challenge-pool-submit": frozenset({"POST"}),
+    "admin-challenge-pool-approve": frozenset({"POST"}),
+    "admin-challenge-pool-reject": frozenset({"POST"}),
+    "admin-challenge-pool-activate": frozenset({"POST"}),
+    "admin-challenge-pool-retire": frozenset({"POST"}),
     # Deliberate change (4.7b1 plan 8, 13.4): +7 names (8 name-method pairs). One is public (GET only: the
     # active announcements); the dashboard feed and the preferences are participant routes; four are Admin
     # routes (MANAGE_ANNOUNCEMENTS). 97 -> 104 entries.
