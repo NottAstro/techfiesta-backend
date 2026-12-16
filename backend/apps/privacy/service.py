@@ -33,7 +33,7 @@ from apps.idempotency import purge_hooks as idempotency_hooks
 from apps.idempotency import records
 from apps.ledger.models import AdjustmentRequest, Hold, ReversalRequest
 from apps.notifications import purge_hooks as notification_hooks
-from apps.payments.models import Payment
+from apps.payments import purge_hooks as payment_hooks
 from apps.predictions.models import Stake
 from apps.redemption.models import Redemption
 from apps.registrations.models import RegistrationOrder
@@ -119,7 +119,7 @@ def blockers(account_ids) -> dict[str, set[int]]:
             ),
             "account_id",
         ),
-        "OPEN_PAYMENT": ids(Payment.objects.filter(state__in=("INITIATED", "PENDING")), "payer_id"),
+        "OPEN_PAYMENT": payment_hooks.open_payers(account_ids),
         "OPEN_ORDER": ids(RegistrationOrder.objects.filter(state="AWAITING_PAYMENT"), "payer_id"),
         "ACTIVE_HOLD": ids(Hold.objects.filter(state="ACTIVE"), "participant_id"),
         "OPEN_ADJUSTMENT": ids(AdjustmentRequest.objects.filter(state="PENDING_APPROVAL"), "participant_id")
@@ -160,7 +160,6 @@ def held_residue() -> list[dict]:
 
 def _held_count(item: str, sidequest_counts: dict) -> int:
     from apps.accommodation.models import Application
-    from apps.payments.models import WebhookReceipt
     from apps.registrations.models import Team
 
     purged = Q(personal_data_purged_at__isnull=False)
@@ -168,7 +167,7 @@ def _held_count(item: str, sidequest_counts: dict) -> int:
     if item == "C-8":
         return sidequest_counts["result_rows"] + sidequest_counts["result_files"]
     if item == "C-9":
-        return WebhookReceipt.objects.filter(raw_body__isnull=False, payment__payer_id__in=people).count()
+        return payment_hooks.held_webhook_bodies(people)
     if item == "C-10":
         return sidequest_counts["attempt_external_handle"]
     if item == "C-11":

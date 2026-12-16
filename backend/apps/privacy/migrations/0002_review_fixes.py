@@ -16,6 +16,19 @@ CAUSES = [
 ]
 
 
+def refuse_reverse_while_rows_exist(apps, schema_editor):
+    """Reversing drops which run a statement named and which statement it withdrew (TD-42)."""
+    connection = schema_editor.connection
+    if connection.vendor != "postgresql":
+        return
+    with connection.cursor() as cursor:
+        for table in ("privacy_purgerun", "privacy_attestation"):
+            cursor.execute(f"LOCK TABLE {table} IN SHARE MODE")  # noqa: S608
+            cursor.execute(f"SELECT EXISTS (SELECT 1 FROM {table})")  # noqa: S608
+            if cursor.fetchone()[0]:
+                raise RuntimeError(f"Refusing to unapply privacy.0002: {table} holds rows.")
+
+
 def labelled(values):
     return [(value, value.replace("_", " ").title()) for value in values]
 
@@ -64,4 +77,6 @@ class Migration(migrations.Migration):
             name="error_count",
             field=models.IntegerField(db_default=0, default=0),
         ),
+        # LAST, so it runs first in reverse (TD-42).
+        migrations.RunPython(migrations.RunPython.noop, refuse_reverse_while_rows_exist),
     ]

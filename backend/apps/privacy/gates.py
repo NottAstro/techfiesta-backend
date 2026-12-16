@@ -18,7 +18,7 @@ destroys anything.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from django.conf import settings
 from django.db.models import Q
@@ -100,10 +100,10 @@ def due_date(closed, days) -> date | None:
     return timezone.localtime(closed).date() + timedelta(days=days)
 
 
-def standing(kind, run: PurgeRun | None) -> bool:
+def standing(kind, run: PurgeRun | None, closed: datetime | None = None) -> bool:
     """Is the latest word on `kind` a statement? For a run, only a statement naming it counts. Before a run
-    exists (dry run, create) it is a statement naming no run, given since the last run was created. A
-    withdrawal naming no run counts in both cases."""
+    exists (dry run, create) it is a statement naming no run, given since the last run was created and since
+    the current reconciliation close-out. A withdrawal naming no run counts in both cases."""
     ref = run.ref if run is not None else ""
     latest = (
         Attestation.objects.filter(
@@ -116,6 +116,8 @@ def standing(kind, run: PurgeRun | None) -> bool:
     if latest is None or latest.kind != kind:
         return False
     if run is None:
+        if closed is not None and latest.created_at <= closed:
+            return False
         last = PurgeRun.objects.order_by("-id").values_list("created_at", flat=True).first()
         return last is None or latest.created_at > last
     return True
@@ -146,7 +148,7 @@ def evaluate(
         return active_admins().exclude(pk=me).exists()
 
     def attested(kind) -> bool:
-        return standing(kind, run)
+        return standing(kind, run, closed)
 
     checks = {
         "G-0": lambda: ("PURGE_DISABLED", enabled()),

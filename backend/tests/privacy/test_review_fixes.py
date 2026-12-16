@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import importlib
 import shutil
 import uuid
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from apps.accounts.identifiers import issue_unique_user_id
@@ -17,11 +19,13 @@ from apps.accounts.storage import private_storage
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
+from apps.idempotency import records
 from apps.idempotency.models import IdempotencyRecord
+from apps.idempotency.purge_hooks import purge_finished
 from apps.notifications.models import EmailLog
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
-from apps.privacy import engine, service, tasks
+from apps.privacy import engine, gates, service, tasks
 from apps.privacy.models import Attestation, PurgeRun
 from tests.access.helpers import signed_in
 from tests.accounts.auth_api import PASSWORD
@@ -255,6 +259,20 @@ def test_l5_a_kind_that_is_not_text_is_a_400(ready, kind):
     assert statement(signed_in(ready[0]), kind=kind).status_code == 400
 
 
+def replay_row(owner, key: str, *, hours_old: int = 0, completed: bool = True) -> None:
+    row = IdempotencyRecord.objects.create(
+        account=owner,
+        scope="other",
+        key=key,
+        request_hash="0" * 64,
+        state="IN_PROGRESS",
+        resource_ref="ref-0001",
+        created_at=timezone.now() - timedelta(hours=hours_old),
+    )
+    if completed:
+        records.complete(row, status_code=201, response={"ref": "ref-0001"})
+
+
 def test_l6_finalise_keeps_a_recent_staff_record(ready):
     subject = person()
     staff = admin()
@@ -262,25 +280,54 @@ def test_l6_finalise_keeps_a_recent_staff_record(ready):
     api.post(f"{BASE}/purge-runs/{run.ref}/start", start_body(run, 1))
     run.refresh_from_db()
     run = begin(run)
-    old = timezone.now() - timedelta(hours=25)
-    for owner, key, created in (
-        (subject, "person-key-0001", timezone.now()),
-        (staff, "staff-key-new-01", timezone.now()),
-        (staff, "staff-key-old-01", old),
-    ):
-        IdempotencyRecord.objects.create(
-            account=owner,
-            scope="other",
-            key=key,
-            request_hash="0" * 64,
-            state="IN_PROGRESS",
-            resource_ref="ref-0001",
-            created_at=created,
-        )
+    replay_row(subject, "person-key-0001")
+    replay_row(staff, "staff-key-new-01")
+    replay_row(staff, "staff-key-old-01", hours_old=25)
     assert drain(run).state == "COMPLETED"
     assert list(IdempotencyRecord.objects.filter(scope="other").values_list("key", flat=True)) == [
         "staff-key-new-01"
     ]
+
+
+def test_r1_finalise_never_deletes_a_request_in_progress_or_a_live_participants_replay():
+    gone, live, staff = pseudonymise(person()), person(), admin()
+    replay_row(gone, "gone-key-00001", completed=False)
+    replay_row(live, "live-key-00001")
+    replay_row(staff, "staff-open-0001", hours_old=25, completed=False)
+    replay_row(staff, "staff-done-0001", hours_old=25)
+    purge_finished(older_than=timezone.now() - timedelta(hours=24))
+    assert sorted(IdempotencyRecord.objects.values_list("key", flat=True)) == [
+        "live-key-00001",
+        "staff-open-0001",
+    ]
+
+
+@pytest.mark.parametrize("kind", ["SD92_NO_INSTITUTIONAL_HOLD", INSTITUTION])
+def test_r2_a_statement_older_than_the_close_out_does_not_count(ready, monkeypatch, kind):
+    closed = timezone.now() + timedelta(seconds=1)  # closed after the statements of `ready`
+    monkeypatch.setattr(gates, "closed_at", lambda lock=False: closed)
+    ident = "G-11" if kind == INSTITUTION else "G-8"
+
+    def met() -> bool:
+        return next(g.ok for g in gates.evaluate("create", actor_id=ready[0].pk) if g.id == ident)
+
+    assert PurgeRun.objects.count() == 0 and met() is False
+    Attestation.objects.create(
+        kind=kind,
+        actor=ready[0],
+        reason=NOTE,
+        approval_reference="TEST-REF",
+        correlation_id=uuid.uuid4(),
+        created_at=closed + timedelta(seconds=1),
+    )
+    assert met() is True
+
+
+def test_r4_the_review_migration_is_not_unapplied_while_rows_exist(ready):
+    migration = importlib.import_module("apps.privacy.migrations.0002_review_fixes").Migration
+    reverse = migration.operations[-1].reverse_code  # last in the list, so first in reverse
+    with pytest.raises(RuntimeError, match="holds rows"):
+        reverse(None, SimpleNamespace(connection=connection))
 
 
 def test_l7_an_earlier_unrecognised_document_is_reported(ready):
