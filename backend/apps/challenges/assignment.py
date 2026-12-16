@@ -20,11 +20,13 @@ from apps.accounts.passwords import participant_of
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.events import eligibility as event_eligibility
-from apps.events.models import RegisterableEvent
+from apps.events import lifecycle as event_lifecycle
+from apps.events.models import EventState, ParticipationMode, RegisterableEvent
 from apps.festival.service import current_settings
 from apps.ledger import locks as account_locks
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
+from apps.registrations import capacity, features
 from apps.registrations.models import Registration
 from apps.registrations.types import CONFIRMED_STATES, INACTIVE_REGISTRATION_STATES
 from apps.sidequest import clock
@@ -46,6 +48,7 @@ logger = logging.getLogger(__name__)
 
 RETRY = timedelta(minutes=1)
 BATCH = 200
+MAX_ERRORS = 10  # a trigger that fails this often is given up (retries back off a minute more each time)
 _random = secrets.SystemRandom()
 
 
@@ -86,7 +89,10 @@ def _dispatch(trigger_id: int) -> None:
 
 def reconcile() -> int:
     """A swallowed hook error cannot lose an assignment: a human-approved attempt with no trigger for its
-    participant and day gets one (plan §3.4)."""
+    participant and day gets one (plan §3.4). A day that has ended gets none, so nothing is assigned for the
+    past, on a first deployment either."""
+    start = current_settings().festival_start_date
+    today = None if start is None else (clock.instant().astimezone(clock.IST).date() - start).days + 1
     with connection.cursor() as cursor:
         cursor.execute(
             "INSERT INTO challenges_challengetrigger (participant_id, festival_day, seq, attempt_id, state) "
@@ -94,10 +100,12 @@ def reconcile() -> int:
             "a.id, 'PENDING' FROM sidequest_attempt a "
             "WHERE a.state IN ('APPROVED', 'REWARDED') AND a.reviewed_by_id IS NOT NULL "
             "AND a.verification_method <> 'IN_SYSTEM' "
+            "AND a.festival_day >= %s "
             "AND NOT EXISTS (SELECT 1 FROM challenges_challengetrigger t "
             "WHERE t.participant_id = a.participant_id AND t.festival_day = a.festival_day) "
             "ORDER BY a.participant_id, a.festival_day, a.reviewed_at, a.id "
-            "ON CONFLICT (participant_id, festival_day, seq) DO NOTHING"
+            "ON CONFLICT (participant_id, festival_day, seq) DO NOTHING",
+            [today or 1],
         )
         return cursor.rowcount
 
@@ -173,6 +181,51 @@ def _eligible(account: Account, definitions: dict[str, ChallengeDefinition], sna
     return sorted(found, key=lambda pair: pair[0].pk)
 
 
+def _completable(event, account: Account, terms: dict, confirmed: set, now, completion) -> bool:
+    """Whether the participant can still meet what the challenge asks of its event (FR-CHL-11e, B-38: never
+    assign what cannot be completed). The event's own eligibility applies, and where a registration is
+    required, the checkout's own gates, with registration open until the completion deadline."""
+    if event_eligibility.evaluate(event, account, confirmed_event_ids=confirmed):
+        return False
+    if not terms["requires_registration"]:
+        return True
+    if event.participation_mode == ParticipationMode.TEAM and not features.TEAM_CHECKOUT_ENABLED:
+        return False
+    return (
+        event.state == EventState.REGISTRATION_OPEN
+        and event_lifecycle.registration_window_open(event, now)
+        and event.registration_closes_at >= completion
+        and capacity.has_room(event, capacity.live_count(event.pk, now))
+    )
+
+
+def _confirmed_events(account: Account) -> set[int]:
+    return set(
+        Registration.objects.filter(participant=account, state__in=CONFIRMED_STATES).values_list(
+            "event_id", flat=True
+        )
+    )
+
+
+def _open_windows(account, eligible, now, festival_end, minimum) -> list[tuple]:
+    """(definition, terms, (acceptance, completion)) for the eligible challenges that can be completed."""
+    found = []
+    for definition, terms in eligible:
+        window = _deadlines(terms, now, festival_end, minimum)
+        if window is not None:
+            found.append((definition, terms, window))
+    events = RegisterableEvent.objects.in_bulk(
+        [terms["required_event_id"] for _, terms, _ in found if terms["required_event_id"]]
+    )
+    confirmed = _confirmed_events(account) if events else set()
+    return [
+        (definition, terms, window)
+        for definition, terms, window in found
+        if terms["required_event_id"] is None
+        or _completable(events[terms["required_event_id"]], account, terms, confirmed, now, window[1])
+    ]
+
+
 def _close_trigger(trigger: ChallengeTrigger, state: str, now: datetime, reason: str = "") -> None:
     trigger.state, trigger.skip_reason, trigger.processed_at = state, reason, now
     trigger.save(update_fields=["state", "skip_reason", "processed_at"])
@@ -225,10 +278,14 @@ def process(trigger_id: int) -> str:
 def _assign(trigger: ChallengeTrigger, account: Account) -> str:
     pool = _active_pool(trigger.festival_day)
     now = clock.instant()
+    cutoff = _cutoff(trigger.festival_day)
+    if cutoff is not None and now >= cutoff:  # no past day is assigned late, with or without a pool
+        return _skip(
+            trigger, account, SkipReason.NO_ACTIVE_POOL if pool is None else SkipReason.DAY_ENDED, now
+        )
     if pool is None:
         # CL-15: a pool activated late in the day, or edited for a few minutes, loses nobody.
-        cutoff = _cutoff(trigger.festival_day)
-        if cutoff is not None and now < cutoff:
+        if cutoff is not None:
             trigger.tries += 1
             trigger.next_try_at = now + RETRY
             trigger.save(update_fields=["tries", "next_try_at"])
@@ -247,13 +304,11 @@ def _assign(trigger: ChallengeTrigger, account: Account) -> str:
     end = settings.festival_end_date
     festival_end = None if end is None else _end_of_ist_day(end)
     minimum = timedelta(minutes=settings.challenge_min_window_minutes)
-    open_now = [
-        (definition, terms, window)
-        for definition, terms in eligible
-        if (window := _deadlines(terms, now, festival_end, minimum)) is not None
-    ]
+    open_now = _open_windows(account, eligible, now, festival_end, minimum)
     if not open_now:
-        return _skip(trigger, account, SkipReason.WINDOW_TOO_SHORT, now)
+        fits = any(_deadlines(terms, now, festival_end, minimum) is not None for _, terms in eligible)
+        reason = SkipReason.NO_ELIGIBLE_CHALLENGE if fits else SkipReason.WINDOW_TOO_SHORT
+        return _skip(trigger, account, reason, now)
 
     definition, terms, (acceptance, completion) = _random.choice(open_now)
     assignment = _create(
@@ -317,9 +372,25 @@ def process_due(limit: int = BATCH) -> dict[str, int]:
             outcome = process(trigger_id)
         except Exception:  # noqa: BLE001  (one bad row must not stop the rest)
             logger.error("Challenge trigger %s failed.", trigger_id, exc_info=True)
-            ChallengeTrigger.objects.filter(pk=trigger_id, state=TriggerState.PENDING).update(
-                next_try_at=clock.instant() + RETRY
-            )
-            outcome = "ERROR"
+            outcome = _count_error(trigger_id)
         found[outcome] = found.get(outcome, 0) + 1
     return found
+
+
+def _count_error(trigger_id: int) -> str:
+    """A failed attempt: retry later, or give the trigger up after `MAX_ERRORS` (the error is in the log)."""
+    with transaction.atomic():
+        trigger = (
+            ChallengeTrigger.objects.select_for_update(skip_locked=True)
+            .filter(pk=trigger_id, state=TriggerState.PENDING)
+            .first()
+        )
+        if trigger is None:
+            return "BUSY"
+        now = clock.instant()
+        trigger.errors += 1
+        trigger.next_try_at = now + RETRY * trigger.errors
+        trigger.save(update_fields=["errors", "next_try_at"])
+        if trigger.errors < MAX_ERRORS:
+            return "ERROR"
+        return _skip(trigger, Account.objects.get(pk=trigger.participant_id), SkipReason.ERROR_LIMIT, now)

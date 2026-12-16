@@ -121,7 +121,7 @@ BOUNDS: dict[str, int] = {
     "announcement_emails_per_minute": MAX_ANNOUNCEMENT_RATE,
     # 4.9b (TD-14): technical guards, as for the other counts and minute settings.
     "challenge_min_window_minutes": MAX_MINUTES,
-    "challenge_daily_allowance": MAX_COUNT,
+    "challenge_daily_allowance": 10,  # a participant-day is never offered more
     "challenge_reminder_minutes": MAX_MINUTES,
 }
 # A lower bound above zero, for the settings that have one (4.5 PY-18, 4.6a1 CK-13, 4.7b1 AN-9); every other

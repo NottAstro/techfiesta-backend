@@ -6,15 +6,16 @@ offsets are fixtures, never festival values."""
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
 from apps.accounts.models import Account
 from apps.challenges import assignment, participation, service
 from apps.challenges.models import ChallengeAssignment, ChallengePool, ChallengeTrigger, PoolState
-from apps.events import service as event_service
 from apps.events.models import RegisterableEvent
 from apps.ledger.models import LedgerEntry
 from apps.sidequest import clock
 from apps.sidequest.models import Attempt, ExternalHandle, QuestActivity
+from tests.registrations.helpers import make_event
 from tests.sidequest import xlsx_build as xb
 from tests.sidequest.import_world import allow_attempts, attempt_for, row_for, upload
 from tests.sidequest.world import LAB, World, call, ist, signed_in
@@ -47,12 +48,8 @@ class ChallengeWorld(World):
         allow_attempts(10)
 
     def event_row(self, *, paid: bool = False) -> RegisterableEvent:
-        n = uuid.uuid4().hex[:8]
-        event = event_service.create_event(
-            {"title": f"Workshop {n}", "slug": f"w-{n}"}, actor=self.admin, correlation_id=cid()
-        )
-        if paid:
-            RegisterableEvent.objects.filter(pk=event.pk).update(fee_type="PAID", fee_amount=10_000)
+        """A published SOLO event that takes registrations for the whole festival."""
+        event = make_event(fee=10_000 if paid else 0, closes_in=timedelta(days=400))
         return RegisterableEvent.objects.get(pk=event.pk)
 
     def pool(self, *definitions: dict, day: int = 1, state: str = "ACTIVE"):

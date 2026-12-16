@@ -3,8 +3,8 @@
 # - a trigger row starts PENDING and is decided once;
 # - an assignment starts ASSIGNED and moves only along SRS §8.6 (ED-13 adds the withdraw edges); REWARDED,
 #   REJECTED, EXPIRED and FAILED are terminal;
-# - its owner, terms, draw and deadlines are immutable, and accepted_at, the fee entry and the reward entry
-#   are written once;
+# - its owner, terms, draw and deadlines are immutable; accepted_at and the fee entry are written only by the
+#   move out of ASSIGNED, and the reward entry once;
 # - neither table loses a row (trigger and REVOKE).
 # LAST, so it runs first in reverse (TD-42): the reverse refuses while any trigger or assignment exists.
 
@@ -55,9 +55,10 @@ BEGIN
        (OLD.ref, OLD.participant_id, OLD.definition_id, OLD.pool_version_id, OLD.definition_version,
         OLD.trigger_id, OLD.festival_day, OLD.terms_snapshot, OLD.candidate_ids, OLD.assigned_at,
         OLD.acceptance_deadline, OLD.completion_deadline)
-       OR (OLD.accepted_at IS NOT NULL AND NEW.accepted_at IS DISTINCT FROM OLD.accepted_at)
-       OR (OLD.acceptance_fee_entry_id IS NOT NULL
-           AND NEW.acceptance_fee_entry_id IS DISTINCT FROM OLD.acceptance_fee_entry_id)
+       OR (OLD.state <> 'ASSIGNED'
+           AND (NEW.accepted_at, NEW.acceptance_fee_entry_id)
+               IS DISTINCT FROM (OLD.accepted_at, OLD.acceptance_fee_entry_id))
+       OR (OLD.state = 'REJECTED' AND NEW.rejected_after_accept IS DISTINCT FROM OLD.rejected_after_accept)
        OR (OLD.reward_entry_id IS NOT NULL AND NEW.reward_entry_id IS DISTINCT FROM OLD.reward_entry_id) THEN
         RAISE EXCEPTION 'the terms and deadlines of an assignment are frozen (FR-DATA-11, ED-14)'
             USING ERRCODE = 'check_violation', CONSTRAINT = 'challenges_assignment_terms_frozen';
