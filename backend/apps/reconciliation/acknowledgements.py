@@ -1,10 +1,10 @@
 # ruff: noqa: E501, S608  (long documentation lines and fixed SQL text)
 """Acknowledgements (RC-3, RC-3a, B-7): an immutable, audited note that explains one outstanding discrepancy.
 
-* A key is `PAYMENT:<klass>:<ref>`, `ORDER:<check>:<OR-ref>` or `SHORTFALL:<TX-ref>`; it names the money, not a
-  run, so the note survives re-runs. `VENDOR:` and `OTHER:` keys belong to 4.14b2.
+* A key is `PAYMENT:<klass>:<ref>`, `ORDER:<check>:<OR-ref>`, `SHORTFALL:<TX-ref>` or a `VENDOR:` key
+  (`vendors.py`); it names the money, not a run, so the note survives re-runs. `OTHER:` is reserved.
 * A key is accepted only while it is OUTSTANDING: it appears in the latest current run of a flow, the order
-  checks or the shortfalls (400 otherwise). One note per key, never edited (a unique key and an append-only
+  checks, the shortfalls or the vendor divergences (400 otherwise). One note per key, never edited (a unique key and an append-only
   table); a second is 409 `ALREADY_ACKNOWLEDGED`.
 * A wrong note is corrected only after a reopen, by a superseding `<base>#n` (n >= 2) row (RC-3a): accepted when
   the base key is outstanding, the previous row exists, no row for `#n` exists and the close-out is OPEN
@@ -27,7 +27,7 @@ from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.ledger.models import LedgerEntry
 
-from . import orders, runs
+from . import orders, runs, vendors
 from .errors import conflict, invalid
 from .models import Acknowledgement, Item
 from .types import FLOWS, ORDER_CHECKS, CloseState, Disposition, Kind
@@ -36,7 +36,7 @@ _KEY = re.compile(
     r"^(?P<kind>PAYMENT|ORDER|SHORTFALL|VENDOR|OTHER):(?P<body>[^#\s]+)(?:#(?P<n>[2-9]|[1-9][0-9]+))?\Z",
     re.ASCII,
 )
-SUPPORTED_KINDS = (Kind.PAYMENT, Kind.ORDER, Kind.SHORTFALL)
+SUPPORTED_KINDS = (Kind.PAYMENT, Kind.ORDER, Kind.SHORTFALL, Kind.VENDOR)
 
 
 @dataclass(frozen=True)
@@ -81,7 +81,9 @@ def is_outstanding(base: str) -> bool:
         return any(f.order == order for f in orders.findings(check=check))
     if kind == Kind.SHORTFALL:
         return LedgerEntry.objects.filter(ref=body, shortfall__gt=0).exists()
-    return False  # VENDOR and OTHER: 4.14b2
+    if kind == Kind.VENDOR:
+        return base in vendors.collect().keys
+    return False  # OTHER: reserved
 
 
 def effective_map() -> dict[str, Acknowledgement]:

@@ -57,14 +57,10 @@
 | **Held at Partial: FR-LDG-19** | 4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but 'returning the stock to inventory' is FR-RDM-14, slice 4.12. |
 | **Held at Partial: FR-ACM-12** | 4.13a plan section 1: the API returns the computed charge and the verbatim notices before payment; the form that shows them is the participant website's (Team A). |
 | **Held at Partial: FR-ACM-12c** | 4.13a plan section 1: the config route carries the 'not pro-rated' statement verbatim; the form that states it is the participant website's (Team A). |
-| **Held at Partial: FR-ANL-16a** | 4.14b1 plan B.1: the six order checks are built and proven; rows 2 and 5 can only arise through 4.6b1's PAID path (AT-PAY-24, AT-REG-22, 4.14b2). |
-| **Held at Partial: FR-ANL-17** | 4.14b1 plan B.1: the Admin apply route is proven on the ACCOMMODATION flow; the REGISTRATION effect needs 4.6b1's payable (AT-PAY-26). |
-| **Held at Partial: FR-ANL-20** | 4.14b1 plan B.1: the close-out engine, the marker and every check whose source exists are built; the SETTLED, flag, vendor-reconciliation and expiry checks are 4.14b2 and answer NOT_BUILT, which blocks. |
-| **Held at Partial: FR-ANL-21** | 4.14b1 plan B.1: registrations, participants, payments, the ledger and predictions are exported; attendance (4.6e), SideQuest attempts (4.8) and challenge assignments (4.9) are later. |
+| **Held at Partial: FR-ANL-21** | 4.14b2: registrations, participants, payments, the ledger, predictions, attendance and SideQuest attempts are exported; the challenge assignments export waits for slice 4.9. |
 | **Held at Partial: FR-ANL-23** | 4.14b1 plan C-2 (and 4.6e TD-24): the Event Coordinator scoped export (including attendance via `attendance.selectors`) is the owner's question; every 4.14 export is Admin only. |
 | **Held at Partial (acceptance test): AT-ANL-01** | 4.14a1 plan A.1: stages and drop-off proven on seeded states; real transitions in 4.14a2. |
 | **Held at Partial (acceptance test): AT-ANL-03** | 4.14a1 plan A.1: balances proven; the rounding surplus of team splitting is 4.14a2's. |
-| **Held at Partial (acceptance test): AT-PRD-17** | 4.14a1 plan A.1: the active-holds half; the close-out half is 4.14b. |
 | **Held at Partial (acceptance test): AT-SEC-01** | SD-96/R-1 implemented (header trusted only with TF_TRUSTED_PROXY_COUNT >= 1), but production terminates TLS at a proxy: rejection of plain HTTP reaching the app directly, and a proxy that overwrites X-Forwarded-Proto, depend on deployment topology; held until the Phase 7 deployment check. |
 | **Held at Partial (acceptance test): AT-RBAC-20** | AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8. |
 | **Held at Partial (acceptance test): AT-TOP-11b** | 4.4a review M-7: the null expiry and the spendable result are proven at the API; the portal warning the AT also expects is proven by Vitest, which srs_trace does not read. |
@@ -72,11 +68,10 @@
 | **Held at Partial (acceptance test): AT-RDM-16** | 4.12a plan section 1: lookup returns name, item and reference and writes nothing, and confirm needs the reference; 'the preview comes before Confirm' is the portal's, proven by Vitest. |
 | **Held at Partial (acceptance test): AT-RDM-20** | 4.12a plan section 1: no route takes a client time or a batch; 'Not confirmed' with nothing kept for later is the portal's, proven by Vitest, which srs_trace does not read. |
 | **Held at Partial (acceptance test): AT-ACM-06** | 4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the participant website's screen (Team A). |
-| **Held at Partial (acceptance test): AT-ANL-09** | 4.14b1 plan B.1: the close-out engine is proven with stood-in checks; the full report needs 4.14b2. |
 | **Held at Partial (acceptance test): AT-ANL-07** | 4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23). |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 409 `Tested`; 152 `Partial`; 91 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 411 `Tested`; 150 `Partial`; 91 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -200,7 +195,7 @@
 | FR-LDG-17 | 3.3.6 (L825) | Reversal of an already-settled transaction must require Admin authorisation regardless of amount. | — | Coin Ledger | LedgerEntry; AdjustmentRequest, ReversalRequest (TB-15; built as ledger_adjustmentrequest and ledger_reversalrequest, 4.4b) | POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:ref/approve (and reject, cancel); POST /api/admin/coins/reversals and .../reversals/:ref/approve (and reject, cancel); GET /api/admin/coins/adjustments, /reversals, /participants/:unique_user_id (and /history), /entries/:transaction_id (4.4b) | Coin Mgr (A above threshold), Admin; reversals need Admin authorisation (capabilities VIEW_COIN_LEDGER, ADJUST_COINS, APPROVE_COIN_ADJUSTMENTS) | AT-PAY-16 | Partial |
 | FR-LDG-18 | 3.3.6 (L827) | A reversal must be possible even where the coins concerned have already been spent. | — | Coin Ledger | LedgerEntry; AdjustmentRequest, ReversalRequest (TB-15; built as ledger_adjustmentrequest and ledger_reversalrequest, 4.4b) | POST /api/admin/coins/adjust; POST /api/admin/coins/adjustments/:ref/approve (and reject, cancel); POST /api/admin/coins/reversals and .../reversals/:ref/approve (and reject, cancel); GET /api/admin/coins/adjustments, /reversals, /participants/:unique_user_id (and /history), /entries/:transaction_id (4.4b) | Coin Mgr (A above threshold), Admin; reversals need Admin authorisation (capabilities VIEW_COIN_LEDGER, ADJUST_COINS, APPROVE_COIN_ADJUSTMENTS) | No SRS AT | Tested |
 | FR-LDG-19 | 3.3.7 (L852) | Hold expiry must be configurable per hold type, not as one global value, because the two types have very different lifetimes: | B-29 (unconfirmed) | Coin Ledger | Hold, LedgerEntry | — (hold-expiry job ledger.release_expired_holds, 4.4a) | System (scheduled release of redemption holds) | AT-PAY-18, AT-PRD-16 | Partial |
-| FR-LDG-19a | 3.3.7 (L859) | Where a prediction market is never settled, Admin must resolve it by voiding it (FR-PRD-7), which returns every stake in full. | B-29 (unconfirmed) | Predictions | PredictionMarket, Hold | GET /api/admin/reports/*; PROPOSED: market void action (TB-36) | Admin | AT-PRD-17 | Partial |
+| FR-LDG-19a | 3.3.7 (L859) | Where a prediction market is never settled, Admin must resolve it by voiding it (FR-PRD-7), which returns every stake in full. | B-29 (unconfirmed) | Predictions | PredictionMarket, Hold | GET /api/admin/reports/*; PROPOSED: market void action (TB-36) | Admin | AT-PRD-17 | Tested |
 | FR-LDG-20 | 3.3.7 (L863) | Every hold must reach a terminal state. | — | Coin Ledger | Hold, LedgerEntry | GET /api/admin/reports/* (active holds) | Admin | No SRS AT | Tested |
 | FR-AUD-1 | 3.4.1 (L869) | The system must retain an immutable audit record for every one of the following: | — | Audit | AuditLog | — | System | AT-SQ-29, AT-AUD-01 | Partial |
 | FR-AUD-2 | 3.4.2 (L888) | Every audit record must carry: | — | Audit | AuditLog | — | System | AT-AUD-02, AT-AUD-03 | Partial |
@@ -726,7 +721,7 @@
 | FR-ANL-17 | 14.5 (L3018) | Admin must be able to resolve a reconciliation discrepancy by applying the missed effect — for example processing a confirmed-but-unapplied top-up, or advancing the… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | PROPOSED: reconciliation resolve action (TB-36) | Admin | AT-PAY-20, AT-PAY-26 | Partial |
 | FR-ANL-18 | 14.5 (L3020) | The system must provide a vendor reconciliation report comparing, per stall: coins debited by redemption against stock dispensed. | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-RDM-14 | Partial |
 | FR-ANL-19 | 14.5 (L3022) | The system must report every unrecovered reversal shortfall — reversals that could not reclaim their full amount because the coins were already spent (FR-LDG-18,… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | No SRS AT | Partial |
-| FR-ANL-20 | 14.5 (L3024) | The system must provide an end-of-festival close-out report combining: all three payment flows reconciled; the coin circulation report; all holds resolved or explained;… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-ANL-09 | Partial |
+| FR-ANL-20 | 14.5 (L3024) | The system must provide an end-of-festival close-out report combining: all three payment flows reconciled; the coin circulation report; all holds resolved or explained;… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-ANL-09 | Tested |
 | FR-ANL-21 | 14.6 (L3028) | Admin must be able to export, as spreadsheet files: registrations (all or per event), participants, payments per flow, the full ledger, attendance, SideQuest attempts,… | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | No SRS AT | Partial |
 | FR-ANL-22 | 14.6 (L3030) | Every export must be audited with the requesting Admin, scope and timestamp (FR-ACM-23 generalised), because exports move personal data out of the system. | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | AT-ANL-08 | Partial |
 | FR-ANL-23 | 14.6 (L3032) | Event Coordinators must be able to export registrations and attendance for their assigned events only (FR-RBAC-6). | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | AT-ANL-07 | Pending |
@@ -1154,7 +1149,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-RDM-11 | L4120 | Vendor-side redemption view inspected | FR-RDM-17 | Tested |
 | AT-RDM-12 | L4121 | Stock adjusted by Coin Manager | FR-RDM-22 | Pending |
 | AT-RDM-13 | L4122 | Vendor views settlement | FR-RDM-26 | Pending |
-| AT-RDM-14 | L4123 | Vendor reconciliation run | FR-RDM-27, FR-ANL-18 | Pending |
+| AT-RDM-14 | L4123 | Vendor reconciliation run | FR-RDM-27, FR-ANL-18 | Partial |
 | AT-RDM-15 | L4124 | Stock falls below the low-stock threshold | FR-RDM-24 | Pending |
 
 ### §17.12 Accommodation
@@ -1222,7 +1217,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-ANL-06 | L4188 | Dashboard figure drilled into | FR-ANL-3 | Tested |
 | AT-ANL-07 | L4189 | Event Coordinator exports registrations | FR-ANL-23 | Pending |
 | AT-ANL-08 | L4190 | Any export generated | FR-ANL-22 | Partial |
-| AT-ANL-09 | L4191 | Close-out report requested | FR-ANL-20 | Partial |
+| AT-ANL-09 | L4191 | Close-out report requested | FR-ANL-20 | Tested |
 
 ### §17.15 Review-added requirements
 
@@ -1252,7 +1247,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-CHL-21 | L4218 | Attempt approved so late that the configured window would be clamped below the usable minimum | FR-CHL-11e | Pending |
 | AT-CHL-22 | L4219 | Order of operations traced for an approved attempt | FR-CHL-11b | Pending |
 | AT-PRD-16 | L4220 | Prediction hold left while its market is unsettled for days | FR-LDG-19, FR-PRD-19 | Tested |
-| AT-PRD-17 | L4221 | Market never settled | FR-LDG-19a | Partial |
+| AT-PRD-17 | L4221 | Market never settled | FR-LDG-19a | Tested |
 | AT-TOP-15 | L4222 | Coins in circulation exceed the coin value of remaining stock | FR-TOP-6a | Tested |
 | AT-TOP-16 | L4223 | Stock-aware guard enabled and its threshold crossed | FR-TOP-6b | Pending |
 | AT-TOP-17 | L4224 | Stock-aware guard left at its default | FR-TOP-6b | Pending |
@@ -1268,9 +1263,9 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-PAY-21 | L4234 | Four paid events selected in one submission | FR-PAY-3a, FR-PAY-3b | Tested |
 | AT-PAY-22 | L4235 | Payment record inspected for a registration order | FR-PAY-3e, FR-DATA-3a | Tested |
 | AT-PAY-23 | L4236 | Order total compared against its line items | FR-DATA-2b, FR-ANL-16a | Partial |
-| AT-PAY-24 | L4237 | Order paid but a child registration left unmarked | FR-ANL-16a | Partial |
+| AT-PAY-24 | L4237 | Order paid but a child registration left unmarked | FR-ANL-16a | Tested |
 | AT-PAY-25 | L4238 | Expired order checked for stale reservations | FR-ANL-16a | Partial |
-| AT-PAY-26 | L4239 | Missed webhook on a paid order resolved by Admin | FR-ANL-17 | Partial |
+| AT-PAY-26 | L4239 | Missed webhook on a paid order resolved by Admin | FR-ANL-17 | Tested |
 | AT-API-01 | L4240 | Staff QR scan attempted with the camera unavailable | FR-API-31b | Pending |
 | AT-API-02 | L4241 | Staff endpoints opened on a mobile browser | FR-API-31a | Partial |
 | AT-SYS-01 | L4242 | Offline queueing sought for any staff action | FR-SYS-9 | Tested |
@@ -1294,7 +1289,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-CHL-23 | L4260 | Pool submitted with fees, then Admin approves | FR-CHL-7a | Pending |
 | AT-CHL-24 | L4261 | SideQuest Manager attempts to approve their own pool | FR-CHL-3, §2.4 | Pending |
 | AT-REG-21 | L4262 | Child registration's paid marker checked after its order's payment confirms | FR-REG-6b, FR-ANL-16a | Tested |
-| AT-REG-22 | L4263 | A child registration seeded as paid with no paid parent order | FR-ANL-16a | Partial |
+| AT-REG-22 | L4263 | A child registration seeded as paid with no paid parent order | FR-ANL-16a | Tested |
 
 ## 3. Normative non-ID content
 

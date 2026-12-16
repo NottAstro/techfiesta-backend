@@ -13,7 +13,7 @@ export type Disposition = (typeof DISPOSITIONS)[number]
 export type CheckStatus = 'PASS' | 'FAIL' | 'NOT_BUILT' | 'STALE'
 export const CLOSE_PHRASE = 'CLOSE RECONCILIATION'
 export const REOPEN_PHRASE = 'REOPEN RECONCILIATION'
-export const EXPORT_KINDS = ['registrations', 'participants', 'payments', 'ledger', 'predictions'] as const
+export const EXPORT_KINDS = ['registrations', 'participants', 'payments', 'ledger', 'predictions', 'attendance', 'attempts'] as const
 export type ExportKind = (typeof EXPORT_KINDS)[number]
 
 export interface Run {
@@ -80,6 +80,20 @@ export interface Shortfall {
   acknowledgement: Acknowledgement | null
 }
 
+export interface VendorDivergence {
+  subject_key: string
+  class: string
+  stall: string | null
+  item: string | null
+  entry: string | null
+  flags: string[]
+  coins_net: number | null
+  expected_coins: number | null
+  difference_coins: number | null
+  units_dispensed: number | null
+  acknowledgement: Acknowledgement | null
+}
+
 export interface Check {
   id: string
   title: string
@@ -142,6 +156,8 @@ export const getShortfalls = (after?: string) =>
   api.get<{ ok: true; results: Shortfall[]; next: string | null; entries: number; coins: number }>(
     `${base}/shortfalls${buildQuery([['after', after]])}`,
   )
+export const getVendors = (after?: string) =>
+  api.get<{ ok: true; results: VendorDivergence[]; next: string | null }>(`${base}/vendors${buildQuery([['after', after]])}`)
 export const applyMissed = (paymentRef: string, reason: string, key: string) =>
   api.post<{ ok: true; payment: string; outcome: string | null }>(
     `${base}/payments/${encodeURIComponent(paymentRef)}/apply`,
@@ -165,7 +181,8 @@ export const reopenReconciliation = (reason: string, confirm: string, key: strin
   api.post<{ ok: true; event: CloseoutEvent }>(`${base}/closeout/reopen`, { reason, confirm }, keyed(key))
 export const getCloseout = () => api.get<CloseoutState>(`${base}/closeout`)
 
-export const exportFile = (kind: ExportKind, params: [string, string | undefined][]) =>
+// `closeout_report` is downloaded from the Close-out screen (one stored report), not from the Exports screen.
+export const exportFile = (kind: ExportKind | 'closeout_report', params: [string, string | undefined][]) =>
   download(`/admin/exports/${kind}${buildQuery(params)}`)
 
 export const newKey = () => crypto.randomUUID().replace(/-/g, '')

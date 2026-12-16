@@ -43,7 +43,7 @@ from apps.core.db.snapshot import read_snapshot
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 
-from . import acknowledgements, checks, emails, idempotent, orders, runs, shortfalls
+from . import acknowledgements, checks, emails, idempotent, orders, runs, shortfalls, vendors
 from .errors import conflict, invalid
 from .models import CloseoutEvent, Item
 from .types import (
@@ -146,8 +146,8 @@ def _flows_section() -> dict:
 
 
 def outstanding() -> list[dict]:
-    """Every outstanding discrepancy (the latest run of each flow, the order checks, the shortfalls) with its
-    effective acknowledgement, or None."""
+    """Every outstanding discrepancy (the latest run of each flow, the order checks, the shortfalls, the vendor
+    divergences) with its effective acknowledgement, or None."""
     effective = acknowledgements.effective_map()
     keys: dict[str, str] = {}
     for flow in FLOWS:
@@ -159,6 +159,7 @@ def outstanding() -> list[dict]:
         keys.setdefault(finding.subject_key, finding.check)
     for ref in shortfalls.all_refs():
         keys.setdefault(f"SHORTFALL:{ref}", "SHORTFALL")
+    keys.update(vendors.collect().keys)
     rows = []
     for key in sorted(keys):
         row = effective.get(key)
@@ -218,6 +219,7 @@ def build_report(results: list[checks.CheckResult] | None = None) -> dict:
         "holds": holds,
         "markets": next((r.counts for r in results if r.id == "L-3"), {}),
         "shortfalls": shortfall,
+        "vendors": dict(vendors.collect().counts),  # refs are in `outstanding`
         "events": events,
         "verify": verify,
         "counts": {
@@ -251,7 +253,7 @@ def _answer(report: dict, results: list[checks.CheckResult]) -> dict:
 
 def preview(*, actor: Account, correlation_id: uuid.UUID) -> dict:
     """Evaluate everything in one read-only snapshot; the only write is the audit row."""
-    with read_snapshot():
+    with read_snapshot(), vendors.memo():
         results = checks.evaluate_all()
         report = build_report(results)
     answer = _answer(report, results)
@@ -347,7 +349,7 @@ def close(
 
 
 def _close_once(actor_id: int, reason: str, sha: str, key: str, fields: dict, correlation_id: uuid.UUID):
-    with _repeatable_read():
+    with _repeatable_read(), vendors.memo():
         state = _lock_state()  # the first query of the transaction
         actor = Account.objects.get(pk=actor_id, role=Role.ADMIN)
 
@@ -504,7 +506,7 @@ def drift() -> list[dict]:
         return []
     when = closed_at()
     items: list[dict] = []
-    with read_snapshot():
+    with read_snapshot(), vendors.memo():
         results = checks.evaluate_all()
         before = {c["id"]: c["status"] for c in stored.get("checks", [])}
         items.extend(

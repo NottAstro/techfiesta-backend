@@ -786,7 +786,7 @@ Every route is Admin only: `MANAGE_RECONCILIATION` (reconciliation and close-out
 | `GET /api/admin/exports/<kind>?...` | kinds `registrations` (`event`, `state`), `participants` (`participant_type`, `state`), `payments` (`flow`, `from`, `to`), `ledger` (`from`, `to`, `type`), `predictions` (`event`); `from` and `to` are required, Asia/Kolkata dates, at most 31 days | `text/csv` attachment `tf-<kind>-<yyyymmdd-hhmm>.csv` (UTF-8 BOM, CRLF, every cell quoted, formula-safe). Unknown parameter 400; unknown kind 404 |
 
 - **Subject keys** (stable across runs): `PAYMENT:<class>:<PY-ref or gateway payment id>`, `ORDER:<check>:<OR-ref>`, `SHORTFALL:<TX-ref>`. A wrong note is replaced only after a reopen, by `<key>#2`, `#3`, ... ; the effective note is the highest. Notes are immutable.
-- **The close needs every required check to PASS.** Checks that are not built answer `NOT_BUILT` and block; a circulation imbalance (L-1) and an integrity problem (I-1) can never be explained away. Until 4.14b2 the checks E-1, S-1, V-1 and X-1 are `NOT_BUILT`, and L-1 is `NOT_BUILT` until 4.14a1 is integrated, so no close can succeed on the real checks yet.
+- **The close needs every required check to PASS.** Checks that are not built answer `NOT_BUILT` and block; a circulation imbalance (L-1) and an integrity problem (I-1) can never be explained away. Every check is built since 4.14b2 (section 9ae).
 - **Close-out is a signed report, not a lock:** webhooks and corrections still arrive; `GET .../closeout` shows the drift. The report holds refs, codes and counts only. Reopening is refused once personal data has been purged (the database refuses it too).
 - **Exports** audit `reconciliation.exported` (kind, filters, row count, columns version; never a file value) in the same transaction that reads the rows, refuse above 100 000 rows (400 `TOO_MANY_ROWS`, no audit row, no file), and carry no mobile, SAP ID, year, gender, ID document, welfare value, gateway signature or raw body. Standard library only.
 - **Emails.** Closing and reopening queue the security notice `reconciliation_closeout_notice` to each OTHER active Admin.
@@ -1011,6 +1011,20 @@ Anonymous 401; disallowed roles 403 before payload lookup.
 | `GET /api/staff/sidequest/days/{day}/amendments` | `SETTLE_SIDEQUEST_DAY` (Admin, SQM) | Derived read-time amendments (`DISQUALIFIED_AFTER_SETTLEMENT`, `REWARD_REVERSED`, `LATE_FLAG_APPROVED`, `LATE_RESULT`) without mutating published standings. |
 
 Anonymous 401; disallowed roles 403 before payload lookup.
+
+## 9ae. Close-out checks E-1, S-1, V-1, X-1 and the new exports (slice 4.14b2) — LIVE-PENDING (plan `docs/phase-4/4.14b2-PLAN.md`; FR-ANL-18, 20, 21, 22; ED-35). Adds to section 9u; Admin Portal only
+
+| Route | Body or query | Success |
+|---|---|---|
+| `GET /api/admin/reconciliation/vendors?after=` | `after` the last `subject_key` | `{results, next, counts}`: the divergent (stall, item) rows and the unattributed debits (100 per page, key order), each with `subject_key`, `class`, `stall`, `item`, `entry`, `flags`, `coins_net`, `expected_coins`, `difference_coins`, `units_dispensed` and `acknowledgement`. `MANAGE_RECONCILIATION`; refs and figures only |
+| `GET /api/admin/exports/attendance?event=` | `event` (`EV-` ref) required | One event's check-ins: registration ref, Unique User ID, name, checked-in at, method |
+| `GET /api/admin/exports/attempts?from=&to=&activity=` | `from`, `to` required (31 days at most); `activity` an activity id | Attempt ref, Unique User ID, activity, tier, state, reviewer Unique User ID, flag count, created at. No answer, photograph, handle, evidence or note |
+| `GET /api/admin/exports/closeout_report?seq=` | `seq` of a `CLOSED` event (400 otherwise; a reopened close stays exportable) | The stored report as `Section, Item, Field, Value`; refs, codes and counts only |
+
+- **Vendor subject keys** (this amends RC-3): `VENDOR:<VN-ref>:<IT-ref>:<fp>` and `VENDOR:UNATTRIBUTED:<TX-ref>`, accepted by the acknowledgement route of 9u. `fp` covers the row's figures and flags, so **any** later movement on the same stall and item gives a new key that needs a new note.
+- **Checks.** E-1: every event `SETTLED`, or cancelled with its cascade finished, or archived with no registration. S-1: no unresolved proctor flag. V-1: every row above is explained. X-1: no expiry set, or the time has passed, the global sweep for it is `DONE` and no expiry run is `RUNNING`. L-4 now also fails for a SideQuest reversal that is neither filed nor waived. I-1 now also runs the attendance, sidequest and results verifiers.
+- **Report.** It gains a `vendors` section (counts); the vendor keys appear in `outstanding` and in the drift.
+- **Still to come:** the `challenges` export (slice 4.9).
 
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.

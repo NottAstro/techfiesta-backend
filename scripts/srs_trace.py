@@ -887,22 +887,11 @@ HELD_PARTIAL: dict[str, str] = {
         "states it is the participant website's (Team A)."
     ),
     # 4.14b1 (plan 4.14b B.1): the per-flow reconciliation report is built, so FR-LDG-18 and FR-ACM-14 are
-    # released; the requirements below are built in part and held until 4.14b2 or the owner.
-    "FR-ANL-16a": (
-        "4.14b1 plan B.1: the six order checks are built and proven; rows 2 and 5 can only arise through 4.6b1's "
-        "PAID path (AT-PAY-24, AT-REG-22, 4.14b2)."
-    ),
-    "FR-ANL-17": (
-        "4.14b1 plan B.1: the Admin apply route is proven on the ACCOMMODATION flow; the REGISTRATION effect "
-        "needs 4.6b1's payable (AT-PAY-26)."
-    ),
-    "FR-ANL-20": (
-        "4.14b1 plan B.1: the close-out engine, the marker and every check whose source exists are built; the "
-        "SETTLED, flag, vendor-reconciliation and expiry checks are 4.14b2 and answer NOT_BUILT, which blocks."
-    ),
+    # released. 4.14b2 released FR-ANL-16a, FR-ANL-17, FR-ANL-20, AT-ANL-09 and AT-PRD-17; the two below
+    # are still built in part (slice 4.9) or wait for the owner.
     "FR-ANL-21": (
-        "4.14b1 plan B.1: registrations, participants, payments, the ledger and predictions are exported; "
-        "attendance (4.6e), SideQuest attempts (4.8) and challenge assignments (4.9) are later."
+        "4.14b2: registrations, participants, payments, the ledger, predictions, attendance and SideQuest "
+        "attempts are exported; the challenge assignments export waits for slice 4.9."
     ),
     "FR-ANL-23": (
         "4.14b1 plan C-2 (and 4.6e TD-24): the Event Coordinator scoped export (including attendance via "
@@ -920,7 +909,6 @@ HELD_PARTIAL: dict[str, str] = {
 HELD_PARTIAL_ATS: dict[str, str] = {
     "AT-ANL-01": "4.14a1 plan A.1: stages and drop-off proven on seeded states; real transitions in 4.14a2.",
     "AT-ANL-03": "4.14a1 plan A.1: balances proven; the rounding surplus of team splitting is 4.14a2's.",
-    "AT-PRD-17": "4.14a1 plan A.1: the active-holds half; the close-out half is 4.14b.",
     "AT-SEC-01": _SEC5_HOLD,
     "AT-RBAC-20": (
         "AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; "
@@ -948,9 +936,6 @@ HELD_PARTIAL_ATS: dict[str, str] = {
     "AT-ACM-06": (
         "4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the "
         "participant website's screen (Team A)."
-    ),
-    "AT-ANL-09": (
-        "4.14b1 plan B.1: the close-out engine is proven with stood-in checks; the full report needs 4.14b2."
     ),
     "AT-ANL-07": (
         "4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23)."

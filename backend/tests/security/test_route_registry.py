@@ -266,6 +266,7 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-reconciliation-run": frozenset({"GET"}),
     "admin-reconciliation-orders": frozenset({"GET"}),
     "admin-reconciliation-shortfalls": frozenset({"GET"}),
+    "admin-reconciliation-vendors": frozenset({"GET"}),
     "admin-reconciliation-payment-apply": frozenset({"POST"}),
     "admin-reconciliation-acknowledgements": frozenset({"POST"}),
     "admin-reconciliation-closeout-preview": frozenset({"POST"}),

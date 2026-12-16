@@ -94,7 +94,8 @@ ORDER_CHECKS = (
     "GATEWAY_AMOUNT_MISMATCH",  # row 6: the gateway amount differs from the order total
 )
 
-# The seven integrity modules of check I-1, a fixed list: an absent one blocks (NOT_BUILT).
+# The ten integrity modules of check I-1, a fixed list: an absent one blocks (NOT_BUILT). 4.14b2 added the last
+# three. There is no challenges module yet: 4.9's slice adds it with its app.
 VERIFY_MODULES = (
     "apps.ledger.verify",
     "apps.payments.verify",
@@ -103,6 +104,18 @@ VERIFY_MODULES = (
     "apps.redemption.verify",
     "apps.accommodation.verify",
     "apps.topups.verify",
+    "apps.attendance.verify",
+    "apps.sidequest.verify",
+    "apps.results.verify",
 )
 
-EXPORT_KINDS = ("registrations", "participants", "payments", "ledger", "predictions")
+EXPORT_KINDS = (
+    "registrations",
+    "participants",
+    "payments",
+    "ledger",
+    "predictions",
+    "attendance",
+    "attempts",
+    "closeout_report",
+)
