@@ -6,6 +6,7 @@ Each test asserts the code, the field and what was (not) written."""
 from __future__ import annotations
 
 import uuid
+from datetime import date
 
 import pytest
 from django.db import IntegrityError, connection, transaction
@@ -233,6 +234,22 @@ def test_after_the_coin_expiry_a_start_is_refused_but_an_earlier_hold_still_conf
         key=new_key(),
     )
     assert response.status_code == 200, response.content  # SD-114 (2): judged at the start
+
+
+@pytest.mark.srs("FR-RDM-12")
+def test_the_festival_end_date_alone_refuses_neither_a_start_nor_a_confirmation():
+    """FR-RDM-12, last sentence: only the configured coin expiry closes spending (FR-TOP-19c)."""
+    PlatformSettings.objects.filter(pk=1).update(
+        festival_start_date=date(2020, 1, 1), festival_end_date=date(2020, 1, 3)
+    )
+    assert PlatformSettings.objects.get(pk=1).coin_expiry_at is None
+    scene = make_scene()
+    ref = _started(scene)["ref"]
+    stall = http(scene.vendor.account)
+    confirmed = send(stall, "POST", "/api/vendor/redemptions/confirm", {"redemption": ref}, key=new_key())
+    assert confirmed.status_code == 200, confirmed.content
+    assert Redemption.objects.get(ref=ref).state == "CONFIRMED"
+    _assert_verified()
 
 
 @pytest.mark.srs("FR-RDM-15", "FR-API-27", scope="infrastructure")
