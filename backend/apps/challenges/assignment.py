@@ -184,10 +184,28 @@ def _eligible(account: Account, definitions: dict[str, ChallengeDefinition], sna
     return sorted(found, key=lambda pair: pair[0].pk)
 
 
+def _schedule_over(event, now) -> bool:
+    """Whether the last slot of the event's schedule has ended. A slot with no end ("onwards", FR-CFG-7) lasts
+    to the end of its day. An event with no schedule is never taken to be over."""
+    start = current_settings().festival_start_date
+    if start is None:
+        return False
+    ends = []
+    for day, ends_at in event.slots.values_list("day_id", "ends_at"):
+        date = start + timedelta(days=day - 1)
+        ends.append(
+            _end_of_ist_day(date) if ends_at is None else datetime.combine(date, ends_at, tzinfo=clock.IST)
+        )
+    return bool(ends) and max(ends) <= now
+
+
 def _completable(event, account: Account, terms: dict, confirmed: set, now, acceptance) -> bool:
     """Whether the participant can still meet what the challenge asks of its event (FR-CHL-11e, B-38: never
-    assign what cannot be completed). The event's own eligibility applies, and where a registration is
-    required, the checkout's own gates, with registration open until the acceptance deadline."""
+    assign what cannot be completed). An event that is LIVE or later, or past its schedule, is never drawn.
+    The event's own eligibility applies, and where a registration is required, the checkout's own gates, with
+    registration open until the acceptance deadline."""
+    if event.state in event_lifecycle.LIVE_OR_LATER_STATES or _schedule_over(event, now):
+        return False
     if event_eligibility.evaluate(event, account, confirmed_event_ids=confirmed):
         return False
     if not terms["requires_registration"]:
