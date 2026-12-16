@@ -167,8 +167,9 @@ export interface OversightRow {
   decided: number
   approved: number
   flagged: number
-  /** Started or flagged: what makes an account a flag-rate peer. */
+  /** Lab attempts started or flagged: the flag-rate denominator and what makes an account a peer. */
   proctored: number
+  lab_flagged: number
   /** Mystery completions verified and approved in one step; in neither decided nor approved. */
   verified: number
   flag_rate: number | null

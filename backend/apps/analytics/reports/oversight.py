@@ -5,16 +5,21 @@ One grouped statement. Per STAFF account, in the window:
   submission) is nobody's; a Mystery attempt a staff member operates counts;
 * decided: attempts they approved, rejected or disqualified on review; approved: the APPROVE ones. Forced
   settlements and direct Mystery verifications are not review choices and are in neither;
-* verified: Mystery completions they verified and approved in one step (`MYSTERY_VERIFIED`);
+* verified: Mystery completions they verified and approved in one step: their own STAFF_VERIFIED Mystery
+  attempt, approved without ever being routed to review (no `review_reason`). Never judged by the reviewer's
+  reason code;
 * flagged: attempts they flagged;
 * handled: the distinct attempts in any of the above, or escalated or force-settled by them.
-flag rate = flagged / handled; approval rate = approved / decided (None where the denominator is 0).
+flag rate = lab_flagged / proctored, over lab attempts only (proctored: those they started or flagged;
+lab_flagged: those they flagged), so reviewing does not dilute it. approval rate = approved / decided.
+A rate is None where its denominator is 0.
 
 A participant is the operator of their own self-service Mystery attempt: participants are excluded here, so
 no participant can appear by name in a staff report.
 
 Outliers (B-1): peers are only the accounts that do the thing the rate measures, at least `minimum` times:
-for the flag rate, attempts they started or flagged (a pure reviewer is not a Proctor peer); for the approval
+for the flag rate, lab attempts they started or flagged (a pure reviewer, booth verifier or result uploader is
+not a Proctor peer); for the approval
 rate, attempts they decided. Among those peers, a
 rate outside median +/- 2 x MAD, or, when MAD is 0, differing from the median by more than 15 percentage
 points. With fewer than three peers no rate can exceed 2 x MAD, so a tiny group flags nobody by that rule.
@@ -33,7 +38,7 @@ MAD_MULTIPLE = 2.0
 FLAT_DEVIATION = 0.15
 MAX_ROWS = 200
 METRICS = (  # rate, numerator, denominator, the count that makes an account a peer
-    ("flag_rate", "flagged", "handled", "proctored"),
+    ("flag_rate", "lab_flagged", "proctored", "proctored"),
     ("approval_rate", "approved", "decided", "decided"),
 )
 
@@ -48,21 +53,27 @@ def rows(window: Window) -> list[dict[str, Any]]:
                count(DISTINCT x.attempt) FILTER (WHERE x.kind IN ('APPROVE', 'REJECT', 'DISQUALIFY')),
                count(DISTINCT x.attempt) FILTER (WHERE x.kind = 'APPROVE'),
                count(DISTINCT x.attempt) FILTER (WHERE x.kind = 'FLAGGED'),
-               count(DISTINCT x.attempt) FILTER (WHERE x.kind IN ('STARTED', 'FLAGGED')),
+               count(DISTINCT x.attempt) FILTER (WHERE x.lab AND x.kind IN ('STARTED', 'FLAGGED')),
+               count(DISTINCT x.attempt) FILTER (WHERE x.lab AND x.kind = 'FLAGGED'),
                count(DISTINCT x.attempt) FILTER (WHERE x.kind = 'VERIFIED')
         FROM (
-            SELECT operator_id AS actor, id AS attempt, 'STARTED' AS kind FROM sidequest_attempt
+            SELECT operator_id AS actor, id AS attempt, 'STARTED' AS kind, mystery_config_id IS NULL AS lab
+            FROM sidequest_attempt
             WHERE operator_id <> participant_id AND started_at >= %s AND started_at < %s
             UNION ALL
-            SELECT reviewer_id, attempt_id,
-                   CASE WHEN forced THEN 'FORCED'
-                        WHEN reason_code = 'MYSTERY_VERIFIED' THEN 'VERIFIED'
-                        ELSE decision END
-            FROM sidequest_reviewdecision
-            WHERE decided_at >= %s AND decided_at < %s
+            SELECT d.reviewer_id, d.attempt_id,
+                   CASE WHEN d.forced THEN 'FORCED'
+                        WHEN d.decision = 'APPROVE' AND a.mystery_config_id IS NOT NULL
+                             AND a.verification_method = 'STAFF_VERIFIED' AND a.operator_id = d.reviewer_id
+                             AND a.review_reason = '' THEN 'VERIFIED'
+                        ELSE d.decision END,
+                   a.mystery_config_id IS NULL
+            FROM sidequest_reviewdecision d JOIN sidequest_attempt a ON a.id = d.attempt_id
+            WHERE d.decided_at >= %s AND d.decided_at < %s
             UNION ALL
-            SELECT raised_by_id, attempt_id, 'FLAGGED' FROM sidequest_proctorflag
-            WHERE created_at >= %s AND created_at < %s
+            SELECT f.raised_by_id, f.attempt_id, 'FLAGGED', a.mystery_config_id IS NULL
+            FROM sidequest_proctorflag f JOIN sidequest_attempt a ON a.id = f.attempt_id
+            WHERE f.created_at >= %s AND f.created_at < %s
         ) x
         JOIN accounts_account acc ON acc.id = x.actor AND acc.role <> 'PARTICIPANT'
         GROUP BY x.actor, acc.full_name, acc.role
@@ -70,18 +81,10 @@ def rows(window: Window) -> list[dict[str, Any]]:
         """,
         [start, end, start, end, start, end],
     )
+    counts = ("handled", "started", "decided", "approved", "flagged", "proctored", "lab_flagged", "verified")
     return [
-        {
-            "actor": {"id": pk, "name": name, "role": role},
-            "handled": handled,
-            "started": started,
-            "decided": decided,
-            "approved": approved,
-            "flagged": flagged,
-            "proctored": proctored,
-            "verified": verified,
-        }
-        for pk, name, role, handled, started, decided, approved, flagged, proctored, verified in found
+        {"actor": {"id": pk, "name": name, "role": role}, **dict(zip(counts, values, strict=True))}
+        for pk, name, role, *values in found
     ]
 
 

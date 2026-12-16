@@ -21,8 +21,8 @@ function OversightBody() {
           <>
             <ComputedAt at={data.computed_at} onRefresh={retry} />
             <p>
-              A rate is compared only among staff with at least {number(data.minimum_volume)} attempts of that kind (started or
-              flagged for the flag rate, decided for the approval rate). Median flag rate{' '}
+              A rate is compared only among staff with at least {number(data.minimum_volume)} attempts of that kind (lab attempts
+              started or flagged for the flag rate, decided for the approval rate). Median flag rate{' '}
               {pct(data.medians.flag_rate)}, median approval rate {pct(data.medians.approval_rate)}. A marked row is a
               reason to look, not a finding.
             </p>
@@ -41,6 +41,8 @@ function OversightBody() {
                   { header: 'Approved', cell: (r) => number(r.approved) },
                   { header: 'Flagged', cell: (r) => number(r.flagged) },
                   { header: 'Verified directly', cell: (r) => number(r.verified) },
+                  { header: 'Lab attempts proctored', cell: (r) => number(r.proctored) },
+                  { header: 'Lab flags', cell: (r) => number(r.lab_flagged) },
                   { header: 'Flag rate', cell: (r) => pct(r.flag_rate) },
                   { header: 'Approval rate', cell: (r) => pct(r.approval_rate) },
                   { header: 'Attention', cell: (r) => (r.outlier.length ? `Look at: ${r.outlier.map((o) => o.replace('_', ' ')).join(', ')}` : '') },

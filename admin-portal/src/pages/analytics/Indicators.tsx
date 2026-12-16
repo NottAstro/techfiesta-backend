@@ -22,7 +22,7 @@ function Section({ kind, from, to }: { kind: IndicatorKind; from: string; to: st
             <h2>{result.label}</h2>
             <ComputedAt at={data.computed_at} onRefresh={retry} />
             <label>
-              {kind === 'proctor_outliers' ? 'Minimum attempts handled' : `Threshold per ${result.period}`}{' '}
+              {kind === 'proctor_outliers' ? 'Minimum attempts per rate' : `Threshold per ${result.period}`}{' '}
               <input type="number" min={1} aria-label={`Threshold for ${result.label}`} value={threshold} placeholder={String(result.default_threshold)} onChange={(e) => setThreshold(e.target.value)} />
             </label>{' '}
             <span>

@@ -5,6 +5,7 @@ for terminals, lookup keys and outlying Proctors, through the real SideQuest rou
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import datetime
 
 import pytest
@@ -12,8 +13,9 @@ from django.conf import settings
 
 from apps.analytics.reports import common, oversight
 from apps.audit.models import AuditLog
-from apps.sidequest import clock
-from apps.sidequest.models import Attempt
+from apps.core.errors import ApiError
+from apps.sidequest import clock, review
+from apps.sidequest.models import Attempt, ReviewDecision
 from tests.analytics.world import admin_api, fetch, group, value
 from tests.sidequest import xlsx_build as xb
 from tests.sidequest.import_world import allow_attempts, attempt_for, row_for, upload
@@ -43,6 +45,7 @@ def test_the_outlier_rule_is_median_two_mads_or_fifteen_points_with_a_minimum_vo
             "actor": {"id": pk},
             "handled": handled,
             "proctored": handled,
+            "lab_flagged": flagged,
             "flagged": flagged,
             "approved": approved,
             "decided": decided,
@@ -195,6 +198,7 @@ def test_an_outlying_proctor_is_surfaced_in_the_indicator_and_the_health_figure(
                 "handled": 30,
                 "started": 30,
                 "proctored": 30,
+                "lab_flagged": flagged,
                 "decided": 0,
                 "approved": 0,
                 "flagged": flagged,
@@ -237,10 +241,67 @@ def test_a_staff_mystery_verification_is_started_and_verified_never_a_review_app
     for span in spans():
         for row in fetch(api, "oversight", **span)["results"]:
             if row["actor"]["id"] == world.admin.pk:
-                for key in ("started", "handled", "decided", "approved", "verified", "flagged"):
+                for key in ("started", "handled", "decided", "approved", "verified", "flagged", "proctored"):
                     rows[key] = max(rows.get(key, 0), row[key])
                 rows.setdefault("rates", set()).add((row["flag_rate"], row["approval_rate"]))
     rates = rows.pop("rates")
-    assert rows == {"started": 1, "handled": 1, "decided": 0, "approved": 0, "verified": 1, "flagged": 0}
+    assert rows == {
+        "started": 1,
+        "handled": 1,
+        "decided": 0,
+        "approved": 0,
+        "verified": 1,
+        "flagged": 0,
+        "proctored": 0,
+    }
     assert {approval for _flag, approval in rates} == {None}
-    assert all(flag in (0.0, None) for flag, _approval in rates)
+    assert {flag for flag, _approval in rates} == {None}  # a booth verifier is no flag-rate peer
+
+
+@pytest.mark.srs("FR-ANL-9", "FR-AUD-6")
+def test_a_reviewed_staff_mystery_submission_is_a_decision_even_by_its_own_operator():
+    world = World()
+    level = _make_level(world, reward_coins=25)
+    _create_submit_approve_activate(world, level_id=level["id"], activity_kind="MANUAL", coin_reward=25)
+    participant = world.registered()
+    admin = signed_in(world.admin)
+    body = {"identifier_type": "unique_user_id", "identifier": participant.unique_user_id, "reason": "Seen"}
+    response = call(admin, "POST", MYSTERY_VERIFY, body | {"approve": False})
+    assert response.status_code == 201, response.content
+    attempt = Attempt.objects.get(ref=response.json()["attempt"]["ref"])
+    review.review_attempt(
+        actor_id=world.admin.pk, attempt_ref=attempt.ref, decision="APPROVE", correlation_id=uuid.uuid4()
+    )
+    api = admin_api()
+    found = [
+        r
+        for s in spans()
+        for r in fetch(api, "oversight", **s)["results"]
+        if r["actor"]["id"] == world.admin.pk
+    ]
+    assert max(r["decided"] for r in found) == 1 and max(r["approved"] for r in found) == 1
+    assert all(r["verified"] == 0 and r["proctored"] == 0 for r in found)
+
+
+@pytest.mark.srs("FR-AUD-6")
+@pytest.mark.parametrize(
+    "code", ["MYSTERY_VERIFIED", "mystery_verified", "FORCE_SETTLE", "FORCE_SETTLE_DENY"]
+)
+def test_a_lab_review_cannot_claim_a_reserved_reason_code(lab, code):
+    world, _who, attempts = lab
+    attempt = Attempt.objects.get(pk=attempts[2].pk)
+    before = attempt.state
+    assert before in review.REVIEWABLE_STATES
+    with pytest.raises(ApiError) as refused:
+        review.review_attempt(
+            actor_id=world.admin.pk,
+            attempt_ref=attempt.ref,
+            decision="APPROVE",
+            reason_code=code,
+            correlation_id=uuid.uuid4(),
+        )
+    assert refused.value.status == 400
+    attempt.refresh_from_db()
+    before = attempt.state
+    assert before in review.REVIEWABLE_STATES
+    assert not ReviewDecision.objects.filter(attempt=attempt).exists()
