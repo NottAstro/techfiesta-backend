@@ -204,6 +204,7 @@ class LookupView(APIView):
     permission_classes = [IsAuthenticated, OperateAnyStall]
 
     def post(self, request):
+        flow.stall_context(request.user)  # 403 without a live stall, before anything is said about the body
         data = body_of(request, frozenset({"code"}))
         if "code" not in data:
             raise invalid("code", "Enter the code.")
@@ -216,6 +217,7 @@ class ConfirmView(APIView):
     permission_classes = [IsAuthenticated, OperateAnyStall]
 
     def post(self, request):
+        flow.stall_context(request.user)  # 403 without a live stall, before anything is said about the body
         data = body_of(request, frozenset({"redemption", "code"}))
         outcome = flow.confirm(
             stall_account=request.user,
