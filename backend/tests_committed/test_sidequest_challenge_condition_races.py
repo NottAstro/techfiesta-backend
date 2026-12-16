@@ -66,7 +66,12 @@ def accepted(world, **over):
 def automatic(world, monkeypatch):
     """An accepted AUTOMATIC challenge whose registration then exists, with its pending signal."""
     monkeypatch.setattr(judge, "_in_window", lambda assignment, instant: True)
-    event = committed(lambda: world.event_row())
+
+    def make():
+        with transaction.atomic():  # the event's current-config key is deferred to the commit
+            return world.event_row()
+
+    event = committed(make)
     who, row = accepted(
         world, verification_method="AUTOMATIC", requires_registration=True, required_event_id=event.pk
     )

@@ -220,6 +220,27 @@ def _completable(event, account: Account, terms: dict, confirmed: set, now, acce
     )
 
 
+def still_completable(terms: dict, account: Account, now) -> bool:
+    """4.9c, at acceptance: whether what the challenge asks of its event can still be done. A registration the
+    participant already holds counts; without one, registration must be possible now. An event that needs no
+    registration may be LIVE (that is when it is attended), but not over."""
+    event_id = terms["required_event_id"]
+    if event_id is None:
+        return True
+    event = RegisterableEvent.objects.filter(pk=event_id).first()
+    if event is None or event.cancelled_at is not None or event.archived_at is not None:
+        return False
+    if terms["requires_registration"]:
+        held = Registration.objects.filter(participant=account, event_id=event_id).exclude(
+            state__in=INACTIVE_REGISTRATION_STATES
+        )
+        if held.exists():
+            return True
+        return _completable(event, account, terms, _confirmed_events(account), now, now)
+    over = event.state in (event_lifecycle.LIVE_OR_LATER_STATES - {EventState.LIVE})
+    return not over and not _schedule_over(event, now)
+
+
 def _confirmed_events(account: Account) -> set[int]:
     return set(
         Registration.objects.filter(participant=account, state__in=CONFIRMED_STATES).values_list(

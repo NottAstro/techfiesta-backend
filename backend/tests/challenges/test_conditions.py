@@ -12,10 +12,11 @@ from django.db import DatabaseError, connection, transaction
 from apps.accounts.models import Account, AccountState, Role
 from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
-from apps.challenges import assignment, sweep, verification, worker
+from apps.challenges import assignment, facts, judge, sweep, verification, worker
 from apps.challenges.models import AssignmentState as S
 from apps.challenges.models import ChallengeAssignment, ChallengeConditionSignal
 from apps.core.errors import ApiError
+from apps.events.models import RegisterableEvent
 from apps.festival.models import FestivalDay, PlatformSettings
 from apps.ledger.models import LedgerEntry
 from apps.payments.models import WebhookReceipt
@@ -38,7 +39,10 @@ pytestmark = [
         "FR-CHL-24",
         "FR-CHL-26",
         "AT-CHL-10",
+        "AT-CHL-12",
+        "AT-CHL-13",
         "AT-CHL-14",
+        "AT-CHL-15",
         scope="infrastructure",
     ),
     pytest.mark.urls("tests.security.probe_urls"),
@@ -81,7 +85,8 @@ def private_media(settings, tmp_path):
 
 class DrawnWorld(ChallengeWorld):
     def event_row(self, *, paid: bool = False):
-        return make_event(fee=10000 if paid else 0)
+        # Registration must already be open at the pinned "yesterday", or nothing is drawn.
+        return make_event(fee=10000 if paid else 0, opens_in=timedelta(days=-3))
 
     def assigned(self, who=None) -> tuple:
         """A trigger is stamped with the database's time, so the worker is run for it by id."""
@@ -199,6 +204,18 @@ def test_a_confirmation_after_the_deadline_never_counts(world):
     assert reload(row).state == S.FAILED and rewards_of(row) == []
 
 
+def test_at_chl_12_a_webhook_after_the_deadline_fails_the_challenge(world):
+    event = world.event_row(paid=True)
+    who, row = accepted(world, event, paid=True, completion=60)  # the deadline was yesterday
+    payment, _ = start(signed_in(who).client, [event], 10000)
+    assert deliver(payment).status_code == 200
+    run_worker()
+    assert (reload(row).state, reload(row).payment_id) == (S.PAYMENT_PENDING, None)
+    assert sweep.fail_due() == 1
+    run_worker()
+    assert reload(row).state == S.FAILED and rewards_of(row) == []
+
+
 def test_a_suspended_participant_is_rewarded_after_reinstatement(world):
     event = world.event_row()
     who, row = accepted(world, event)
@@ -244,6 +261,13 @@ def test_a_staff_verifier_completes_and_rewards_once(world):
     assert row.verification_reason == "Seen at the stall" and rewards_of(row) == [("CHALLENGE_REWARD", 8)]
     done = AuditLog.objects.get(action=AuditAction.CHALLENGE_VERIFIED)
     assert done.reason == "Seen at the stall" and done.actor_id == world.sqm.pk
+    # AT-CHL-15: the FR-CHL-25 fields, joined from the entry, the assignment and the audit row
+    entry = LedgerEntry.objects.get(pk=row.reward_entry_id)
+    assert entry.participant_id == row.participant_id and entry.source_id == str(row.pk)
+    assert (
+        entry.ref and entry.idempotency_key and entry.created_at and row.completed_at
+    )  # the SRS verified_at
+    assert row.definition_id and row.definition_version and row.pool_version_id and row.ref
     assert refused(world.admin, row, status=409).code == "CHALLENGE_ALREADY_RESOLVED"
     assert rewards_of(row) == [("CHALLENGE_REWARD", 8)]
 
@@ -323,3 +347,37 @@ def test_an_unprocessed_capture_received_in_time_holds_the_deadline(world, monke
     )
     assert held.pk and sweep.fail_due() == 0
     assert reload(row).state == S.PAYMENT_PENDING and reload(row).sweep_deferred_at
+
+
+@pytest.mark.parametrize("change", ["live", "cancelled", "closed"])
+def test_no_fee_is_taken_once_the_event_cannot_be_joined(world, change):
+    event = world.event_row()
+    world.pool(needs(event, is_free=False, acceptance_fee=5))
+    who, row = world.assigned()
+    updates = {
+        "live": {"state": "LIVE"},
+        "cancelled": {
+            "cancelled_at": clock.instant(),
+            "cancelled_by": Account.objects.filter(role=Role.ADMIN).first(),
+            "cancel_reason": "Synthetic",
+        },
+        "closed": {"state": "REGISTRATION_CLOSED"},
+    }[change]
+    RegisterableEvent.objects.filter(pk=event.pk).update(**updates)
+    refusal = world.act(who, row, "accept", status=409)
+    assert refusal["reason"] == "NO_LONGER_COMPLETABLE"
+    assert reload(row).state == S.ASSIGNED and entries_of(row) == []
+
+
+def test_only_the_participants_own_facts_inside_the_window_count(world):
+    """CL-19 and CL-21: nothing from before the assignment, and only the participant's own payment."""
+    event = world.event_row(paid=True)
+    who, row = accepted(world, event, paid=True)
+    payment, _ = start(signed_in(who).client, [event], 10000)
+    assert deliver(payment).status_code == 200
+    row = reload(row)
+    registration = Registration.objects.get(participant=who, event=event).pk
+    assert set(judge.new_facts(row)) >= {"registration_id", "payment_id"}
+    assert facts.payment_fact(registration_id=registration, participant_id=world.sqm.pk) is None
+    row.assigned_at = row.completion_deadline  # in memory: the facts now predate the assignment
+    assert judge.new_facts(row) == {}

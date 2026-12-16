@@ -19,8 +19,9 @@ from apps.ledger.errors import LedgerRefusal
 from apps.ledger.sources import Source
 from apps.ledger.types import EntryType
 from apps.sidequest import clock
-from apps.sidequest.errors import coded, not_found
+from apps.sidequest.errors import coded, conflict, not_found
 
+from . import assignment as assignments
 from . import conditions, lifecycle, refs
 from .models import ACCEPTED_OPEN_STATES, ChallengeAssignment
 from .models import AssignmentState as S
@@ -94,6 +95,13 @@ def accept(*, account: Account, ref: str, correlation_id: uuid.UUID, source_addr
             expire(assignment, participant=me, actor=me, now=now, correlation_id=correlation_id)
             return _PAST
         terms = assignment.terms_snapshot
+        # No fee is taken for what can no longer be done (ED-C34). The challenge stays ASSIGNED.
+        if not assignments.still_completable(terms, me, now):
+            raise conflict(
+                "state",
+                "The event this challenge needs can no longer be joined.",
+                reason="NO_LONGER_COMPLETABLE",
+            )
         entry = None
         if not terms["is_free"]:
             try:

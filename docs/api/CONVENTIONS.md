@@ -1046,7 +1046,7 @@ One challenge: `challenge_id` (`CA-...`), `festival_day`, `state`, `name`, `desc
 - A challenge is assigned after a person approves the participant's first SideQuest attempt of the day; it may appear a little after the approval. Read `current` again, do not assume.
 - The fee is never refunded: not on rejection after accepting, and not on failure.
 - `past_deadline: true` can show before the state changes to `EXPIRED` or `FAILED`; use `can_accept` and `can_reject` to offer actions.
-- Refusals: 404 `NOT_FOUND` (unknown or not the caller's); 409 `CHALLENGE_DEADLINE_PASSED`; 409 `CHALLENGE_ALREADY_RESOLVED`; 409 `INSUFFICIENT_COINS` (and the other wallet refusals of a debit); 403 `ACCOUNT_NOT_ACTIVE`; 400 for any body field.
+- Refusals: 404 `NOT_FOUND` (unknown or not the caller's); 409 `CHALLENGE_DEADLINE_PASSED`; 409 `CHALLENGE_ALREADY_RESOLVED`; on accept, 409 `VALIDATION_FAILED` with `reason` `NO_LONGER_COMPLETABLE` (the required event can no longer be joined; no fee is taken); 409 `INSUFFICIENT_COINS` (and the other wallet refusals of a debit); 403 `ACCOUNT_NOT_ACTIVE`; 400 for any body field.
 - Evidence submission and the states `UNDER_REVIEW`, `COMPLETED` and `REWARDED`: section 9ae.
 
 ## 9ae. Challenge evidence, review and monitor (slice 4.9c) — LIVE-PENDING (SRS §15.4.3, §15.4a, §8.6)

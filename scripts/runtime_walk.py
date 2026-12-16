@@ -6365,8 +6365,43 @@ def main() -> int:
 
     # 4.9c: a review and its reward, and the staff monitor, as the runtime role (FR-CHL-24 to 26).
     staff_path = "/staff/challenges/assignments"
+    # Walk setup: sq_p2 has no human-approved attempt, so the trigger is put in as the 4.8c hook would.
+    run_django(
+        "from django.utils import timezone; "
+        "from apps.challenges import assignment; from apps.challenges.models import ChallengeTrigger; "
+        "from apps.sidequest.models import Attempt; "
+        f"a = Attempt.objects.filter(participant__unique_user_id={second_uid!r}).order_by('-pk')[0]; "
+        "assignment._insert_trigger(a.participant_id, a.festival_day, a.pk); "
+        "ChallengeTrigger.objects.filter(state='PENDING').update(next_try_at=timezone.now()); "
+        "print(assignment.process_due())"
+    )
     status, other = sq_p2.call("GET", "/challenges/current")
     theirs = (other.get("challenges") or [{}])[0].get("challenge_id")
+    # Walk setup: the fee of 4 needs coins, so the Coin Manager credits them.
+    status, credit, _ = coin_manager.call_full(
+        "POST",
+        "/admin/coins/adjust",
+        {
+            "unique_user_id": second_uid,
+            "kind": "MANUAL_CREDIT",
+            "amount": 4,
+            "reason": "Runtime walk: challenge fee",
+        },
+        headers={"Idempotency-Key": f"walk-chl-fee-{run}"},
+    )
+    if status == 202:
+        status, credit = admin.call(
+            "POST",
+            f"/admin/coins/adjustments/{(credit.get('request') or {}).get('id', '')}/approve",
+            {"note": "Runtime walk: challenge fee"},
+        )
+    check(
+        "W-h0: the fee is credited (the Admin approves where approval is required)",
+        status in (200, 201) and (credit.get("request") or {}).get("state") == "APPLIED",
+        status,
+        credit,
+        "APPLIED",
+    )
     expect(
         "W-h1: the second participant accepts their challenge: 200",
         sq_p2.call("POST", f"/challenges/{theirs}/accept", {}),

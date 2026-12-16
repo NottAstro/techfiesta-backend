@@ -5,10 +5,9 @@
 #   REJECTED, EXPIRED and FAILED are terminal;
 # - its owner, terms, draw and deadlines are immutable; accepted_at and the fee entry are written only by the
 #   move out of ASSIGNED, and the reward entry once;
-# - neither table loses a row (trigger and REVOKE).
+# - neither table loses a row (trigger).
 # LAST, so it runs first in reverse (TD-42): the reverse refuses while any trigger or assignment exists.
 
-from django.conf import settings as dj_settings
 from django.db import migrations
 from psycopg import sql
 
@@ -137,18 +136,6 @@ REVERSE = [
 ]
 
 
-def revoke_runtime_delete(apps, schema_editor):
-    connection = schema_editor.connection
-    if connection.vendor != "postgresql":
-        return
-    with connection.cursor() as cursor:
-        for table in TABLES:
-            stmt = sql.SQL("REVOKE DELETE, TRUNCATE ON {table} FROM {app}").format(
-                table=sql.Identifier(table), app=sql.Identifier(dj_settings.DB_RUNTIME_ROLE)
-            )
-            cursor.execute(stmt.as_string(connection.connection))
-
-
 def refuse_reverse_while_rows_exist(apps, schema_editor):
     connection = schema_editor.connection
     if connection.vendor != "postgresql":
@@ -167,6 +154,5 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.RunSQL(FORWARD, reverse_sql=REVERSE),
-        migrations.RunPython(revoke_runtime_delete, migrations.RunPython.noop),
         migrations.RunPython(migrations.RunPython.noop, refuse_reverse_while_rows_exist),
     ]

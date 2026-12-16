@@ -453,3 +453,15 @@ Open items (not built):
 | ED-C31 | Should a skipped but eligible trigger be issuable later (an operator re-issue)? | Decide with the festival-end wording in ED-C28 | No re-issue path; a skipped trigger is final, its data is kept |
 | ED-C32 (OWNER, open) | Reconciliation backfills every approval made before the feature went live. The late-approval rule (ED-C28) does not cover this. Should those approvals get a challenge? | OWNER to decide; the alternative is a challenges-live-since marker, with no trigger for an earlier approval | Every human-approved attempt without a trigger gets one, whatever its date |
 | ED-C33 | A challenge tied to a day but naming no event (its description refers to something that has passed): may it be drawn on a later day for a late approval? | Admin words day-pool challenges so they stay completable, or marks the event they need | Drawn like any other; nothing tells the system it is day-tied |
+
+### ED-C34: a required event that can no longer be joined (17 December, 4.9c)
+
+SRS v1.4 gives no rule for an event that goes live, ends, is cancelled or fills up after a challenge is assigned.
+**AI-RECOMMENDED, PENDING OWNER REVIEW:**
+
+- Built: acceptance is refused (409, reason `NO_LONGER_COMPLETABLE`), so no fee is taken; the challenge stays
+  `ASSIGNED` and expires at its acceptance deadline. A registration already held counts. An event that needs no
+  registration may still be attended while `LIVE`.
+- **Open (not built):** a challenge already accepted, whose event becomes unavailable before the condition is met,
+  ends `FAILED` at its deadline and keeps the fee (FR-CHL-23, ED-13). Should the fee be returned, for example on a
+  cancellation? Until decided, a coin correction (4.4b) is the only way to return it.

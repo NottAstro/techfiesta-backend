@@ -76,7 +76,7 @@
 | **Held at Partial (acceptance test): AT-ANL-07** | 4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23). |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 428 `Tested`; 161 `Partial`; 63 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 428 `Tested`; 163 `Partial`; 61 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -527,7 +527,7 @@
 | FR-CHL-22 | 8.6 (L2293) | Where the challenge requires evidence, the participant must upload it before the completion deadline, and it must be reviewed by a SideQuest Manager or Event Coordinator… | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | SQ Mgr, Event Coord (review) | AT-CHL-18 | Partial |
 | FR-CHL-23 | 8.6 (L2295) | A challenge whose completion deadline passes without all conditions verified must become `FAILED`. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | System (deadline job) | AT-CHL-17 | Tested |
 | FR-CHL-24 | 8.7 (L2299) | A challenge reward must issue only when every configured condition is verified. | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | No SRS AT | Partial |
-| FR-CHL-25 | 8.7 (L2301) | The reward transaction must include: | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | AT-CHL-15 | Pending |
+| FR-CHL-25 | 8.7 (L2301) | The reward transaction must include: | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | AT-CHL-15 | Partial |
 | FR-CHL-26 | 8.7 (L2315) | A completed challenge must be rewarded exactly once. | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | AT-CHL-15 | Partial |
 | FR-CHL-27 | 8.7 (L2317) | A `REJECTED`, `EXPIRED` or `FAILED` challenge must never later be rewarded, whatever subsequent state changes occur. | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | AT-CHL-10 | Partial |
 | FR-CHL-28 | 8.7 (L2319) | Challenge rewards must be reversible by the same mechanism as any other coin movement — appended linked reversal with authorised approval (§3.3.6). | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | No SRS AT | Pending |
@@ -805,7 +805,7 @@
 | FR-DATA-11c | 16.2 (L3719) | `expected_answer` must never appear in any participant-facing API response. | B-44 (unconfirmed) | SideQuest | MysteryQuestConfig (expected_answer) | Every participant-facing response (field excluded) | — | AT-SQ-53 | Tested |
 | FR-DATA-11d | 16.2 (L3727) | A constraint must enforce the `is_free` invariant: `is_free = true` requires `acceptance_fee = 0`; `is_free = false` requires `acceptance_fee > 0`. | B-49 (unconfirmed) | Challenges | ChallengeDefinition (is_free, acceptance_fee check constraint) | — | — | No SRS AT | Pending |
 | FR-DATA-11 | 16.2 (L3731) | `terms_snapshot` must capture the challenge's terms as at assignment, so a later edit to the definition cannot change what the participant accepted (FR-CHL-4). | — | Challenges | ChallengeAssignment (terms_snapshot) | — | — | AT-CHL-16 | Tested |
-| FR-DATA-12 | 16.2 (L3733) | A unique constraint must prevent two reward entries for one assignment (FR-CHL-26). | — | Challenges | ChallengeAssignment (reward_entry_id unique) | — | — | AT-CHL-15 | Pending |
+| FR-DATA-12 | 16.2 (L3733) | A unique constraint must prevent two reward entries for one assignment (FR-CHL-26). | — | Challenges | ChallengeAssignment (reward_entry_id unique) | — | — | AT-CHL-15 | Partial |
 | FR-DATA-13 | 16.2 (L3749) | Stock decrement must occur under a row lock on `InventoryItem` inside the redemption transaction (FR-RDM-21). | — | Redemption | InventoryItem (row lock) | — | — | No SRS AT | Partial |
 | FR-DATA-14 | 16.2 (L3757) | A unique constraint on `Occupant.account_id` across active applications must prevent double accommodation (FR-ACM-5). | — | Accommodation | Occupant (account unique across active applications) | — | — | AT-ACM-05 | Tested |
 | FR-DATA-15 | 16.2 (L3759) | A check constraint or equivalent must enforce that all occupants of one application share one gender (FR-ACM-7). | — | Accommodation | AccommodationApplication (gender), Occupant | — | — | AT-ACM-03 | Tested |
@@ -1084,10 +1084,10 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-CHL-09 | L4050 | Rejected challenge | FR-CHL-17 | Tested |
 | AT-CHL-10 | L4051 | Rejected or expired challenge later satisfied | FR-CHL-27 | Partial |
 | AT-CHL-11 | L4052 | Acceptance after the acceptance deadline | FR-CHL-16, §8.6 | Tested |
-| AT-CHL-12 | L4053 | Challenge requiring payment by 09:00; browser shows success 08:59, webhook arrives 09:02 | FR-CHL-20 | Pending |
-| AT-CHL-13 | L4054 | Challenge requiring payment, webhook confirmed before the deadline | FR-CHL-20 | Pending |
+| AT-CHL-12 | L4053 | Challenge requiring payment by 09:00; browser shows success 08:59, webhook arrives 09:02 | FR-CHL-20 | Partial |
+| AT-CHL-13 | L4054 | Challenge requiring payment, webhook confirmed before the deadline | FR-CHL-20 | Partial |
 | AT-CHL-14 | L4055 | Duplicate payment callback on a challenge | FR-CHL-21 | Partial |
-| AT-CHL-15 | L4056 | Completed challenge | FR-CHL-25, FR-CHL-26, FR-DATA-12 | Pending |
+| AT-CHL-15 | L4056 | Completed challenge | FR-CHL-25, FR-CHL-26, FR-DATA-12 | Partial |
 | AT-CHL-16 | L4057 | Challenge definition edited after assignment | FR-CHL-4, FR-DATA-11 | Tested |
 | AT-CHL-17 | L4058 | Completion deadline passes with conditions unmet | FR-CHL-23 | Tested |
 | AT-CHL-18 | L4059 | Evidence-required challenge completed without review | FR-CHL-22 | Partial |
