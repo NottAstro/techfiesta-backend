@@ -421,13 +421,15 @@ How 4.9b reads and builds it (team choices, Class A unless stated):
 - The preserved record is the `ChallengeTrigger` and its attempt: `completed_at`, `started_at`, `submitted_at`,
   `reviewed_at`, and `skip_reason`. The audit log holds the submission, approval and issuance or skip actions.
 - A day with no `ACTIVE` pool is waited for until the end (IST) of the day on which the approval was seen.
-- Reconciliation creates the missing trigger for every human-approved attempt, whatever its day. On first deployment
-  this covers all past approvals.
+- A challenge with a required event is not drawn once that event is `LIVE` or later, or the last slot of its schedule
+  has ended, whether or not it needs a registration. An event with no schedule is not taken to be over.
 
 Open items (not built):
 
 | ID | Decision needed | Recommendation | Interim (built) |
 |---|---|---|---|
-| ED-C29 | At a late approval the original day's pool is retired, or has no eligible candidate: should another pool or challenge be offered? | No; keep the reason on record | Skipped (`NO_ACTIVE_POOL` or `NO_ELIGIBLE_CHALLENGE`) |
+| ED-C29 | At a late approval the original day's pool is retired, or has no eligible candidate: should another pool or challenge be offered? Retiring a day's pool therefore decides whether a late approval still gets its challenge. | No; keep the reason on record | Skipped (`NO_ACTIVE_POOL` or `NO_ELIGIBLE_CHALLENGE`) |
 | ED-C30 | What is the "eligible period" for a retrospective paper record? | The existing attempt rules | `started_at` on a festival day |
 | ED-C31 | Should a skipped but eligible trigger be issuable later (an operator re-issue)? | Decide with the festival-end wording in ED-C28 | No re-issue path; a skipped trigger is final, its data is kept |
+| ED-C32 (OWNER, open) | Reconciliation backfills every approval made before the feature went live. The late-approval rule (ED-C28) does not cover this. Should those approvals get a challenge? | OWNER to decide; the alternative is a challenges-live-since marker, with no trigger for an earlier approval | Every human-approved attempt without a trigger gets one, whatever its date |
+| ED-C33 | A challenge tied to a day but naming no event (its description refers to something that has passed): may it be drawn on a later day for a late approval? | Admin words day-pool challenges so they stay completable, or marks the event they need | Drawn like any other; nothing tells the system it is day-tied |
