@@ -43,6 +43,29 @@ def participant_is_registered(event_id: int, participant_id: int) -> bool:
     )
 
 
+def checkin_team_card(registration: Registration) -> dict | None:
+    """FR-REG-29 (4.6e CI-8): the team name and the ACCEPTED members' names and Unique User IDs, leader
+    first. Nothing else about a teammate (ED-C16 item 8); an invitation not yet accepted is not a member. None
+    where no team applies: a solo registration, or a participant who is no longer on the team."""
+    if registration.team_id is None:
+        return None
+    slots = list(
+        TeamMembership.objects.filter(team_id=registration.team_id, state=SlotState.ACCEPTED)
+        .select_related("account")
+        .order_by("id")
+    )
+    if not any(slot.account_id == registration.participant_id for slot in slots):
+        return None
+    name, leader_id = Team.objects.values_list("name", "leader_id").get(pk=registration.team_id)
+    slots.sort(key=lambda slot: slot.account_id != leader_id)  # stable: invitation order after the leader
+    return {
+        "name": name,
+        "members": [
+            {"name": slot.account.full_name, "unique_user_id": slot.account.unique_user_id} for slot in slots
+        ],
+    }
+
+
 def orders_of(payer_id: int):
     return RegistrationOrder.objects.filter(payer_id=payer_id).order_by("-created_at", "-id")
 
