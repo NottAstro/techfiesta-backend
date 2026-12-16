@@ -94,10 +94,32 @@ def line_for(entry_type: str, direction: str | None) -> str | None:
 
 
 def rounding_surplus() -> dict[str, Any]:
-    """FR-REG-16 (B-15): needs the team Base Coins that 4.6b1 writes. Until then it is reported as not
-    available, not as a number; it is outside the balance equation either way (those coins are already in
-    'issued')."""
-    return {"available": False, "coins": 0}
+    """FR-REG-16 (B-15): the Base Coins teams hold above their event's configured reward, from the ledger:
+    for each team, its rows' REGISTRATION_REWARD less their linked reversals, less the event's reward,
+    counted where positive. ED-C26 caps a team's total at the reward and splits it exactly, so the expected
+    figure is 0; anything else is shown, not assumed away (a reward lowered after a team was paid also shows
+    here). Outside the balance equation: these coins are already in 'issued'."""
+    ((coins, teams),) = common.fetch(
+        """
+        SELECT COALESCE(sum(n.net - ev.base_coin_reward), 0), count(*)
+        FROM (
+            SELECT r.team_id, sum(e.amount - COALESCE(v.back, 0)) AS net
+            FROM ledger_ledgerentry e
+            JOIN registrations_registration r ON r.ref = e.source_id
+            LEFT JOIN (
+                SELECT linked_entry_id, sum(abs_effect) AS back FROM ledger_ledgerentry
+                WHERE type = 'REVERSAL' GROUP BY linked_entry_id
+            ) v ON v.linked_entry_id = e.id
+            WHERE e.type = 'REGISTRATION_REWARD' AND e.source_type = 'registration'
+              AND r.team_id IS NOT NULL
+            GROUP BY r.team_id
+        ) n
+        JOIN registrations_team t ON t.id = n.team_id
+        JOIN events_registerableevent ev ON ev.id = t.event_id
+        WHERE n.net > ev.base_coin_reward
+        """
+    )
+    return {"available": True, "coins": int(coins), "teams": teams}
 
 
 def _inventory_value() -> int:

@@ -65,7 +65,7 @@ function CirculationBody() {
               {r.circulation_exceeds_inventory && <li role="alert">Spendable coins exceed the inventory by {coins(r.excess_over_inventory)}.</li>}
               <li>
                 Rounding surplus from team coin splitting:{' '}
-                {r.rounding_surplus.available ? coins(r.rounding_surplus.coins) : 'No data yet (teams are not built)'}
+                {r.rounding_surplus.available ? coins(r.rounding_surplus.coins) : 'No data yet'}
               </li>
             </ul>
           </>

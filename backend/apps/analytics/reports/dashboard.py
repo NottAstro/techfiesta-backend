@@ -1,9 +1,9 @@
-"""The FR-ANL-2 dashboard groups that have data in 4.14a1 (plan A.2, A.3; AN-2, AN-3).
+"""The FR-ANL-2 dashboard groups (plan A.2, A.3; AN-2, AN-3); teams, attendance and SideQuest are in
+`operations.py` (4.14a2).
 
 One function per group. Each runs a FIXED number of grouped queries, whatever the number of rows (AN-3):
-`GROUP BY` in SQL, joins instead of per-row lookups, every list capped in SQL. Groups whose sources are not
-built (teams, attendance, SideQuest, challenges) are 4.14a2's and are not routes here: an unknown group is a
-404, never an invented zero.
+`GROUP BY` in SQL, joins instead of per-row lookups, every list capped in SQL. The challenges group is not
+built (4.9): an unknown group is a 404, never an invented zero.
 
 Aggregates only (§A.4): no name, email, mobile, SAP ID or college appears in any figure. The accommodation
 split by gender is the only suppressed group (AN-8). Nothing here imports the welfare module.
@@ -30,7 +30,7 @@ from apps.redemption.models import Allocation, InventoryItem, Redemption
 from apps.registrations.models import CapacityReservation, OrderLineItem, Registration, RegistrationOrder
 from apps.registrations.types import OrderState, RegistrationState, ReservationState
 
-from . import circulation, common, indicators
+from . import circulation, common, indicators, operations
 from .common import UNIT_COINS, UNIT_PAISE, UNIT_RATIO, Snapshot, drill, figure
 
 TOP_EVENTS = 50  # per-event lists are capped in SQL
@@ -544,4 +544,5 @@ GROUPS = {
     "accommodation": accommodation,
     "accounts": accounts,
     "health": health,
+    **operations.GROUPS,
 }

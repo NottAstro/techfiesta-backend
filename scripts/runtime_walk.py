@@ -5055,6 +5055,9 @@ def main() -> int:
         "accommodation",
         "accounts",
         "health",
+        "teams",
+        "attendance",
+        "sidequest",
     )
     bodies = []
     for name in groups:
@@ -5085,6 +5088,7 @@ def main() -> int:
         "staff-activity",
         "coin-managers",
         "indicators",
+        "oversight",
     ):
         status, body = admin.call("GET", f"/admin/analytics/{path}")
         check(
@@ -5118,6 +5122,12 @@ def main() -> int:
         coin_user.call("GET", "/admin/analytics/dashboard/coins"),
         403,
         "FORBIDDEN",
+    )
+    expect(
+        "the challenges group does not exist while 4.9 is not built: 404",
+        admin.call("GET", "/admin/analytics/dashboard/challenges"),
+        404,
+        "NOT_FOUND",
     )
     expect(
         "an unknown dashboard group: 404",

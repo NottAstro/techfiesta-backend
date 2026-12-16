@@ -810,13 +810,13 @@ Seven read-only routes, **Admin only** (`VIEW_ANALYTICS`; no other role, no name
 
 | Route | Query | Answer |
 |---|---|---|
-| `GET /api/admin/analytics/dashboard/<group>` | — | `{group, computed_at, figures[], available}`; `group` is `registrations`, `orders`, `revenue`, `coins` (adds `balanced`), `predictions`, `vendors`, `accommodation`, `accounts` or `health`. Any other name is `404` (teams, attendance, SideQuest and challenges arrive with 4.14a2) |
+| `GET /api/admin/analytics/dashboard/<group>` | — | `{group, computed_at, figures[], available}`; `group` is `registrations`, `orders`, `revenue`, `coins` (adds `balanced`), `predictions`, `vendors`, `accommodation`, `accounts`, `health`, `teams`, `attendance` or `sidequest` (9ad). Any other name is `404`, `challenges` included (4.9 is not built) |
 | `GET /api/admin/analytics/funnel` | `event=EV-…` optional | Per event: `stages` (registered, paid, confirmed, checked_in, each with `count` and `available`) and `drop_off` (`count`, `percent`, null when the earlier stage is 0). `404` for an unknown event |
 | `GET /api/admin/analytics/circulation` | — | The lines (issued, removed, zero), `issued_total`, `removed_total`, `in_circulation`, `held`, `spendable`, `purchased`, `earned`, `balanced`, the three `checks`, `differences`, `unmapped`, `inventory_value`, `circulation_exceeds_inventory`, `rounding_surplus` |
 | `GET /api/admin/analytics/holds` | `kind`, `older_than_minutes`, `after` | Active holds oldest first, 100 per page (`next_after` is the cursor), with `totals` by kind and age bucket and `unresolved_markets` |
 | `GET /api/admin/analytics/staff-activity` | `from`, `to`, `actor` (account id) | Per staff member: action counts by code |
 | `GET /api/admin/analytics/coin-managers` | `from`, `to` | Per Coin Manager (and Admin, separately): manual credits and debits applied (count, value), approvals requested, granted, refused; and the decisions each Admin made |
-| `GET /api/admin/analytics/indicators` | `kind`, `threshold` (needs `kind`), `from`, `to` | FR-SEC-2 indicators 2, 3 and 4; each result has `status` (`OK` or `NOT_AVAILABLE`), the applied and default thresholds, and rows |
+| `GET /api/admin/analytics/indicators` | `kind`, `threshold` (needs `kind`), `from`, `to` | FR-SEC-2 indicators (the other three: 9ad); each result has `status` (`OK` or `NOT_AVAILABLE`), the applied and default thresholds, and rows |
 
 - **A figure** is `{key, label, value, unit, available, drill}`. `unit` is `count`, `coins`, `paise`, `ratio` or `percent`. `available: false` means the source module is not built (no data yet): the value is 0 and is not a measurement. `drill` is `{route, params}` naming an existing portal page and the filters that narrow it, or `null`.
 - **Windows** (`from`, `to`) are inclusive Asia/Kolkata dates, at most 31 days; the default is the last 7 days. A bad date or a longer period is `400 VALIDATION_FAILED` keyed by the parameter.
@@ -1030,6 +1030,15 @@ Staff only, under `/api/admin/sidequest/pools`. A pool is addressed as `CP-XXXXX
 - `GET /pools/{ref}` returns every challenge, `problems` (what blocks approval), `last_approved` (the snapshot of the last approval) and `changes` (what differs from it, in words). Each challenge carries `described`, every participant-facing term as `[label, text]`.
 
 No participant route exists yet: assignment and acceptance are slice 4.9b.
+
+## 9ad. Analytics completion (slice 4.14a2) — LIVE-PENDING (plan `docs/phase-4/4.14-ANALYTICS-CLOSEOUT-CP0-PLAN.md` section 4.14a; FR-ANL-2, 5 to 7, 9, 10; FR-AUD-6; FR-SEC-2). Admin Portal only
+Same rules as 9w (`VIEW_ANALYTICS`, Admin only, GET, `no-store`, `computed_at`).
+
+- **Dashboard groups** `teams`, `attendance`, `sidequest`. There is no `challenges` group (404) until 4.9 is built.
+- **Funnel:** each event adds `teams` (null for a solo event): `{paid, confirmed, waiting, voided, reasons: {invitations_outstanding, accounts_not_activated, below_minimum, other}, unconfirmed: [{team, status: WAITING|VOIDED, reasons[]}]}`. `unconfirmed` holds at most 200 rows, by team ref only; a team may carry several reasons. Both statuses include a team that had confirmed and fell back (ED-C19 (c)); a voided team's reason comes from its roster-lock void only.
+- **Circulation:** `rounding_surplus` is `{available: true, coins, teams}`: what teams hold above their event's configured reward. Expected 0 under ED-C26.
+- **`GET /api/admin/analytics/oversight?from&to`:** `{window, minimum_volume: 20, medians: {flag_rate, approval_rate}, results: [{actor: {id, name, role}, started, handled, decided, approved, flagged, flag_rate, approval_rate, outlier[]}]}`. Each row also has `proctored`, `lab_flagged` (lab attempts only) and `verified`. The dashboard's `sidequest.approved_share` (of all attempts) is not this approval rate. Staff only; flag rate = lab_flagged / proctored, approval rate = approved / decided, in percent, null on a zero denominator. At most 200 rows, outliers first.
+- **Indicators** add `terminal_mismatch` (default and lowest threshold 1), `lookup_keys` (distinct key types in a day; default 2) and `proctor_outliers` (`threshold` = minimum attempts per rate, default 20; `count` stays attempts handled; rows add `actor`, `flag_rate`, `approval_rate`, `deviates`, and `unique_user_id` is null). `period` may be `period` (the whole window).
 
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.

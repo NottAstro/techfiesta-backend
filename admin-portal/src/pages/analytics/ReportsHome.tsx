@@ -7,6 +7,7 @@ const SECTIONS = [
   { to: '/reports/holds', label: 'Active holds', text: 'Every coin hold still open, with its type, participant, amount and age.' },
   { to: '/reports/staff', label: 'Staff activity', text: 'What each staff member did, by type of action, over a period.' },
   { to: '/reports/coin-managers', label: 'Coin Managers', text: 'Manual credits and debits, approvals requested, granted and refused.' },
+  { to: '/reports/oversight', label: 'Proctor oversight', text: 'Attempts started, approved and flagged by each Proctor and reviewer, and who is far from their peers.' },
   { to: '/reports/indicators', label: 'Fraud indicators', text: 'Patterns for an Admin to review. Nothing is blocked or reversed automatically.' },
 ] as const
 

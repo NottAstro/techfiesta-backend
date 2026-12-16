@@ -252,6 +252,7 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-analytics-staff-activity": {"GET": ADMIN_ONLY},
     "admin-analytics-coin-managers": {"GET": ADMIN_ONLY},
     "admin-analytics-indicators": {"GET": ADMIN_ONLY},
+    "admin-analytics-oversight": {"GET": ADMIN_ONLY},
 }
 
 
