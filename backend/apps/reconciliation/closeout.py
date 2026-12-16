@@ -145,6 +145,17 @@ def _flows_section() -> dict:
     return section
 
 
+def _vendor_facts() -> vendors.VendorFacts | None:
+    """None when the vendor read fails: check V-1 reports that as its own FAIL, so the dry run and the drift
+    view still answer (and a close is refused)."""
+    try:
+        with transaction.atomic():
+            return vendors.collect()
+    except Exception as exc:  # noqa: BLE001  (RC-7a)
+        logger.error("The vendor read raised %s.", type(exc).__name__)
+        return None
+
+
 def outstanding() -> list[dict]:
     """Every outstanding discrepancy (the latest run of each flow, the order checks, the shortfalls, the vendor
     divergences) with its effective acknowledgement, or None."""
@@ -159,7 +170,8 @@ def outstanding() -> list[dict]:
         keys.setdefault(finding.subject_key, finding.check)
     for ref in shortfalls.all_refs():
         keys.setdefault(f"SHORTFALL:{ref}", "SHORTFALL")
-    keys.update(vendors.collect().keys)
+    facts = _vendor_facts()
+    keys.update(facts.keys if facts else {})
     rows = []
     for key in sorted(keys):
         row = effective.get(key)
@@ -195,6 +207,7 @@ def build_report(results: list[checks.CheckResult] | None = None) -> dict:
     """Evaluate (or take) every check and assemble the report. Call inside one snapshot."""
     results = checks.evaluate_all() if results is None else results
     discrepancies = outstanding()
+    facts = _vendor_facts()
     holds, events, shortfall = _holds_and_events()
     integrity = next((r for r in results if r.id == "I-1"), None)
     verify: dict[str, list[str]] = {label: [] for label in (integrity.detail if integrity else {})}
@@ -219,7 +232,7 @@ def build_report(results: list[checks.CheckResult] | None = None) -> dict:
         "holds": holds,
         "markets": next((r.counts for r in results if r.id == "L-3"), {}),
         "shortfalls": shortfall,
-        "vendors": dict(vendors.collect().counts),  # refs are in `outstanding`
+        "vendors": dict(facts.counts) if facts else {},  # refs are in `outstanding`
         "events": events,
         "verify": verify,
         "counts": {

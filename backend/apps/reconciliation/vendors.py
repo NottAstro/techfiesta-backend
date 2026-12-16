@@ -4,7 +4,7 @@ The source is `redemption.services.settlement.reconcile()` unchanged. A subject 
 figures:
 
 * `VENDOR:<VN-ref>:<IT-ref>:<fp>`: a divergent (stall, item) row. `fp` is 12 hex characters of the
-  SHA-256 of the row's figures and flags, so a later movement on the same pair gives a NEW key: an old
+  SHA-256 of every figure and flag in the row, so a later movement on the same pair gives a NEW key: an old
   note can never cover new money (this amends RC-3's plain key).
 * `VENDOR:UNATTRIBUTED:<TX-ref>`: a redemption debit no redemption row points at.
 
@@ -24,7 +24,7 @@ from apps.core.db.snapshot import read_snapshot
 from apps.redemption.services import settlement
 
 UNATTRIBUTED = "UNATTRIBUTED_DEBIT"
-FINGERPRINT_FIELDS = ("coins_debited", "coins_reversed", "units_dispensed", "expected_coins", "flags")
+NAMES = ("stall", "item")  # who the row is about, already in the key; everything else is a figure
 
 
 @dataclass(frozen=True)
@@ -52,7 +52,7 @@ def memo() -> Iterator[None]:
 
 
 def fingerprint(row: dict) -> str:
-    figures = {name: row[name] for name in FINGERPRINT_FIELDS}
+    figures = {name: value for name, value in row.items() if name not in NAMES}
     text = json.dumps(figures, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(text.encode("ascii")).hexdigest()[:12]
 

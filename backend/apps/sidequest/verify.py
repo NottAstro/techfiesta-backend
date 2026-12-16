@@ -37,7 +37,8 @@ from .models import (
 )
 
 
-def problems() -> list[str]:
+def problems(*, hash_files: bool = True) -> list[str]:
+    """`hash_files=False` skips rules 6 and the evidence and photograph bytes: database checks only."""
     found: list[str] = []
     groups: dict[tuple[int, int, int], list[tuple[int, str]]] = {}
     for a in Attempt.objects.order_by("id").values(
@@ -66,20 +67,20 @@ def problems() -> list[str]:
         state=AttemptState.STARTED, session__closed_at__isnull=False
     ).values_list("ref", flat=True):
         found.append(f"{ref}: STARTED in a closed session")
-    found.extend(_result_problems())
-    found.extend(_review_problems())
+    found.extend(_result_problems(hash_files))
+    found.extend(_review_problems(hash_files))
     found.extend(_leaderboard_problems())
     return found
 
 
-def _result_problems() -> list[str]:
+def _result_problems(hash_files: bool) -> list[str]:
     found: list[str] = []
     for rf in ResultFile.objects.select_related("stored_file").order_by("id"):
         stored = rf.stored_file
         if stored.sha256 != rf.sha256:
             found.append(f"{rf.ref}: the recorded hash differs from its stored file's")
-        if stored.deleted_at is not None:
-            continue  # a purge removed the bytes on purpose (4.15b)
+        if stored.deleted_at is not None or not hash_files:
+            continue  # a purge removed the bytes on purpose (4.15b), or database checks only
         try:
             size, digest = files.hash_stored(stored)
         except OSError:
@@ -107,7 +108,7 @@ def _result_problems() -> list[str]:
     return found
 
 
-def _review_problems() -> list[str]:
+def _review_problems(hash_files: bool) -> list[str]:
     """4.8c integrity checks: DISQUALIFIED attempts without reversal/waiver, reward entries <-> attempts,
     and orphan SQ_EVIDENCE stored files."""
     found: list[str] = []
@@ -208,7 +209,7 @@ def _review_problems() -> list[str]:
     ):
         if sf.pk not in referenced_evidence:
             found.append(f"{sf.ref}: orphan SQ_EVIDENCE stored file")
-        else:
+        elif hash_files:
             try:
                 size, digest = files.hash_stored(sf)
             except OSError:
@@ -225,7 +226,7 @@ def _review_problems() -> list[str]:
     ):
         if sf.pk not in referenced_photos:
             found.append(f"{sf.ref}: orphan MYSTERY_PHOTO stored file")
-        else:
+        elif hash_files:
             try:
                 size, digest = files.hash_stored(sf)
             except OSError:

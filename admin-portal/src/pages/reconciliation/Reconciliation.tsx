@@ -32,7 +32,8 @@ function Overview() {
   const summary = useLoad(getSummary, [])
   const orders = useLoad(() => getOrders(), [])
   const shortfalls = useLoad(() => getShortfalls(), [])
-  const vendors = useLoad(() => getVendors(), [])
+  const [vendorsAfter, setVendorsAfter] = useState<string | undefined>(undefined)
+  const vendors = useLoad(() => getVendors(vendorsAfter), [vendorsAfter])
   const [subject, setSubject] = useState<string | null>(null)
   const [runError, setRunError] = useState<string | null>(null)
   const [starting, setStarting] = useState<Flow | null>(null)
@@ -147,7 +148,7 @@ function Overview() {
       <h2>Vendor divergences</h2>
       {vendors.state.kind === 'loading' && <Loading />}
       {vendors.state.kind === 'error' && <ErrorState message={vendors.state.message} onRetry={vendors.state.noAccess ? undefined : () => vendors.reload({ quiet: false })} />}
-      {vendors.state.kind === 'ready' && vendors.state.data.results.length === 0 && <Empty>No vendor divergence.</Empty>}
+      {vendors.state.kind === 'ready' && vendors.state.data.results.length === 0 && <Empty>{vendorsAfter === undefined ? 'No vendor divergence.' : 'No more rows.'}</Empty>}
       {vendors.state.kind === 'ready' && vendors.state.data.results.length > 0 && (
         <>
           <p>Coins taken against stock handed out. A new movement on the same stall and item needs a new explanation.</p>
@@ -164,8 +165,17 @@ function Overview() {
               { header: 'Explanation', cell: (r) => <Explain subjectKey={r.subject_key} done={r.acknowledgement} onExplain={setSubject} /> },
             ]}
           />
-          {vendors.state.data.next !== null && <p>Only the first 100 are shown. Explain these to see the rest in the close-out dry run.</p>}
         </>
+      )}
+      {vendorsAfter !== undefined && (
+        <button type="button" className="button-secondary" onClick={() => setVendorsAfter(undefined)}>
+          First vendor rows
+        </button>
+      )}
+      {vendors.state.kind === 'ready' && vendors.state.data.next !== null && (
+        <button type="button" className="button-secondary" onClick={() => setVendorsAfter((vendors.state.kind === 'ready' && vendors.state.data.next) || undefined)}>
+          Next vendor rows
+        </button>
       )}
       <AcknowledgeDialog subjectKey={subject} onClose={() => setSubject(null)} onDone={refresh} />
     </>

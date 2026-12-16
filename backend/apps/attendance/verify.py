@@ -5,8 +5,9 @@ transaction `CHECKED_IN` only with a record. This proves what it cannot, in one 
 
 * every `CHECKED_IN` registration has exactly one record, and every record's registration is `CHECKED_IN` or
   `CANCELLED` (a check-in is never undone, B-5; a later cancellation keeps the record, 4.6d);
-* a record's staff account holds a role that may check in (Admin, Coordinator or Volunteer) and a MANUAL
-  record's staff account is an Admin or a Coordinator (FR-REG-32);
+* every record has its check-in audit row, and the role that row recorded AT THE TIME may check in (Admin,
+  Coordinator or Volunteer; Admin or Coordinator for a MANUAL record, FR-REG-32). The account's role today is
+  not evidence: a later `change_role` is normal;
 * no check-in is dated before the registration was confirmed.
 
 Messages name `CI-`/`RG-` references and counts only, never a person.
@@ -38,13 +39,18 @@ def problems() -> list[str]:
             for ref, rg, state in cursor.fetchall()
         ]
         cursor.execute(
-            "SELECT a.ref, a.method, s.role FROM attendance_attendancerecord a "
-            "JOIN accounts_account s ON s.id = a.staff_id "
-            "WHERE s.role NOT IN ('ADMIN', 'EVENT_COORDINATOR', 'VOLUNTEER') "
-            "   OR (a.method = 'MANUAL' AND s.role = 'VOLUNTEER') ORDER BY a.id"
+            "SELECT a.ref, a.method, l.actor_role FROM attendance_attendancerecord a "
+            "JOIN registrations_registration g ON g.id = a.registration_id "
+            "LEFT JOIN audit_auditlog l ON l.target_type = 'registration' AND l.target_id = g.ref "
+            "  AND l.actor_id = a.staff_id AND l.action = CASE a.method "
+            "  WHEN 'MANUAL' THEN 'attendance.manual_checkin' ELSE 'attendance.checked_in' END "
+            "WHERE l.id IS NULL OR l.actor_role NOT IN ('ADMIN', 'EVENT_COORDINATOR', 'VOLUNTEER') "
+            "   OR (a.method = 'MANUAL' AND l.actor_role = 'VOLUNTEER') ORDER BY a.id"
         )
         found += [
-            f"record {ref}: a {method} check-in by an account with role {role}"
+            f"record {ref}: no check-in audit row"
+            if role is None
+            else f"record {ref}: a {method} check-in by an account with role {role}"
             for ref, method, role in cursor.fetchall()
         ]
         cursor.execute(

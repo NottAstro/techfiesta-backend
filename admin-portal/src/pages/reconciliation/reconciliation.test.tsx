@@ -101,6 +101,16 @@ describe('reconciliation overview', () => {
 })
 
 describe('vendor divergences (4.14b2)', () => {
+  it('pages past the first 100 rows so every one can be explained', async () => {
+    const row = (ref: string) => ({ subject_key: `VENDOR:UNATTRIBUTED:${ref}`, class: 'UNATTRIBUTED_DEBIT', stall: null, item: null, entry: ref, flags: ['UNATTRIBUTED_DEBIT'], coins_net: null, expected_coins: null, difference_coins: null, units_dispensed: null, acknowledgement: null })
+    const second = 'GET /api/admin/reconciliation/vendors?after=VENDOR%3AUNATTRIBUTED%3ATX-FIRST'
+    const { user, calls } = await open('/reconciliation', base({ 'GET /api/admin/reconciliation/vendors': { json: { ok: true, results: [row('TX-FIRST')], next: 'VENDOR:UNATTRIBUTED:TX-FIRST' } }, [second]: { json: { ok: true, results: [row('TX-SECOND')], next: null } } }), 'Reconciliation')
+    await user.click(await screen.findByRole('button', { name: 'Next vendor rows' }))
+    expect(await screen.findByRole('button', { name: 'Explain VENDOR:UNATTRIBUTED:TX-SECOND' })).toBeInTheDocument()
+    expect(calls.filter((c) => c.path.includes('/vendors')).length).toBe(2)
+    expect(screen.getByRole('button', { name: 'First vendor rows' })).toBeInTheDocument()
+  })
+
   it('explains a divergent row by its fingerprinted key', async () => {
     const key = 'VENDOR:VN-AAAAAAAA:IT-AAAAAAAA:0123456789ab'
     const row = { subject_key: key, class: 'STOCK_WITHOUT_COINS', stall: 'VN-AAAAAAAA', item: 'IT-AAAAAAAA', entry: null, flags: ['STOCK_WITHOUT_COINS'], coins_net: 0, expected_coins: 70, difference_coins: -70, units_dispensed: 1, acknowledgement: null }

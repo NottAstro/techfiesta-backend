@@ -32,7 +32,15 @@ from django.utils import timezone
 from apps.festival.models import PlatformSettings
 
 from . import acknowledgements, orders, runs, shortfalls, vendors
-from .types import FLOWS, OPEN_RECEIPT_MINUTES, VERIFY_MODULES, CheckStatus, RunState, Scope
+from .types import (
+    FLOWS,
+    OPEN_RECEIPT_MINUTES,
+    VERIFY_MODULES,
+    VERIFY_OPTIONS,
+    CheckStatus,
+    RunState,
+    Scope,
+)
 
 logger = logging.getLogger(__name__)
 MAX_REFS = 20
@@ -310,7 +318,7 @@ def _integrity() -> CheckResult:
         label = name.split(".")[1]
         try:
             module = importlib.import_module(name)
-            found = module.problems()
+            found = module.problems(**VERIFY_OPTIONS.get(name, {}))
         except ImportError:
             detail[label] = "NOT_BUILT"
             continue
@@ -421,16 +429,16 @@ def _coin_expiry() -> CheckResult:
     from apps.ledger import clock, expiry
     from apps.ledger.models import ExpiryRun
 
+    running = list(
+        ExpiryRun.objects.filter(state=expiry.RUNNING).order_by("id").values_list("ref", flat=True)
+    )
+    if running:  # first: a cohort run can be moving coins with no global expiry time set
+        return _fail("SWEEP_RUNNING", "An expiry run is still running.", running, running=len(running))
     at = PlatformSettings.objects.only("coin_expiry_at").get().coin_expiry_at
     if at is None:
         return _pass("No coin expiry is set.")
     if clock.posting_instant() < at:
         return _fail("EXPIRY_NOT_REACHED", "The coin expiry time has not passed yet.")
-    running = list(
-        ExpiryRun.objects.filter(state=expiry.RUNNING).order_by("id").values_list("ref", flat=True)
-    )
-    if running:
-        return _fail("SWEEP_RUNNING", "An expiry run is still running.", running, running=len(running))
     if not ExpiryRun.objects.filter(kind=expiry.GLOBAL, expiry_at=at, state=expiry.DONE).exists():
         return _fail("SWEEP_NOT_DONE", "The expiry sweep for the configured time has not completed.")
     return _pass("The expiry sweep has completed.")

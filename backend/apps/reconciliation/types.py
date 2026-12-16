@@ -108,6 +108,9 @@ VERIFY_MODULES = (
     "apps.sidequest.verify",
     "apps.results.verify",
 )
+# I-1 runs inside every dry run, close and drift view: database checks only. `manage.py sidequest_verify`
+# still re-reads and hashes every stored file.
+VERIFY_OPTIONS = {"apps.sidequest.verify": {"hash_files": False}}
 
 EXPORT_KINDS = (
     "registrations",
