@@ -35,6 +35,7 @@ def pending(probe):
     return started(signed_in(account), stub.make_target(account.pk))
 
 
+@pytest.mark.srs("FR-PAY-9")
 @pytest.mark.srs("FR-API-23", "FR-PAY-5")
 def test_a_verified_capture_confirms_once_stores_the_payload_and_needs_no_csrf_or_session(pending):
     response = Client(enforce_csrf_checks=True).generic(

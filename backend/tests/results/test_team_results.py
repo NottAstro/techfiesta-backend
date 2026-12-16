@@ -91,6 +91,7 @@ def _join_existing_event(event: RegisterableEvent, n_invitees: int):
 # --- T-9 & ED-C26: team placement, finalisation, unfinalisation, settle -------------------------------------
 
 
+@pytest.mark.srs("FR-REG-40")
 @pytest.mark.srs("FR-REG-38", "FR-REG-40", "FR-REG-41", "FR-DATA-18", scope="infrastructure")
 def test_team_results_submit_finalise_unfinalise_and_settle():
     # 4-member winning team with R = 50 -> [13, 13, 12, 12] (ED-C26 cap: sum == 50, never 52)

@@ -137,6 +137,7 @@ def _post_photo(
     return api.client.post(MYSTERY_PHOTO, {field: f}, HTTP_X_CSRFTOKEN=token)
 
 
+@pytest.mark.srs("AT-SQ-35d", "FR-SQ-56b")
 @pytest.mark.srs("FR-SQ-54a", "FR-SQ-55", "FR-SQ-56")
 def test_mystery_config_authoring_rbac_approval_and_version_isolation(world):
     lvl = _make_level(world, reward_coins=50)
@@ -288,6 +289,7 @@ def test_mystery_config_authoring_rbac_approval_and_version_isolation(world):
     assert att.mystery_config_version.snapshot["coin_reward"] == 50
 
 
+@pytest.mark.srs("AT-SQ-33", "AT-SQ-34")
 @pytest.mark.srs("AT-SQ-51", "AT-SQ-52", "AT-SQ-53", "FR-SQ-56a", "FR-SQ-58", "FR-DATA-11a", "FR-DATA-11c")
 def test_zero_oracle_window_unapproved_ineligible_and_zero_answer_leak(world, at, caplog):
     lvl = _make_level(world, reward_coins=80)

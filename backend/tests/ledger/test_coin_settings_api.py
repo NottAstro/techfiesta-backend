@@ -88,6 +88,7 @@ def test_a_closed_cut_off_extended_by_the_admin_allows_spending_again():
     assert hold(a, 5, HoldKind.REDEMPTION).amount == 5
 
 
+@pytest.mark.srs("AT-RBAC-04")
 @pytest.mark.srs("AT-TOP-11e", "AT-RBAC-05", "FR-TOP-20a")
 @pytest.mark.srs("AT-RBAC-04", "AT-RBAC-12", scope="infrastructure")
 @pytest.mark.parametrize(

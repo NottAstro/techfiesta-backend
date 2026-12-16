@@ -31,7 +31,8 @@ DEFAULT_MAP = ROOT / "docs" / "traceability" / "map.toml"
 MATRIX_PATH = ROOT / "docs" / "REQUIREMENT_TRACEABILITY.md"
 ANALYSIS_PATH = ROOT / "docs" / "SRS_ANALYSIS.md"
 DECISIONS_PATH = ROOT / "docs" / "OPEN_DECISIONS.md"
-TEST_ROOTS = [ROOT / "backend" / "tests"]
+# The race suite (tests_committed) holds the real two-connection proofs of the concurrency acceptance tests.
+TEST_ROOTS = [ROOT / "backend" / "tests", ROOT / "backend" / "tests_committed"]
 
 BEGIN_MARK = "<!-- BEGIN GENERATED: srs_trace stats -->"
 END_MARK = "<!-- END GENERATED: srs_trace stats -->"
@@ -773,18 +774,6 @@ HELD_PARTIAL: dict[str, str] = {
         "the ledger_verify converse check confine correction postings to the approval workflow; remains held "
         "until any remaining module reversal paths complete."
     ),
-    "FR-PAY-7": (
-        "4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one "
-        "transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or "
-        "registrations' are consumer effects: 4.11a re-proved the coins for the TOPUP flow (AT-TOP-04, race "
-        "R1) and 4.6b1a re-proves them for registration orders (one PAID, one reward per registration)."
-    ),
-    "FR-PAY-11": (
-        "4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at "
-        "infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, "
-        "proven per slice by the payable contract suite: re-proved for TOPUP by 4.11a (C-1 to C-7, race R2) and "
-        "for registration orders by 4.6b1a; still to come for accommodation (4.13)."
-    ),
     "FR-TOP-5": (
         "4.11a adoption M-5 (OD-01): ACTIVE is required to start a top-up and the TOPUP flow runs end to end "
         "with the signed fake gateway, but the live-gateway clause is FR-PAY-4's, which stays Partial until a "
@@ -798,15 +787,6 @@ HELD_PARTIAL: dict[str, str] = {
         "4.4b review M-3, updated by 4.11a2: a Coin Manager's reversal is held for an Admin and a direct "
         "reversal is refused (AT-PAY-16), now proven for 4.4b paths and top-up reversals (4.11a2; "
         "AT-TOP-08); remains held while remaining module reversal paths complete."
-    ),
-    "FR-REG-4": (
-        "4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per "
-        "event) and 4.6b1a adds the Base Coin award and the QR, but the per-record team association comes "
-        "with 4.6c."
-    ),
-    "FR-REG-6b": (
-        "4.6b plan section 1 (TD-24): AT-REG-03b and AT-REG-21 pass for solo registrations, but step 4's "
-        "'PENDING_TEAM_CONFIRMATION where invitations remain' needs teams (slice 4.6c)."
     ),
     # Slice 4.6e (plan section 1, TD-24): held where a half of the requirement belongs to a later slice.
     "FR-REG-29": (
@@ -873,10 +853,6 @@ HELD_PARTIAL: dict[str, str] = {
         "4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a "
         "and 4.6b; until it exists every participant is eligible."
     ),
-    "FR-LDG-19": (
-        "4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but "
-        "'returning the stock to inventory' is FR-RDM-14, slice 4.12."
-    ),
     # 4.13b: FR-ACM-9 is released from HELD_PARTIAL: the warden-export half is built and tested (WX-16, WX-17).
     "FR-ACM-12": (
         "4.13a plan section 1: the API returns the computed charge and the verbatim notices before payment; the "
@@ -888,14 +864,6 @@ HELD_PARTIAL: dict[str, str] = {
     ),
     # 4.14b1 (plan 4.14b B.1): the per-flow reconciliation report is built, so FR-LDG-18 and FR-ACM-14 are
     # released; the requirements below are built in part and held until 4.14b2 or the owner.
-    "FR-ANL-16a": (
-        "4.14b1 plan B.1: the six order checks are built and proven; rows 2 and 5 can only arise through 4.6b1's "
-        "PAID path (AT-PAY-24, AT-REG-22, 4.14b2)."
-    ),
-    "FR-ANL-17": (
-        "4.14b1 plan B.1: the Admin apply route is proven on the ACCOMMODATION flow; the REGISTRATION effect "
-        "needs 4.6b1's payable (AT-PAY-26)."
-    ),
     "FR-ANL-20": (
         "4.14b1 plan B.1: the close-out engine, the marker and every check whose source exists are built; the "
         "SETTLED, flag, vendor-reconciliation and expiry checks are 4.14b2 and answer NOT_BUILT, which blocks."

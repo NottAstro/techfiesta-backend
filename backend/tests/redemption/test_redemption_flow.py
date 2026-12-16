@@ -102,6 +102,7 @@ def test_a_tampered_signature_and_another_stalls_prefix_are_404():
     _error(send(client, "POST", "/api/redemptions/scan", {"token": token + ":" + flipped}), 404, "NOT_FOUND")
 
 
+@pytest.mark.srs("AT-RDM-02", "FR-RDM-9")
 @pytest.mark.srs("FR-RDM-9", scope="infrastructure")
 def test_the_payload_holds_no_amount_and_no_id_and_a_price_change_leaves_it_unchanged():
     scene = make_scene()
@@ -116,6 +117,7 @@ def test_the_payload_holds_no_amount_and_no_id_and_a_price_change_leaves_it_unch
 # --- Start ------------------------------------------------------------------------------------------------
 
 
+@pytest.mark.srs("AT-RDM-04", "FR-RDM-11")
 @pytest.mark.srs("FR-RDM-11", "FR-RDM-12", "FR-RDM-20", "FR-RDM-21", scope="infrastructure")
 def test_a_start_holds_the_coins_reserves_one_unit_and_writes_one_movement_and_one_audit_row():
     scene = make_scene(price=70, stock=10, funds=100)
@@ -189,6 +191,7 @@ def test_a_start_replays_for_one_key_and_one_body_and_conflicts_for_another_body
     assert Redemption.objects.count() == 1
 
 
+@pytest.mark.srs("AT-RDM-08", "FR-RDM-20")
 @pytest.mark.srs("FR-RDM-20", scope="infrastructure")
 def test_out_of_stock_is_409_and_nothing_is_written():
     scene = make_scene(stock=0)
@@ -213,6 +216,7 @@ def test_two_items_at_70_with_100_available_the_second_is_insufficient_and_its_u
     _assert_verified()
 
 
+@pytest.mark.srs("AT-TOP-11a", "FR-TOP-19c")
 @pytest.mark.srs("FR-TOP-19c", scope="infrastructure")
 def test_after_the_coin_expiry_a_start_is_refused_but_an_earlier_hold_still_confirms():
     scene = make_scene(funds=500)
@@ -269,6 +273,7 @@ def test_at_most_five_waiting_redemptions_per_participant():
 # --- Cancel -----------------------------------------------------------------------------------------------
 
 
+@pytest.mark.srs("FR-RDM-15")
 @pytest.mark.srs("FR-RDM-15", scope="infrastructure")
 def test_cancel_releases_the_hold_returns_the_unit_and_replays():
     scene = make_scene(funds=100)
@@ -363,6 +368,7 @@ def test_an_unknown_code_or_a_code_at_another_stall_is_404_errors_code():
         )
 
 
+@pytest.mark.srs("AT-RDM-05", "AT-RDM-07", "FR-RDM-13", "FR-RDM-16")
 @pytest.mark.srs("FR-RDM-13", "FR-RDM-16", "FR-RDM-12c", scope="infrastructure")
 def test_confirm_debits_settles_dispenses_and_replays_with_one_key():
     scene = make_scene(price=70, funds=100)
@@ -415,6 +421,7 @@ def test_confirm_debits_settles_dispenses_and_replays_with_one_key():
     _assert_verified()
 
 
+@pytest.mark.srs("AT-RDM-17", "FR-RDM-12b")
 @pytest.mark.srs("FR-RDM-16", "FR-RDM-17", "FR-RDM-12b", scope="infrastructure")
 def test_a_used_code_is_409_at_lookup_and_at_confirm_and_another_key_cannot_confirm_twice():
     scene = make_scene()
@@ -534,6 +541,8 @@ def test_scans_and_starts_are_limited_per_participant():
 # --- Expiry -----------------------------------------------------------------------------------------------
 
 
+@pytest.mark.srs("FR-LDG-19")
+@pytest.mark.srs("AT-RDM-06", "FR-RDM-14")
 @pytest.mark.srs("FR-RDM-14", "FR-LDG-19", scope="infrastructure")
 def test_the_job_releases_an_expired_hold_with_its_unit_in_one_commit_and_leaves_a_fresh_one(monkeypatch):
     from apps.ledger import tasks
@@ -555,6 +564,7 @@ def test_the_job_releases_an_expired_hold_with_its_unit_in_one_commit_and_leaves
     _assert_verified()
 
 
+@pytest.mark.srs("AT-RDM-18", "FR-RDM-12b")
 @pytest.mark.srs("FR-RDM-12b", "FR-RDM-14", scope="infrastructure")
 def test_an_expired_code_is_409_before_and_after_the_sweep(monkeypatch):
     from apps.ledger import tasks
@@ -615,6 +625,7 @@ def test_an_orphan_hold_fails_closed_and_stays_active():
 # --- Stall and stall-account state (adoption M-4, L-6) ----------------------------------------------------
 
 
+@pytest.mark.srs("AT-RDM-10", "FR-RDM-7")
 @pytest.mark.srs("FR-RDM-6", "FR-RDM-7", "FR-API-27", scope="infrastructure")
 def test_a_suspended_stall_refuses_scan_start_and_confirm_until_reinstated():
     scene = make_scene()
@@ -715,6 +726,7 @@ def test_no_vendor_body_carries_a_balance_a_contact_value_or_an_identifier():
     assert set(inventory[0]) == {"item", "scope", "stock_remaining", "reserved", "low_stock", "out_of_stock"}
 
 
+@pytest.mark.srs("AT-RBAC-13")
 @pytest.mark.srs("FR-RBAC-3d", "NFR-PRIV-1", scope="infrastructure")
 def test_a_vendor_is_refused_every_coin_history_route_and_roles_are_kept_apart():
     scene = make_scene()
@@ -768,6 +780,7 @@ def test_no_route_takes_a_client_time_or_a_batch():
 # --- The stall's QR and rotation --------------------------------------------------------------------------
 
 
+@pytest.mark.srs("AT-RDM-03", "FR-RDM-10")
 @pytest.mark.srs("FR-RDM-9", "FR-RDM-10", scope="infrastructure")
 def test_the_qr_svg_is_served_to_the_stall_only_with_no_store_and_rotation_kills_the_old_payload():
     scene = make_scene()

@@ -32,6 +32,7 @@ def make(handler_target=None, *, deadline: float | None = None):
     return account, target, started(signed_in(account), target)
 
 
+@pytest.mark.srs("AT-PAY-05", "FR-PAY-11")
 @pytest.mark.srs("AT-PAY-05", "FR-PAY-11", "infrastructure", scope="infrastructure")
 def test_a_payment_past_its_timeout_expires_once_and_the_target_stays_unconfirmed(probe, advance):
     _, target, payment = make()

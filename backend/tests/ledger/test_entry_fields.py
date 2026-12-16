@@ -26,6 +26,7 @@ pytestmark = pytest.mark.django_db
 SRS = Path(settings.BASE_DIR).parent / "docs" / "TECHFIESTA26-ADMIN-PORTAL-SRS.md"
 
 
+@pytest.mark.srs("FR-LDG-3")
 @pytest.mark.srs("FR-LDG-3", scope="infrastructure")
 def test_every_fr_ldg_3_field_is_populated():
     a, staff = make_participant(), make_staff()

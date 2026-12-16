@@ -93,6 +93,7 @@ def test_only_the_leader_writes_the_roster():
     assert TeamMembership.objects.filter(team=team).count() == 2
 
 
+@pytest.mark.srs("FR-TEAM-41")
 @pytest.mark.srs("FR-TEAM-37", "FR-TEAM-38", "FR-TEAM-49", "AT-TEAM-13", "AT-TEAM-14")
 def test_remove_an_invited_slot_an_accepted_member_and_never_the_leader():
     leader, invitee, event, team, lead, inv_client = _world()
@@ -123,6 +124,7 @@ def test_remove_an_invited_slot_an_accepted_member_and_never_the_leader():
     assert invite(lead, team, invitee.sap_id).status_code == 201
 
 
+@pytest.mark.srs("FR-TEAM-28", "FR-TEAM-41")
 @pytest.mark.srs("FR-TEAM-27", "FR-TEAM-29", "FR-TEAM-31", "FR-TEAM-32", "AT-TEAM-09", "AT-TEAM-10")
 def test_accept_decline_and_replacement_at_the_maximum():
     leader, invitee, event, team, lead, inv_client = _world(max_size=2)

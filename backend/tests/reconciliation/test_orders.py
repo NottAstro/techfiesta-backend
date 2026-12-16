@@ -34,6 +34,7 @@ def test_a_clean_paid_order_has_no_finding(world):
     assert orders.findings() == []
 
 
+@pytest.mark.srs("AT-PAY-23")
 @pytest.mark.srs("FR-ANL-16a", "AT-PAY-23", scope="infrastructure")
 def test_row_1_an_order_total_that_differs_from_its_line_items(world):
     order_id, ref, _ = paid_order(world)
@@ -54,6 +55,7 @@ def test_row_1_an_order_total_that_differs_from_its_line_items(world):
     )
 
 
+@pytest.mark.srs("AT-PAY-24")
 @pytest.mark.srs("FR-ANL-16a", scope="infrastructure")
 def test_row_2_an_order_paid_with_a_child_never_marked_paid(world):
     order_id, ref, _ = paid_order(world)
@@ -79,6 +81,7 @@ def test_row_2_an_order_paid_with_a_child_never_marked_paid(world):
     assert ("CHILD_NOT_PAID", ref) not in found("CHILD_NOT_PAID")
 
 
+@pytest.mark.srs("AT-PAY-25")
 @pytest.mark.srs("FR-ANL-16a", "AT-PAY-25", scope="infrastructure")
 def test_row_3_an_expired_or_failed_order_that_still_holds_an_active_reservation(world):
     order_id, ref = world.target()
@@ -108,6 +111,7 @@ def test_row_4_an_order_paid_with_no_reservation_converted(world):
     assert ("NO_CONVERTED_RESERVATION", ref) in found()
 
 
+@pytest.mark.srs("AT-REG-22")
 @pytest.mark.srs("FR-ANL-16a", scope="infrastructure")
 def test_row_5_a_child_marked_paid_under_an_order_that_is_not_paid(world):
     order_id, ref, _ = paid_order(world)

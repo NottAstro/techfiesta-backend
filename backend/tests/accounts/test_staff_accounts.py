@@ -151,6 +151,7 @@ def test_an_event_coordinator_cannot_create_any_role(role):
     assert not AuditLog.objects.filter(action=AuditAction.ACCOUNT_CREATED).exists()
 
 
+@pytest.mark.srs("FR-RDM-4")
 @pytest.mark.srs("FR-RBAC-2", "FR-RBAC-7", scope="infrastructure")
 @pytest.mark.parametrize(
     "role", [Role.VOLUNTEER, Role.COIN_MANAGER, Role.SIDEQUEST_MANAGER, Role.VENDOR, Role.PARTICIPANT]

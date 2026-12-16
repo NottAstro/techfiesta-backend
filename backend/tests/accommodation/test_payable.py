@@ -202,6 +202,7 @@ def test_quote_refuses_a_hold_with_less_than_three_minutes_left(world):
     assert initiate_ref(signed_in(ok_row.applicant), other, ok_row.ref).status_code == 201
 
 
+@pytest.mark.srs("FR-PAY-11")
 def test_on_expired_always_expires_and_releases_the_people_once(world, advance):
     row = make_application(world.payer())
     payment = started_ref(signed_in(world.payer()), world, row.ref)

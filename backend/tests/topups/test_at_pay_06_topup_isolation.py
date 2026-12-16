@@ -13,6 +13,7 @@ from tests.topups import world as tw
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
 
 
+@pytest.mark.srs("AT-PAY-06", "FR-PAY-3")
 @pytest.mark.srs("AT-PAY-06", "FR-PAY-3", scope="infrastructure")
 def test_topup_isolation_a_topup_ref_sent_as_a_registration_order_and_an_order_ref_sent_as_a_topup_are_404():
     tw.open_topups(10)
