@@ -200,10 +200,11 @@ def test_at_chl_20_a_late_approval_gets_the_full_window_from_the_assignment(worl
 def test_the_deadline_is_clamped_to_the_end_of_the_festival(world, at):
     world.pool(definition(acceptance_offset_minutes=600, completion_offset_minutes=600))
     who, _ = world.approved()
-    at(3, 20, 0)
+    configure(festival_end_date=ist(1, 0, 0).date())  # the lab opens on Day 1 only
+    at(1, 20, 0)
     assignment.process_due()
     row = ChallengeAssignment.objects.get(participant=who)
-    end = ist(3, 0, 0) + timedelta(days=1)
+    end = ist(1, 0, 0) + timedelta(days=1)
     assert row.acceptance_deadline == end and row.completion_deadline == end
 
 
@@ -211,7 +212,8 @@ def test_the_deadline_is_clamped_to_the_end_of_the_festival(world, at):
 def test_at_chl_21_too_short_after_the_clamp_assigns_nothing_and_the_reward_stays(world, at):
     world.pool()
     who, attempt = world.approved()
-    at(3, 23, 30)
+    configure(festival_end_date=ist(1, 0, 0).date())
+    at(1, 23, 30)
     assignment.process_due()
     trigger = trigger_of(who)
     assert (trigger.state, trigger.skip_reason) == ("SKIPPED", "WINDOW_TOO_SHORT")
@@ -226,7 +228,8 @@ def test_the_minimum_window_setting_applies_only_when_the_clamp_shortens(world, 
     who, row = world.assigned()  # an unclamped 10 minutes is Admin's own offset, shorter than the minimum
     assert row.completion_deadline == ist(1, 10, 10)
     other, _ = world.approved()
-    at(3, 23, 55)
+    configure(festival_end_date=ist(1, 0, 0).date())
+    at(1, 23, 55)
     assignment.process_due()
     assert trigger_of(other).skip_reason == "WINDOW_TOO_SHORT"
 

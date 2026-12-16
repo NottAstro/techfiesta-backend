@@ -406,3 +406,40 @@ Coordinator decisions under delegated authority, from the independent reviews of
 - **CL-22:** one evidence submission (1 to 3 files) per assignment; later uploads are refused.
 - **CL-23:** no event resolver for the challenge ledger source, so reversing a challenge reward is not blocked by a settled event.
 - **CL-24:** the Coin Manager may read the assignments monitor but never an evidence file.
+
+### ED-C28: OWNER decisions on the daily challenge after a late approval (17 December, 4.9b)
+
+**ED-C28 (OWNER decision).** As relayed to the 4.9b slice, in two parts.
+
+1. Eligibility for the daily challenge is judged on the original SideQuest submission, never the approval time. A valid
+   in-period submission approved on any later day still gets its challenge: no day cutoff on approval.
+2. Keep the submission's original festival day (pool selection, allowance).
+3. Deadlines stay as configured (relative to assignment, FR-CHL-11c); never extend them for slow review.
+4. No duplicate challenge or reward (idempotency).
+5. Audit submission, approval and issuance.
+6. A submission originally outside its eligible period gets nothing.
+
+Second part, "Option 1, retain SRS v1.4": if approval arrives after the festival ends, or too late to leave the minimum
+usable window, do **not** assign; preserve the eligibility record, the original submission timestamp, the approval
+timestamp and the non-assignment reason; the SideQuest reward is still processed independently. With enough time left,
+assign normally with the existing deadline rules. No deadline extension, no uncompletable challenge, no challenge coins
+for unassigned challenges. FR-CHL-11c, 11d, 11e and AT-CHL-21 stay as written; no SRS change.
+
+How 4.9b reads and builds it (team choices, Class A unless stated):
+
+- "Eligible period" is the existing attempt rules applied when the attempt is created: a Lab start inside the operating
+  window of a festival day, or a retrospective record whose `started_at` falls on a festival day, with the eligibility
+  and limit checks, and the event not `SETTLED`. Outside it there is no attempt and so no trigger.
+- The preserved record is the `ChallengeTrigger` and its attempt: `completed_at`, `started_at`, `submitted_at`,
+  `reviewed_at`, and `skip_reason`. The audit log holds the submission, approval and issuance or skip actions.
+- A day with no `ACTIVE` pool is waited for until the end (IST) of the day on which the approval was seen.
+- Reconciliation creates the missing trigger for every human-approved attempt, whatever its day. On first deployment
+  this covers all past approvals.
+
+Open items (not built):
+
+| ID | Decision needed | Recommendation | Interim (built) |
+|---|---|---|---|
+| ED-C29 | At a late approval the original day's pool is retired, or has no eligible candidate: should another pool or challenge be offered? | No; keep the reason on record | Skipped (`NO_ACTIVE_POOL` or `NO_ELIGIBLE_CHALLENGE`) |
+| ED-C30 | What is the "eligible period" for a retrospective paper record? | The existing attempt rules | `started_at` on a festival day |
+| ED-C31 | Should a skipped but eligible trigger be issuable later (an operator re-issue)? | Decide with the festival-end wording in ED-C28 | No re-issue path; a skipped trigger is final, its data is kept |

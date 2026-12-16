@@ -179,6 +179,7 @@ class SkipReason(models.TextChoices):
     NO_ELIGIBLE_CHALLENGE = "NO_ELIGIBLE_CHALLENGE", "No eligible challenge"
     WINDOW_TOO_SHORT = "WINDOW_TOO_SHORT", "Window too short"
     ALLOWANCE_USED = "ALLOWANCE_USED", "Allowance used"
+    ERROR_LIMIT = "ERROR_LIMIT", "Too many processing errors"
 
 
 class AssignmentState(models.TextChoices):
@@ -219,7 +220,8 @@ class ChallengeTrigger(models.Model):
     created_at = models.DateTimeField(db_default=Now())
     processed_at = models.DateTimeField(null=True)
     next_try_at = models.DateTimeField(db_default=Now())
-    tries = models.PositiveIntegerField(default=0, db_default=0)
+    tries = models.PositiveIntegerField(default=0, db_default=0)  # waits for an ACTIVE pool
+    errors = models.PositiveIntegerField(default=0, db_default=0)  # failed attempts to process
 
     class Meta:
         constraints = [
@@ -314,6 +316,39 @@ class ChallengeAssignment(models.Model):
                 condition=Q(acceptance_deadline__gt=F("assigned_at"))
                 & Q(completion_deadline__gte=F("acceptance_deadline")),
                 name="challenges_assignment_deadlines",
+            ),
+            # FR-CHL-8, ED-13: an acceptance is recorded exactly in the states that follow one.
+            models.CheckConstraint(
+                condition=Q(state__in=["ASSIGNED", "EXPIRED"], accepted_at__isnull=True)
+                | Q(state="REJECTED", accepted_at__isnull=True, rejected_after_accept=False)
+                | Q(state="REJECTED", accepted_at__isnull=False, rejected_after_accept=True)
+                | Q(
+                    state__in=[
+                        "PAYMENT_PENDING",
+                        "COMPLETION_PENDING",
+                        "UNDER_REVIEW",
+                        "COMPLETED",
+                        "REWARDED",
+                        "FAILED",
+                    ],
+                    accepted_at__isnull=False,
+                ),
+                name="challenges_assignment_accepted",
+            ),
+            models.CheckConstraint(
+                condition=Q(rejected_after_accept=False) | Q(state="REJECTED"),
+                name="challenges_assignment_withdrawn",
+            ),
+            # FR-CHL-8: a fee entry belongs to an acceptance, and an accepted fee challenge has one.
+            models.CheckConstraint(
+                condition=Q(acceptance_fee_entry__isnull=True) | Q(accepted_at__isnull=False),
+                name="challenges_assignment_fee_accepted",
+            ),
+            models.CheckConstraint(
+                condition=Q(accepted_at__isnull=True)
+                | Q(terms_snapshot__is_free=True)
+                | Q(acceptance_fee_entry__isnull=False),
+                name="challenges_assignment_fee_recorded",
             ),
             # FR-CHL-26: REWARDED exactly when a reward entry is recorded.
             models.CheckConstraint(

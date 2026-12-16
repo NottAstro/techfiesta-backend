@@ -56,7 +56,7 @@ const LABELS: Record<SettingKey | CoinKey, string> = {
   payment_pending_timeout_minutes: 'Payment pending timeout (minutes)',
   announcement_emails_per_minute: 'Announcement emails per minute (1 to 100)',
   challenge_min_window_minutes: 'Shortest challenge window at festival end (minutes)',
-  challenge_daily_allowance: 'Challenges per participant per day',
+  challenge_daily_allowance: 'Challenges per participant per day (1 to 10)',
   challenge_reminder_minutes: 'Challenge reminder before the deadline (minutes)',
   coin_expiry_at: 'Coin expiry',
   manual_adjustment_approval_threshold: 'Approval threshold (coins)',

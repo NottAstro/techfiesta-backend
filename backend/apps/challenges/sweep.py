@@ -10,6 +10,7 @@ import uuid
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import F
 
 from apps.accounts.models import Account
 from apps.accounts.passwords import participant_of
@@ -52,10 +53,10 @@ def _each(rows, operation) -> int:
     return done
 
 
-def _due(*, order: str, **filters):
+def _due(*order, **filters):
     return list(
         ChallengeAssignment.objects.filter(**filters)
-        .order_by(order, "pk")
+        .order_by(*order, "pk")
         .values_list("pk", "participant_id")[:BATCH]
     )
 
@@ -75,7 +76,7 @@ def expire_due() -> int:
         )
         return True
 
-    rows = _due(order="acceptance_deadline", state=S.ASSIGNED, acceptance_deadline__lte=clock.instant())
+    rows = _due("acceptance_deadline", state=S.ASSIGNED, acceptance_deadline__lte=clock.instant())
     return _each(rows, operation)
 
 
@@ -104,8 +105,10 @@ def fail_due() -> int:
         )
         return True
 
+    # Rows not yet deferred first, then the longest waiting: a deferred row cannot fill every batch.
     rows = _due(
-        order="completion_deadline",
+        F("sweep_deferred_at").asc(nulls_first=True),
+        "completion_deadline",
         state__in=ACCEPTED_OPEN_STATES,
         completion_deadline__lte=clock.instant() - RECEIPT_COMMIT_MARGIN,
     )
@@ -133,7 +136,7 @@ def remind_due() -> int:
 
     now = clock.instant()
     rows = _due(
-        order="completion_deadline",
+        "completion_deadline",
         state__in=ACCEPTED_OPEN_STATES,
         reminded_at__isnull=True,
         completion_deadline__gt=now,
