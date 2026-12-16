@@ -12,6 +12,7 @@ ORDER_PREFIX = "OR-"
 REGISTRATION_PREFIX = "RG-"
 TEAM_PREFIX = "TM-"
 MEMBERSHIP_PREFIX = "IV-"
+REVIEW_FLAG_PREFIX = "RF-"
 LENGTH = 8
 MAX_ATTEMPTS = 3
 BODY = "[0-9A-HJKMNP-TV-Z]{8}"
@@ -19,6 +20,7 @@ ORDER_PATTERN = re.compile(rf"^OR-{BODY}$", re.ASCII)
 REGISTRATION_PATTERN = re.compile(rf"^RG-{BODY}$", re.ASCII)
 TEAM_PATTERN = re.compile(rf"^TM-{BODY}$", re.ASCII)
 MEMBERSHIP_PATTERN = re.compile(rf"^IV-{BODY}$", re.ASCII)
+REVIEW_FLAG_PATTERN = re.compile(rf"^RF-{BODY}$", re.ASCII)
 
 
 def _new(prefix: str) -> str:
@@ -42,3 +44,8 @@ def new_team_ref() -> str:
 def new_membership_ref() -> str:
     """4.6c1 TM-4: a team slot or invitation (`IV-`); it is the `memberId` of the roster routes."""
     return _new(MEMBERSHIP_PREFIX)
+
+
+def new_review_flag_ref() -> str:
+    """4.6c2 (FR-TEAM-51): an Admin eligibility-review flag (`RF-`)."""
+    return _new(REVIEW_FLAG_PREFIX)

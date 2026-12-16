@@ -38,6 +38,11 @@ BUILT_IN_4_6B2 = {
     "Registration confirmed, with the per-event QR code",
     "Payment confirmed (registration, top-up or accommodation)",
 }
+BUILT_IN_4_6C2 = {
+    "Team invitation",
+    "Team invitation accepted or declined (to the leader)",
+    "Removal from a team",
+}
 
 
 def _srs_trigger_rows() -> list[str]:
@@ -61,7 +66,13 @@ def test_the_mapping_has_one_entry_per_srs_trigger_row_in_order():
 def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_those_built_so_far():
     built = {trigger for trigger, names in FR_CNT_13_TRIGGERS if names}
     assert built == (
-        BUILT_IN_4_7A | BUILT_IN_4_7B1 | BUILT_IN_4_6D1 | BUILT_IN_4_6D2 | BUILT_IN_4_6F | BUILT_IN_4_6B2
+        BUILT_IN_4_7A
+        | BUILT_IN_4_7B1
+        | BUILT_IN_4_6D1
+        | BUILT_IN_4_6D2
+        | BUILT_IN_4_6F
+        | BUILT_IN_4_6B2
+        | BUILT_IN_4_6C2
     )
     for trigger, names in FR_CNT_13_TRIGGERS:
         for name in names:
@@ -86,4 +97,5 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_tho
     # "Registration cancelled by Admin" email is built. Deliberate change (4.6f RF-17): 9 -> 8 empty rows,
     # the winner email is built. Deliberate change (4.6d2 RL-11): 8 -> 7 empty rows, voided at lock built.
     # Deliberate change (4.6b2): 7 -> 5 empty rows, QR confirmed and payment confirmed claimed.
-    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 5  # arrive with their slices
+    # Deliberate change (4.6c2): 5 -> 2 empty rows, the three team email trigger rows claimed.
+    assert len([t for t, names in FR_CNT_13_TRIGGERS if not names]) == 2  # arrive with their slices

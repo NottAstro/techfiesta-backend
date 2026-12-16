@@ -652,8 +652,8 @@ api = "PROPOSED: event CRUD (TB-36)"
 perm = "Admin"
 
 [req."FR-TEAM-45"]
-module = "Analytics"
-api = "GET /api/admin/reports/*"
+module = "Teams"
+api = "GET /api/admin/events/:id/teams/at-risk"
 perm = "Admin; Event Coord (S)"
 
 [section."6.8"]
@@ -668,7 +668,8 @@ api = "PATCH /api/auth/profile"
 perm = "Participant (own)"
 
 [req."FR-TEAM-51"]
-entity = "Registration; PROPOSED: ReviewFlag (TB-24)"
+entity = "Registration; RegistrationReviewFlag"
+api = "GET /api/admin/registrations/review-flags; POST /api/admin/registrations/review-flags/:ref/resolve"
 perm = "System flags; Admin reviews"
 
 # --------------------------------------------------------------------------- §7 SideQuest

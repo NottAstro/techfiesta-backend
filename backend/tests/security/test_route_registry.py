@@ -68,6 +68,13 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-team-cancel": frozenset({"POST"}),
     "admin-team-member-remove": frozenset({"POST"}),
     "admin-team-leader": frozenset({"POST"}),
+    # 4.6c2 (plan §21; FR-TEAM-45, FR-TEAM-51, FR-TEAM-52, ED-08): +5 admin routes, team roster reads,
+    # at-risk report, and registration review flags.
+    "admin-event-teams": frozenset({"GET"}),
+    "admin-event-teams-at-risk": frozenset({"GET"}),
+    "admin-team": frozenset({"GET"}),
+    "admin-registration-review-flags": frozenset({"GET"}),
+    "admin-registration-review-flag-resolve": frozenset({"POST"}),
     # Deliberate change (4.7a plan §12.1, §6): +6 admin routes (5 template, 1 email log), all non-public.
     "admin-email-templates": frozenset({"GET"}),
     "admin-email-template": frozenset({"GET", "PUT"}),

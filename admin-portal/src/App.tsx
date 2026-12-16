@@ -56,6 +56,8 @@ import { EmailTemplateEditor } from './pages/settings/EmailTemplateEditor'
 import { EmailTemplates } from './pages/settings/EmailTemplates'
 import { ScanDemo } from './pages/dev/ScanDemo'
 import { EventRegistrations } from './pages/events/EventRegistrations'
+import { EventTeams } from './pages/events/EventTeams'
+import { ReviewFlags } from './pages/events/ReviewFlags'
 import { EventDetails } from './pages/events/EventDetails'
 import { EventLifecycle } from './pages/events/EventLifecycle'
 import { EventResults } from './pages/events/EventResults'
@@ -146,6 +148,8 @@ export function App() {
           <Route path="/events/:id/lifecycle" element={<EventLifecycle />} />
           <Route path="/events/:id/staff" element={<EventStaff />} />
           <Route path="/events/:id/registrations" element={<EventRegistrations />} />
+          <Route path="/events/:id/teams" element={<EventTeams />} />
+          <Route path="/registrations/review-flags" element={<ReviewFlags />} />
           <Route path="/events/:id/attendance" element={<EventAttendance />} />
           <Route path="/events/:id/results" element={<EventResults />} />
           <Route path="/checkin" element={<Checkin />} />

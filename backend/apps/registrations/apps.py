@@ -8,10 +8,11 @@ class RegistrationsConfig(AppConfig):
     label = "registrations"
 
     def ready(self) -> None:
+        from apps.accounts import hooks as account_hooks
         from apps.core.db.privileges import register_append_only
         from apps.events import cancellation, guards
 
-        from . import binding, hooks, payable, selectors
+        from . import binding, hooks, payable, review_flags, selectors
 
         # SD-14 (plan section 4): line items, the order history and the payment links are append-only by
         # privilege removal. The migrations revoke them in their own transactions; reconciliation
@@ -31,6 +32,8 @@ class RegistrationsConfig(AppConfig):
         # 4.6c1 TM-17 (ED-07): held team slots are bound inside the activation transaction (a fail-closed
         # hook; `accounts` never imports this app).
         binding.register()
+        # 4.6c2 (FR-TEAM-51): re-judge confirmed registrations when year, campus or programme changes.
+        account_hooks.register_on_profile_changed(review_flags.on_profile_changed)
         # 4.6d1 (ED-10, RL-3): the event-cancellation dry run and progress read count the registrations.
         cancellation.register_counter(hooks.cancellation_counts)
         from apps.events import blockers, transition_hooks

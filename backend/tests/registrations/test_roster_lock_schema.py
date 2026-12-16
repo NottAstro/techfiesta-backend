@@ -16,6 +16,7 @@ from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
 from apps.registrations.models import Team, TeamMembership
+from tests.registrations.helpers import fire_deferred
 from tests.registrations.test_team_confirmation import build, pay, slot_of_ref
 
 pytestmark = [
@@ -99,6 +100,7 @@ def test_reverse_migration_refuses_when_roster_lock_data_exists_and_succeeds_whe
     leader, invitees, event, client, order_ref, team_ref = build(1, reward=0, min_size=2)
     now = timezone.now()
     Team.objects.filter(ref=team_ref).update(locked_at=now)
+    fire_deferred()
 
     executor = MigrationExecutor(connection)
     mig_0010 = importlib.import_module("apps.registrations.migrations.0010_roster_lock")

@@ -24,7 +24,7 @@
 | **Held at Partial: FR-TEAM-18** | AUD-08: the SRS gives it no acceptance test. The only full-scope evidence (the AT-ACC-15 test in test_profile_reverification.py, which also cites FR-TEAM-18) proves the Unique User ID stays the same through an email change. 'Displayed on the participant's dashboard' (Team A) and 'safe to share with a team leader' are not yet proven. |
 | **Held at Partial: FR-RBAC-6** | 4.3 plan H M-4: AT-RBAC-02 proves a Coordinator cannot view or modify foreign events on the event, schedule, staff and blocker routes; the registrations view (4.6a), check-in (4.6e), results (4.6f) and exports (4.14, FR-ANL-23) must each re-prove it before it is Tested. |
 | **Held at Partial: NFR-PRIV-3** | 4.15a (RT-13): retention jobs SD-90/SD-92 built in 4.15a; export, purge and the Admin-configurable period are 4.15b (SD-94). |
-| **Held at Partial: FR-CNT-13** | 4.7a ET-19, 4.11a TU-17, 4.6d1, 4.6f, 4.6d2, 4.6b2: templates and registry cover OTP, password changed, staff credentials, external decision, accommodation, top-up, announcements, Admin cancel, winner, roster-lock void, registration confirmed (with QR), and payment confirmed; the remaining rows arrive with their slices. Released when every row of FR_CNT_13_TRIGGERS names a registered template. |
+| **Held at Partial: FR-CNT-13** | 4.7a ET-19, 4.11a TU-17, 4.6d1, 4.6f, 4.6d2, 4.6b2, 4.6c2: templates and registry cover OTP, password changed, staff credentials, external decision, accommodation, top-up, announcements, Admin cancel, winner, roster-lock void, registration confirmed (with QR), payment confirmed, and the three team emails; the remaining rows arrive with their slices. Released when every row of FR_CNT_13_TRIGGERS names a registered template. |
 | **Held at Partial: FR-API-10** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the schedule included, is cacheable with strong ETags and 304s; announcements joined it in 4.7b1, and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6). |
 | **Held at Partial: FR-LDG-8** | 4.4a LG-23 (TD-24): the engine proves its own postings are atomic with their audit row (AT-PAY-09 at the engine); 4.12a re-proves 'one transaction' for redemption (hold, reserve, settle and expiry); the other consumer slices (4.9 to 4.11) must each re-prove it (4.6b1a proves it for the registration confirmation: AT-PAY-09 with a real event), so the requirement is not yet fully evidenced. |
 | **Held at Partial: FR-TOP-19b** | 4.4a review M-7: unset means spendable and the configuration shows null (proven at the API), but the 'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read. |
@@ -76,7 +76,7 @@
 | **Held at Partial (acceptance test): AT-ANL-07** | 4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23). |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 399 `Tested`; 147 `Partial`; 106 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 401 `Tested`; 147 `Partial`; 104 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -371,13 +371,13 @@
 | FR-TEAM-42 | 6.7 (L1610) | At roster lock, the team must freeze. | A-19 | Teams | Team (locked_at), Registration (VOID), RegisterableEvent (roster lock) | — (scheduled roster-lock job); DELETE /api/teams/:id/members/:memberId refused after lock | System; Admin may intervene with a reason | AT-TEAM-16 | Tested |
 | FR-TEAM-43 | 6.7 (L1612) | At roster lock, any registration still in `PENDING_TEAM_CONFIRMATION` — because an invitation was never accepted, an account never activated, or the team is below… | A-19 | Teams | Team (locked_at), Registration (VOID), RegisterableEvent (roster lock) | — (scheduled roster-lock job); DELETE /api/teams/:id/members/:memberId refused after lock | System; Admin may intervene with a reason | AT-TEAM-17, AT-TEAM-18 | Tested |
 | FR-TEAM-44 | 6.7 (L1614) | A registration becoming `VOID` must: issue no Base Coins; issue no refund of any fee paid; return its place to event capacity; invalidate any issued QR; and notify the… | A-19 | Teams | Team (locked_at), Registration (VOID), RegisterableEvent (roster lock) | — (scheduled roster-lock job); DELETE /api/teams/:id/members/:memberId refused after lock | System; Admin may intervene with a reason | AT-TEAM-17 | Tested |
-| FR-TEAM-45 | 6.7 (L1618) | The Admin Portal must provide a pre-lock report of every registration at risk of voiding — teams with outstanding invitations, inactive member accounts, or sizes below… | — | Analytics | Team (locked_at), Registration (VOID), RegisterableEvent (roster lock) | GET /api/admin/reports/* | Admin; Event Coord (S) | AT-TEAM-19 | Pending |
+| FR-TEAM-45 | 6.7 (L1618) | The Admin Portal must provide a pre-lock report of every registration at risk of voiding — teams with outstanding invitations, inactive member accounts, or sizes below… | — | Teams | Team (locked_at), Registration (VOID), RegisterableEvent (roster lock) | GET /api/admin/events/:id/teams/at-risk | Admin; Event Coord (S) | AT-TEAM-19 | Tested |
 | FR-TEAM-46 | 6.8 (L1622) | The team leader pays the entire event fee for the team. | A-20 | Teams | RegistrationOrder (payer_account_id), Payment | POST /api/payments/initiate | Participant (team leader) | AT-TEAM-20 | Pending |
 | FR-TEAM-47 | 6.8 (L1624) | How members reimburse their leader is outside the system. | — | Teams | RegistrationOrder (payer_account_id), Payment | POST /api/payments/initiate | Participant (team leader) | No SRS AT | Pending |
 | FR-TEAM-48 | 6.8 (L1626) | Payment may be made while invitations are still outstanding. | — | Teams | RegistrationOrder (payer_account_id), Payment | POST /api/payments/initiate | Participant (team leader) | No SRS AT | Pending |
 | FR-TEAM-49 | 6.8 (L1628) | Where a paid registration later becomes `VOID` or is cancelled, no refund is issued (FR-REG-34, FR-TEAM-44). | — | Teams | RegistrationOrder (payer_account_id), Payment | POST /api/payments/initiate | Participant (team leader) | No SRS AT | Tested |
 | FR-TEAM-50 | 6.9 (L1632) | A participant must be able to edit their own profile. | — | Identity & Accounts | Account, EmailOtp (EMAIL_CHANGE); PROPOSED: PendingProfileChange (TB-29) | PATCH /api/auth/profile | Participant (own) | AT-ACC-15 | Tested |
-| FR-TEAM-51 | 6.9 (L1634) | A profile change that would break an event's eligibility rule for a registration already `CONFIRMED` must be flagged for Admin review rather than silently invalidating… | — | Identity & Accounts | Registration; PROPOSED: ReviewFlag (TB-24) | PATCH /api/auth/profile | System flags; Admin reviews | No SRS AT | Pending |
+| FR-TEAM-51 | 6.9 (L1634) | A profile change that would break an event's eligibility rule for a registration already `CONFIRMED` must be flagged for Admin review rather than silently invalidating… | — | Identity & Accounts | Registration; RegistrationReviewFlag | GET /api/admin/registrations/review-flags; POST /api/admin/registrations/review-flags/:ref/resolve | System flags; Admin reviews | No SRS AT | Tested |
 | FR-TEAM-52 | 6.9 (L1636) | Name, campus, programme and year changes must propagate to team rosters and staff lookups immediately, and must be audited. | — | Identity & Accounts | Account, EmailOtp (EMAIL_CHANGE); PROPOSED: PendingProfileChange (TB-29) | PATCH /api/auth/profile | Participant (own) | No SRS AT | Tested |
 
 ### §7 SideQuest and Typing Quest
@@ -988,7 +988,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-TEAM-16 | L3954 | Roster change attempted after roster lock | FR-TEAM-42 | Tested |
 | AT-TEAM-17 | L3955 | Roster lock passes with an invitation still outstanding | FR-TEAM-43, FR-TEAM-44 | Tested |
 | AT-TEAM-18 | L3956 | Roster lock passes with a team below minimum size | FR-TEAM-43 | Tested |
-| AT-TEAM-19 | L3957 | Pre-lock at-risk report requested | FR-TEAM-45 | Pending |
+| AT-TEAM-19 | L3957 | Pre-lock at-risk report requested | FR-TEAM-45 | Tested |
 | AT-TEAM-20 | L3958 | Member attempts to pay their own share | FR-TEAM-46 | Pending |
 
 ### §17.6 Payments and ledger

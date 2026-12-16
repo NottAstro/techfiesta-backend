@@ -194,6 +194,14 @@ def update_profile(account: Account, data: dict, *, source_address: str | None) 
                         source_address=source_address,
                         metadata={"fields": fields},
                     )
+                    eligibility_fields = [f for f in fields if f in ("year", "campus", "program")]
+                    if eligibility_fields:
+                        hooks.run_profile_changed(
+                            account=locked,
+                            changed_fields=eligibility_fields,
+                            correlation_id=correlation_id,
+                            source_address=source_address,
+                        )
                 for name in held:
                     _request_change(locked, name, data[name], correlation_id, source_address, unit_of[name])
                 if not fields and not held:

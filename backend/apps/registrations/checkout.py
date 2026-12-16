@@ -541,6 +541,17 @@ def _write(
         created_at=instant,
     )
     _audit(order, payer, registrations, settings_version, correlation_id, source_address, created, members)
+    if created:
+        from . import emails
+
+        for _, slots in created.values():
+            for slot in slots:
+                if slot.account_id is not None:
+                    emails.queue_team_invited(
+                        Account.objects.filter(pk=slot.account_id).first(),
+                        slot,
+                        correlation_id=correlation_id,
+                    )
     return Outcome(order, replayed=False)
 
 

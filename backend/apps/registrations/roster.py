@@ -238,6 +238,10 @@ def _invite(
                 "held": fresh.outcome == keys.Outcome.HELD,
             },
         )
+        if fresh.outcome == keys.Outcome.BOUND:
+            from . import emails
+
+            emails.queue_team_invited(fresh.account, slot[0], correlation_id=correlation_id)
         return InviteOutcome(slot[0], team, False, fresh)
 
 
@@ -452,6 +456,10 @@ def _remove(
                 "team_demoted": demoted,
             },
         )
+        if slot.account_id is not None:
+            from . import emails
+
+            emails.queue_team_removed(slot.account_id, removed, correlation_id=correlation_id)
         return RemoveOutcome(removed, team, False)
 
 

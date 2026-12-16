@@ -19,11 +19,13 @@ from collections.abc import Callable
 from .models import Account
 
 SapAcquiredHook = Callable[..., None]
+ProfileChangedHook = Callable[..., None]
 
 ACTIVATION = "ACTIVATION"
 SAP_CHANGE = "SAP_CHANGE"
 
 _sap_acquired: list[SapAcquiredHook] = []
+_profile_changed: list[ProfileChangedHook] = []
 
 
 def register_on_sap_acquired(fn: SapAcquiredHook) -> None:
@@ -36,3 +38,22 @@ def run_sap_acquired(*, account: Account, correlation_id: uuid.UUID, cause: str)
     """Call every registered function; an exception propagates (fail closed)."""
     for fn in tuple(_sap_acquired):
         fn(account=account, correlation_id=correlation_id, cause=cause)
+
+
+def register_on_profile_changed(fn: ProfileChangedHook) -> None:
+    """Register `fn(*, account, changed_fields, correlation_id, source_address)` (4.6c2 FR-TEAM-51)."""
+    if fn not in _profile_changed:
+        _profile_changed.append(fn)
+
+
+def run_profile_changed(
+    *, account: Account, changed_fields: list[str], correlation_id: uuid.UUID, source_address: str | None
+) -> None:
+    """Call every registered profile-changed hook inside the update transaction (fail closed)."""
+    for fn in tuple(_profile_changed):
+        fn(
+            account=account,
+            changed_fields=changed_fields,
+            correlation_id=correlation_id,
+            source_address=source_address,
+        )

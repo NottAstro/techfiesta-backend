@@ -34,6 +34,7 @@ from .models import Team
 
 CanRegister = requires(Capability.REGISTER_FOR_EVENTS, "Only a participant may register for events.")
 CanViewStaff = requires(Capability.VIEW_EVENTS, "Only an Admin or an Event Coordinator may do this.")
+CanViewRosters = requires(Capability.VIEW_TEAM_ROSTERS, "Only an Admin or an Event Coordinator may do this.")
 CanCancel = requires(Capability.CANCEL_REGISTRATIONS, "Only an Admin may cancel a registration.")
 CanManageRosters = requires(Capability.MANAGE_TEAM_ROSTERS, "Only an Admin may manage team rosters.")
 CanViewOwn = requires(Capability.VIEW_OWN_REGISTRATIONS, "Only a participant has registrations.")
@@ -463,3 +464,105 @@ class StaffTeamLeaderView(APIView):
             team = Team.objects.select_related("event", "order").get(pk=outcome.team.pk)
             body = serializers.staff_team_json(team)
         return Response({"ok": True, "replayed": outcome.replayed, "team": body})
+
+
+class StaffEventTeamsView(APIView):
+    """`GET /api/admin/events/<id>/teams?state=&held_reason=&page=` (4.6c2 plan §21; ED-08, FR-TEAM-52)."""
+
+    permission_classes = [IsAuthenticated, CanViewRosters]
+
+    def get(self, request, pk: int):
+        state = staff.parse_team_state(request.query_params.get("state"))
+        held_reason = staff.parse_held_reason(request.query_params.get("held_reason"))
+        paginator = EnvelopePageNumberPagination()
+        with read_snapshot():
+            event = staff.event_for(request.user, pk)
+            page = paginator.paginate_queryset(
+                staff.teams_of_event(event, state=state, held_reason=held_reason), request, view=self
+            )
+            rows = serializers.staff_teams_json(page)
+            summary = serializers.staff_event_json(event)
+        response = paginator.get_paginated_response(rows)
+        response.data["event"] = summary
+        return response
+
+
+class StaffTeamView(APIView):
+    """`GET /api/admin/teams/<TM-ref>` (4.6c2 plan §21; ED-08, FR-TEAM-52)."""
+
+    permission_classes = [IsAuthenticated, CanViewRosters]
+
+    def get(self, request, ref: str):
+        with read_snapshot():
+            team = staff.team_for(request.user, ref)
+            body = serializers.staff_team_json(team)
+        return Response({"ok": True, "team": body})
+
+
+class StaffEventTeamsAtRiskView(APIView):
+    """`GET /api/admin/events/<id>/teams/at-risk` (4.6c2 plan §21; FR-TEAM-45, AT-TEAM-19)."""
+
+    permission_classes = [IsAuthenticated, CanViewRosters]
+
+    def get(self, request, pk: int):
+        from django.utils import timezone as dj_tz
+
+        from . import teams as reg_teams
+
+        with read_snapshot():
+            event = staff.event_for(request.user, pk)
+            now = dj_tz.now()
+            rows = staff.at_risk_of_event(event, now=now)
+            summary = serializers.staff_event_json(event)
+            lock_at = serializers.local_iso(event.roster_lock_at)
+            locked = reg_teams.roster_locked(event, now)
+        return Response(
+            {
+                "ok": True,
+                "event": summary,
+                "roster_lock_at": lock_at,
+                "roster_locked": locked,
+                "count": len(rows),
+                "results": rows,
+            }
+        )
+
+
+class StaffReviewFlagsView(APIView):
+    """`GET /api/admin/registrations/review-flags?state=&page=` (4.6c2 FR-TEAM-51; Admin only)."""
+
+    permission_classes = [IsAuthenticated, CanManageRosters]
+
+    def get(self, request):
+        from . import review_flags
+
+        state = review_flags.parse_flag_state(request.query_params.get("state"))
+        paginator = EnvelopePageNumberPagination()
+        with read_snapshot():
+            page = paginator.paginate_queryset(review_flags.list_flags(state=state), request, view=self)
+            rows = [serializers.review_flag_json(f) for f in page]
+        return paginator.get_paginated_response(rows)
+
+
+class StaffReviewFlagResolveView(APIView):
+    """`POST /api/admin/registrations/review-flags/<RF-ref>/resolve` (4.6c2 FR-TEAM-51; Admin only)."""
+
+    permission_classes = [IsAuthenticated, CanManageRosters]
+
+    def post(self, request, ref: str):
+        from . import review_flags
+
+        outcome = review_flags.resolve_flag(
+            ref,
+            request.data,
+            actor=request.user,
+            correlation_id=audit.new_correlation_id(),
+            source_address=audit.client_address(request),
+        )
+        return Response(
+            {
+                "ok": True,
+                "replayed": outcome.replayed,
+                "flag": serializers.review_flag_json(outcome.flag),
+            }
+        )

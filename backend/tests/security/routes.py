@@ -29,6 +29,8 @@ _SAMPLES = {
     # 4.6c1 (plan §8): the team and invitation reference converters.
     "tmref": "TM-00000000",
     "ivref": "IV-00000000",
+    # 4.6c2 (FR-TEAM-51): the review flag reference converter.
+    "rfref": "RF-00000000",
     # 4.7b1 (plan 8): the announcement reference converter admits only `AN-` and 8 Crockford characters, so
     # the walks need a matching sample to reach the route instead of the catch-all (well formed, absent).
     "anref": "AN-ZZZZZZZZ",

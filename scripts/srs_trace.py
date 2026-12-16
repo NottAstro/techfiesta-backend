@@ -741,10 +741,10 @@ HELD_PARTIAL: dict[str, str] = {
         "period are 4.15b (SD-94)."
     ),
     "FR-CNT-13": (
-        "4.7a ET-19, 4.11a TU-17, 4.6d1, 4.6f, 4.6d2, 4.6b2: templates and registry cover OTP, password changed, "
-        "staff credentials, external decision, accommodation, top-up, announcements, Admin cancel, winner, "
-        "roster-lock void, registration confirmed (with QR), and payment confirmed; the remaining rows arrive "
-        "with their slices. Released when every row of FR_CNT_13_TRIGGERS names a registered template."
+        "4.7a ET-19, 4.11a TU-17, 4.6d1, 4.6f, 4.6d2, 4.6b2, 4.6c2: templates and registry cover OTP, password "
+        "changed, staff credentials, external decision, accommodation, top-up, announcements, Admin cancel, winner, "
+        "roster-lock void, registration confirmed (with QR), payment confirmed, and the three team emails; the "
+        "remaining rows arrive with their slices. Released when every row of FR_CNT_13_TRIGGERS names a registered template."
     ),
     # 4.7b2: FR-CNT-8 released from HELD_PARTIAL (event-scoped email FR-CNT-9 and for_my_events built).
     "FR-API-10": (

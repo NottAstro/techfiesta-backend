@@ -45,6 +45,9 @@ class Template(StrEnum):
     REGISTRATION_CANCELLED = "registration_cancelled"  # FR-CNT-13 "Registration cancelled by Admin" (4.6d1)
     REGISTRATION_VOIDED = "registration_voided"  # FR-CNT-13 "Registration voided at roster lock" (4.6d2)
     TEAM_CHANGED_BY_ADMIN = "team_changed_by_admin"  # 4.6d2 RL-18 (ED-09): Admin removal or leader transfer
+    TEAM_INVITED = "team_invited"  # 4.6c2 (FR-CNT-13): team invitation to a bound invitee
+    TEAM_INVITATION_RESPONDED = "team_invitation_responded"  # 4.6c2 (FR-CNT-13): invitee accepted/declined
+    TEAM_MEMBER_REMOVED = "team_member_removed"  # 4.6c2 (FR-CNT-13): leader removed member from team
     EMAIL_CHANGED = "email_changed"  # OD-42 (ED-02): the security notice to the OLD address
     TOPUP_CONFIRMED = "topup_confirmed"  # FR-TOP-12 (4.11a TU-17); spec registered by `apps.topups.emails`
     ANNOUNCEMENT = "announcement"  # 4.7b1 AN-11 (FR-CNT-8, FR-CNT-13): registered by the content app
@@ -430,9 +433,9 @@ FR_CNT_13_TRIGGERS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "External account approval or rejection",
         (str(Template.EXTERNAL_APPROVED), str(Template.EXTERNAL_REJECTED)),
     ),
-    ("Team invitation", ()),
-    ("Team invitation accepted or declined (to the leader)", ()),
-    ("Removal from a team", ()),
+    ("Team invitation", (str(Template.TEAM_INVITED),)),
+    ("Team invitation accepted or declined (to the leader)", (str(Template.TEAM_INVITATION_RESPONDED),)),
+    ("Removal from a team", (str(Template.TEAM_MEMBER_REMOVED),)),
     ("Registration confirmed, with the per-event QR code", (str(Template.REGISTRATION_CONFIRMED),)),
     ("Registration voided at roster lock", (str(Template.REGISTRATION_VOIDED),)),  # 4.6d2 RL-18
     ("Registration cancelled by Admin", (str(Template.REGISTRATION_CANCELLED),)),  # 4.6d1

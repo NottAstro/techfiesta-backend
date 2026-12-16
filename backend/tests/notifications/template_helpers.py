@@ -189,6 +189,53 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
             reason="Leader stepped down.",
         )
         return target, queue(target, template, purpose=team.ref)
+    if template in (
+        Template.TEAM_INVITED,
+        Template.TEAM_INVITATION_RESPONDED,
+        Template.TEAM_MEMBER_REMOVED,
+    ):  # 4.6c2: team emails read live team/slot state
+        from apps.registrations import checkout, features, roster
+        from apps.registrations import selection as reg_selection
+        from apps.registrations.models import Team, TeamMembership
+        from tests.registrations.helpers import make_participant
+        from tests.registrations.team_world import team_event
+
+        leader = make_participant(sap_id=f"{90000000 + next(_ids)}", full_name=name)
+        mate = make_participant(sap_id=f"{90000000 + next(_ids)}", full_name=name)
+        event = team_event(title="Walk Team Event", fee=10000)
+        prev = features.TEAM_CHECKOUT_ENABLED
+        features.TEAM_CHECKOUT_ENABLED = True
+        try:
+            entries = reg_selection.parse(
+                {
+                    "events": [
+                        {
+                            "event": event.slug,
+                            "team": {"name": "Walk Team", "members": [{"key": mate.sap_id}]},
+                        }
+                    ]
+                },
+                require_total=False,
+            )
+            outcome = checkout.submit(
+                payer_id=leader.pk,
+                entries=entries,
+                request_key=f"tpl-team-ev-{next(_ids)}",
+                correlation_id=CID,
+            )
+        finally:
+            features.TEAM_CHECKOUT_ENABLED = prev
+        team = Team.objects.get(order=outcome.order)
+        slot = TeamMembership.objects.get(team=team, account=mate, role="MEMBER")
+        if template == Template.TEAM_INVITED:
+            return mate, queue(mate, template, purpose=slot.ref)
+        if template == Template.TEAM_INVITATION_RESPONDED:
+            from apps.registrations import invitations
+
+            invitations.accept(account_id=mate.pk, ref=slot.ref, correlation_id=CID)
+            return leader, queue(leader, template, purpose=f"{slot.ref}:ACCEPTED")
+        roster.remove(leader_id=leader.pk, team_ref=team.ref, member_ref=slot.ref, correlation_id=CID)
+        return mate, queue(mate, template, purpose=slot.ref)
     if str(template).startswith(
         "registration_"
     ):  # 4.6b: the email reads the registration or order at send time
