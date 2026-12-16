@@ -401,3 +401,4 @@ Coordinator decisions under delegated authority, from the independent reviews of
   - NFR-SEC-8 names result upload; neither the SRS nor an owner decision gives a number. The participant evidence limit (10 an hour) is sized for one person's own photos and could block a manager correcting files across several lab sessions.
   - 30 in 10 minutes is above a manual correction loop and bounds a runaway script, each request of which may parse a file up to the configured maximum size.
   - Every request by an account that may upload counts, refused files and idempotent replays included, and it is counted before the body is read. A code constant (`throttles.RESULT_UPLOADS`), as for check-in (CI-14): no setting, no migration.
+  - The same review found staff Mystery Quest verification (QR or typed identifier) unlimited. It now counts against the operator's existing lab lookup limit (`SideQuestSettings.lookup_limit_per_window`, plan I-10); no new number.

@@ -31,6 +31,7 @@ from apps.sidequest.models import (
     AttemptState,
     MysteryQuestConfig,
     MysteryQuestConfigVersion,
+    SideQuestSettings,
 )
 from tests.access.helpers import signed_in
 from tests.accounts.auth_api import Api
@@ -526,6 +527,23 @@ def test_staff_verify_sponsor_booth_proctor_vs_reviewer_and_no_enumeration(world
     assert sqm_res.status_code == 201
     assert sqm_res.json()["attempt"]["state"] == "REWARDED"
     assert Balance.objects.get(participant=p2).balance == 35
+
+
+@pytest.mark.srs("NFR-SEC-8")
+@pytest.mark.parametrize("identifier_type", ["qr", "sap_id"])
+def test_staff_verification_by_scan_or_typed_identifier_is_rate_limited(world, identifier_type):
+    """NFR-SEC-8 (QR scanning), SD-40: a verification looks a participant up, so it counts against the
+    operator's lookup limit (plan I-10), before the identifier is resolved."""
+    lvl = _make_level(world)
+    _create_submit_approve_activate(world, level_id=lvl["id"], activity_kind="MANUAL")
+    SideQuestSettings.objects.filter(pk=1).update(lookup_limit_per_window=2)
+    admin = signed_in(world.admin)
+    body = {"identifier_type": identifier_type, "identifier": "9999999999", "reason": "Seen"}
+    for _ in range(2):  # unknown: the same refusal as an unregistered person
+        assert call(admin, "POST", MYSTERY_VERIFY, body).status_code == 409
+    limited = call(admin, "POST", MYSTERY_VERIFY, body)
+    assert limited.status_code == 429 and limited.json()["code"] == "RATE_LIMITED", limited.content
+    assert int(limited["Retry-After"]) > 0
 
 
 @pytest.mark.srs("FR-SQ-55a", "FR-SQ-55c", "FR-SQ-57")
