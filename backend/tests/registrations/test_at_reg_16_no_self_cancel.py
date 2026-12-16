@@ -60,7 +60,13 @@ def test_the_admin_cancel_routes_are_exactly_the_event_and_the_one_registration_
     names = {name for route, name in _routes() if "cancel" in f"{route.url} {name}".lower()}
     # The two coin-request cancels are a requester withdrawing their own pending coin request (4.4b), not a
     # registration; they are Admin routes too (the first test).
-    assert names - {"admin-coins-adjustment-cancel", "admin-coins-reversal-cancel"} == {
+    # 4.15b: cancelling a personal-data purge run is not a registration cancel either (Admin only).
+    others = {
+        "admin-coins-adjustment-cancel",
+        "admin-coins-reversal-cancel",
+        "admin-privacy-purge-run-cancel",
+    }
+    assert names - others == {
         "admin-event-cancel",
         "admin-event-cancellation",
         "admin-registration-cancel",  # the registration route, Admin only (the first test checks /api/admin/)

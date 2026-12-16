@@ -68,7 +68,9 @@ def test_the_payments_core_imports_no_business_app_and_a_business_app_only_the_s
             if "/migrations/" in rel or rel.startswith("ledger/"):
                 continue
             # 4.14a1: the read-only analytics reports may import the payment MODELS (to count), nothing else
-            allowed = SEAM | ({"apps.payments.models"} if rel.startswith("analytics/") else set())
+            # 4.15b: the purge service likewise, for the open-payment blocker and the held webhook bodies
+            reader = rel.startswith("analytics/") or rel == "privacy/service.py"
+            allowed = SEAM | ({"apps.payments.models"} if reader else set())
             wall_problems += [f"{rel}: {name}" for name in payments_imports(source) if name not in allowed]
     assert core_problems == [] and wall_problems == []
 
