@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { exportFilename, exportForWarden, recentExports, suggestedSince, withOffset } from '../../api/accommodation'
+import { completeFestivalAccommodation, exportFilename, exportForWarden, recentExports, suggestedSince, withOffset } from '../../api/accommodation'
 import type { ExportScope, RecentExport } from '../../api/accommodation'
 import { saveBlob } from '../../api/blobs'
 import { ApiError } from '../../api/errors'
 import { presentError } from '../../api/messages'
 import { formatInstant } from '../../auth/roleLabels'
 import { Field, SelectField } from '../../components/Field'
+import { ReasonDialog } from '../../components/ReasonDialog'
 
 // Slice 4.13b: "Export for warden". Admin only (the page is behind MANAGE_ACCOMMODATION, and the server checks it
 // again). The file holds the 14 columns of FR-ACM-21 and never any medical, accessibility or emergency data. It is
@@ -24,6 +25,7 @@ export function WardenExport() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [completeOpen, setCompleteOpen] = useState(false)
   const [recent, setRecent] = useState<RecentExport[]>([])
   const mounted = useRef(true)
   useEffect(() => {
@@ -112,8 +114,30 @@ export function WardenExport() {
         {message && <p role="status">{message}</p>}
         <p>
           <button type="submit" disabled={busy}>{busy ? 'Preparing…' : 'Download'}</button>
+          {' '}
+          <button type="button" onClick={() => setCompleteOpen(true)}>Mark festival complete</button>
         </p>
       </form>
+      <ReasonDialog
+        open={completeOpen}
+        title="Mark festival complete"
+        submitLabel="Mark festival complete"
+        extraFields={['festival']}
+        onClose={() => setCompleteOpen(false)}
+        onSubmit={async (r) => {
+          const outcome = await completeFestivalAccommodation(r)
+          if (mounted.current) {
+            setMessage(
+              `Festival accommodation marked complete: ${outcome.completed} completed, ${outcome.left_paid} awaiting review left as paid.`,
+            )
+            setCompleteOpen(false)
+          }
+        }}
+      >
+        <p>
+          Every CONFIRMED application will move to COMPLETED after the festival ends. PAID applications awaiting review are kept untouched and counted in the summary.
+        </p>
+      </ReasonDialog>
       {recent.length > 0 && (
         <>
           <h3>Recent exports</h3>

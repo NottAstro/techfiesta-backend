@@ -80,6 +80,11 @@ urlpatterns = [
         name="admin-accommodation-exports",
     ),
     path(
+        "admin/accommodation/complete",
+        export_views.CompleteFestivalView.as_view(),
+        name="admin-accommodation-complete",
+    ),
+    path(
         "admin/accommodation/participants/<int:account_id>/gender",
         admin.GenderCorrectionView.as_view(),
         name="admin-accommodation-participant-gender",

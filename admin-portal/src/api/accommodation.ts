@@ -397,3 +397,12 @@ export const exportFilename = (scope: ExportScope, now = new Date()) => {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `warden-export-${scope.toLowerCase()}-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.xlsx`
 }
+
+export interface CompleteFestivalOutcome {
+  ok: true
+  completed: number
+  left_paid: number
+}
+
+export const completeFestivalAccommodation = (reason: string) =>
+  api.post<CompleteFestivalOutcome>('/admin/accommodation/complete', { reason: reason.trim() })
