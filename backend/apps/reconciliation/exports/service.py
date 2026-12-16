@@ -44,7 +44,7 @@ def parse(kind: str, params: Mapping[str, str]) -> tuple[kinds.Kind, dict[str, o
     return spec, spec.parse(dict(params))
 
 
-def _rows(spec: kinds.Kind, filters: dict[str, object], limit: int) -> list:
+def _collect(spec: kinds.Kind, filters: dict[str, object], limit: int) -> list:
     if spec.rows is not None:
         return spec.rows(filters, limit)
     sql, args = spec.query(filters, limit)
@@ -58,7 +58,7 @@ def export(kind: str, params: Mapping[str, str], *, actor: Account, source_addre
     cap = settings.RECONCILIATION_EXPORT_MAX_ROWS
     with transaction.atomic():
         with local_timeouts(statement=120):
-            rows = _rows(spec, filters, cap + 1)
+            rows = _collect(spec, filters, cap + 1)
         if len(rows) > cap:
             raise ApiError(
                 ErrorCode.VALIDATION_FAILED,
