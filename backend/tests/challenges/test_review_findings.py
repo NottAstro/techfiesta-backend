@@ -3,8 +3,9 @@
 
 from __future__ import annotations
 
+import psycopg
 import pytest
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, OperationalError, transaction
 
 from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
@@ -50,7 +51,7 @@ def needing(event) -> dict:
 BLOCKERS = {
     "ineligible": {"eligible_years": ["5"]},
     "closed": {"state": "REGISTRATION_CLOSED"},
-    "closes_before_completion": {"registration_closes_at": ist(1, 11, 0)},
+    "closes_before_acceptance": {"registration_closes_at": ist(1, 10, 15)},
     "not_yet_open": {"registration_opens_at": ist(1, 11, 0)},
 }
 
@@ -76,30 +77,6 @@ def test_a_full_event_is_not_drawn_and_an_open_one_is(world, monkeypatch):
     _, row = world.assigned()
     assert row.terms_snapshot["required_event_id"] == open_.pk
     assert row.candidate_ids == [row.definition_id]
-
-
-# --- M-2: no past day is assigned ---------------------------------------------------------------------------
-
-
-@pytest.mark.srs("FR-CHL-11", scope="infrastructure")
-def test_a_trigger_processed_after_its_day_assigns_nothing_even_with_an_active_pool(world, at):
-    world.pool()
-    who, _ = world.approved()
-    at(2, 0, 0)
-    assignment.process_due()
-    assert not ChallengeAssignment.objects.exists()
-    assert trigger_of(who).skip_reason == "DAY_ENDED"
-
-
-@pytest.mark.srs("FR-CHL-11", scope="infrastructure")
-def test_reconciliation_creates_nothing_for_a_day_that_has_ended(world, at, monkeypatch):
-    world.pool()
-    with monkeypatch.context() as lost:
-        lost.setattr(assignment, "_insert_trigger", lambda *args, **kwargs: None)
-        world.approved()
-    at(2, 9, 0)
-    assert assignment.reconcile() == 0
-    assert not ChallengeTrigger.objects.exists()
 
 
 # --- L-2: the database keeps the acceptance facts -----------------------------------------------------------
@@ -188,3 +165,60 @@ def test_the_daily_allowance_is_bounded_to_ten(world):
     body["challenge_daily_allowance"] = 10
     assert call(admin, "PATCH", "/api/admin/config", body).status_code == 200
     assert PlatformSettings.objects.get(pk=1).challenge_daily_allowance == 10
+
+
+# --- N-1: the required event is open until the acceptance deadline ------------------------------------------
+
+
+@pytest.mark.srs("FR-CHL-12", scope="infrastructure")
+def test_an_event_closing_after_the_acceptance_deadline_is_drawn(world):
+    event = world.event_row()
+    RegisterableEvent.objects.filter(pk=event.pk).update(registration_closes_at=ist(1, 11, 0))
+    world.pool(needing(event))
+    _, row = world.assigned()
+    assert row.terms_snapshot["required_event_id"] == event.pk
+
+
+# --- N-2: a failing trigger never stops the batch -----------------------------------------------------------
+
+
+def _broken_for(monkeypatch, who, error: Exception) -> None:
+    real = assignment._assign
+
+    def assign(trigger, account):
+        if account.pk == who.pk:
+            raise error
+        return real(trigger, account)
+
+    monkeypatch.setattr(assignment, "_assign", assign)
+
+
+@pytest.mark.srs("FR-CHL-11", scope="infrastructure")
+def test_a_skip_that_fails_neither_stops_the_batch_nor_keeps_the_row_first(world, monkeypatch):
+    world.pool()
+    bad, _ = world.approved()
+    good, _ = world.approved()
+    ChallengeTrigger.objects.filter(participant=bad).update(errors=assignment.MAX_ERRORS - 1)
+    _broken_for(monkeypatch, bad, RuntimeError("injected"))
+
+    def no_skip(*args, **kwargs):
+        raise RuntimeError("injected")
+
+    monkeypatch.setattr(assignment, "_skip", no_skip)
+    assignment.process_due()
+    stuck = trigger_of(bad)
+    assert stuck.state == "PENDING" and stuck.next_try_at > ist(1, 10, 0)
+    assert ChallengeAssignment.objects.filter(participant=good).exists()
+
+
+@pytest.mark.srs("FR-CHL-11", scope="infrastructure")
+def test_a_lock_timeout_is_retried_without_counting_toward_the_limit(world, monkeypatch):
+    world.pool()
+    who, _ = world.approved()
+    busy = OperationalError("canceling statement due to lock timeout")
+    busy.__cause__ = psycopg.errors.LockNotAvailable()
+    _broken_for(monkeypatch, who, busy)
+    assignment.process_due()
+    trigger = trigger_of(who)
+    assert (trigger.state, trigger.errors) == ("PENDING", 0)
+    assert trigger.next_try_at > ist(1, 10, 0)

@@ -19,6 +19,7 @@ from apps.accounts.models import Account, AccountState
 from apps.accounts.passwords import participant_of
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
+from apps.core.db.retry import RETRYABLE_SQLSTATES, sqlstate_of
 from apps.events import eligibility as event_eligibility
 from apps.events import lifecycle as event_lifecycle
 from apps.events.models import EventState, ParticipationMode, RegisterableEvent
@@ -49,6 +50,8 @@ logger = logging.getLogger(__name__)
 RETRY = timedelta(minutes=1)
 BATCH = 200
 MAX_ERRORS = 10  # a trigger that fails this often is given up (retries back off a minute more each time)
+# A busy database says nothing about the trigger, so these do not count toward the limit.
+TRANSIENT_SQLSTATES = RETRYABLE_SQLSTATES | {"55P03"}
 _random = secrets.SystemRandom()
 
 
@@ -56,13 +59,15 @@ _random = secrets.SystemRandom()
 
 
 def _insert_trigger(participant_id: int, festival_day: int, attempt_id: int, seq: int = 1) -> int | None:
-    """`ON CONFLICT DO NOTHING` on the ED-17 key: concurrent approvals give one row."""
+    """`ON CONFLICT DO NOTHING` on the ED-17 key: concurrent approvals give one row. `created_at` is when
+    the approval was seen: the worker judges staleness on it."""
     with connection.cursor() as cursor:
         cursor.execute(
-            "INSERT INTO challenges_challengetrigger (participant_id, festival_day, seq, attempt_id, state) "
-            "VALUES (%s, %s, %s, %s, 'PENDING') ON CONFLICT (participant_id, festival_day, seq) "
+            "INSERT INTO challenges_challengetrigger "
+            "(participant_id, festival_day, seq, attempt_id, state, created_at) "
+            "VALUES (%s, %s, %s, %s, 'PENDING', %s) ON CONFLICT (participant_id, festival_day, seq) "
             "DO NOTHING RETURNING id",
-            [participant_id, festival_day, seq, attempt_id],
+            [participant_id, festival_day, seq, attempt_id, clock.instant()],
         )
         row = cursor.fetchone()
     return None if row is None else row[0]
@@ -89,23 +94,20 @@ def _dispatch(trigger_id: int) -> None:
 
 def reconcile() -> int:
     """A swallowed hook error cannot lose an assignment: a human-approved attempt with no trigger for its
-    participant and day gets one (plan §3.4). A day that has ended gets none, so nothing is assigned for the
-    past, on a first deployment either."""
-    start = current_settings().festival_start_date
-    today = None if start is None else (clock.instant().astimezone(clock.IST).date() - start).days + 1
+    participant and day gets one (plan §3.4), however long ago it was approved (ED-C28)."""
     with connection.cursor() as cursor:
         cursor.execute(
-            "INSERT INTO challenges_challengetrigger (participant_id, festival_day, seq, attempt_id, state) "
+            "INSERT INTO challenges_challengetrigger "
+            "(participant_id, festival_day, seq, attempt_id, state, created_at) "
             "SELECT DISTINCT ON (a.participant_id, a.festival_day) a.participant_id, a.festival_day, 1, "
-            "a.id, 'PENDING' FROM sidequest_attempt a "
+            "a.id, 'PENDING', %s FROM sidequest_attempt a "
             "WHERE a.state IN ('APPROVED', 'REWARDED') AND a.reviewed_by_id IS NOT NULL "
             "AND a.verification_method <> 'IN_SYSTEM' "
-            "AND a.festival_day >= %s "
             "AND NOT EXISTS (SELECT 1 FROM challenges_challengetrigger t "
             "WHERE t.participant_id = a.participant_id AND t.festival_day = a.festival_day) "
             "ORDER BY a.participant_id, a.festival_day, a.reviewed_at, a.id "
             "ON CONFLICT (participant_id, festival_day, seq) DO NOTHING",
-            [today or 1],
+            [clock.instant()],
         )
         return cursor.rowcount
 
@@ -131,9 +133,10 @@ def _end_of_ist_day(day) -> datetime:
     return datetime.combine(day + timedelta(days=1), time.min, tzinfo=clock.IST)
 
 
-def _cutoff(festival_day: int) -> datetime | None:
-    start = current_settings().festival_start_date
-    return None if start is None else _end_of_ist_day(start + timedelta(days=festival_day - 1))
+def _pool_wait_ends(trigger: ChallengeTrigger) -> datetime:
+    """How long a trigger waits for its day to have an ACTIVE pool (CL-15): to the end of the IST day of the
+    approval. This limits the wait for a pool only; a late approval itself never costs the challenge."""
+    return _end_of_ist_day(trigger.created_at.astimezone(clock.IST).date())
 
 
 def _deadlines(terms: dict, now: datetime, festival_end: datetime | None, minimum: timedelta):
@@ -181,10 +184,10 @@ def _eligible(account: Account, definitions: dict[str, ChallengeDefinition], sna
     return sorted(found, key=lambda pair: pair[0].pk)
 
 
-def _completable(event, account: Account, terms: dict, confirmed: set, now, completion) -> bool:
+def _completable(event, account: Account, terms: dict, confirmed: set, now, acceptance) -> bool:
     """Whether the participant can still meet what the challenge asks of its event (FR-CHL-11e, B-38: never
     assign what cannot be completed). The event's own eligibility applies, and where a registration is
-    required, the checkout's own gates, with registration open until the completion deadline."""
+    required, the checkout's own gates, with registration open until the acceptance deadline."""
     if event_eligibility.evaluate(event, account, confirmed_event_ids=confirmed):
         return False
     if not terms["requires_registration"]:
@@ -194,7 +197,7 @@ def _completable(event, account: Account, terms: dict, confirmed: set, now, comp
     return (
         event.state == EventState.REGISTRATION_OPEN
         and event_lifecycle.registration_window_open(event, now)
-        and event.registration_closes_at >= completion
+        and event.registration_closes_at >= acceptance
         and capacity.has_room(event, capacity.live_count(event.pk, now))
     )
 
@@ -222,7 +225,7 @@ def _open_windows(account, eligible, now, festival_end, minimum) -> list[tuple]:
         (definition, terms, window)
         for definition, terms, window in found
         if terms["required_event_id"] is None
-        or _completable(events[terms["required_event_id"]], account, terms, confirmed, now, window[1])
+        or _completable(events[terms["required_event_id"]], account, terms, confirmed, now, window[0])
     ]
 
 
@@ -278,21 +281,22 @@ def process(trigger_id: int) -> str:
 def _assign(trigger: ChallengeTrigger, account: Account) -> str:
     pool = _active_pool(trigger.festival_day)
     now = clock.instant()
-    cutoff = _cutoff(trigger.festival_day)
-    if cutoff is not None and now >= cutoff:  # no past day is assigned late, with or without a pool
-        return _skip(
-            trigger, account, SkipReason.NO_ACTIVE_POOL if pool is None else SkipReason.DAY_ENDED, now
-        )
+    settings = current_settings()
+    end = settings.festival_end_date
+    festival_end = None if end is None else _end_of_ist_day(end)
+    # Eligibility is the submission's, not the approval's (ED-C28): no day cutoff. After the festival no
+    # window is left (FR-CHL-11e); the trigger keeps the reason and, through its attempt, the record.
+    if festival_end is not None and now >= festival_end:
+        return _skip(trigger, account, SkipReason.WINDOW_TOO_SHORT, now)
     if pool is None:
         # CL-15: a pool activated late in the day, or edited for a few minutes, loses nobody.
-        if cutoff is not None:
-            trigger.tries += 1
-            trigger.next_try_at = now + RETRY
-            trigger.save(update_fields=["tries", "next_try_at"])
-            return "PENDING"
-        return _skip(trigger, account, SkipReason.NO_ACTIVE_POOL, now)
+        if now >= _pool_wait_ends(trigger):
+            return _skip(trigger, account, SkipReason.NO_ACTIVE_POOL, now)
+        trigger.tries += 1
+        trigger.next_try_at = now + RETRY
+        trigger.save(update_fields=["tries", "next_try_at"])
+        return "PENDING"
 
-    settings = current_settings()
     given = ChallengeAssignment.objects.filter(participant=account, festival_day=trigger.festival_day)
     if given.count() >= settings.challenge_daily_allowance:
         return _skip(trigger, account, SkipReason.ALLOWANCE_USED, now)
@@ -301,8 +305,6 @@ def _assign(trigger: ChallengeTrigger, account: Account) -> str:
     eligible = _eligible(account, definitions, version.snapshot["definitions"])
     if not eligible:
         return _skip(trigger, account, SkipReason.NO_ELIGIBLE_CHALLENGE, now)
-    end = settings.festival_end_date
-    festival_end = None if end is None else _end_of_ist_day(end)
     minimum = timedelta(minutes=settings.challenge_min_window_minutes)
     open_now = _open_windows(account, eligible, now, festival_end, minimum)
     if not open_now:
@@ -370,11 +372,27 @@ def process_due(limit: int = BATCH) -> dict[str, int]:
     for trigger_id in due:
         try:
             outcome = process(trigger_id)
-        except Exception:  # noqa: BLE001  (one bad row must not stop the rest)
+        except Exception as exc:  # noqa: BLE001  (one bad row must not stop the rest)
             logger.error("Challenge trigger %s failed.", trigger_id, exc_info=True)
-            outcome = _count_error(trigger_id)
+            outcome = _failed(trigger_id, exc)
         found[outcome] = found.get(outcome, 0) + 1
     return found
+
+
+def _failed(trigger_id: int, error: Exception) -> str:
+    """After a failed attempt. Whatever happens here, the batch goes on and the row moves back in line."""
+    try:
+        if sqlstate_of(error) not in TRANSIENT_SQLSTATES:
+            return _count_error(trigger_id)
+    except Exception:  # noqa: BLE001
+        logger.error("Challenge trigger %s: its failure was not recorded.", trigger_id, exc_info=True)
+    try:
+        ChallengeTrigger.objects.filter(pk=trigger_id, state=TriggerState.PENDING).update(
+            next_try_at=clock.instant() + RETRY
+        )
+    except Exception:  # noqa: BLE001
+        logger.error("Challenge trigger %s was not put back.", trigger_id, exc_info=True)
+    return "ERROR"
 
 
 def _count_error(trigger_id: int) -> str:

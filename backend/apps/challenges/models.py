@@ -179,7 +179,6 @@ class SkipReason(models.TextChoices):
     NO_ELIGIBLE_CHALLENGE = "NO_ELIGIBLE_CHALLENGE", "No eligible challenge"
     WINDOW_TOO_SHORT = "WINDOW_TOO_SHORT", "Window too short"
     ALLOWANCE_USED = "ALLOWANCE_USED", "Allowance used"
-    DAY_ENDED = "DAY_ENDED", "The festival day had ended"
     ERROR_LIMIT = "ERROR_LIMIT", "Too many processing errors"
 
 
