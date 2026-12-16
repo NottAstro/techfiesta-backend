@@ -74,7 +74,12 @@ export interface CoinSettings {
   /** Slice 4.11a (TU-6): the same, the most one participant may buy in total, or null (no limit). */
   topup_max_total_paise: number | null
 }
-export type ConfigValues = Settings & CoinSettings
+/** Slice 4.15b (PG-5): how long personal data is kept after the close-out, in days (1 to 3,650), or null
+ *  (unset: every purge is refused). PRIVACY_SETTING_FIELDS on the backend. */
+export interface PrivacySettings {
+  personal_data_retention_days: number | null
+}
+export type ConfigValues = Settings & CoinSettings & PrivacySettings
 
 export interface ConfigResponse {
   ok: true

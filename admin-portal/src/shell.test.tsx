@@ -22,9 +22,10 @@ const me = (role: Role): Handler => ({ json: { ok: true, account: fakeAccount({ 
 // Slice 4.13a (deliberate change): PR #4's 'Hostel requests' item is the one 'Accommodation' section item.
 // Slice 4.10 (deliberate change, plan 4.10 section 12): 'Predictions' follows 'Coin requests', Admin only (AT-PRD-13).
 // Slice 4.14b1 (deliberate change, plan B.8): Admin gains 'Reconciliation', 'Close-out' and 'Exports' after 'Settlement'.
+// Slice 4.15b (deliberate change): Admin gains 'Data retention' after 'Exports'.
 // Slice 4.8a (deliberate change, plan A.8): 'SideQuest' follows 'Check-in' for Admin, SideQuest Manager, Coordinator and Volunteer.
 // Slice 4.6e (deliberate change, plan section 11): 'Check-in', 'SideQuest' follows 'Events' for Admin, Coordinator and Volunteer.
-const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Check-in', 'SideQuest', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Reconciliation', 'Close-out', 'Exports', 'Permissions', 'Reports', 'Audit log', 'Settings']
+const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Check-in', 'SideQuest', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Reconciliation', 'Close-out', 'Exports', 'Data retention', 'Permissions', 'Reports', 'Audit log', 'Settings']
 const BASIC = ['Home', 'My activity']
 const cases: Array<[Role, string[]]> = [
   ['ADMIN', ADMIN_LINKS],

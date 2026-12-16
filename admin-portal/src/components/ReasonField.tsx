@@ -2,7 +2,7 @@ import { Field } from './Field'
 
 /** SD-93: guidance only, no automated filtering. Shown under every free-text reason field. */
 export const REASON_GUIDANCE =
-  'Describe the action and its grounds, briefly and factually. Never include passwords, codes or other credentials, and no personal details beyond what is needed — refer to people by their ID.'
+  'Describe the action and its grounds, briefly and factually. Never include passwords, codes or other credentials. Do not include personal or health data; refer to people by their ID.'
 
 interface ReasonFieldProps {
   id: string

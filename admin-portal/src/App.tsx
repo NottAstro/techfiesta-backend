@@ -22,6 +22,7 @@ import { CreateAnnouncement, EditAnnouncement } from './pages/announcements/Anno
 import { Announcements } from './pages/announcements/Announcements'
 import { Exports } from './pages/exports/Exports'
 import { Closeout } from './pages/reconciliation/Closeout'
+import { DataRetention } from './pages/privacy/DataRetention'
 import { Reconciliation } from './pages/reconciliation/Reconciliation'
 import { RunDetail } from './pages/reconciliation/RunDetail'
 import { MarketDetail } from './pages/predictions/MarketDetail'
@@ -209,6 +210,7 @@ export function App() {
           <Route path="/reconciliation/runs/:ref" element={<RunDetail />} />
           <Route path="/closeout" element={<Closeout />} />
           <Route path="/exports" element={<Exports />} />
+          <Route path="/data-retention" element={<DataRetention />} />
           <Route path="/permissions" element={<PermissionsPage />} />
           <Route path="/reports" element={<ReportsHome />} />
           <Route path="/reports/funnel" element={<Funnel />} />
