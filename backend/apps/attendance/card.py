@@ -22,7 +22,7 @@ CARD_KEYS = frozenset(
     {"name", "unique_user_id", "event", "registration", "account_flag", "team", "attendance"}
 )
 
-# `RegistrationsConfig.ready()` registers `(registration) -> {"name": ..., "members": [{"name", "unique_user_id"}]} | None`.
+# `RegistrationsConfig.ready()` registers it: {"name", "members": [{"name", "unique_user_id"}]} or None.
 team_provider: Callable[[Registration], dict | None] | None = None
 
 
