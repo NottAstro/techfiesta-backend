@@ -29,3 +29,38 @@ def unresolved_flags(event: RegisterableEvent) -> list[Blocker]:
             link="/sidequest/flags/unresolved",
         )
     ]
+
+
+def unsettled_days(event) -> list[Blocker]:
+    """4.8d LB-12 (ED-11): block moving a SideQuest event to SETTLED while any day referenced by its
+    attempts or lab sessions has not been settled."""
+    from django.db.models import Exists, OuterRef
+
+    from .models import Attempt, DaySettlement, LabSession
+
+    settled = DaySettlement.objects.filter(day_id=OuterRef("day_id"))
+    attempt_days = set(
+        Attempt.objects.filter(event_id=event.pk)
+        .filter(~Exists(DaySettlement.objects.filter(day_id=OuterRef("festival_day"))))
+        .values_list("festival_day", flat=True)
+        .distinct()
+    )
+    session_days = set(
+        LabSession.objects.filter(activity__event_id=event.pk)
+        .filter(~Exists(settled))
+        .values_list("day_id", flat=True)
+        .distinct()
+    )
+    unsettled = sorted(attempt_days | session_days)
+    if not unsettled:
+        return []
+    refs = tuple(f"day-{d}" for d in unsettled)
+    return [
+        Blocker(
+            kind="sidequest.unsettled_days",
+            count=len(unsettled),
+            message=f"{len(unsettled)} SideQuest day(s) are not settled yet: {', '.join(refs)}.",
+            refs=refs[:50],
+            link="/sidequest/leaderboards",
+        )
+    ]

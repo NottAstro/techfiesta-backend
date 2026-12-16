@@ -127,6 +127,11 @@ SRS_2_4 = {
     Capability.VIEW_ATTEMPTS: {ADMIN, SQM, EC, VOL},
     Capability.FORCE_SETTLE_FLAGS: {ADMIN},
     Capability.VIEW_EVIDENCE: {ADMIN, SQM, EC},
+    # Deliberate change (4.8d plan §1.3): leaderboards and day settlement (+4 capabilities, 55 -> 59).
+    Capability.VIEW_SIDEQUEST_LEADERBOARD: {PART},
+    Capability.VIEW_SIDEQUEST_BOARDS: {ADMIN, SQM, EC},
+    Capability.CONFIGURE_LEADERBOARD_REWARDS: {ADMIN},
+    Capability.SETTLE_SIDEQUEST_DAY: {ADMIN, SQM},
 }
 
 

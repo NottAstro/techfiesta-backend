@@ -162,6 +162,7 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
             FREE,
         ),
         "social_links": JSON,
+        "leaderboard_name_display": FIXED,
     },
     "festival.FestivalDay": {"label": FREE},
     "festival.EventCategory": {"name": FREE},
@@ -480,7 +481,6 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "body": FREE,
         "severity": FIXED,
         "audience": FIXED,
-        "event_id": FIXED,
         "state": FIXED,
     },
     # 4.8a (deliberate addition, plan A.12, TD-38 pattern): the SideQuest tables. References, states and
@@ -569,6 +569,22 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "external_result_id": FREE,
         "terminal_code": FREE,
         "bind_reason": FREE,
+    },
+    # 4.8d (deliberate addition, plan §1.12, TD-38 pattern): leaderboard configs, day settlements, standings.
+    "sidequest.LeaderboardConfig": {
+        "ref": FIXED,
+        "scope": FIXED,
+        "tie_breaker": FIXED,
+        "tie_payout": FIXED,
+    },
+    "sidequest.DaySettlement": {
+        "ref": FIXED,
+        "settled_mode": FIXED,
+        "reason": FREE,
+        "config_snapshot": JSON,
+    },
+    "sidequest.BoardStanding": {
+        "scope": FIXED,
     },
 }
 # 4.3, TD-38 pattern: "events" joins the swept apps; 4.2a (plan §12.1): so does "content".

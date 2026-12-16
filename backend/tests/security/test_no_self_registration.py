@@ -840,6 +840,16 @@ KNOWN_CREATION_CALLS = {
     },
     # Slice 4.12b2 (operators.py): StallOperator assignments for Volunteers; no Account is made.
     "redemption/services/operators.py": {"StallOperator.objects.create"},
+    # Slice 4.8d (plan §1.12, TD-38 pattern): leaderboard config and day settlement records.
+    # No Account is made.
+    "sidequest/leaderboard.py": {
+        "LeaderboardConfig.objects.create",
+        "LeaderboardReward.objects.bulk_create",
+    },
+    "sidequest/settlement.py": {
+        "DaySettlement.objects.create",
+        "BoardStanding.objects.bulk_create",
+    },
 }
 
 

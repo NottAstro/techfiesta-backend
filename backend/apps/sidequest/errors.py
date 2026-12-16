@@ -290,3 +290,18 @@ def reversal_due_closed() -> ApiError:
 
 def reversal_blocked(reason_code: str, message: str) -> ApiError:
     return conflict("transaction_id", message, reason=reason_code)
+
+
+# --- leaderboards and day settlement (4.8d) ---------------------------------------------------------------
+
+
+def day_settlement_blocked(code: str, message: str, *, details: dict | None = None) -> ApiError:
+    return coded(ErrorCode.VALIDATION_FAILED, message, reason=code, status=409, details=details)
+
+
+def stale_leaderboard_config() -> ApiError:
+    return conflict(
+        "version",
+        "This leaderboard configuration changed since you loaded it. Reload and try again.",
+        reason="STALE_VERSION",
+    )

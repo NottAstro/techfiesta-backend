@@ -38,7 +38,7 @@ from apps.files import service as files
 from apps.idempotency import records
 
 from . import attempts as attempt_service
-from . import clock, errors, limits, parsing, refs, routing, scope, settlement_guard
+from . import clock, errors, limits, parsing, refs, routing, scope
 from . import locks as sq_locks
 from .models import (
     Attempt,
@@ -296,7 +296,8 @@ def _store_file_tx(
         context = scope.require_uploader(
             me, session, event=event, assigned=assigned, now=now, window_minutes=window
         )  # re-checked under the locks: a revoked Proctor stops here
-        settlement_guard.refuse_if_settled(session.day_id)
+        # LB-09: imports for existing open attempts remain allowed after day settlement (late results are
+        # reviewed and paid QUEST_REWARD without changing settled standings); G0 shared lock serialises them.
         earlier = records.lookup(account_id=me.pk, scope=IDEMPOTENCY_SCOPE, key=idempotency_key)
         if earlier is not None and earlier.request_hash != request_digest:
             raise errors.conflict(

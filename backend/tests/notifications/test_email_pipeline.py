@@ -340,6 +340,8 @@ def test_the_retry_sweep_and_session_purge_are_scheduled():
         "reconciliation.fail_stale_runs",
         # Deliberate change (4.8c plan C.10): clean up unattached orphan evidence files.
         "sidequest.cleanup_orphan_evidence",
+        # Deliberate change (4.8d plan LB-07): settle due SideQuest festival days automatically.
+        "sidequest.settle_due_days",
     }
     compose = (Path(settings.BASE_DIR).parent / "docker-compose.yml").read_text(encoding="utf-8")
     assert "\n  beat:\n" in compose and '"celery", "-A", "config", "beat"' in compose

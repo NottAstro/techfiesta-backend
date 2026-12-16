@@ -97,6 +97,16 @@ COIN_SETTING_FIELDS: tuple[str, ...] = (
     "topup_min_amount_paise",
     "topup_max_total_paise",
 )
+# 4.8d LB-C1: SideQuest leaderboard display setting. Enum, not a > 0 integer, so it stays outside
+# SETTING_FIELDS (following COIN_SETTING_FIELDS).
+SIDEQUEST_SETTING_FIELDS: tuple[str, ...] = ("leaderboard_name_display",)
+
+
+class LeaderboardNameDisplay(models.TextChoices):
+    NONE = "NONE", "None (Participant)"
+    FIRST_NAME_INITIAL = "FIRST_NAME_INITIAL", "First name and last initial"
+
+
 MAX_ADJUSTMENT_THRESHOLD = 1_000_000_000  # TD-14: the same ceiling as one coin amount (ledger MAX_AMOUNT)
 MIN_TOPUP_RATE, MAX_TOPUP_RATE = 1, 10_000  # coins per rupee (B-1)
 MIN_TOPUP_PAISE, MAX_TOPUP_PAISE = 100, 1_000_000_000  # whole rupees, up to the payments ceiling (TU-5, TU-6)
@@ -222,6 +232,13 @@ class PlatformSettings(models.Model):
     # 4.11a TU-6 (FR-TOP-6, B-05, TB-60): whole rupees in paise; null = no limit.
     topup_min_amount_paise = models.BigIntegerField(null=True, blank=True)
     topup_max_total_paise = models.BigIntegerField(null=True, blank=True)
+    # 4.8d LB-C1: whether participant-facing SideQuest leaderboards show names.
+    leaderboard_name_display = models.CharField(
+        max_length=24,
+        choices=LeaderboardNameDisplay.choices,
+        default=LeaderboardNameDisplay.NONE,
+        db_default=LeaderboardNameDisplay.NONE,
+    )
 
     # 4.1 (S-1): calendar, info and social links. Json-native snapshots are built in service.py (S-2).
     festival_start_date = models.DateField(null=True, blank=True)  # FR-SYS-4; plain dates (DP-8)
@@ -382,6 +399,10 @@ class PlatformSettings(models.Model):
                     )
                 ),
                 name="festival_ps_social_links_array",
+            ),
+            models.CheckConstraint(
+                condition=Q(leaderboard_name_display__in=LeaderboardNameDisplay.values),
+                name="festival_ps_leaderboard_name_display",
             ),
         ]
 

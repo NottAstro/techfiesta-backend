@@ -53,7 +53,8 @@ describe('capabilities mirror', () => {
     // Slice 4.6d2 (plan RL-16): + MANAGE_TEAM_ROSTERS (Admin only), 49 -> 50.
     // Slice 4.8c (plan C.12): + FLAG_ATTEMPT, REVIEW_ATTEMPTS, VIEW_ATTEMPTS, FORCE_SETTLE_FLAGS, VIEW_EVIDENCE, 50 -> 55.
     // Slice 4.12b2 (plan D.12): + OPERATE_ASSIGNED_STALL (VOLUNTEER), 55 -> 56.
-    expect(Object.keys(backend).length).toBe(56)
+    // Slice 4.8d (plan §1.3): + VIEW_SIDEQUEST_LEADERBOARD, VIEW_SIDEQUEST_BOARDS, CONFIGURE_LEADERBOARD_REWARDS, SETTLE_SIDEQUEST_DAY, 56 -> 60.
+    expect(Object.keys(backend).length).toBe(60)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )

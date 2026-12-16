@@ -170,6 +170,9 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-sidequest-override-approve": {"POST": ADMIN_ONLY},
     "admin-sidequest-override-reject": {"POST": ADMIN_ONLY},
     "admin-sidequest-handle": {"PUT": ADMIN_SQM},
+    # Slice 4.8d (plan §1.3): Admin + SQM read config; Admin-only writes (CONFIGURE_LEADERBOARD_REWARDS).
+    "admin-sidequest-leaderboards-config": {"GET": ADMIN_SQM},
+    "admin-sidequest-leaderboards-config-save": {"PUT": ADMIN_ONLY},
     "admin-accounts": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-account-lookup": {"GET": ADMIN_ONLY},
     "admin-account-suspend": {"POST": ADMIN_ONLY},

@@ -805,7 +805,15 @@ def main() -> int:
         "FORBIDDEN",
     )
     status, config = admin.call("GET", "/admin/config")
+<<<<<<< HEAD
     past = (datetime.now(UTC) - timedelta(hours=1)).replace(microsecond=0).isoformat()
+=======
+    past = (
+        (datetime.now(timezone.utc) - timedelta(hours=1))
+        .replace(microsecond=0)
+        .isoformat()
+    )
+>>>>>>> wip/4.8d-leaderboards
     expect(
         "Admin sets a coin expiry one hour ago: 200 (FR-TOP-20, FR-TOP-20b)",
         admin.call(
@@ -1624,7 +1632,11 @@ def main() -> int:
     print(
         "== events: a Coordinator edits the schedule; the Admin takes the event live (slice 4.3)"
     )
+<<<<<<< HEAD
     later = lambda days: (datetime.now(UTC) + timedelta(days=days)).isoformat()
+=======
+    later = lambda days: (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()  # noqa: E731
+>>>>>>> wip/4.8d-leaderboards
     body = expect(
         "Admin adds an event category: 201",
         admin.call(
@@ -4058,7 +4070,11 @@ def main() -> int:
     ]
     settled = subprocess.run(
         settle_cmd, cwd=backend_dir, capture_output=True, text=True, check=False
+<<<<<<< HEAD
     )
+=======
+    )  # noqa: S603  (fixed command)
+>>>>>>> wip/4.8d-leaderboards
     check(
         "the development gateway posts the SIGNED capture webhook: accepted (FR-PAY-6)",
         settled.returncode == 0,
@@ -4105,7 +4121,7 @@ def main() -> int:
     )
     subprocess.run(
         settle_cmd, cwd=backend_dir, capture_output=True, text=True, check=False
-    )
+    )  # noqa: S603  (the same capture again)
     status, twice = coin_user.call("GET", "/coins/balance")
     check(
         "a second capture of the same payment credits nothing more (AT-TOP-04)",
@@ -6012,10 +6028,112 @@ def main() -> int:
             "FORBIDDEN",
         )
 
+    # 4.8d: leaderboards and day settlement
+    status, lb_setup = admin.call(
+        "PUT",
+        "/admin/sidequest/leaderboards/config/save",
+        {
+            "activity_id": sq_activity.get("id"),
+            "scope": "PER_TIER",
+            "tier_id": sq_tier_id,
+            "prizes_enabled": True,
+            "rewards": [
+                {"rank": 1, "coins": 30},
+                {"rank": 2, "coins": 20},
+                {"rank": 3, "coins": 10},
+            ],
+            "tie_breaker": "EARLIER_COMPLETION",
+            "tie_payout": "SHARE",
+            "min_participation": 1,
+            "settlement_local_time": "20:00",
+            "reason": "Runtime walk Day 1 leaderboard config",
+            "version": None,
+        },
+    )
+    check(
+        "W-d1: Admin configures Day 1 Easy leaderboard prizes: 200",
+        status == 200 and lb_setup.get("config", {}).get("prizes_enabled") is True,
+        status,
+        lb_setup,
+        "200 config",
+    )
+    status, p_board = sq_p1.call("GET", "/sidequest/leaderboard?day=1")
+    check(
+        "W-d2: participant reads Day 1 leaderboard (privacy default NONE): 200",
+        status == 200 and p_board.get("settled") is False,
+        status,
+        p_board,
+        "200 live leaderboard",
+    )
+    status, s_board = sq_manager.call("GET", "/staff/sidequest/leaderboards?day=1")
+    check(
+        "W-d3: SideQuest Manager reads staff boards (provisional_entries present): 200",
+        status == 200 and isinstance(s_board.get("boards"), list),
+        status,
+        s_board,
+        "200 staff leaderboards",
+    )
+    status, dry_d1 = sq_manager.call("GET", "/staff/sidequest/days/1/settlement")
+    preview = dry_d1.get("preview", {})
+    check(
+        "W-d4: SideQuest Manager reads Day 1 settlement dry run: 200",
+        status == 200 and preview.get("settled") is False,
+        status,
+        dry_d1,
+        "200 preview",
+    )
+    if preview.get("can_settle"):
+        total = preview.get("totals", {}).get("payout_coins", 0)
+        status, settled_d1 = sq_manager.call(
+            "POST",
+            "/staff/sidequest/days/1/settle",
+            {"confirm_total": total, "reason": "Runtime walk Day 1 close"},
+        )
+        check(
+            "W-d5: SideQuest Manager settles Day 1 cleanly: 201",
+            status == 201 and settled_d1.get("settlement", {}).get("day") == 1,
+            status,
+            settled_d1,
+            "201 settled",
+        )
+        status, replay_d1 = sq_manager.call(
+            "POST",
+            "/staff/sidequest/days/1/settle",
+            {"confirm_total": total},
+        )
+        check(
+            "W-d6: repeat settle returns 200 replayed=True",
+            status == 200 and replay_d1.get("settlement", {}).get("replayed") is True,
+            status,
+            replay_d1,
+            "200 replayed",
+        )
+        expect(
+            "W-d7: config PUT against settled day 1 refused 409 DAY_SETTLED",
+            admin.call(
+                "PUT",
+                "/admin/sidequest/leaderboards/config/save",
+                {
+                    "activity_id": sq_activity.get("id"),
+                    "scope": "PER_TIER",
+                    "tier_id": sq_tier_id,
+                    "prizes_enabled": False,
+                    "rewards": [],
+                    "tie_breaker": "EARLIER_COMPLETION",
+                    "tie_payout": "SHARE",
+                    "min_participation": 1,
+                    "settlement_local_time": None,
+                    "reason": "Too late",
+                    "version": lb_setup.get("config", {}).get("version"),
+                    "day": 1,
+                },
+            ),
+            409,
+        )
+
     run_django(
         "from django.core.management import call_command; call_command('sidequest_verify')"
     )
-
     print(
         f"== {'ALL STEPS PASSED' if not FAILURES else str(len(FAILURES)) + ' STEP(S) FAILED'}"
     )

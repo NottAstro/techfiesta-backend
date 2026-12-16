@@ -70,3 +70,25 @@ __all__ = [
     "Terminal",
     "TerminalStatus",
 ]
+
+from .leaderboard import (
+    BoardScope,
+    BoardStanding,
+    DaySettlement,
+    LeaderboardConfig,
+    LeaderboardReward,
+    SettlementMode,
+    TieBreaker,
+    TiePayout,
+)
+
+__all__ += [
+    "BoardScope",
+    "BoardStanding",
+    "DaySettlement",
+    "LeaderboardConfig",
+    "LeaderboardReward",
+    "SettlementMode",
+    "TieBreaker",
+    "TiePayout",
+]

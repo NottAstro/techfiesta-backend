@@ -230,6 +230,11 @@ class Attempt(models.Model):
             models.Index(fields=["terminal_assigned"], name="sidequest_attempt_terminal_idx"),
             models.Index(fields=["tier"], name="sidequest_attempt_tier_idx"),
             models.Index(fields=["state", "review_reason"], name="sidequest_attempt_review_idx"),
+            models.Index(
+                fields=["festival_day", "activity", "tier"],
+                condition=Q(state__in=["APPROVED", "REWARDED"]),
+                name="sidequest_att_lb_qual_idx",
+            ),
         ]
 
     def __str__(self) -> str:

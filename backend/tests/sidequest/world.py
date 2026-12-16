@@ -158,9 +158,12 @@ def start_body(checkin_ref: str, terminal: str = "LAB-A-01", tier: str = "EASY",
     return {"checkin": checkin_ref, "terminal": terminal, "tier": tier, **extra}
 
 
-def do_checkin(api: Api, world: World, who: Account):
+def do_checkin(api: Api, world: World, who: Account, *, session: LabSession | None = None):
     return call(
-        api, "POST", f"{LAB}/checkin", {"session": world.session.ref, "unique_user_id": who.unique_user_id}
+        api,
+        "POST",
+        f"{LAB}/checkin",
+        {"session": (session or world.session).ref, "unique_user_id": who.unique_user_id},
     )
 
 
