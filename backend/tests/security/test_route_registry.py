@@ -261,6 +261,13 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "staff-sidequest-retrospective": frozenset({"POST"}),
     "staff-sidequest-attempt-finish": frozenset({"POST"}),
     # Deliberate change (4.14b1 B.3, RC-5): +12 names (13 name-method pairs), all non-public Admin routes.
+    # Deliberate change (4.15b): the personal-data export routes, all Admin only.
+    "admin-privacy-purge-preview": frozenset({"POST"}),
+    "admin-privacy-attestations": frozenset({"GET", "POST"}),
+    "admin-privacy-purge-runs": frozenset({"GET", "POST"}),
+    "admin-privacy-purge-run": frozenset({"GET"}),
+    "admin-privacy-purge-run-export": frozenset({"POST"}),
+    "admin-privacy-purge-run-cancel": frozenset({"POST"}),
     "admin-reconciliation-summary": frozenset({"GET"}),
     "admin-reconciliation-runs": frozenset({"GET", "POST"}),
     "admin-reconciliation-run": frozenset({"GET"}),

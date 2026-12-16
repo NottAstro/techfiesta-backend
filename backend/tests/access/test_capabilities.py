@@ -82,6 +82,8 @@ SRS_2_4 = {
     # Deliberate change (4.14b1 RC-5; ED-35): reconciliation, close-out and exports are Admin only.
     Capability.MANAGE_RECONCILIATION: {ADMIN},
     Capability.EXPORT_FESTIVAL_DATA: {ADMIN},
+    # Deliberate change (4.15b): the personal-data export and purge is Admin only.
+    Capability.PURGE_PERSONAL_DATA: {ADMIN},
     # Deliberate change (4.6d1 plan RL-16; §2.4 "Cancel a registration: Admin Y, everyone else -"; ED-35,
     # ED-C16): only an Admin cancels a registration.
     Capability.CANCEL_REGISTRATIONS: {ADMIN},

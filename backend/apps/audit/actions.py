@@ -251,6 +251,21 @@ class AuditAction(StrEnum):
     RECONCILIATION_CLOSED = "reconciliation.closed"  # a reason is required
     RECONCILIATION_REOPENED = "reconciliation.reopened"  # a reason is required
     RECONCILIATION_EXPORTED = "reconciliation.exported"
+    # 4.15b personal-data export and purge (NFR-PRIV-3). Metadata is ids, counts and codes only.
+    PRIVACY_PURGE_PREVIEWED = "privacy.purge_previewed"
+    PRIVACY_EXPORT_CREATED = "privacy.export_created"  # a reason is required
+    PRIVACY_EXPORT_DOWNLOADED = "privacy.export_downloaded"
+    PRIVACY_EXPORT_DELETED = "privacy.export_deleted"
+    PRIVACY_ATTESTATION_RECORDED = "privacy.attestation_recorded"  # a reason is required
+    PRIVACY_INSTITUTIONAL_APPROVAL_RECORDED = "privacy.institutional_approval_recorded"  # a reason
+    PRIVACY_PURGE_STARTED = "privacy.purge_started"
+    PRIVACY_PURGE_BEGUN = "privacy.purge_begun"
+    PRIVACY_PURGE_BATCH = "privacy.purge_batch"
+    PRIVACY_PURGE_HALTED = "privacy.purge_halted"
+    PRIVACY_PURGE_RESUMED = "privacy.purge_resumed"  # a reason is required
+    PRIVACY_PURGE_CANCELLED = "privacy.purge_cancelled"  # a reason is required
+    PRIVACY_PURGE_CLOSED = "privacy.purge_closed"  # a reason is required
+    PRIVACY_PURGE_COMPLETED = "privacy.purge_completed"
     # 4.8b (plan B.4): result import. Refs and counts only, never a name or an identifier.
     SIDEQUEST_RESULTS_UPLOADED = "sidequest.results_uploaded"  # metadata `stage`: stored, then processed
     SIDEQUEST_RESULTS_FILE_REFUSED = "sidequest.results_file_refused"  # reason code, size and hash only
@@ -357,6 +372,13 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.RECONCILIATION_ACKNOWLEDGED,
         AuditAction.RECONCILIATION_CLOSED,
         AuditAction.RECONCILIATION_REOPENED,
+        # 4.15b: every Admin decision about the export or the purge states why.
+        AuditAction.PRIVACY_EXPORT_CREATED,
+        AuditAction.PRIVACY_ATTESTATION_RECORDED,
+        AuditAction.PRIVACY_INSTITUTIONAL_APPROVAL_RECORDED,
+        AuditAction.PRIVACY_PURGE_RESUMED,
+        AuditAction.PRIVACY_PURGE_CANCELLED,
+        AuditAction.PRIVACY_PURGE_CLOSED,
         AuditAction.SIDEQUEST_RESULT_ROW_BOUND,  # 4.8b: a manual bind states why (FR-SQ-35d)
         # 4.8c (plan C.4): flag actions, rejections, disqualifications, force-settle and reversal waits.
         AuditAction.SIDEQUEST_FLAG_RAISED,

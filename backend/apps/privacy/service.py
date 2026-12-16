@@ -1,0 +1,421 @@
+"""The Admin operations: dry run, attestations, the export run, download, cancel, start, halt, resume, close,
+and the expiry of exports.
+
+Lock order (plan 8.1): the acting Admin FOR SHARE, then the run row FOR UPDATE (G0). The acting Admin is
+re-read as stored now (PG-28). The audit row is written before any export byte is released."""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import secrets
+import uuid
+from datetime import datetime, timedelta
+
+from django.db import IntegrityError, transaction
+from django.db.models import Max, Q
+from django.utils import timezone
+
+from apps.accommodation import purge_hooks as accommodation_hooks
+from apps.accommodation.models import Occupant
+from apps.accounts import storage as account_storage
+from apps.accounts.integrity import constraint_name
+from apps.accounts.models import Account, Role
+from apps.accounts.services.actors import current_actor
+from apps.audit import service as audit
+from apps.audit.actions import AuditAction
+from apps.core.db.snapshot import read_snapshot
+from apps.core.db.timeouts import local_timeouts
+from apps.files import purge_hooks as file_hooks
+from apps.idempotency import purge_hooks as idempotency_hooks
+from apps.idempotency import records
+from apps.ledger.models import AdjustmentRequest, Hold, ReversalRequest
+from apps.notifications import purge_hooks as notification_hooks
+from apps.payments.models import Payment
+from apps.predictions.models import Stake
+from apps.redemption.models import Redemption
+from apps.registrations.models import RegistrationOrder
+from apps.sidequest import purge_hooks as sidequest_hooks
+
+from . import emails, errors, export, gates, inventory
+from .models import Attestation, PurgeRun
+from .types import (
+    EXPORT_LIFETIME_DAYS,
+    AttestationKind,
+    RunState,
+)
+
+logger = logging.getLogger(__name__)
+ADMIN_ROLES = frozenset({Role.ADMIN})
+SCOPE_CREATE = "privacy-run-create"
+ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+BLOCKER_LIST_LIMIT = 100
+
+
+def _new_ref() -> str:
+    bits = secrets.randbits(40)
+    return "PG-" + "".join(ALPHABET[(bits >> (5 * i)) & 31] for i in range(8))
+
+
+def get_run(ref: str, *, lock: bool = False) -> PurgeRun:
+    query = PurgeRun.objects.select_for_update() if lock else PurgeRun.objects
+    run = query.filter(ref=ref).first()
+    if run is None:
+        raise errors.not_found()
+    return run
+
+
+def _actor(actor_id: int) -> Account:
+    return current_actor(actor_id, roles=ADMIN_ROLES, lock="share")
+
+
+def _audit(action, run: PurgeRun, *, actor, reason="", source_address=None, **metadata) -> None:
+    audit.record(
+        action,
+        actor=actor if actor is not None else audit.SYSTEM,
+        correlation_id=run.correlation_id,
+        reason=reason,
+        source_address=source_address,
+        target=("purge_run", run.ref),
+        metadata={"run": run.ref, **metadata},
+    )
+
+
+# --- blockers (plan 5.2) ------------------------------------------------------------------------------------
+
+
+def blockers(account_ids) -> dict[str, set[int]]:
+    """kind -> the account ids among `account_ids` that may not be purged now. `account_ids` may be a list or
+    a `values("pk")` queryset.
+
+    An order counts while it awaits payment. A PAID order is not one: nothing moves an order to COMPLETED,
+    so counting PAID would block every paying participant for ever."""
+
+    def ids(query, column: str) -> set[int]:
+        return set(query.filter(**{f"{column}__in": account_ids}).values_list(column, flat=True))
+
+    found = {
+        "OPEN_ACCOMMODATION": ids(
+            Occupant.objects.filter(
+                released_at__isnull=True, application__state__in=("SUBMITTED", "PAID", "CONFIRMED")
+            ),
+            "account_id",
+        ),
+        "OPEN_PAYMENT": ids(Payment.objects.filter(state__in=("INITIATED", "PENDING")), "payer_id"),
+        "OPEN_ORDER": ids(RegistrationOrder.objects.filter(state="AWAITING_PAYMENT"), "payer_id"),
+        "ACTIVE_HOLD": ids(Hold.objects.filter(state="ACTIVE"), "participant_id"),
+        "OPEN_ADJUSTMENT": ids(AdjustmentRequest.objects.filter(state="PENDING_APPROVAL"), "participant_id")
+        | ids(ReversalRequest.objects.filter(state="PENDING_APPROVAL"), "participant_id"),
+        "OPEN_REDEMPTION": ids(Redemption.objects.filter(state="PENDING"), "participant_id"),
+        "OPEN_STAKE": ids(Stake.objects.filter(state="ACTIVE"), "participant_id"),
+        "UNRECOGNISED_FILE_NAME": {
+            pk
+            for pk, name in Account.objects.filter(pk__in=account_ids)
+            .exclude(id_document_ref="")
+            .values_list("pk", "id_document_ref")
+            if not account_storage.is_generated_name(name)
+        },
+    }
+    return {kind: who for kind, who in found.items() if who}
+
+
+def blocker_report(found: dict[str, set[int]]) -> list[dict]:
+    report = []
+    for kind, who in sorted(found.items()):
+        names = Account.objects.filter(pk__in=who).order_by("pk")[:BLOCKER_LIST_LIMIT]
+        report.append(
+            {
+                "kind": kind,
+                "count": len(who),
+                "participants": [a.unique_user_id or f"account {a.pk}" for a in names],
+            }
+        )
+    return report
+
+
+def in_scope(run: PurgeRun):
+    return export.population().filter(pk__lte=run.snapshot_max_account_id)
+
+
+def held_residue() -> list[dict]:
+    """What stays for purged accounts because an owner item is open: counts only."""
+    counts = sidequest_hooks.held_counts()
+    return [
+        {"item": item, "columns": columns, "count": _held_count(item, counts)}
+        for item, columns in sorted(inventory.held_fields().items())
+    ]
+
+
+def _held_count(item: str, sidequest_counts: dict) -> int:
+    from apps.accommodation.models import Application
+    from apps.payments.models import WebhookReceipt
+    from apps.registrations.models import Team
+
+    purged = Q(personal_data_purged_at__isnull=False)
+    people = Account.objects.filter(purged).values("pk")
+    if item == "C-8":
+        return sidequest_counts["result_rows"] + sidequest_counts["result_files"]
+    if item == "C-9":
+        return WebhookReceipt.objects.filter(raw_body__isnull=False, payment__payer_id__in=people).count()
+    if item == "C-10":
+        return sidequest_counts["attempt_external_handle"]
+    if item == "C-11":
+        return Team.objects.filter(leader_id__in=people).count()
+    return (
+        Occupant.objects.filter(account_id__in=people).count()
+        + Application.objects.filter(applicant_id__in=people).count()
+    )
+
+
+# --- the dry run --------------------------------------------------------------------------------------------
+
+
+def preview(*, actor_id: int, correlation_id: uuid.UUID) -> dict:
+    """Everything a purge would do, read in one snapshot; the only write is the audit row. No personal value:
+    counts and Unique User IDs only."""
+    with read_snapshot(), local_timeouts(statement=120):
+        people = export.population()
+        ids = people.values("pk")
+        documents = [n for n in people.exclude(id_document_ref="").values_list("id_document_ref", flat=True)]
+        missing = sum(
+            1
+            for name in documents
+            if account_storage.is_generated_name(name)
+            and account_storage.id_document_root_present()
+            and not account_storage.generated_name_exists(name)
+        )
+        files: dict[str, dict] = {}
+        for stored in sidequest_hooks.participant_files(ids):
+            row = files.setdefault(stored.purpose, {"files": 0, "bytes": 0, "missing": 0})
+            row["files"] += 1
+            row["bytes"] += stored.size_bytes
+            row["missing"] += 0 if file_hooks.bytes_exist(stored.storage_name) else 1
+        days = gates.retention_days()
+        closed = gates.closed_at()
+        due = gates.due_date(closed, days)
+        body = {
+            "enabled": gates.enabled(),
+            "gates": [g.as_dict() for g in gates.evaluate("preview", actor_id=actor_id)],
+            "population": people.count(),
+            "records": {
+                "accounts": people.count(),
+                "idempotency_records": idempotency_hooks.count(),
+                **notification_hooks.count(ids),
+                **accommodation_hooks.count(ids),
+                **sidequest_hooks.count(ids),
+            },
+            "files": {"id_documents": {"files": len(documents), "missing": missing}, **files},
+            "held": held_residue(),
+            "blockers": blocker_report(blockers(ids)),
+            "due_on": due.isoformat() if due else None,
+        }
+    with transaction.atomic():
+        audit.record(
+            AuditAction.PRIVACY_PURGE_PREVIEWED,
+            actor=current_actor(actor_id, roles=ADMIN_ROLES),
+            correlation_id=correlation_id,
+            target=("purge_run", "preview"),
+            metadata={
+                "population": body["population"],
+                "failed_gates": [g["code"] for g in body["gates"] if not g["ok"]],
+            },
+        )
+    return body
+
+
+# --- attestations (PG-27, C-12) -----------------------------------------------------------------------------
+
+
+def attest(
+    *,
+    actor_id: int,
+    kind: str,
+    reason: str,
+    approval_reference: str,
+    correlation_id: uuid.UUID,
+    source_address: str | None = None,
+) -> Attestation:
+    """Record what a named Admin states. Neither kind is ever recorded by code or by the team."""
+    institutional = kind == AttestationKind.INSTITUTIONAL_PURGE_APPROVAL
+    with transaction.atomic():
+        me = _actor(actor_id)
+        row = Attestation.objects.create(
+            kind=kind,
+            actor=me,
+            reason=reason,
+            approval_reference=approval_reference if institutional else "",
+            correlation_id=correlation_id,
+        )
+        audit.record(
+            AuditAction.PRIVACY_INSTITUTIONAL_APPROVAL_RECORDED
+            if institutional
+            else AuditAction.PRIVACY_ATTESTATION_RECORDED,
+            actor=me,
+            correlation_id=correlation_id,
+            reason=reason,
+            source_address=source_address,
+            target=("privacy_attestation", str(row.pk)),
+            metadata={"kind": kind},
+        )
+        emails.notify("ATTEST", actor_id=me.pk, run_id=0, correlation_id=correlation_id)
+    row.refresh_from_db()
+    return row
+
+
+# --- create, download, cancel -------------------------------------------------------------------------------
+
+
+def create(
+    *, actor_id: int, reason: str, key: str, correlation_id: uuid.UUID, source_address: str | None = None
+) -> tuple[PurgeRun, bool]:
+    """Write the export and the run (state EXPORTED). Returns (run, replayed)."""
+    digest = records.request_hash({"reason": reason})
+
+    def earlier() -> PurgeRun | None:
+        found = records.lookup(account_id=actor_id, scope=SCOPE_CREATE, key=key)
+        if found is None:
+            return None
+        if found.request_hash != digest:
+            raise errors.refused("IDEMPOTENCY_CONFLICT", "This key was used with a different request.")
+        return get_run(found.resource_ref)
+
+    with transaction.atomic():
+        _actor(actor_id)
+        replay = earlier()
+        if replay is not None:
+            gates.require("download", run=replay)
+            return replay, True
+        gates.require("create", actor_id=actor_id, lock=True)
+        _require_no_blockers()
+
+    ref = _new_ref()
+    snapshot_at = timezone.now()  # anything changed after this instant makes the export stale (PG-11)
+    with read_snapshot(), local_timeouts(statement=120):
+        max_id = Account.objects.aggregate(top=Max("pk"))["top"] or 0
+        data, rows = export.build(run_ref=ref, snapshot_at=snapshot_at, max_account_id=max_id)
+    name = export.write(data)
+    try:
+        with transaction.atomic():
+            me = _actor(actor_id)
+            gates.require("create", actor_id=me.pk, lock=True)
+            run = PurgeRun.objects.create(
+                ref=ref,
+                state=RunState.EXPORTED,
+                snapshot_max_account_id=max_id,
+                reason=reason,
+                created_by=me,
+                correlation_id=correlation_id,
+                export_name=name,
+                export_sha256=hashlib.sha256(data).hexdigest(),
+                export_bytes=len(data),
+                export_rows=rows,
+                export_snapshot_at=snapshot_at,
+                export_expires_at=snapshot_at + timedelta(days=EXPORT_LIFETIME_DAYS),
+            )
+            record = records.claim(
+                account_id=me.pk, scope=SCOPE_CREATE, key=key, request_hash=digest, resource_ref=ref
+            )
+            records.complete(record, status_code=201, response={"ref": ref})
+            _audit(
+                AuditAction.PRIVACY_EXPORT_CREATED,
+                run,
+                actor=me,
+                reason=reason,
+                source_address=source_address,
+                rows=rows,
+                bytes=len(data),
+            )
+            emails.notify("EXPORT", actor_id=me.pk, run_id=run.pk, correlation_id=correlation_id)
+    except IntegrityError as exc:
+        export.delete(name)
+        if constraint_name(exc) == "privacy_run_one_active":
+            raise errors.refused("RUN_ACTIVE", gates.MESSAGES["RUN_ACTIVE"]) from exc
+        raise
+    except BaseException:
+        export.delete(name)
+        raise
+    return run, False
+
+
+def _require_no_blockers() -> None:
+    found = blockers(export.population().values("pk"))
+    if found:
+        raise errors.refused(
+            "BLOCKERS",
+            "Some participants still have open business.",
+            extra={"blockers": blocker_report(found)},
+        )
+
+
+def download(*, actor_id: int, ref: str, source_address: str | None = None) -> bytes:
+    with transaction.atomic():
+        me = _actor(actor_id)
+        run = get_run(ref, lock=True)
+        gates.require("download", run=run)
+        if run.export_deleted_at is not None or run.export_expires_at <= timezone.now():
+            raise errors.export_expired()
+        data = export.read_verified(run.export_name, run.export_sha256)
+        if data is None:
+            raise errors.refused("NO_EXPORT", "The export file is missing or has changed.")
+        _audit(AuditAction.PRIVACY_EXPORT_DOWNLOADED, run, actor=me, source_address=source_address)
+        emails.notify("GOT", actor_id=me.pk, run_id=run.pk, correlation_id=run.correlation_id)
+    return data
+
+
+def _delete_export(run: PurgeRun, *, actor) -> None:
+    """Inside the caller's transaction, after its other writes: record, then remove the file."""
+    if run.export_deleted_at is not None:
+        return
+    run.export_deleted_at = timezone.now()
+    run.save(update_fields=["export_deleted_at"])
+    existed = export.read_verified(run.export_name, run.export_sha256) is not None
+    _audit(AuditAction.PRIVACY_EXPORT_DELETED, run, actor=actor, already_absent=not existed)
+    export.delete(run.export_name)
+
+
+def cancel(*, actor_id: int, ref: str, reason: str, source_address: str | None = None) -> PurgeRun:
+    """EXPORTED or COOLING_OFF only. Always allowed, the kill switch notwithstanding."""
+    with transaction.atomic():
+        me = _actor(actor_id)
+        run = get_run(ref, lock=True)
+        if run.state == RunState.CANCELLED:
+            return run
+        if run.state not in (RunState.EXPORTED, RunState.COOLING_OFF):
+            raise errors.refused("WRONG_STATE", "A purge that has begun or halted cannot be cancelled.")
+        run.state, run.ended_by, run.ended_at = RunState.CANCELLED, me, timezone.now()
+        run.save(update_fields=["state", "ended_by", "ended_at"])
+        _audit(
+            AuditAction.PRIVACY_PURGE_CANCELLED,
+            run,
+            actor=me,
+            reason=reason,
+            source_address=source_address,
+        )
+        emails.notify("CANCEL", actor_id=me.pk, run_id=run.pk, correlation_id=run.correlation_id)
+        _delete_export(run, actor=me)
+    return run
+
+
+# --- export expiry (PG-9) -----------------------------------------------------------------------------------
+
+
+def delete_expired_exports(*, now: datetime | None = None) -> int:
+    """Delete every export 30 days old. This runs whatever the kill switch says: it only removes a copy of
+    personal data, and switching the purge off must not keep that copy alive."""
+    now = now or timezone.now()
+    deleted = 0
+    due = PurgeRun.objects.filter(export_deleted_at__isnull=True, export_expires_at__lte=now)
+    for pk in list(due.values_list("pk", flat=True)):
+        try:
+            with transaction.atomic():
+                run = PurgeRun.objects.select_for_update().get(pk=pk)
+                if run.export_deleted_at is None:
+                    _delete_export(run, actor=None)
+                    deleted += 1
+        except Exception:  # noqa: BLE001  (logged by id only, PG-21)
+            logger.error("Privacy export expiry failed for run id %s.", pk)
+    known = set(PurgeRun.objects.filter(export_deleted_at__isnull=True).values_list("export_name", flat=True))
+    for name in export.stray_names(known=known, older_than=now - timedelta(hours=1)):
+        export.delete(name)
+        logger.warning("Privacy export expiry removed an export file that no run names.")
+    return deleted

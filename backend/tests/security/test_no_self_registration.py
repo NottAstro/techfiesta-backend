@@ -798,6 +798,9 @@ KNOWN_CREATION_CALLS = {
     # Slice 4.14b1 (deliberate addition, TD-38 pattern): reconciliation writes its own rows; no Account
     # is made. Runs by `request_run`, items by the run's one finish step, notes and events by their services.
     "reconciliation/runs.py": {"Run.objects.create", "Item.objects.bulk_create"},
+    # Slice 4.15b (deliberate addition): the privacy app writes its own two tables; no Account is made.
+    "privacy/service.py": {"Attestation.objects.create", "PurgeRun.objects.create"},
+    "privacy/views.py": {"service.create"},  # the export run, not a row of its own
     "reconciliation/acknowledgements.py": {"Acknowledgement.objects.create"},
     "reconciliation/closeout.py": {"CloseoutEvent.objects.create"},
     # The Admin list views call that one service to create a content row (4.2a CS-17); no Account is made.

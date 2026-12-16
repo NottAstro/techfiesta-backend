@@ -258,6 +258,8 @@ CELERY_BEAT_SCHEDULE = {
     "announcements-fan-out": {"task": "content.announcements_fan_out", "schedule": 60.0},
     # 4.14b1 RC-2: fail a gateway reconciliation run that stopped (RUNNING or QUEUED for 15 minutes)
     "reconciliation-fail-stale-runs": {"task": "reconciliation.fail_stale_runs", "schedule": 300.0},
+    # 4.15b PG-9: delete personal-data exports 30 days old
+    "privacy-delete-expired-exports": {"task": "privacy.delete_expired_exports", "schedule": 3600.0},
     # 4.8c C.5: remove unreferenced evidence files older than 24 h; never waits (SKIP LOCKED)
     "sidequest-cleanup-orphan-evidence": {"task": "sidequest.cleanup_orphan_evidence", "schedule": 3600.0},
     # 4.8d LB-07: settle due SideQuest festival days when free of blockers; skips busy/blocked days

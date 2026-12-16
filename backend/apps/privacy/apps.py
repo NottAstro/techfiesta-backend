@@ -17,4 +17,8 @@ class PrivacyConfig(AppConfig):
 
         register_append_only("privacy_attestation")
 
-        from . import checks  # noqa: F401  (system check privacy.E001)
+        from . import (
+            checks,  # noqa: F401  (system check privacy.E001)
+            emails,  # noqa: F401  (registers the privacy notice, PG-20)
+            tasks,  # noqa: F401  (the background jobs)
+        )

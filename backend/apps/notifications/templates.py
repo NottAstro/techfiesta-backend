@@ -53,6 +53,7 @@ class Template(StrEnum):
     ANNOUNCEMENT = "announcement"  # 4.7b1 AN-11 (FR-CNT-8, FR-CNT-13): registered by the content app
     ACCOMMODATION_EXPORT_NOTICE = "accommodation_export_notice"  # 4.13b WX-15: to the OTHER Admin
     RECONCILIATION_CLOSEOUT_NOTICE = "reconciliation_closeout_notice"  # 4.14b1 RC-8: to the OTHER Admin
+    PRIVACY_PURGE_NOTICE = "privacy_purge_notice"  # 4.15b PG-20: to the OTHER Admin
     EVENT_WINNER = "event_winner"  # FR-CNT-13 "Winner notification on finalisation" (4.6f RF-17); `results`
 
 
