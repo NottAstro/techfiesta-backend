@@ -37,7 +37,7 @@ from apps.accounts.services.actors import current_actor
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 
-from . import days, registry
+from . import days, registry, sales_gate
 from .models import (
     COIN_SETTING_FIELDS,
     FESTIVAL_SETTING_FIELDS,
@@ -229,6 +229,8 @@ def update_settings(
     parsed = _validate_request(changes, reason, actor)
     with transaction.atomic():
         current = PlatformSettings.objects.select_for_update().get(pk=1)
+        if "topup_closed" in parsed:  # FR-TOP-6c: wait for sales in flight; later ones see this change
+            sales_gate.hold_for_change()
         # AUD-30: judge the actor as stored now, after the settings row lock was granted. A plain re-read
         # (no account row lock) so no account-then-settings lock order is introduced here.
         actor = current_actor(actor.pk, roles={Role.ADMIN})

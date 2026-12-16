@@ -24,7 +24,8 @@ const me = (role: Role): Handler => ({ json: { ok: true, account: fakeAccount({ 
 // Slice 4.14b1 (deliberate change, plan B.8): Admin gains 'Reconciliation', 'Close-out' and 'Exports' after 'Settlement'.
 // Slice 4.8a (deliberate change, plan A.8): 'SideQuest' follows 'Check-in' for Admin, SideQuest Manager, Coordinator and Volunteer.
 // Slice 4.6e (deliberate change, plan section 11): 'Check-in', 'SideQuest' follows 'Events' for Admin, Coordinator and Volunteer.
-const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Check-in', 'SideQuest', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Reconciliation', 'Close-out', 'Exports', 'Permissions', 'Reports', 'Audit log', 'Settings']
+// Slice 4.11b2 (deliberate change, FR-TOP-20): 'Coin expiry' follows 'Coin requests', Admin only.
+const ADMIN_LINKS = ['Home', 'My activity', 'Events', 'Check-in', 'SideQuest', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Coin expiry', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Reconciliation', 'Close-out', 'Exports', 'Permissions', 'Reports', 'Audit log', 'Settings']
 const BASIC = ['Home', 'My activity']
 const cases: Array<[Role, string[]]> = [
   ['ADMIN', ADMIN_LINKS],

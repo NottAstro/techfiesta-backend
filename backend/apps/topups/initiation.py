@@ -22,6 +22,7 @@ from apps.accounts.models import AccountState, SecurityState
 from apps.accounts.throttles import TOPUP_INITIATIONS, AttemptLimiter
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
+from apps.festival import sales_gate
 from apps.festival.registry import COIN_EXPIRY_PATTERN
 from apps.idempotency import records
 from apps.ledger import engine
@@ -189,12 +190,20 @@ def _initiate(payer_id: int, request: Request, key: str, correlation_id: uuid.UU
         existing = _lookup_record(account_id=payer_id, key=key)
         if existing is not None:
             return _replay(existing, request)
+        sales_gate.hold_for_sale()  # FR-TOP-6c: before the stamp, so a committed close is always seen
         stamp = selectors.settings_stamp()
         instant = session.instant
-        shown = availability.check(rate=stamp.rate, coin_expiry_at=stamp.coin_expiry_at, instant=instant)
+        shown = availability.check(
+            rate=stamp.rate,
+            coin_expiry_at=stamp.coin_expiry_at,
+            closed_by_admin=stamp.closed_by_admin,
+            instant=instant,
+        )
         if not shown.open:
             if shown.closed_reason is ClosedBy.SPENDING_CLOSED:
                 raise spending_closed()  # B-3
+            if shown.closed_reason is ClosedBy.CLOSED_BY_ADMIN:
+                raise conflict("topups", "Top-ups are closed.")  # FR-TOP-6c
             raise conflict("topups", "Top-ups are not open yet.")  # AT-TOP-01
         rate = stamp.rate
         assert rate is not None and MIN_RATE <= rate <= MAX_RATE  # noqa: S101  (availability checked it)

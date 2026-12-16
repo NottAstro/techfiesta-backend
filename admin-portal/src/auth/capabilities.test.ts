@@ -76,7 +76,8 @@ describe('navItemsFor', () => {
     // Slice 4.6e (deliberate change, plan section 11): 'Check-in' follows 'Events' for Admin, Coordinator and Volunteer.
     // Slice 4.7b1 (deliberate change, plan section 14): Admin gains 'Announcements' after 'Content'; no other role does.
     // Slice 4.8a (deliberate change, plan A.8): 'SideQuest' follows 'Check-in' for every role holding OPERATE_LAB.
-    ['ADMIN', [...home, 'Events', 'Check-in', 'SideQuest', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Reconciliation', 'Close-out', 'Exports', 'Permissions', 'Reports', 'Audit log', 'Settings']],
+    // Slice 4.11b2 (deliberate change, FR-TOP-20): Admin gains 'Coin expiry' after 'Coin requests'.
+    ['ADMIN', [...home, 'Events', 'Check-in', 'SideQuest', 'Content', 'Announcements', 'Staff accounts', 'External approvals', 'Accommodation', 'Coins', 'Coin requests', 'Coin expiry', 'Predictions', 'Inventory', 'Vendors', 'Settlement', 'Reconciliation', 'Close-out', 'Exports', 'Permissions', 'Reports', 'Audit log', 'Settings']],
     // Deliberate change, ED-C16 (SD-122): a Coordinator no longer sees Staff accounts.
     // Deliberate change, ED-C17 (SD-123): no Permissions link below Admin.
     // Slice 4.6e (deliberate change): the check-in desk for Admin, Coordinator and Volunteer.

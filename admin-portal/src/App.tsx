@@ -16,6 +16,7 @@ import { AccommodationHome, HostelRequestsSection } from './pages/accommodation/
 import { AuditLog } from './pages/audit/AuditLog'
 import { EmailLog } from './pages/audit/EmailLog'
 import { CoinRequests } from './pages/coins/CoinRequests'
+import { CoinExpiry } from './pages/coins/CoinExpiry'
 import { Coins } from './pages/coins/Coins'
 import { AnnouncementDetail } from './pages/announcements/AnnouncementDetail'
 import { CreateAnnouncement, EditAnnouncement } from './pages/announcements/AnnouncementForm'
@@ -176,6 +177,7 @@ export function App() {
           <Route path="/accommodation/welfare" element={<EmergencyLookup />} />
           <Route path="/coins" element={<Coins />} />
           <Route path="/coins/requests" element={<CoinRequests />} />
+          <Route path="/coins/expiry" element={<CoinExpiry />} />
           <Route path="/announcements" element={<Announcements />} />
           <Route path="/announcements/new" element={<CreateAnnouncement />} />
           <Route path="/announcements/:ref" element={<AnnouncementDetail />} />

@@ -67,7 +67,7 @@
 | **Held at Partial (acceptance test): AT-ANL-07** | 4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23). |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 418 `Tested`; 147 `Partial`; 87 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 419 `Tested`; 147 `Partial`; 86 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -562,7 +562,7 @@
 | FR-TOP-6 | 10.2 (L2432) | Admin must be able to configure a minimum top-up amount and a maximum total top-up per participant, both defaulting to no limit. | B-05 (unconfirmed) | Top-ups | Payment; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | AT-TOP-14 | Tested |
 | FR-TOP-6a | 10.2.1 (L2440) | The dashboard must report coins in circulation against the coin value of remaining inventory (§14.4), so organisers can see whether outstanding coins are still spendable. | B-26 (unconfirmed) | Analytics | LedgerEntry, InventoryItem | GET /api/admin/reports/* | Admin | AT-TOP-15 | Tested |
 | FR-TOP-6b | 10.2.1 (L2442) | Admin must be able to set a stock-aware top-up guard: a threshold at which top-ups close automatically because the coin value of remaining inventory has fallen below… | B-26 (unconfirmed) | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | AT-TOP-16, AT-TOP-17 | Pending |
-| FR-TOP-6c | 10.2.1 (L2444) | Admin must be able to close top-ups manually at any time, independently of the guard. | B-26 (unconfirmed) | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | No SRS AT | Pending |
+| FR-TOP-6c | 10.2.1 (L2444) | Admin must be able to close top-ups manually at any time, independently of the guard. | B-26 (unconfirmed) | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | No SRS AT | Tested |
 | FR-TOP-7 | 10.2.1 (L2448) | The top-up flow must be: | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | No SRS AT | Tested |
 | FR-TOP-8 | 10.2.1 (L2470) | `TOPUP_PENDING` must have no effect on the participant's balance. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-02 | Tested |
 | FR-TOP-9 | 10.2.1 (L2472) | Coins must be credited only on a signature-verified webhook reporting `SUCCESS` (FR-PAY-5, FR-PAY-6). | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-03 | Tested |

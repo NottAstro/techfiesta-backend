@@ -31,6 +31,7 @@ from django.utils import timezone
 
 from apps.accounts.models import Account
 from apps.core.errors import ApiError
+from apps.festival import sales_gate
 from apps.festival import service as festival_service
 from apps.festival.models import PlatformSettings
 from apps.ledger import corrections
@@ -38,7 +39,9 @@ from apps.ledger import verify as ledger_verify
 from apps.payments import clock, jobs, reconcile, webhook
 from apps.payments import initiation as payment_initiation
 from apps.payments import locking as payment_locking
+from apps.payments.adapters import fake
 from apps.payments.adapters import fake_simulator as sim
+from apps.payments.adapters.base import GatewayUnavailable
 from apps.payments.models import Payment
 from apps.redemption import verify as redemption_verify
 from apps.redemption.services import flow
@@ -46,7 +49,7 @@ from apps.topups import crediting, expiry, initiation, locking, selectors, verif
 from apps.topups.models import TopUp
 from tests.ledger.helpers import make_participant
 from tests.redemption.world import make_scene, new_key
-from tests_committed.race import Pause, _run, active_admin, blocked_by, committed
+from tests_committed.race import Pause, _run, active_admin, blocked_by, committed, pause_race
 
 pytestmark = [pytest.mark.django_db, pytest.mark.srs("FR-TOP-9", "FR-TOP-10", scope="infrastructure")]
 
@@ -62,9 +65,11 @@ def _world():
             topup_max_total_paise=None,
             coin_expiry_at=None,
             topup_initiations_per_participant=1000,
+            topup_closed=False,
         )
     )
     yield
+    committed(lambda: PlatformSettings.objects.filter(pk=1).update(topup_closed=False))
     sim.reset()
 
 
@@ -657,3 +662,106 @@ def test_r8_apply_missed_and_the_webhook_for_one_top_up_give_one_credit_and_the_
 
 
 assert TopUp  # imported for the type of the committed rows these races read
+
+
+# --- R9: the manual close against order creation (4.11b2; FR-TOP-6c) ----------------------------------------
+
+
+def close_topups():
+    """A callable closing top-ups through the real settings service, as an Admin; returns the new version."""
+    admin = active_admin()
+
+    def run():
+        current = PlatformSettings.objects.get(pk=1)
+        return festival_service.update_settings(
+            {"topup_closed": True},
+            expected_version=current.version,
+            actor=Account.objects.get(pk=admin),
+            reason="Race",
+            correlation_id=uuid.uuid4(),
+        ).version
+
+    return run
+
+
+def topups_of(observer, payer_id: int) -> int:
+    return one(observer, "SELECT count(*) FROM topups_topup WHERE payer_id = %s", [payer_id])
+
+
+@pytest.mark.srs("FR-TOP-6c", "infrastructure", scope="infrastructure")
+def test_r9_a_close_waits_for_a_sale_in_flight_and_no_sale_starts_after_it(monkeypatch, observer):
+    """The initiation has read "open" and is paused: the close must wait for it, so the top-up exists before
+    the close commits. Mutation: without `hold_for_sale` in `_initiate` the close commits during the pause."""
+    close = close_topups()
+    payer = new_payer()
+    results = pause_race(monkeypatch, observer, begin(payer), close, owner=selectors, name="settings_stamp")
+    assert results["first"][0] == "ok" and results["second"][0] == "ok", results
+    later = run_many(begin(payer))
+    assert later[0][:2] == ("refused", 409), later
+    assert topups_of(observer, payer) == 1
+    all_clean(observer)
+
+
+@pytest.mark.srs("FR-TOP-6c", "infrastructure", scope="infrastructure")
+def test_r9_a_sale_that_arrives_during_a_close_waits_and_is_refused(monkeypatch, observer):
+    """The close holds the gate and is not yet committed: the initiation must wait, then read "closed".
+    Mutation: without `hold_for_change` the initiation reads the old "open" row and creates an order."""
+    close = close_topups()
+    payer = new_payer()
+    results = pause_race(monkeypatch, observer, close, begin(payer), owner=sales_gate, name="hold_for_change")
+    assert results["first"][0] == "ok" and results["second"][:2] == ("refused", 409), results
+    assert topups_of(observer, payer) == 0
+    all_clean(observer)
+
+
+@pytest.mark.srs("FR-TOP-6c", "infrastructure", scope="infrastructure")
+def test_r9_a_payment_that_arrives_during_a_close_waits_and_no_gateway_order_is_made(monkeypatch, observer):
+    payer = new_payer()
+    ref = new_topup(payer)
+    close = close_topups()
+
+    def pay():
+        return payment_initiation.initiate(
+            payer=Account.objects.get(pk=payer),
+            target_type="TOPUP",
+            target_ref=ref,
+            key=f"key-{uuid.uuid4().hex[:16]}",
+            correlation_id=uuid.uuid4(),
+        ).payment.pk
+
+    results = pause_race(monkeypatch, observer, close, pay, owner=sales_gate, name="hold_for_change")
+    assert results["first"][0] == "ok" and results["second"][0] == "refused", results
+    assert one(observer, "SELECT count(*) FROM payments_payment WHERE payer_id = %s", [payer]) == 0
+    all_clean(observer)
+
+
+@pytest.mark.srs("FR-TOP-6c", "infrastructure", scope="infrastructure")
+def test_r9_a_retry_that_arrives_during_a_close_waits_and_makes_no_gateway_order(monkeypatch, observer):
+    """The resume of a payment left without an order (MEDIUM-1). Mutation: without `recheck_new_order`, or
+    without `hold_for_change`, the retry creates the order."""
+    payer = new_payer()
+    ref = new_topup(payer)
+    key = f"key-{uuid.uuid4().hex[:16]}"
+
+    def pay():
+        return payment_initiation.initiate(
+            payer=Account.objects.get(pk=payer),
+            target_type="TOPUP",
+            target_ref=ref,
+            key=key,
+            correlation_id=uuid.uuid4(),
+        ).payment.pk
+
+    monkeypatch.setitem(fake.FAILURES, "create_order", 1)
+    with pytest.raises(GatewayUnavailable):
+        committed(pay)
+    close = close_topups()
+    results = pause_race(monkeypatch, observer, close, pay, owner=sales_gate, name="hold_for_change")
+    assert results["first"][0] == "ok" and results["second"][0] == "refused", results
+    row = one(
+        observer,
+        "SELECT state || ':' || coalesce(gateway_order_id, '-') FROM payments_payment WHERE payer_id = %s",
+        [payer],
+    )
+    assert row == "CANCELLED:-", row
+    all_clean(observer)

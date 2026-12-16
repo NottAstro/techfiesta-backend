@@ -25,6 +25,7 @@ class SettingsStamp:
     max_total_paise: int | None
     coin_expiry_at: datetime | None
     payment_timeout_minutes: int
+    closed_by_admin: bool
 
 
 def settings_stamp() -> SettingsStamp:
@@ -35,6 +36,7 @@ def settings_stamp() -> SettingsStamp:
         "topup_max_total_paise",
         "coin_expiry_at",
         "payment_pending_timeout_minutes",
+        "topup_closed",
     ).get(pk=1)
     return SettingsStamp(
         version=row["version"],
@@ -43,6 +45,7 @@ def settings_stamp() -> SettingsStamp:
         max_total_paise=row["topup_max_total_paise"],
         coin_expiry_at=row["coin_expiry_at"],
         payment_timeout_minutes=row["payment_pending_timeout_minutes"],
+        closed_by_admin=row["topup_closed"],
     )
 
 

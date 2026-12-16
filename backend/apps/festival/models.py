@@ -96,6 +96,7 @@ COIN_SETTING_FIELDS: tuple[str, ...] = (
     "topup_coins_per_rupee",
     "topup_min_amount_paise",
     "topup_max_total_paise",
+    "topup_closed",
 )
 # 4.8d LB-C1: SideQuest leaderboard display setting. Enum, not a > 0 integer, so it stays outside
 # SETTING_FIELDS (following COIN_SETTING_FIELDS).
@@ -232,6 +233,8 @@ class PlatformSettings(models.Model):
     # 4.11a TU-6 (FR-TOP-6, B-05, TB-60): whole rupees in paise; null = no limit.
     topup_min_amount_paise = models.BigIntegerField(null=True, blank=True)
     topup_max_total_paise = models.BigIntegerField(null=True, blank=True)
+    # 4.11b2 (FR-TOP-6c): the Admin's manual close. It keeps the rate; `sales_gate` orders it against sales.
+    topup_closed = models.BooleanField(default=False, db_default=False)
     # 4.8d LB-C1: whether participant-facing SideQuest leaderboards show names.
     leaderboard_name_display = models.CharField(
         max_length=24,
