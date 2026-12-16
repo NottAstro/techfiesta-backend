@@ -32,6 +32,7 @@ def make(handler_target=None, *, deadline: float | None = None):
     return account, target, started(signed_in(account), target)
 
 
+@pytest.mark.srs("AT-PAY-05", "FR-PAY-11")
 @pytest.mark.srs("AT-PAY-05", "FR-PAY-11", "infrastructure", scope="infrastructure")
 def test_a_payment_past_its_timeout_expires_once_and_the_target_stays_unconfirmed(probe, advance):
     _, target, payment = make()
@@ -81,7 +82,7 @@ def test_both_deadline_sources_expire_with_their_own_reason_and_the_target_expir
     assert jobs.expire_due().done == 1 and refresh(b).terminal_reason == "TIMEOUT"
 
 
-@pytest.mark.srs("AT-PAY-05", "infrastructure", scope="infrastructure")
+@pytest.mark.srs("AT-PAY-05", "FR-PAY-11")
 def test_an_unexpired_payment_is_untouched_and_the_timeout_setting_applies_to_the_next_payment(
     probe, advance
 ):

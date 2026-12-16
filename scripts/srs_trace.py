@@ -31,7 +31,8 @@ DEFAULT_MAP = ROOT / "docs" / "traceability" / "map.toml"
 MATRIX_PATH = ROOT / "docs" / "REQUIREMENT_TRACEABILITY.md"
 ANALYSIS_PATH = ROOT / "docs" / "SRS_ANALYSIS.md"
 DECISIONS_PATH = ROOT / "docs" / "OPEN_DECISIONS.md"
-TEST_ROOTS = [ROOT / "backend" / "tests"]
+# The race suite (tests_committed) holds the real two-connection proofs of the concurrency acceptance tests.
+TEST_ROOTS = [ROOT / "backend" / "tests", ROOT / "backend" / "tests_committed"]
 
 BEGIN_MARK = "<!-- BEGIN GENERATED: srs_trace stats -->"
 END_MARK = "<!-- END GENERATED: srs_trace stats -->"
@@ -709,12 +710,6 @@ HELD_PARTIAL: dict[str, str] = {
         "permission (the named permissions gate result upload and review, which 4.8b and 4.8c build)."
     ),
     # FR-TEAM-50's hold ended 2026-12-09: the owner decided OD-38 P-2/P-3 and the FR-TEAM-11 freeze (SD-101).
-    "NFR-SEC-8": (
-        "4.2a: the public content routes are now limited per address (CS-9, SD-112: fail-open behind a circuit "
-        "breaker, the one exception to SD-40); 4.12a RD-15: QR scans and redemption starts are limited per "
-        "participant and code misses per stall, failing closed; top-up and result upload are rate-limited "
-        "when their endpoints arrive in Phase 4"
-    ),
     "FR-TEAM-3": (
         "AUD-08: its only acceptance test (AT-ACC-08) proves the SAP ID digit count. The campus must come "
         "'from the Admin-maintained campus list', and no Admin campus management exists until Phase 4.1 "
@@ -773,18 +768,6 @@ HELD_PARTIAL: dict[str, str] = {
         "the ledger_verify converse check confine correction postings to the approval workflow; remains held "
         "until any remaining module reversal paths complete."
     ),
-    "FR-PAY-7": (
-        "4.5 plan PY-21 (TD-24): the webhook is idempotent at the payments core (one receipt per event, one "
-        "transition, one callback; AT-PAY-04 at infrastructure scope), but 'no duplicate coins, confirmations or "
-        "registrations' are consumer effects: 4.11a re-proved the coins for the TOPUP flow (AT-TOP-04, race "
-        "R1) and 4.6b1a re-proves them for registration orders (one PAID, one reward per registration)."
-    ),
-    "FR-PAY-11": (
-        "4.5 plan PY-21 (TD-24): the expiry job moves PENDING and INITIATED payments to EXPIRED (AT-PAY-05 at "
-        "infrastructure scope), but 'any entity awaiting it remains unconfirmed' is each payable's own callback, "
-        "proven per slice by the payable contract suite: re-proved for TOPUP by 4.11a (C-1 to C-7, race R2) and "
-        "for registration orders by 4.6b1a; still to come for accommodation (4.13)."
-    ),
     "FR-TOP-5": (
         "4.11a adoption M-5 (OD-01): ACTIVE is required to start a top-up and the TOPUP flow runs end to end "
         "with the signed fake gateway, but the live-gateway clause is FR-PAY-4's, which stays Partial until a "
@@ -799,21 +782,7 @@ HELD_PARTIAL: dict[str, str] = {
         "reversal is refused (AT-PAY-16), now proven for 4.4b paths and top-up reversals (4.11a2; "
         "AT-TOP-08); remains held while remaining module reversal paths complete."
     ),
-    "FR-REG-4": (
-        "4.6a1 plan section 1 (TD-24): AT-REG-02 passes (one registration, reservation and line item per "
-        "event) and 4.6b1a adds the Base Coin award and the QR, but the per-record team association comes "
-        "with 4.6c."
-    ),
-    "FR-REG-6b": (
-        "4.6b plan section 1 (TD-24): AT-REG-03b and AT-REG-21 pass for solo registrations, but step 4's "
-        "'PENDING_TEAM_CONFIRMATION where invitations remain' needs teams (slice 4.6c)."
-    ),
     # Slice 4.6e (plan section 1, TD-24): held where a half of the requirement belongs to a later slice.
-    "FR-REG-29": (
-        "4.6e plan section 1 (TD-24): the card (name, Unique User ID, event, registration, the scanned "
-        "participant's own flag and state) is proven for solo registrations; the team name and members come "
-        "with 4.6c1, which registers `attendance.card.team_provider`."
-    ),
     "FR-REG-31": (
         "4.6e plan section 1 (TD-24): the per-event counts are proven; the section 14.2 funnel that reads them "
         "is 4.14a."
@@ -828,10 +797,6 @@ HELD_PARTIAL: dict[str, str] = {
     ),
     # Slice 4.6f (plan section 1, TD-24): FR-REG-43, FR-REG-38 released earlier.
     # Slice 4.8c releases FR-REG-42 and FR-CFG-17 (`sidequest.unresolved_flags` provider & AT-CFG-11 proved).
-    "FR-LDG-9": (
-        "4.12a plan section 1 (TD-24): AT-PAY-10 passes for two redemptions against one balance (route and "
-        "race R2); 'a redemption concurrent with a prediction stake' needs slice 4.10's stake route."
-    ),
     "NFR-PRIV-1": (
         "4.12a plan section 1 (TD-24): AT-RBAC-13 is its only acceptance test and passes for the redemption "
         "routes; every later slice that returns personal data must re-prove it."
@@ -862,10 +827,6 @@ HELD_PARTIAL: dict[str, str] = {
     "FR-PRD-21": (
         "4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a "
         "and 4.6b; until it exists every participant is eligible."
-    ),
-    "FR-LDG-19": (
-        "4.10 review M-7: prediction holds never expire (AT-PRD-16) and redemption holds expire (AT-PAY-18), but "
-        "'returning the stock to inventory' is FR-RDM-14, slice 4.12."
     ),
     # 4.13b: FR-ACM-9 is released from HELD_PARTIAL: the warden-export half is built and tested (WX-16, WX-17).
     "FR-ACM-12": (

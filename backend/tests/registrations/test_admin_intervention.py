@@ -15,7 +15,7 @@ from apps.events.models import EventState, RegisterableEvent
 from apps.ledger import verify as ledger_verify
 from apps.ledger.models import Balance, LedgerEntry, ReversalRequest
 from apps.notifications.models import EmailLog
-from apps.registrations import verify
+from apps.registrations import selectors, verify
 from apps.registrations.models import Registration, Team, TeamMembership
 from tests.accounts.auth_api import account
 from tests.registrations.helpers import client_for, send
@@ -311,3 +311,41 @@ def test_prelock_admin_remove_invited_slot_refreshes_held_reason_so_reevaluation
     assert reevaluation.run()["confirmed"] >= 1
     assert {r.state for r in Registration.objects.filter(team__ref=team_ref)} == {"CONFIRMED"}
     assert verify.problems() == []
+
+
+@pytest.mark.srs("FR-REG-29")
+def test_the_check_in_card_follows_removal_reinvitation_and_leader_transfer():
+    admin_client = client_for(_admin())
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=0, min_size=2, max_size=4)
+    pay(client, order_ref)
+    m0, m1 = invitees
+    old = Registration.objects.get(event=event, participant=m0)
+    staying = Registration.objects.get(event=event, participant=m1)
+
+    def roster(registration):
+        registration.refresh_from_db()
+        card = selectors.checkin_team_card(registration)
+        return None if card is None else [member["unique_user_id"] for member in card["members"]]
+
+    assert roster(old) == [leader.unique_user_id, m0.unique_user_id, m1.unique_user_id]
+
+    # Removed: no roster for them, and they leave everyone else's.
+    path = f"/api/admin/teams/{team_ref}/members/{slot_of_ref(team_ref, m0).ref}/remove"
+    assert send(admin_client, "POST", path, {"reason": "Ineligible member."}).status_code == 200
+    assert roster(old) is None
+    assert roster(staying) == [leader.unique_user_id, m1.unique_user_id]
+
+    # Transfer: the new leader is listed first.
+    body = {"member_id": slot_of_ref(team_ref, m1).ref, "reason": "Original leader left."}
+    assert send(admin_client, "POST", f"/api/admin/teams/{team_ref}/leader", body).status_code == 200
+    assert roster(staying) == [m1.unique_user_id, leader.unique_user_id]
+
+    # Invited again and accepted: a new registration holds the slot, so the cancelled one shows no roster.
+    again = send(client_for(m1), "POST", f"/api/teams/{team_ref}/members", {"key": m0.sap_id})
+    assert again.status_code in (200, 201), again.content
+    slot = TeamMembership.objects.get(team__ref=team_ref, account=m0, state="INVITED")
+    accepted = send(client_for(m0), "POST", f"/api/invitations/{slot.ref}/accept", {})
+    assert accepted.status_code == 200, accepted.content
+    new = Registration.objects.exclude(pk=old.pk).get(event=event, participant=m0)
+    assert roster(new) == [m1.unique_user_id, leader.unique_user_id, m0.unique_user_id]
+    assert old.state == "CANCELLED" and roster(old) is None

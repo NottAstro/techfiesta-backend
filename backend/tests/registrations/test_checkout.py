@@ -31,6 +31,8 @@ pytestmark = [
 ]
 
 
+@pytest.mark.srs("FR-REG-3", "FR-REG-4")
+@pytest.mark.srs("FR-PAY-3d")
 @pytest.mark.srs("AT-REG-02", "FR-REG-4", "FR-REG-4a", "FR-REG-5b", "AT-REG-03a", "FR-API-20", "FR-REG-6a")
 def test_three_events_make_one_order_three_records_and_three_reservations(shopper):
     account, client = shopper

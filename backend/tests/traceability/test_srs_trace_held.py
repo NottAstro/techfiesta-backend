@@ -27,14 +27,13 @@ def test_the_default_table_is_the_one_in_force_when_an_entry_is_added(srs_trace,
 def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(srs_trace, srs_doc):
     """FR-RBAC-14m's hold ended with T10-E (SD-69); NFR-SEC-2's ended with the Task 14 trigger walk (C-18);
     FR-RBAC-3d (the scope columns, Phase 4.3 / 4.8) is held; FR-TEAM-50's ended with SD-101 (OD-38 decided);
-    NFR-SEC-8 is held until the Phase 4 rate-limited endpoints exist."""
+    NFR-SEC-8's ended when the last Phase 4 rate limit (result upload, ED-43) was built."""
     assert set(srs_trace.HELD_PARTIAL) == {
         "FR-RBAC-3d",
         "FR-TEAM-3",
         "FR-TEAM-9",  # conditional gender field (TD-24), with FR-TEAM-3
         "FR-TEAM-18",
         "NFR-SEC-5",  # held until the Phase 7 deployment check (SD-96 / R-1)
-        "NFR-SEC-8",
         # 4.3 (deliberate addition, plan §1 and H M-4): proven for the 4.3 routes and the Admin schedule API
         # only; later slices re-prove them.
         "FR-RBAC-6",
@@ -64,7 +63,6 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         # 4.12a (deliberate addition, plan section 1 and 13.2, TD-24): FR-LDG-9 (a redemption concurrent with
         # a prediction stake needs 4.10), FR-TOP-19 (4.11b's sweep must not use the end date) and NFR-PRIV-1
         # (every later slice that returns personal data re-proves AT-RBAC-13). 19 -> 22 holds.
-        "FR-LDG-9",
         "NFR-PRIV-1",
         # Deliberate addition (4.4b plan section 1 and review M-3): FR-LDG-18 and FR-RBAC-4 (their text
         # reaches past what 4.4b builds), and FR-RBAC-5 and FR-LDG-17 (slices 4.8 and 4.11a add reversal
@@ -74,11 +72,8 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-LDG-17",
         # Deliberate addition (4.6a1 plan §1, §14.3): AT-REG-02 passes, but per-record team association, Base
         # Coins and the QR come with 4.6b and 4.6c. 19 -> 20 holds (relative to the integration base).
-        "FR-REG-4",
         # Deliberate addition (4.5 PY-21): 19 -> 21. Webhook idempotency and the expiry job are built;
         # their consumer effects (confirmations, coins, registrations) are re-proved by 4.6b and 4.11a.
-        "FR-PAY-7",
-        "FR-PAY-11",
         # Deliberate addition (4.10 plan section 1, review M-7, adoption 11 December): FR-PRD-1 (the Event
         # Coin
         # SRS v1.1 was never supplied), FR-PRD-2 and FR-PRD-21 (the eligibility hook that 4.6a and 4.6b fill),
@@ -90,7 +85,6 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-PRD-5",
         "FR-PRD-14",
         "FR-PRD-21",
-        "FR-LDG-19",
         # Deliberate addition (4.13a plan section 1): FR-ACM-12 and 12c (the form is Team A's) and FR-ACM-14
         # (the per-flow report is 4.14b). 4.13b releases FR-ACM-9: its warden-export half is built and tested.
         "FR-ACM-12",
@@ -106,10 +100,8 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-TOP-5",
         "FR-TOP-22",
         # Deliberate addition (4.6b plan section 1, TD-24): FR-REG-6b (team branch of step 4 is 4.6c).
-        "FR-REG-6b",
         # Deliberate addition (4.6e plan section 1, TD-24): the halves of these that belong to later slices
         # (FR-ANL-23 is held under 4.14b1 above).
-        "FR-REG-29",
         "FR-REG-31",
         "FR-API-31a",
         "FR-API-31b",
@@ -120,6 +112,13 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-ANL-12",
         # Deliberate change (4.6f + 4.8c, TD-24): FR-REG-43 (4.6d1), FR-REG-38 (4.6f CP-5), and
         # FR-REG-42 & FR-CFG-17 (4.8c `sidequest.unresolved_flags` provider) are all released.
+        # Deliberate change (Phase 4 traceability audit, 2026-12-16): FR-LDG-19 (4.12a returns stock on
+        # expiry), FR-PAY-7 and FR-PAY-11 (registration, top-up and accommodation callbacks are tested),
+        # FR-REG-4 and FR-REG-6b (4.6c1 team branch is tested), FR-ANL-16a and FR-ANL-17 (order checks 2 and 5
+        # and the registration apply are tested) are released.
+        # Deliberate change (Phase 4 gap closure, 2026-12-16): NFR-SEC-8 (result upload limited, ED-43),
+        # FR-LDG-9 (the redemption-against-stake race) and FR-REG-29 (team on the check-in card) are
+        # released.
     }
     assert all(srs_trace.HELD_PARTIAL.values())  # every hold carries its reason
     assert set(srs_trace.HELD_PARTIAL) <= set(srs_doc.reqs)

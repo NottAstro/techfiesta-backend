@@ -38,6 +38,7 @@ def test_AT_TOP_01_with_no_rate_the_terms_are_closed_and_initiation_is_refused()
     assert _nothing_written()
 
 
+@pytest.mark.srs("FR-TOP-2")
 @pytest.mark.srs("AT-TOP-01", "FR-TOP-3")
 def test_AT_TOP_01_setting_the_rate_opens_and_clearing_it_closes_again():
     admin, client = admin_client(), tw.signed_in()

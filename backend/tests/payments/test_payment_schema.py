@@ -56,6 +56,7 @@ def test_the_migration_check_text_equals_what_the_types_module_generates():
         )
 
 
+@pytest.mark.srs("FR-PAY-2", "FR-PAY-3")
 @pytest.mark.srs("AT-PAY-06", "FR-PAY-2", "FR-PAY-3", "infrastructure", scope="infrastructure")
 @pytest.mark.parametrize(
     ("flow", "target_type"),

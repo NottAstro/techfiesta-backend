@@ -15,6 +15,7 @@ from apps.access.capabilities import Capability
 from apps.access.permissions import requires
 from apps.accounts.models import Role
 from apps.accounts.services.actors import current_actor
+from apps.accounts.throttles import RESULT_UPLOADS, AttemptLimiter
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.audit.service import client_address
@@ -53,6 +54,8 @@ class ImportView(APIView):
         super().initial(request, *args, **kwargs)  # authentication, then the role capability
         if not scope.may_possibly_upload(request.user):
             raise errors.forbidden(scope.NOT_UPLOADER)
+        # NFR-SEC-8 (ED-43): counted before the body is read; 429 past the limit, 503 without the store.
+        AttemptLimiter(RESULT_UPLOADS).consume(request.user.pk).enforce()
         limit = SideQuestSettings.objects.values_list("result_file_max_bytes", flat=True).get(pk=1)
         declared = request.META.get("CONTENT_LENGTH", "")
         if declared.isdigit() and int(declared) > limit + ENVELOPE_ALLOWANCE:

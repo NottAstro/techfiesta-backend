@@ -277,6 +277,7 @@ def test_a_registrations_app_cannot_be_installed_without_filling_the_fr_prd_14_h
         )
 
 
+@pytest.mark.srs("AT-TOP-11a", "FR-TOP-19c")
 @pytest.mark.srs("SD-114", "AT-TOP-11a", scope="infrastructure")
 def test_a_stake_after_the_coin_expiry_is_refused_and_a_suspended_participant_cannot_stake(world):
     who, event, market = world

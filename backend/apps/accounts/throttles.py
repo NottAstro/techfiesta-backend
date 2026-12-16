@@ -142,6 +142,9 @@ TEAM_LOOKUPS_PER_ACCOUNT = Scope("team-lookup", "team_lookups_per_account", "tea
 # enumeration surface) per staff account per five minutes. Code constants, fail-closed like every scope here.
 CHECKIN_SCANS = Scope("checkin-scan", "", "", limit=240, window_minutes=1)
 CHECKIN_LOOKUPS = Scope("checkin-lookup", "", "", limit=30, window_minutes=5)
+# 4.8b (ED-43, NFR-SEC-8 "result upload", SD-40): result-file uploads per staff account. A code constant,
+# fail-closed; no SRS or owner number exists.
+RESULT_UPLOADS = Scope("result-upload", "", "", limit=30, window_minutes=10)
 
 
 class RateLimitStoreUnavailable(ApiError):

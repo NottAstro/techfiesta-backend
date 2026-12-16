@@ -51,6 +51,7 @@ def keys(run: Run) -> set[str]:
     return set(run.items.values_list("subject_key", flat=True))
 
 
+@pytest.mark.srs("AT-PAY-19", "FR-PAY-10")
 @pytest.mark.srs("FR-ANL-16", "FR-PAY-10", "AT-PAY-19", "AT-ACM-08", scope="infrastructure")
 def test_a_run_lists_the_gateway_only_and_system_only_classes_with_stable_subject_keys(pending):
     sim.capture(gateway_order_id=pending.gateway_order_id, gateway_payment_id="pay_missed")  # no webhook came
@@ -72,6 +73,7 @@ def test_a_run_lists_the_gateway_only_and_system_only_classes_with_stable_subjec
     assert AuditLog.objects.filter(action="reconciliation.run_requested", target_id=run.ref).count() == 1
 
 
+@pytest.mark.srs("AT-PAY-19", "FR-PAY-10")
 @pytest.mark.srs("FR-ANL-16", "AT-PAY-19", scope="infrastructure")
 def test_every_other_class_is_found_through_a_run(pending, advance):
     other = another()
@@ -104,6 +106,7 @@ def test_duplicate_late_and_success_not_applied_classes_are_found(pending, advan
     assert run.counts["by_class"]["DUPLICATE_CAPTURE"] == 1
 
 
+@pytest.mark.srs("FR-PAY-2")
 @pytest.mark.srs("FR-ANL-16", "AT-PAY-06", scope="infrastructure")
 def test_a_run_for_one_flow_never_shows_another_flows_item(pending):
     sim.capture(gateway_order_id=pending.gateway_order_id, gateway_payment_id="pay_acc")

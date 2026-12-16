@@ -32,6 +32,7 @@ def import_one(world, who, *, finish=True, row_kw=None, **attempt_kw):
     return attempt, response
 
 
+@pytest.mark.srs("AT-SQ-50", "FR-SQ-3b", "FR-SQ-30a", "FR-SQ-30c")
 @pytest.mark.srs("FR-SQ-23", "FR-SQ-32", "FR-SQ-33", "AT-SQ-19", "AT-SQ-49", "ED-15")
 def test_a_clean_row_submits_the_attempt_and_stores_every_field(world):
     p = world.registered()
@@ -105,6 +106,7 @@ def test_a_file_with_no_handle_column_is_refused_naming_it_and_is_kept(world):
     assert refused.metadata["reason_code"] == "MISSING_COLUMNS" and refused.metadata["kept"] is True
 
 
+@pytest.mark.srs("FR-SQ-30")
 def test_every_missing_minimum_field_is_named(world):
     p = world.registered()
     attempt = attempt_for(world, p, finish=True)

@@ -69,6 +69,7 @@ def rows_of_order(order_ref):
     return list(Registration.objects.filter(order__ref=order_ref).order_by("id"))
 
 
+@pytest.mark.srs("FR-REG-24", "FR-REG-4")
 @pytest.mark.srs("AT-REG-06", "FR-REG-16", "FR-REG-17", "FR-REG-7", "AT-REG-03c", "AT-REG-03d", "FR-TEAM-27")
 def test_a_ready_team_confirms_at_payment_with_capped_equal_shares_and_one_qr_each():
     leader, invitees, event, client, order_ref, team_ref = build(
@@ -117,6 +118,8 @@ def fake_reverse(calls):
     return reverse
 
 
+@pytest.mark.srs("FR-TEAM-48")
+@pytest.mark.srs("FR-REG-6b")
 @pytest.mark.srs("AT-REG-04", "AT-REG-05", "FR-REG-8", "FR-REG-18", "AT-TEAM-10")
 def test_paid_with_an_invitation_outstanding_waits_then_the_last_acceptance_confirms_and_a_decline_does_not():
     leader, invitees, event, client, order_ref, team_ref = build(2, reward=50, accept=False)

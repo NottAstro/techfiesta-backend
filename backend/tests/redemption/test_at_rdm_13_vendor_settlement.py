@@ -25,6 +25,7 @@ KEYS = {
 }
 
 
+@pytest.mark.srs("AT-RDM-13")
 @pytest.mark.srs("FR-RDM-26", "FR-RDM-25")
 def test_a_vendor_sees_its_own_count_coins_items_and_stock():
     scene = make_scene(price=70, stock=10, funds=500)
@@ -52,6 +53,7 @@ def test_a_vendor_sees_its_own_count_coins_items_and_stock():
     ]
 
 
+@pytest.mark.srs("AT-RDM-13")
 @pytest.mark.srs("FR-RDM-26")
 def test_a_vendor_never_sees_another_stalls_figures_and_takes_no_stall_parameter():
     scene = make_scene(price=70, stock=10, funds=500)

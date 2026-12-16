@@ -197,6 +197,7 @@ def counters(observer, item_pk: int) -> tuple:
 # --- R1, R2: the last unit, and one balance (AT-RDM-09, AT-PAY-10) -----------------------------------------
 
 
+@pytest.mark.srs("AT-RDM-09", "FR-RDM-21")
 @pytest.mark.srs("AT-RDM-09", "FR-RDM-21", "FR-DATA-13", scope="infrastructure")
 def test_r1_two_participants_one_unit_exactly_one_start_wins(monkeypatch, observer):
     """Mutation (run at CP-3 in a scratch run and CAUGHT; see the slice record): reading the item without its
@@ -220,6 +221,7 @@ def test_r1_two_participants_one_unit_exactly_one_start_wins(monkeypatch, observ
     clean()
 
 
+@pytest.mark.srs("AT-PAY-10")
 @pytest.mark.srs("AT-PAY-10", "FR-LDG-9", scope="infrastructure")
 def test_r2_one_participant_two_items_enough_coins_for_one(monkeypatch, observer):
     """No mutation in 4.12 code: the guard is the engine's G3 lock (4.4a race 1). The loser leaves no reserved
