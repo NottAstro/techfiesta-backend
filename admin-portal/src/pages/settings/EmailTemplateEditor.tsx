@@ -19,6 +19,7 @@ import { useApiForm } from '../../hooks/useApiForm'
 import { useRetryAfter } from '../../hooks/useRetryAfter'
 import { KindBadge, versionText } from './EmailTemplates'
 import { ConflictNotice, errorMessage, SettingsPageShell } from './festivalShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Plan 4.7a section 13 and review round 1: the template editor. Everything the API sends is rendered as text.
 
@@ -82,7 +83,7 @@ function Editor({ initial }: { initial: TemplateDetail }) {
   const [reason, setReason] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<{ n: number; keys: string[] } | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const [preview, setPreview] = useState<Texts | null>(null)
   const [previewErrors, setPreviewErrors] = useState<Record<string, string>>({})
   const [previewMessage, setPreviewMessage] = useState<string | null>(null)
@@ -98,15 +99,6 @@ function Editor({ initial }: { initial: TemplateDetail }) {
   useEffect(() => {
     form.formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }, [previewErrors, form.formRef])
-
-  // The delayed toast is cleared on unmount so it cannot fire after the page (or a test's jsdom) is gone.
-  const toastTimer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(toastTimer.current), [])
-  function notify(text: string) {
-    setToast('')
-    window.clearTimeout(toastTimer.current)
-    toastTimer.current = window.setTimeout(() => setToast(text), 50)
-  }
 
   const reloadBase = useCallback(async () => {
     const fresh = (await getEmailTemplate(key)).template

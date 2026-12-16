@@ -17,6 +17,7 @@ import { ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { ConflictNotice, SettingsNav } from './festivalShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Owner-accepted contract (Task 4, SD-35..SD-46). Admin only (CONFIGURE_PLATFORM).
 
@@ -203,7 +204,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
   const [local, setLocal] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<{ n: number; keys: string[] } | null>(null)
   const [confirming, setConfirming] = useState<Partial<ConfigValues> | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const form = useApiForm([...SETTING_KEYS, ...COIN_SETTING_KEYS, 'reason', 'version'])
   const sent = useRef(0)
 
@@ -274,8 +275,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
       setThr(toThreshold(next.values.manual_adjustment_approval_threshold))
       setTopup(toTopup(next.values))
       setReason('')
-      setToast('')
-      window.setTimeout(() => setToast(`Settings saved. Now at version ${next.version}.`), 50)
+      notify(`Settings saved. Now at version ${next.version}.`)
     }
   }
 

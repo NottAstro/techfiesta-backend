@@ -15,6 +15,7 @@ import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { EventScreen, fieldIdFor, loadMessage, STATE_LABELS } from './eventShared'
 import type { EventContext } from './eventShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Plan 4.3 section 13, "Event: Lifecycle" (Admin). Only the moves of plan 5.2 that 4.3 builds are offered.
 // Every move, archive and restore needs a reason (SD-106 (6)). The server decides what is allowed and what
@@ -65,7 +66,7 @@ function LifecycleBody({ ctx }: { ctx: EventContext }) {
   const [action, setAction] = useState<Action | null>(null)
   const [problems, setProblems] = useState<Array<[string, string]>>([])
   const [notice, setNotice] = useState('')
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const [cancelOpen, setCancelOpen] = useState(false)
   const [started, setStarted] = useState<CancellationProgress | null>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
@@ -86,8 +87,7 @@ function LifecycleBody({ ctx }: { ctx: EventContext }) {
     setProblems([])
     setNotice('')
     setEvent(next)
-    setToast('')
-    window.setTimeout(() => setToast(message), 50)
+    notify(message)
   }
 
   /** A refusal that needs the page, not the dialog: close the dialog and show it where the links are. */

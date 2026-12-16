@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { EntryDetail, RequestWrite } from '../../../api/coins'
 import { isUniqueUserId } from '../../../api/coins'
@@ -15,6 +15,7 @@ import { Empty, ErrorState, Loading } from '../../../components/states/States'
 import { Toast } from '../../../components/Toast'
 import { resultText } from '../AdjustForm'
 import { ReversalForm } from '../ReversalForm'
+import { useDelayedToast } from '../../../hooks/useDelayedToast'
 
 // Slice 4.11a2 (§C.8): Coins -> "Top-ups" tab for Admin and Coin Manager (VIEW_COIN_LEDGER).
 // Shows Unique User IDs and TU-/PY- refs only (X-9: no names, emails, mobiles or SAP IDs).
@@ -96,12 +97,7 @@ export function TopUpsTab({ canAdjust, isAdmin }: { canAdjust: boolean; isAdmin:
   const [drawer, setDrawer] = useState<DrawerLoad>({ kind: 'closed' })
   const [reversing, setReversing] = useState<TopUpDetail | null>(null)
   const [busy, setBusy] = useState(false)
-  const [toast, setToast] = useState('')
-
-  const notify = useCallback((text: string) => {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }, [])
+  const [toast, notify] = useDelayedToast()
 
   useEffect(() => {
     let cancelled = false

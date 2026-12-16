@@ -17,6 +17,7 @@ import { useApiForm } from '../../hooks/useApiForm'
 import { ConflictNotice } from '../settings/festivalShared'
 import { EventScreen, isFrozen, isLiveOrLater, loadMessage, NO_COORDINATOR_SCHEDULE } from './eventShared'
 import type { EventContext } from './eventShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Plan 4.3 section 13, "Event: Schedule": one editable list (cards on a phone), one `PUT` with `version`.
 // A slot's end may be empty, which means "onwards". From LIVE the list is read-only for a Coordinator
@@ -81,7 +82,7 @@ function ScheduleEditor({ ctx, days }: { ctx: EventContext; days: PublicFestDay[
   const [reason, setReason] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<number | null>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const form = useApiForm(INPUTS)
   const sent = useRef(0)
 
@@ -141,8 +142,7 @@ function ScheduleEditor({ ctx, days }: { ctx: EventContext; days: PublicFestDay[
         setEvent(next)
         setRows(toRows(next.slots))
         setReason('')
-        setToast('')
-        window.setTimeout(() => setToast(`Schedule saved. Now at version ${next.version}.`), 50)
+        notify(`Schedule saved. Now at version ${next.version}.`)
       } catch (error) {
         if (error instanceof ApiError && error.status === 409) {
           // Reload the current version; the user's rows are kept so the save can be repeated.

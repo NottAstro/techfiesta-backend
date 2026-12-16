@@ -18,6 +18,7 @@ import { AssignDialog } from './AssignDialog'
 import { ItemFormDialog } from './ItemForm'
 import { CATEGORIES, KIND_LABELS, categoryLabel } from './shared'
 import type { AdjustmentKind } from '../../api/redemption'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Slice 4.12a (plan 4.12 sections 8, 9 and 14): live stock, items, adjustments and movements, for Admin and Coin
 // Manager (MANAGE_INVENTORY). The scope, the threshold and the stall assignment need MANAGE_VENDORS (Admin).
@@ -40,14 +41,10 @@ function InventoryPage({ isAdmin }: { isAdmin: boolean }) {
   const [tab, setTab] = useState<Tab>('stock')
   const [movementsOf, setMovementsOf] = useState<InventoryItem | null>(null)
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const [version, setVersion] = useState(0) // bumps after a write so the stock and item lists refetch
   const stalls = useLoad(() => listVendors(1, 100), [])
 
-  function notify(text: string) {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }
   const wrote = () => setVersion((n) => n + 1)
   const close = () => setDialog(null)
   const stallList = stalls.state.kind === 'ready' ? stalls.state.data.results : []

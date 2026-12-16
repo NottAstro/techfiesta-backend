@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { saveBlob } from '../../api/blobs'
 import { EXPORT_KINDS, exportFile } from '../../api/reconciliation'
 import type { ExportKind } from '../../api/reconciliation'
@@ -8,6 +8,7 @@ import { NavGate } from '../../components/NavGate'
 import { PageHeading } from '../../components/PageHeading'
 import { Toast } from '../../components/Toast'
 import { refusalText } from '../reconciliation/shared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Slice 4.14b1 (plan B.4, B.6, B.8): the five CSV exports. They move personal data out of the system, so the
 // handling rule must be ticked before a download, and every download is audited. Admin only (EXPORT_FESTIVAL_DATA).
@@ -30,14 +31,7 @@ export function Exports() {
 
 function ExportsPage() {
   const [ticked, setTicked] = useState(false)
-  const [toast, setToast] = useState('')
-  const toastTimer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(toastTimer.current), [])
-  function notify(text: string) {
-    setToast('')
-    window.clearTimeout(toastTimer.current)
-    toastTimer.current = window.setTimeout(() => setToast(text), 50)
-  }
+  const [toast, notify] = useDelayedToast()
   return (
     <>
       <PageHeading>Exports</PageHeading>

@@ -12,7 +12,8 @@ import { useApiForm } from '../../hooks/useApiForm'
 import { toIstIso } from '../permissions/Grants'
 import { istLocal, rupees, toPaise } from '../events/eventShared'
 import { ConflictNotice } from '../settings/festivalShared'
-import { AccommodationShell, errorMessage, LoadView, useAccommodationLoad, useDelayedToast } from './shared'
+import { AccommodationShell, errorMessage, LoadView, useAccommodationLoad } from './shared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // FR-ACM-10, 11 (and plan section 14, "Settings tab"). Every change carries the settings version and a reason.
 // Validation here is a hint only: the server decides.

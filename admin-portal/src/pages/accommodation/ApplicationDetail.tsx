@@ -16,7 +16,8 @@ import { useApiForm } from '../../hooks/useApiForm'
 import { ApiError } from '../../api/errors'
 import { IdDocument } from '../approvals/IdDocument'
 import { WelfareAccessForm } from './WelfareAccessForm'
-import { AccommodationShell, errorMessage, LoadView, money, stateLabel, useAccommodationLoad, useDelayedToast } from './shared'
+import { AccommodationShell, errorMessage, LoadView, money, stateLabel, useAccommodationLoad } from './shared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // FR-ACM-9 (gender is shown here, to the Admin, and nowhere else), FR-ACM-15, 16, 19: confirm and reject.
 // A rejection keeps the payment record and states no promise about it: the wording below says nothing about money.

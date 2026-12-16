@@ -18,6 +18,7 @@ import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { EventScreen, isFrozen } from './eventShared'
 import type { EventContext } from './eventShared'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Plan 4.3 section 13, "Event: Staff". An Admin assigns Event Coordinators and Volunteers; an assigned
 // Coordinator assigns and removes Volunteers only (E-9, FR-REG-25). Accounts are found through the existing
@@ -39,7 +40,7 @@ type Search =
 function StaffBody({ ctx }: { ctx: EventContext }) {
   const { event, role, setEvent } = ctx
   const admin = can(role, 'MANAGE_EVENTS')
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const [removing, setRemoving] = useState<EventStaffEntry | null>(null)
   const [q, setQ] = useState('')
   const [hint, setHint] = useState<string | undefined>()
@@ -54,11 +55,6 @@ function StaffBody({ ctx }: { ctx: EventContext }) {
   // Only an entry the server identifies can be removed: a co-Coordinator's entry seen by a Coordinator carries
   // no assignment id (TD-40), and a Coordinator removes Volunteers only.
   const mayRemove = (s: EventStaffEntry) => mayAssign && s.assignment_id !== undefined && (admin || s.kind === 'VOLUNTEER')
-
-  function notify(text: string) {
-    setToast('')
-    window.setTimeout(() => setToast(text), 50)
-  }
 
   async function reloadEvent() {
     try {

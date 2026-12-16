@@ -71,20 +71,6 @@ export function AccommodationShell({ title, children }: { title: string; childre
   )
 }
 
-/** A toast that appears shortly after it is cleared (so a screen reader announces a repeat), with its timer
- *  cleared on unmount. */
-export function useDelayedToast(): [string, (text: string) => void] {
-  const [toast, setToast] = useState('')
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const notify = useCallback((text: string) => {
-    setToast('')
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setToast(text), 50)
-  }, [])
-  return [toast, notify]
-}
-
 export type Load<T> = { kind: 'loading' } | { kind: 'error'; message: string; noAccess: boolean } | { kind: 'ready'; value: T }
 
 /** Load once and on `reload()`; a reload keeps the old value on screen (no flash of "Loading"). */

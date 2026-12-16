@@ -18,6 +18,7 @@ import { PageHeading } from '../../components/PageHeading'
 import { Toast } from '../../components/Toast'
 import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { useLoad } from '../../hooks/useLoad'
+import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Slice 4.12b1 (plan 4.12b1 section 4; FR-RDM-27, FR-RDM-28): settlement across stalls and the reconciliation of coins
 // debited against stock dispensed, for Admin and Coin Manager (MANAGE_INVENTORY). The two CSV exports are Admin only
@@ -36,7 +37,7 @@ export function Settlement() {
 
 function SettlementPage({ isAdmin }: { isAdmin: boolean }) {
   const [divergentOnly, setDivergentOnly] = useState(false)
-  const [toast, setToast] = useState('')
+  const [toast, notify] = useDelayedToast()
   const [exportError, setExportError] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const stalls = useLoad(() => getAllSettlement(), [])
@@ -49,8 +50,7 @@ function SettlementPage({ isAdmin }: { isAdmin: boolean }) {
     try {
       const { blob } = await run()
       saveBlob(blob, filename)
-      setToast('')
-      window.setTimeout(() => setToast('Export downloaded.'), 50)
+      notify('Export downloaded.')
     } catch (error) {
       setExportError(error instanceof ApiError ? presentError(error).message : 'Something went wrong. Try again.')
     } finally {
