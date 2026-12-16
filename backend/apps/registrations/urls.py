@@ -32,9 +32,14 @@ class MembershipRefConverter(OrderRefConverter):
     regex = r"IV-[0-9A-HJKMNP-TV-Z]{8}"
 
 
+class ReviewFlagRefConverter(OrderRefConverter):
+    regex = r"RF-[0-9A-HJKMNP-TV-Z]{8}"
+
+
 register_converter(RegistrationRefConverter, "rgref")
 register_converter(TeamRefConverter, "tmref")
 register_converter(MembershipRefConverter, "ivref")
+register_converter(ReviewFlagRefConverter, "rfref")
 
 urlpatterns = [
     path("registrations/validate", views.ValidateView.as_view(), name="registrations-validate"),
@@ -71,4 +76,22 @@ urlpatterns = [
         name="admin-team-member-remove",
     ),
     path("admin/teams/<tmref:ref>/leader", views.StaffTeamLeaderView.as_view(), name="admin-team-leader"),
+    # 4.6c2 (plan §21; FR-TEAM-45, FR-TEAM-51, FR-TEAM-52, ED-08): staff team reads, at-risk report, flags.
+    path("admin/events/<int:pk>/teams", views.StaffEventTeamsView.as_view(), name="admin-event-teams"),
+    path(
+        "admin/events/<int:pk>/teams/at-risk",
+        views.StaffEventTeamsAtRiskView.as_view(),
+        name="admin-event-teams-at-risk",
+    ),
+    path("admin/teams/<tmref:ref>", views.StaffTeamView.as_view(), name="admin-team"),
+    path(
+        "admin/registrations/review-flags",
+        views.StaffReviewFlagsView.as_view(),
+        name="admin-registration-review-flags",
+    ),
+    path(
+        "admin/registrations/review-flags/<rfref:ref>/resolve",
+        views.StaffReviewFlagResolveView.as_view(),
+        name="admin-registration-review-flag-resolve",
+    ),
 ]

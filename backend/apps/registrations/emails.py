@@ -350,3 +350,202 @@ TEAM_CHANGED = register(
         providers=TEAM_CHANGED_PROVIDERS,
     )
 )
+
+RESPONSE = Placeholder(
+    "response",
+    "Whether the invitee accepted or declined the invitation.",
+    "accepted",
+    required=True,
+)
+
+
+def _invited_slot(ctx: RenderContext):
+    from apps.accounts.models import AccountState
+
+    from . import teams
+    from .models import TeamMembership
+
+    slot = ctx.once(
+        "invited_slot",
+        lambda: (
+            TeamMembership.objects.select_related("event", "team", "account")
+            .filter(ref=ctx.row.purpose, account_id=ctx.row.account_id, state="INVITED")
+            .first()
+        ),
+    )
+    if (
+        slot is None
+        or slot.account is None
+        or slot.account.state != AccountState.ACTIVE
+        or teams.leader_registration(slot.team).state in teams.ENDED_ROW_STATES
+    ):
+        raise CredentialNotCurrent
+    return slot
+
+
+def _responded_slot(ctx: RenderContext):
+    from apps.accounts.models import AccountState
+
+    from . import teams
+    from .models import TeamMembership
+
+    def _load():
+        slot_ref, _, expected_state = ctx.row.purpose.partition(":")
+        if expected_state not in ("ACCEPTED", "DECLINED"):
+            return None
+        return (
+            TeamMembership.objects.select_related("event", "team")
+            .filter(ref=slot_ref, state=expected_state, team__leader_id=ctx.row.account_id)
+            .first()
+        )
+
+    slot = ctx.once("responded_slot", _load)
+    if (
+        slot is None
+        or ctx.row.account is None
+        or ctx.row.account.state != AccountState.ACTIVE
+        or teams.leader_registration(slot.team).state in teams.ENDED_ROW_STATES
+    ):
+        raise CredentialNotCurrent
+    return slot
+
+
+def _removed_slot(ctx: RenderContext):
+    from apps.accounts.models import AccountState
+
+    from .models import TeamMembership
+
+    slot = ctx.once(
+        "removed_slot",
+        lambda: (
+            TeamMembership.objects.select_related("event", "team")
+            .filter(ref=ctx.row.purpose, account_id=ctx.row.account_id, state="REMOVED")
+            .first()
+        ),
+    )
+    if slot is None or ctx.row.account is None or ctx.row.account.state != AccountState.ACTIVE:
+        raise CredentialNotCurrent
+    return slot
+
+
+TEAM_INVITED_BODY = (
+    "{{ greeting }}\n\n"
+    "You have been invited to join team {{ team_ref }} for {{ event_title }}.\n\n"
+    "Sign in to the Techfiesta website to view the invitation and respond before the roster lock.\n"
+)
+
+TEAM_RESPONDED_BODY = (
+    "{{ greeting }}\n\n"
+    "An invited member has {{ response }} your invitation to team {{ team_ref }} for {{ event_title }}.\n"
+)
+
+TEAM_REMOVED_BODY = (
+    "{{ greeting }}\n\n"
+    "You have been removed from team {{ team_ref }} for {{ event_title }}.\n\n"
+    "If you already held a registration on this team, it is no longer active.\n"
+)
+
+TEAM_INVITED = register(
+    TemplateSpec(
+        key=str(Template.TEAM_INVITED),
+        label="Team invitation",
+        trigger="Participant invited to a team, to an active invitee (FR-TEAM-23, FR-TEAM-26)",
+        kind=Kind.NOTICE,
+        placeholders=(GREETING, NAME, TEAM_REF, EVENT_TITLE),
+        subject="Techfiesta: team invitation",
+        body=TEAM_INVITED_BODY,
+        providers={
+            **COMMON,
+            "team_ref": lambda ctx: _invited_slot(ctx).team.ref,
+            "event_title": lambda ctx: rendering.safe_name(_invited_slot(ctx).event.title) or "your event",
+        },
+    )
+)
+
+TEAM_INVITATION_RESPONDED = register(
+    TemplateSpec(
+        key=str(Template.TEAM_INVITATION_RESPONDED),
+        label="Team invitation response",
+        trigger="Team invitation accepted or declined, to the leader (FR-TEAM-29)",
+        kind=Kind.NOTICE,
+        placeholders=(GREETING, NAME, TEAM_REF, EVENT_TITLE, RESPONSE),
+        subject="Techfiesta: team invitation update",
+        body=TEAM_RESPONDED_BODY,
+        providers={
+            **COMMON,
+            "team_ref": lambda ctx: _responded_slot(ctx).team.ref,
+            "event_title": lambda ctx: rendering.safe_name(_responded_slot(ctx).event.title) or "your event",
+            "response": lambda ctx: "accepted" if _responded_slot(ctx).state == "ACCEPTED" else "declined",
+        },
+    )
+)
+
+TEAM_MEMBER_REMOVED = register(
+    TemplateSpec(
+        key=str(Template.TEAM_MEMBER_REMOVED),
+        label="Removed from team",
+        trigger="Participant removed from a team by its leader (FR-TEAM-37)",
+        kind=Kind.NOTICE,
+        placeholders=(GREETING, NAME, TEAM_REF, EVENT_TITLE),
+        subject="Techfiesta: removed from team",
+        body=TEAM_REMOVED_BODY,
+        providers={
+            **COMMON,
+            "team_ref": lambda ctx: _removed_slot(ctx).team.ref,
+            "event_title": lambda ctx: rendering.safe_name(_removed_slot(ctx).event.title) or "your event",
+        },
+    )
+)
+
+
+def queue_team_invited(account, slot, *, correlation_id) -> None:
+    """Outbox notice to an active bound invitee (FR-TEAM-23, FR-TEAM-26); skips held/inactive accounts."""
+    from apps.accounts.models import AccountState
+    from apps.notifications.service import queue_email
+
+    if account is None or account.state != AccountState.ACTIVE:
+        return
+    queue_email(
+        Template.TEAM_INVITED,
+        account=account,
+        trigger="team.invited",
+        correlation_id=correlation_id,
+        purpose=slot.ref,
+    )
+
+
+def queue_team_responded(leader_id: int, slot, *, response_state: str, correlation_id) -> None:
+    """Outbox notice to the team leader when an invitee accepts or declines (FR-TEAM-29)."""
+    from apps.accounts.models import Account, AccountState
+    from apps.notifications.service import queue_email
+
+    leader = Account.objects.filter(pk=leader_id, state=AccountState.ACTIVE).first()
+    if leader is None:
+        return
+    trigger = "team.invitation_accepted" if response_state == "ACCEPTED" else "team.invitation_declined"
+    queue_email(
+        Template.TEAM_INVITATION_RESPONDED,
+        account=leader,
+        trigger=trigger,
+        correlation_id=correlation_id,
+        purpose=f"{slot.ref}:{response_state}",
+    )
+
+
+def queue_team_removed(account_id: int | None, slot, *, correlation_id) -> None:
+    """Outbox notice to a bound member removed by the leader (FR-TEAM-37)."""
+    from apps.accounts.models import Account, AccountState
+    from apps.notifications.service import queue_email
+
+    if account_id is None:
+        return
+    account = Account.objects.filter(pk=account_id, state=AccountState.ACTIVE).first()
+    if account is None:
+        return
+    queue_email(
+        Template.TEAM_MEMBER_REMOVED,
+        account=account,
+        trigger="team.member_removed",
+        correlation_id=correlation_id,
+        purpose=slot.ref,
+    )

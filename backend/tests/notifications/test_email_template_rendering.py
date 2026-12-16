@@ -193,6 +193,51 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
                 "",
             ]
         )
+    if key == "team_invited":  # 4.6c2 FR-CNT-13: team invitation notice
+        from apps.registrations.models import TeamMembership
+
+        nl = chr(10)
+        slot = TeamMembership.objects.select_related("team", "event").get(ref=row.purpose)
+        return "Techfiesta: team invitation", nl.join(
+            [
+                greeting,
+                "",
+                f"You have been invited to join team {slot.team.ref} for {slot.event.title}.",
+                "",
+                "Sign in to the Techfiesta website to view the invitation and respond before the roster lock.",  # noqa: E501
+                "",
+            ]
+        )
+    if key == "team_invitation_responded":  # 4.6c2 FR-CNT-13: team invitation response to leader
+        from apps.registrations.models import TeamMembership
+
+        nl = chr(10)
+        slot_ref, _, state = row.purpose.partition(":")
+        slot = TeamMembership.objects.select_related("team", "event").get(ref=slot_ref)
+        verb = "accepted" if state == "ACCEPTED" else "declined"
+        return "Techfiesta: team invitation update", nl.join(
+            [
+                greeting,
+                "",
+                f"An invited member has {verb} your invitation to team {slot.team.ref} for {slot.event.title}.",  # noqa: E501
+                "",
+            ]
+        )
+    if key == "team_member_removed":  # 4.6c2 FR-CNT-13: removed from team notice
+        from apps.registrations.models import TeamMembership
+
+        nl = chr(10)
+        slot = TeamMembership.objects.select_related("team", "event").get(ref=row.purpose)
+        return "Techfiesta: removed from team", nl.join(
+            [
+                greeting,
+                "",
+                f"You have been removed from team {slot.team.ref} for {slot.event.title}.",
+                "",
+                "If you already held a registration on this team, it is no longer active.",
+                "",
+            ]
+        )
     if key.startswith("registration_"):  # 4.6b: new texts, written out here line by line
         nl = chr(10)
         if key == "registration_voided":  # 4.6d2 RL-11: registration voided at roster lock

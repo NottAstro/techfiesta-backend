@@ -119,6 +119,9 @@ class Capability(StrEnum):
     # finalise, unfinalise, settle and unsettle: authority that widens is Admin-only.
     SUBMIT_EVENT_RESULTS = "SUBMIT_EVENT_RESULTS"
     FINALISE_EVENTS = "FINALISE_EVENTS"
+    # Slice 4.6c2 (plan §21; FR-TEAM-45, FR-TEAM-52, ED-08): read-only Coordinator/Admin team roster
+    # and at-risk views. No named permission confers it; Coordinator scope lives in `events.scope`.
+    VIEW_TEAM_ROSTERS = "VIEW_TEAM_ROSTERS"
     # Slice 4.8c (plan C.3; FR-SQ-39 to 53; FR-RBAC-3b, 10 to 12; ED-15 to 18; SQB-20).
     # Capabilities only admit a role; services judge PROCTOR, SIDEQUEST_REVIEW, or assignment under locks.
     FLAG_ATTEMPT = "FLAG_ATTEMPT"
@@ -197,6 +200,8 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     # Slice 4.6f (RF-15).
     Capability.SUBMIT_EVENT_RESULTS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
     Capability.FINALISE_EVENTS: _ADMIN,
+    # Slice 4.6c2 (plan §21; ED-08).
+    Capability.VIEW_TEAM_ROSTERS: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
     # Slice 4.8c (plan C.3).
     Capability.FLAG_ATTEMPT: frozenset(
         {Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VOLUNTEER}

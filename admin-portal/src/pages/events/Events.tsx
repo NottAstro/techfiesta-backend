@@ -122,6 +122,9 @@ function EventList({ role }: { role: Role }) {
           </button>{' '}
           <Link to="/events/exhibits" className="tap-link">
             Exhibits
+          </Link>{' '}
+          <Link to="/registrations/review-flags" className="tap-link">
+            Eligibility flags
           </Link>
         </p>
       )}

@@ -106,6 +106,13 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     # its assigned events in the service). No other role.
     "admin-event-registrations": {"GET": ADMIN_EC},
     "admin-registration": {"GET": ADMIN_EC},
+    # 4.6c2 (plan §21; ED-08, FR-TEAM-45, 51, 52): staff team reads/at-risk are VIEW_TEAM_ROSTERS (Admin
+    # and Coordinator scoped in service); review flags are Admin only.
+    "admin-event-teams": {"GET": ADMIN_EC},
+    "admin-event-teams-at-risk": {"GET": ADMIN_EC},
+    "admin-team": {"GET": ADMIN_EC},
+    "admin-registration-review-flags": {"GET": ADMIN_ONLY},
+    "admin-registration-review-flag-resolve": {"POST": ADMIN_ONLY},
     # Deliberate addition (4.6e plan section 6; VIEW_ATTENDANCE): Admin, and a Coordinator on own events.
     "admin-event-attendance": {"GET": ADMIN_EC},
     # Deliberate addition (4.6f plan section 6; RF-15): results read and submit are Admin and the

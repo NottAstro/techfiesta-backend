@@ -1,11 +1,83 @@
 import { api } from './client'
-import type { RegistrationState } from './registrations'
+import { buildQuery, pathId } from './query'
+import type { RegistrationEventSummary, RegistrationState } from './registrations'
+import type { Page } from './types'
 
-// Slice 4.6d2 (plan 4.6d section 8; ED-08, ED-09): Admin team roster interventions.
+// Slice 4.6c2 & 4.6d2 (plan 4.6c §21, 4.6d §8; ED-08, ED-09): Staff team rosters, at-risk report,
+// Admin review flags, and Admin team roster interventions.
 // Participant identity is limited to name and Unique User ID only (ED-08, NFR-PRIV-1).
 
 export const TEAM_REF = /^TM-[0-9A-HJKMNP-TV-Z]{8}$/
 export const MEMBER_REF = /^IV-[0-9A-HJKMNP-TV-Z]{8}$/
+export const REVIEW_FLAG_REF = /^RF-[0-9A-HJKMNP-TV-Z]{8}$/
+
+export const TEAM_STATES = ['AWAITING_PAYMENT', 'PENDING_CONFIRMATION', 'CONFIRMED', 'ENDED'] as const
+export type TeamState = (typeof TEAM_STATES)[number]
+
+export const HELD_REASONS = [
+  'OUTSTANDING_INVITATIONS',
+  'TEAM_SIZE',
+  'ACCOUNT_NOT_ACTIVE',
+  'INELIGIBLE',
+  'ROSTER_LOCKED',
+  'LOCK_SET_STALE',
+  'EVENT_CLOSED',
+] as const
+export type HeldReason = (typeof HELD_REASONS)[number]
+
+export type ReviewFlagState = 'OPEN' | 'RESOLVED'
+
+export interface AtRiskMember {
+  member_id: string
+  name: string | null
+  unique_user_id: string | null
+  account_state?: string
+  messages?: string[]
+}
+
+export interface AtRiskReason {
+  code: string
+  count?: number
+  current?: number
+  min?: number
+  shortfall?: number
+  members?: AtRiskMember[]
+  message: string
+}
+
+export interface AtRiskTeam {
+  team_id: string
+  name: string
+  state: TeamState | RegistrationState
+  held_reason: string | null
+  ready_to_confirm: boolean
+  size: { accepted: number; current: number; min: number; max: number }
+  reasons: AtRiskReason[]
+}
+
+export interface AtRiskResponse {
+  ok: true
+  event: RegistrationEventSummary
+  roster_lock_at: string | null
+  roster_locked: boolean
+  count: number
+  results: AtRiskTeam[]
+}
+
+export interface ReviewFlag {
+  flag_id: string
+  state: ReviewFlagState
+  event: { id: number; ref: string; slug: string; title: string }
+  registration_id: string
+  registration_state: RegistrationState
+  participant: { name: string | null; unique_user_id: string | null }
+  changed_fields: string[]
+  reasons: Array<{ constraint: string; field: string; message: string }>
+  created_at: string
+  resolved_at: string | null
+  resolved_by: { name: string } | null
+  resolution_reason: string | null
+}
 
 export type TeamMemberRole = 'LEADER' | 'MEMBER'
 export type InvitationState = 'INVITED' | 'ACCEPTED' | 'DECLINED' | 'REMOVED' | 'EXPIRED'
@@ -27,7 +99,7 @@ export interface AdminTeam {
   name: string
   event?: { id: number; ref: string; slug: string; title: string }
   order_id?: string
-  state: RegistrationState
+  state: TeamState | RegistrationState
   held_reason?: string | null
   roster_lock_at?: string | null
   roster_locked?: boolean
@@ -84,4 +156,49 @@ export async function cancelTeam(
 ): Promise<TeamInterventionOutcome> {
   const safeTeam = assertRef(TEAM_REF, teamRef, 'team')
   return api.post<TeamInterventionOutcome>(`/admin/teams/${safeTeam}/cancel`, body)
+}
+
+/** Paged team roster for an event (VIEW_TEAM_ROSTERS; Admin and assigned Coordinators). */
+export function listEventTeams(
+  eventId: number,
+  params: { state?: string; held_reason?: string; page?: number; page_size?: number } = {},
+) {
+  const qs = buildQuery([
+    ['state', params.state],
+    ['held_reason', params.held_reason],
+    ['page', params.page],
+    ['page_size', params.page_size],
+  ])
+  return api.get<Page<AdminTeam> & { event: RegistrationEventSummary }>(`/admin/events/${pathId(eventId)}/teams${qs}`)
+}
+
+/** Full minimal-identity detail for one team (VIEW_TEAM_ROSTERS). */
+export async function getAdminTeam(teamRef: string): Promise<AdminTeam> {
+  const safeTeam = assertRef(TEAM_REF, teamRef, 'team')
+  const r = await api.get<{ ok: true; team: AdminTeam }>(`/admin/teams/${safeTeam}`)
+  return r.team
+}
+
+/** Pre-lock pending teams with all live readiness blockers (FR-TEAM-45; VIEW_TEAM_ROSTERS). */
+export function getEventTeamsAtRisk(eventId: number) {
+  return api.get<AtRiskResponse>(`/admin/events/${pathId(eventId)}/teams/at-risk`)
+}
+
+/** Admin eligibility review flags queue (FR-TEAM-51; MANAGE_TEAM_ROSTERS). */
+export function listReviewFlags(params: { state?: ReviewFlagState | ''; page?: number; page_size?: number } = {}) {
+  const qs = buildQuery([
+    ['state', params.state],
+    ['page', params.page],
+    ['page_size', params.page_size],
+  ])
+  return api.get<Page<ReviewFlag>>(`/admin/registrations/review-flags${qs}`)
+}
+
+/** Resolve an eligibility review flag with a required reason (FR-TEAM-51; Admin only). */
+export function resolveReviewFlag(flagRef: string, body: { reason: string }) {
+  const safeFlag = assertRef(REVIEW_FLAG_REF, flagRef, 'review flag')
+  return api.post<{ ok: true; replayed: boolean; flag: ReviewFlag }>(
+    `/admin/registrations/review-flags/${safeFlag}/resolve`,
+    body,
+  )
 }

@@ -120,6 +120,9 @@ SRS_2_4 = {
     # either (FR-RBAC-3a). `FINALISE_EVENTS` covers finalise, unfinalise, settle and unsettle.
     Capability.SUBMIT_EVENT_RESULTS: {ADMIN, EC},
     Capability.FINALISE_EVENTS: {ADMIN},
+    # Deliberate change (4.6c2 plan §21; FR-TEAM-45, FR-TEAM-52, ED-08): read-only staff team rosters and
+    # the at-risk report (+1 capability).
+    Capability.VIEW_TEAM_ROSTERS: {ADMIN, EC},
     # Deliberate change (4.8c plan C.3, C.12; SQB-20): flags, review, attempt detail, force-settle and
     # evidence view. +5 capabilities (50 -> 55). Services judge PROCTOR, SIDEQUEST_REVIEW or assignment.
     Capability.FLAG_ATTEMPT: {ADMIN, SQM, EC, VOL},

@@ -714,6 +714,7 @@ KNOWN_CREATION_CALLS = {
     # is made.
     "registrations/teams.py": {"Team.objects.create", "TeamMembership.objects.create"},
     "registrations/invitations.py": {"Registration.objects.create"},
+    "registrations/review_flags.py": {"RegistrationReviewFlag.objects.create"},
     "registrations/expiry.py": {"OrderStateChange.objects.create"},
     # Deliberate change (4.6b1a, plan 13.4): the history rows of PAID and FAILED.
     "registrations/confirmation.py": {"OrderStateChange.objects.create"},

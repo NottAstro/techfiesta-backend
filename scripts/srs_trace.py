@@ -278,7 +278,9 @@ def parse(path: Path) -> Doc:
             j = idx + 1
             while j < len(lines):
                 nxt = lines[j]
-                if not nxt.strip() or nxt.lstrip().startswith(("|", "#", ">", "```", "---")):
+                if not nxt.strip() or nxt.lstrip().startswith(
+                    ("|", "#", ">", "```", "---")
+                ):
                     break
                 body.append(nxt.strip())
                 j += 1
@@ -379,7 +381,11 @@ def parse(path: Path) -> Doc:
             boxes.append((bm.group(1), lineno, section))
 
         # Normative non-ID content.
-        if section == "2.4" and stripped.startswith("|") and not stripped.startswith("|---"):
+        if (
+            section == "2.4"
+            and stripped.startswith("|")
+            and not stripped.startswith("|---")
+        ):
             cells = split_cells(line)
             if len(cells) == 9 and cells[0] != "Capability":
                 if all(c == "" for c in cells[1:]):
@@ -393,7 +399,11 @@ def parse(path: Path) -> Doc:
                             "cells": cells[1:],
                         }
                     )
-        if section == "4.5" and stripped.startswith("|") and not stripped.startswith("|---"):
+        if (
+            section == "4.5"
+            and stripped.startswith("|")
+            and not stripped.startswith("|---")
+        ):
             cells = split_cells(line)
             if len(cells) == 3 and cells[0] != "Setting":
                 settings_rows.append(
@@ -421,7 +431,12 @@ def parse(path: Path) -> Doc:
                                 "note": cells[1] if len(cells) > 1 else "",
                             }
                         )
-                    elif tok.startswith("/") and not tok.startswith("/api") and prev_method and prev_path:
+                    elif (
+                        tok.startswith("/")
+                        and not tok.startswith("/api")
+                        and prev_method
+                        and prev_path
+                    ):
                         path_ = prev_path.rsplit("/", 1)[0] + tok
                         endpoints.append(
                             {
@@ -442,7 +457,9 @@ def parse(path: Path) -> Doc:
                         }
                     )
         if section == "16.2":
-            bm2 = re.match(r"^\*\*([A-Z][A-Za-z]+(?: / [A-Z][A-Za-z]+)?)\*\*[:\s(]", line)
+            bm2 = re.match(
+                r"^\*\*([A-Z][A-Za-z]+(?: / [A-Z][A-Za-z]+)?)\*\*[:\s(]", line
+            )
             if bm2 and entity_sub:
                 entity_bold[entity_sub].append((bm2.group(1), lineno))
         if top == "18" and re.match(r"^\|\s*☐\s*\|", line):
@@ -462,12 +479,16 @@ def parse(path: Path) -> Doc:
             for name, ln in bolds:
                 entity_names.append({"name": name, "line": ln, "heading": head})
             continue
-        heading_parts = [re.sub(r"\s*\(.*\)$", "", p).strip() for p in head.split(" / ")]
+        heading_parts = [
+            re.sub(r"\s*\(.*\)$", "", p).strip() for p in head.split(" / ")
+        ]
         covered: set[str] = set()
         for name, ln in bolds:
             # A bold short form such as "**Application**:" under "AccommodationApplication / Occupant"
             # is an alias of the heading's entity, not a separate entity.
-            alias_of = next((p for p in heading_parts if p != name and p.endswith(name)), None)
+            alias_of = next(
+                (p for p in heading_parts if p != name and p.endswith(name)), None
+            )
             if alias_of:
                 covered.add(alias_of)
                 entity_names.append({"name": alias_of, "line": ln, "heading": head})
@@ -528,7 +549,11 @@ def expand_ids(text: str) -> list[str]:
             kb = (int(pb.group(3)), pb.group(4))
             for rid in _DEFINED_FOR_RANGES:
                 p = ID_PARTS_RE.match(rid)
-                if p and p.group(1, 2) == pa.group(1, 2) and ka <= (int(p.group(3)), p.group(4)) <= kb:
+                if (
+                    p
+                    and p.group(1, 2) == pa.group(1, 2)
+                    and ka <= (int(p.group(3)), p.group(4)) <= kb
+                ):
                     add(rid)
     for m in RANGE_LETTER_RE.finditer(text):
         base = m.group(1)
@@ -588,7 +613,9 @@ def origin_index(doc: Doc, mapping: Mapping) -> dict[str, list[str]]:
         d = doc.decisions[did]
         if d.status in ("OVERRULED", "SUPERSEDED"):
             continue
-        ids = list(d.cited_ids) + [x for x in mapping.origins.get(did, []) if x not in d.cited_ids]
+        ids = list(d.cited_ids) + [
+            x for x in mapping.origins.get(did, []) if x not in d.cited_ids
+        ]
         label = did if did.startswith("A-") else f"{did} ({d.status.lower()})"
         for rid in ids:
             if rid in doc.reqs and label not in index[rid]:
@@ -630,7 +657,11 @@ def collect_test_citations(doc: Doc, roots: list[Path] | None = None) -> Citatio
                 txt = p.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            rel = p.relative_to(ROOT).as_posix() if p.is_relative_to(ROOT) else p.as_posix()
+            rel = (
+                p.relative_to(ROOT).as_posix()
+                if p.is_relative_to(ROOT)
+                else p.as_posix()
+            )
             for m in re.finditer(r"def (test_\w+)", txt):
                 for t in TEST_AT_RE.finditer(m.group(1)):
                     aid = f"AT-{t.group(1)}-{t.group(2)}"
@@ -710,10 +741,10 @@ HELD_PARTIAL: dict[str, str] = {
         "period are 4.15b (SD-94)."
     ),
     "FR-CNT-13": (
-        "4.7a ET-19, 4.11a TU-17, 4.6d1, 4.6f, 4.6d2, 4.6b2: templates and registry cover OTP, password changed, "
-        "staff credentials, external decision, accommodation, top-up, announcements, Admin cancel, winner, "
-        "roster-lock void, registration confirmed (with QR), and payment confirmed; the remaining rows arrive "
-        "with their slices. Released when every row of FR_CNT_13_TRIGGERS names a registered template."
+        "4.7a ET-19, 4.11a TU-17, 4.6d1, 4.6f, 4.6d2, 4.6b2, 4.6c2: templates and registry cover OTP, password "
+        "changed, staff credentials, external decision, accommodation, top-up, announcements, Admin cancel, winner, "
+        "roster-lock void, registration confirmed (with QR), payment confirmed, and the three team emails; the "
+        "remaining rows arrive with their slices. Released when every row of FR_CNT_13_TRIGGERS names a registered template."
     ),
     # 4.7b2: FR-CNT-8 released from HELD_PARTIAL (event-scoped email FR-CNT-9 and for_my_events built).
     "FR-API-10": (
@@ -949,10 +980,18 @@ def requirement_status(
     """
     held = HELD_PARTIAL if held is None else held
     held_ats = HELD_PARTIAL_ATS if held_ats is None else held_ats
-    complete = all(a in cit.full and a not in held_ats for a in ats) if ats else rid in cit.full
+    complete = (
+        all(a in cit.full and a not in held_ats for a in ats)
+        if ats
+        else rid in cit.full
+    )
     if complete and rid not in held:
         return "Tested"
-    if rid in cit.full or rid in cit.infra or any(a in cit.full or a in cit.infra for a in ats):
+    if (
+        rid in cit.full
+        or rid in cit.infra
+        or any(a in cit.full or a in cit.infra for a in ats)
+    ):
         return "Partial"
     return "Pending"
 
@@ -961,7 +1000,9 @@ def at_status(aid: str, cit: Citations, held_ats: dict[str, str] | None = None) 
     held_ats = HELD_PARTIAL_ATS if held_ats is None else held_ats
     if aid in cit.full and aid not in held_ats:
         return "Tested"
-    if aid in cit.full or aid in cit.infra:  # a held AT with any evidence is capped at Partial
+    if (
+        aid in cit.full or aid in cit.infra
+    ):  # a held AT with any evidence is capped at Partial
         return "Partial"
     return "Pending"
 
@@ -996,20 +1037,32 @@ def integrity(doc: Doc) -> dict:
                 ps = doc.reqs[parent].section
                 # Flag only when neither section contains the other (e.g. FR-TEAM-15 in §6.2.2 vs 15a in §6.2.3);
                 # FR-RBAC-3a in §2.1.1 under FR-RBAC-3 in §2.1 is ordinary nesting.
-                if ps not in section_chain(r.section) and r.section not in section_chain(ps):
+                if ps not in section_chain(
+                    r.section
+                ) and r.section not in section_chain(ps):
                     orphan_letters.append((rid, r.section, parent, ps))
-    referenced_undefined = sorted((k, v) for k, v in doc.refs.items() if k not in doc.reqs)
+    referenced_undefined = sorted(
+        (k, v) for k, v in doc.refs.items() if k not in doc.reqs
+    )
     at_cited: set[str] = set()
     for at in doc.ats.values():
         at_cited.update(at.req_ids)
     no_at = [rid for rid in doc.req_order if rid not in at_cited]
-    at_req_undefined = [(a.aid, x) for a in doc.ats.values() for x in a.req_ids if x not in doc.reqs]
-    at_section_only = [a.aid for a in doc.ats.values() if not a.req_ids and a.section_refs]
-    at_refs_undefined = sorted((k, v) for k, v in doc.at_refs.items() if k not in doc.ats)
+    at_req_undefined = [
+        (a.aid, x) for a in doc.ats.values() for x in a.req_ids if x not in doc.reqs
+    ]
+    at_section_only = [
+        a.aid for a in doc.ats.values() if not a.req_ids and a.section_refs
+    ]
+    at_refs_undefined = sorted(
+        (k, v) for k, v in doc.at_refs.items() if k not in doc.ats
+    )
     b_ids = [d for d in doc.decision_order if d.startswith("B-")]
     b_nums = [int(d[2:]) for d in b_ids]
     b_gaps = [n for n in range(1, max(b_nums) + 1) if n not in b_nums] if b_nums else []
-    b_out_of_order = [b_ids[i] for i in range(1, len(b_nums)) if b_nums[i] < max(b_nums[:i])]
+    b_out_of_order = [
+        b_ids[i] for i in range(1, len(b_nums)) if b_nums[i] < max(b_nums[:i])
+    ]
     return {
         "by_prefix": by_prefix,
         "gaps": gaps,
@@ -1062,8 +1115,12 @@ def stats_markdown(doc: Doc) -> str:
     L.append(f"| — functional (FR) | {len(fr)} |")
     L.append(f"| — non-functional (NFR) | {len(nfr)} |")
     L.append(f"| Acceptance tests (AT rows in §17) | {len(doc.ats)} |")
-    L.append(f"| Appendix A decisions | {sum(1 for d in doc.decision_order if d.startswith('A-'))} |")
-    L.append(f"| Appendix B builder's calls | {sum(1 for d in doc.decision_order if d.startswith('B-'))} |")
+    L.append(
+        f"| Appendix A decisions | {sum(1 for d in doc.decision_order if d.startswith('A-'))} |"
+    )
+    L.append(
+        f"| Appendix B builder's calls | {sum(1 for d in doc.decision_order if d.startswith('B-'))} |"
+    )
     L.append(f"| In-body builder's-call boxes | {len(doc.boxes)} |")
     L.append(f"| §2.4 permission-matrix capability rows | {len(doc.matrix_rows)} |")
     L.append(f"| §4.5 platform settings rows | {len(doc.settings_rows)} |")
@@ -1121,8 +1178,12 @@ def stats_markdown(doc: Doc) -> str:
     L.append("")
     L.append("**ID integrity**")
     L.append("")
-    L.append(f"- Duplicate requirement definitions: {compress([f'{r} (L{ln})' for r, ln in doc.req_dupes])}")
-    L.append(f"- Duplicate AT IDs: {compress([f'{a} (L{ln})' for a, ln in doc.at_dupes])}")
+    L.append(
+        f"- Duplicate requirement definitions: {compress([f'{r} (L{ln})' for r, ln in doc.req_dupes])}"
+    )
+    L.append(
+        f"- Duplicate AT IDs: {compress([f'{a} (L{ln})' for a, ln in doc.at_dupes])}"
+    )
     L.append(
         f"- Definitions not at line start: {compress([f'{r} (L{ln})' for r, ln in doc.defs_not_at_line_start])}"
     )
@@ -1158,11 +1219,21 @@ def stats_markdown(doc: Doc) -> str:
     )
     L.append(
         f"- FR/NFR IDs referenced but never defined: "
-        + compress([f"{k} (L{', L'.join(map(str, v[:3]))})" for k, v in ig["referenced_undefined"]])
+        + compress(
+            [
+                f"{k} (L{', L'.join(map(str, v[:3]))})"
+                for k, v in ig["referenced_undefined"]
+            ]
+        )
     )
     L.append(
         f"- AT IDs referenced but never defined: "
-        + compress([f"{k} (L{', L'.join(map(str, v[:3]))})" for k, v in ig["at_refs_undefined"]])
+        + compress(
+            [
+                f"{k} (L{', L'.join(map(str, v[:3]))})"
+                for k, v in ig["at_refs_undefined"]
+            ]
+        )
     )
     L.append(
         f"- AT Req cells citing undefined IDs: {compress([f'{a}→{x}' for a, x in ig['at_req_undefined']])}"
@@ -1178,8 +1249,13 @@ def stats_markdown(doc: Doc) -> str:
     L.append(
         f"- Appendix B numbering gaps: {fmt_ranges(ig['b_gaps'])}; out-of-order entries: {compress(ig['b_out_of_order'])}"
     )
-    statuses = collections.Counter(doc.decisions[d].status for d in doc.decision_order if d.startswith("B-"))
-    L.append("- Appendix B status: " + ", ".join(f"{k} {v}" for k, v in sorted(statuses.items())))
+    statuses = collections.Counter(
+        doc.decisions[d].status for d in doc.decision_order if d.startswith("B-")
+    )
+    L.append(
+        "- Appendix B status: "
+        + ", ".join(f"{k} {v}" for k, v in sorted(statuses.items()))
+    )
     return "\n".join(L)
 
 
@@ -1212,19 +1288,26 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
     for cid, where in cit.unknown:
         problems.append(f"test cites an ID not defined in the SRS: {cid} ({where})")
     for scope, where in cit.bad_scopes:
-        problems.append(f"srs marker with invalid scope {scope!r} ({where}); use one of {VALID_SCOPES}")
+        problems.append(
+            f"srs marker with invalid scope {scope!r} ({where}); use one of {VALID_SCOPES}"
+        )
     for rid in HELD_PARTIAL:
         if rid not in doc.reqs:
             problems.append(f"HELD_PARTIAL names an ID not defined in the SRS: {rid}")
     for aid in HELD_PARTIAL_ATS:
         if aid not in doc.ats:
-            problems.append(f"HELD_PARTIAL_ATS names an ID not defined in the SRS: {aid}")
+            problems.append(
+                f"HELD_PARTIAL_ATS names an ID not defined in the SRS: {aid}"
+            )
     ig = integrity(doc)
     at_by_req: dict[str, list[str]] = collections.defaultdict(list)
     for aid in doc.at_order:
         for rid in doc.ats[aid].req_ids:
             at_by_req[rid].append(aid)
-    statuses = {rid: requirement_status(rid, at_by_req.get(rid, []), cit) for rid in doc.req_order}
+    statuses = {
+        rid: requirement_status(rid, at_by_req.get(rid, []), cit)
+        for rid in doc.req_order
+    }
 
     L: list[str] = []
     L.append("# Requirement Traceability Matrix")
@@ -1243,12 +1326,18 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
     L.append(
         "| **Req ID** | The SRS identifier, exactly as defined. Every row is class **SRS-REQ** (normative SRS text). |"
     )
-    L.append("| **§ (line)** | SRS section and line number of the definition, for spot-checking. |")
-    L.append("| **Summary** | First sentence of the requirement, abridged. The SRS text governs. |")
+    L.append(
+        "| **§ (line)** | SRS section and line number of the definition, for spot-checking. |"
+    )
+    L.append(
+        "| **Summary** | First sentence of the requirement, abridged. The SRS text governs. |"
+    )
     L.append(
         "| **Origin** | Appendix A decisions (`A-xx`, binding) and Appendix B builder's calls (`B-xx`, with status) that this requirement derives from. Explicit citations are parsed from Appendix A/B; the remainder are mapped by hand in `map.toml` `[origins]`. Overruled and superseded calls are excluded. |"
     )
-    L.append("| **Module** | The SRS §1.7 module that owns it (cross-cutting rows say so). |")
+    L.append(
+        "| **Module** | The SRS §1.7 module that owns it (cross-cutting rows say so). |"
+    )
     L.append(
         "| **DB entity** | The §16 entity that holds it. `PROPOSED: … (TB-xx)` marks an entity the SRS does **not** define — an engineering recommendation registered in `OPEN_DECISIONS.md`, pending approval. |"
     )
@@ -1274,7 +1363,10 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
         rid
         for rid in doc.req_order
         if origins.get(rid)
-        and all(lbl.startswith("B-") and lbl.endswith("(unconfirmed)") for lbl in origins[rid])
+        and all(
+            lbl.startswith("B-") and lbl.endswith("(unconfirmed)")
+            for lbl in origins[rid]
+        )
     ]
     L.append(
         f"**Coverage at generation time:** {len(doc.reqs)} requirements; {len(doc.reqs) - len(ig['no_at'])} cited by at least one SRS acceptance test; "
@@ -1355,7 +1447,9 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
         "These items are normative but carry no FR/NFR identifier. They are traced to their governing requirement so nothing is lost."
     )
     L.append("")
-    L.append(f"### 3.1 Permission matrix (§2.4) — {len(doc.matrix_rows)} capability rows")
+    L.append(
+        f"### 3.1 Permission matrix (§2.4) — {len(doc.matrix_rows)} capability rows"
+    )
     L.append("")
     L.append(
         "Governing requirements: FR-RBAC-3, FR-RBAC-3d (role-level capability), FR-RBAC-13 (absolute rows). "
@@ -1387,7 +1481,9 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
             f"| {cell(row['setting'])} | {cell(row['default'])} | {cell(row['notes'])} | L{row['line']} |"
         )
     L.append("")
-    L.append(f"### 3.3 Endpoints listed in §15 — {len(doc.endpoints)} method/path pairs")
+    L.append(
+        f"### 3.3 Endpoints listed in §15 — {len(doc.endpoints)} method/path pairs"
+    )
     L.append("")
     L.append(
         "Endpoints absent from this list but needed by a requirement appear in §1 as `PROPOSED: … (TB-xx)`."
@@ -1421,7 +1517,9 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
     for e in doc.entities:
         L.append(f"| {e['name']} | {cell(e['heading'])} | L{e['line']} |")
     L.append("")
-    L.append(f"### 3.6 Deployment and release checklist (§18) — {len(doc.checklist)} items")
+    L.append(
+        f"### 3.6 Deployment and release checklist (§18) — {len(doc.checklist)} items"
+    )
     L.append("")
     L.append("| § | Item (as written) | Line |")
     L.append("|---|---|---|")
@@ -1437,11 +1535,15 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
         "`map.toml` `[origins]`. Analyst notes flag conflicts recorded in `SRS_ANALYSIS.md` §4."
     )
     L.append("")
-    L.append("| ID | Status | Decision / call (abridged) | Linked requirements | Analyst note | Line |")
+    L.append(
+        "| ID | Status | Decision / call (abridged) | Linked requirements | Analyst note | Line |"
+    )
     L.append("|---|---|---|---|---|---|")
     for did in doc.decision_order:
         d = doc.decisions[did]
-        linked = list(d.cited_ids) + [x for x in mapping.origins.get(did, []) if x not in d.cited_ids]
+        linked = list(d.cited_ids) + [
+            x for x in mapping.origins.get(did, []) if x not in d.cited_ids
+        ]
         for x in linked:
             if x not in doc.reqs:
                 problems.append(f"{did} links undefined requirement {x}")
@@ -1500,7 +1602,9 @@ def cmd_render(args) -> int:
                 encoding="utf-8",
                 newline="\n",
             )
-            print(f"updated generated block in {ANALYSIS_PATH.relative_to(ROOT).as_posix()}")
+            print(
+                f"updated generated block in {ANALYSIS_PATH.relative_to(ROOT).as_posix()}"
+            )
     for p in problems:
         print(f"WARNING: {p}", file=sys.stderr)
     return 1 if problems else 0
@@ -1513,7 +1617,9 @@ def cmd_check(args) -> int:
     notes: list[str] = []
     expected_sha = mapping.meta.get("srs_sha256")
     if expected_sha and expected_sha != doc.sha256:
-        failures.append(f"SRS sha256 {doc.sha256} differs from map.toml meta.srs_sha256 {expected_sha}")
+        failures.append(
+            f"SRS sha256 {doc.sha256} differs from map.toml meta.srs_sha256 {expected_sha}"
+        )
     if doc.req_dupes:
         failures.append(f"duplicate requirement IDs: {doc.req_dupes}")
     if doc.at_dupes:
@@ -1525,19 +1631,27 @@ def cmd_check(args) -> int:
             failures.append(f"map.toml [req] key {key} is not a defined requirement")
     for key in mapping.origins:
         if key not in doc.decisions:
-            failures.append(f"map.toml [origins] key {key} is not an Appendix A/B entry")
+            failures.append(
+                f"map.toml [origins] key {key} is not an Appendix A/B entry"
+            )
     for key in mapping.sections:
         if key not in doc.sections:
-            failures.append(f"map.toml [section] key {key} is not an SRS section number")
+            failures.append(
+                f"map.toml [section] key {key} is not an SRS section number"
+            )
     matrix, problems = render_matrix(doc, mapping)
     failures.extend(problems)
     if not MATRIX_PATH.exists() or MATRIX_PATH.read_text(encoding="utf-8") != matrix:
-        failures.append("REQUIREMENT_TRACEABILITY.md is stale — run `srs_trace.py render`")
+        failures.append(
+            "REQUIREMENT_TRACEABILITY.md is stale — run `srs_trace.py render`"
+        )
     if ANALYSIS_PATH.exists():
         text = ANALYSIS_PATH.read_text(encoding="utf-8")
         if BEGIN_MARK in text and END_MARK in text:
             if splice_analysis(text, stats_markdown(doc)) != text:
-                failures.append("SRS_ANALYSIS.md generated block is stale — run `srs_trace.py render`")
+                failures.append(
+                    "SRS_ANALYSIS.md generated block is stale — run `srs_trace.py render`"
+                )
         else:
             failures.append("SRS_ANALYSIS.md lacks the generated-block markers")
     else:
@@ -1553,7 +1667,9 @@ def cmd_check(args) -> int:
         )
         missing = sorted(tb_used - tb_defined)
         if missing:
-            failures.append(f"TB IDs used in map.toml but not registered in OPEN_DECISIONS.md: {missing}")
+            failures.append(
+                f"TB IDs used in map.toml but not registered in OPEN_DECISIONS.md: {missing}"
+            )
     else:
         notes.append("OPEN_DECISIONS.md not present yet; TB registration not checked")
     ig = integrity(doc)
@@ -1571,7 +1687,9 @@ def cmd_check(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--srs", type=Path, default=DEFAULT_SRS)
     ap.add_argument("--map", type=Path, default=DEFAULT_MAP)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1579,7 +1697,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("render")
     sub.add_parser("check")
     args = ap.parse_args(argv)
-    return {"stats": cmd_stats, "render": cmd_render, "check": cmd_check}[args.cmd](args)
+    return {"stats": cmd_stats, "render": cmd_render, "check": cmd_check}[args.cmd](
+        args
+    )
 
 
 if __name__ == "__main__":

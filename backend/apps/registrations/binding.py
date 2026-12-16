@@ -28,7 +28,7 @@ from apps.accounts.models import Account, AccountState, Role
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 
-from . import clock, locks, readiness
+from . import clock, emails, locks, readiness
 from .models import Team, TeamMembership
 from .types import SlotState
 
@@ -70,7 +70,10 @@ def bind_for_account(
             state=SlotState.INVITED.value,
             held_sap_id=account.sap_id,
         ).order_by("id"):
-            bound += _bind_locked(slot, account, correlation_id=correlation_id, cause=cause)
+            did_bind = _bind_locked(slot, account, correlation_id=correlation_id, cause=cause)
+            if did_bind:
+                emails.queue_team_invited(account, slot, correlation_id=correlation_id)
+            bound += did_bind
     return bound
 
 

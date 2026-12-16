@@ -112,6 +112,10 @@ class AuditAction(StrEnum):
     REGISTRATION_TEAM_LOCKED = "registration.team_locked"
     REGISTRATION_TEAM_CANCELLED = "registration.team_cancelled"
     REGISTRATION_TEAM_LEADER_TRANSFERRED = "registration.team_leader_transferred"
+    # 4.6c2 (FR-TEAM-51): a profile change fails eligibility on a CONFIRMED registration; flagged for Admin
+    # review and resolved with a reason. Refs and field names only (SD-88).
+    REGISTRATION_REVIEW_FLAGGED = "registration.review_flagged"
+    REGISTRATION_REVIEW_FLAG_RESOLVED = "registration.review_flag_resolved"
     # 4.6b1 CF-19: payment confirmation. Never a name, e-mail, SAP ID, QR token or payload.
     REGISTRATION_ORDER_PAID = "registration.order_paid"
     REGISTRATION_CONFIRMED = "registration.confirmed"
@@ -294,6 +298,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.REGISTRATION_ORDER_EXPIRED,  # 4.6a1 CK-21: "The unpaid registration hold lapsed."
         AuditAction.REGISTRATION_VOIDED,
         AuditAction.REGISTRATION_CANCELLED,  # 4.6d1 FR-REG-35: the Admin's reason
+        AuditAction.REGISTRATION_REVIEW_FLAG_RESOLVED,  # 4.6c2 FR-TEAM-51: the Admin's resolution reason
         AuditAction.REGISTRATION_ORDER_FAILED,  # 4.6b1 CF-19
         # 4.13a: a settings change, a rejection and an Admin's gender correction each state a reason.
         AuditAction.ACCOMMODATION_SETTINGS_CHANGED,

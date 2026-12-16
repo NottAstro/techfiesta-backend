@@ -159,6 +159,7 @@ function EventNav({ id, role }: { id: number; role: Role }) {
     ...(can(role, 'MANAGE_EVENTS') ? [{ to: `/events/${id}/lifecycle`, label: 'Lifecycle' }] : []),
     { to: `/events/${id}/staff`, label: 'Staff' },
     { to: `/events/${id}/registrations`, label: 'Registrations' },
+    ...(can(role, 'VIEW_TEAM_ROSTERS') ? [{ to: `/events/${id}/teams`, label: 'Teams' }] : []),
     ...(can(role, 'VIEW_ATTENDANCE') ? [{ to: `/events/${id}/attendance`, label: 'Attendance' }] : []),
     { to: `/events/${id}/results`, label: 'Results' },
   ]

@@ -34,7 +34,7 @@ from apps.core.db.retry import retry_on_conflict
 from apps.core.errors import ApiError, ErrorCode
 from apps.ledger import engine
 
-from . import clock, confirmation, judge, locks, readiness, refs, teams
+from . import clock, confirmation, emails, judge, locks, readiness, refs, teams
 from .models import Registration, RegistrationOrder, Team, TeamMembership
 from .roster import (
     ATTEMPTS,
@@ -101,6 +101,7 @@ def _decline(*, account_id: int, plain: TeamMembership, correlation_id, source_a
         event = lock_event_for_roster(team.event_id)  # G8
         instant = clock.checkout_instant()
         order = lock_order_for_roster(team.order_id)  # G12
+        team = Team.objects.get(pk=plain.team_id)
         slot = TeamMembership.objects.get(pk=plain.pk)
         if teams.roster_locked(event, instant):
             raise _roster_locked()
@@ -122,7 +123,11 @@ def _decline(*, account_id: int, plain: TeamMembership, correlation_id, source_a
             source_address=source_address,
             metadata={"team": team.ref, "order": order.ref},
         )
-        return RespondOutcome(TeamMembership.objects.get(pk=slot.pk), team, False)
+        updated = TeamMembership.objects.get(pk=slot.pk)
+        emails.queue_team_responded(
+            team.leader_id, updated, response_state=SlotState.DECLINED.value, correlation_id=correlation_id
+        )
+        return RespondOutcome(updated, team, False)
 
 
 # --- Accept -----------------------------------------------------------------------------------------------
@@ -177,6 +182,10 @@ def _accept(
         order = lock_order_for_roster(team.order_id)  # G12
         if (order.state == "PAID") != paid:
             raise locks.StaleLockSet
+        current_team = Team.objects.get(pk=plain.team_id)
+        if current_team.leader_id != team.leader_id:
+            raise locks.StaleLockSet
+        team = current_team
         slot = TeamMembership.objects.get(pk=plain.pk)
         if slot.account_id != account_id:  # cannot change for a bound slot; the guard of a restart
             raise locks.StaleLockSet
@@ -237,7 +246,11 @@ def _accept(
                 "event_config_version": row.event_config_version,
             },
         )
-        return RespondOutcome(TeamMembership.objects.get(pk=slot.pk), team, False, row)
+        updated = TeamMembership.objects.get(pk=slot.pk)
+        emails.queue_team_responded(
+            team.leader_id, updated, response_state=SlotState.ACCEPTED.value, correlation_id=correlation_id
+        )
+        return RespondOutcome(updated, team, False, row)
 
 
 def _after_acceptance(

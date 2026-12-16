@@ -645,14 +645,14 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the twenty-one templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled, 4.6f event_winner, 4.6d2 registration_voided & team_changed_by_admin), password_changed is the SECURITY kind (FR-CNT-15)",
+        "GET /api/admin/email-templates: 200, the twenty-four templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled, 4.6f event_winner, 4.6d2 registration_voided & team_changed_by_admin, 4.6c2 three team emails), password_changed is the SECURITY kind (FR-CNT-15)",
         status == 200
-        and len(kinds) == 21
+        and len(kinds) == 24
         and kinds.get("password_changed") == "SECURITY"
         and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 21 templates, password_changed SECURITY",
+        "200, 24 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -4630,12 +4630,16 @@ def main() -> int:
     )
     expect(
         "a participant on accommodation complete: 403",
-        coin_user.call("POST", "/admin/accommodation/complete", {"reason": "Runtime walk test"}),
+        coin_user.call(
+            "POST", "/admin/accommodation/complete", {"reason": "Runtime walk test"}
+        ),
         403,
         "FORBIDDEN",
     )
     status, complete_payload = admin.call(
-        "POST", "/admin/accommodation/complete", {"reason": "Runtime walk pre-end check"}
+        "POST",
+        "/admin/accommodation/complete",
+        {"reason": "Runtime walk pre-end check"},
     )
     check(
         "Admin accommodation complete before festival end: 409 errors.festival",

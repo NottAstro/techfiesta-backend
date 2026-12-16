@@ -193,12 +193,10 @@ def team_json(team, viewer_id: int, *, now) -> dict[str, Any]:
     return body
 
 
-def staff_team_member_json(
-    slot, reg_by_participant: dict[int, Registration], leader_id: int
-) -> dict[str, Any]:
+def staff_team_member_json(slot, reg_by_id: dict[int, Registration], leader_id: int) -> dict[str, Any]:
     """Staff roster entry: name + unique_user_id + states only; zero SAP, email, or mobile (ED-07)."""
     account = slot.account if slot.account_id is not None else None
-    reg = reg_by_participant.get(slot.account_id) if slot.account_id is not None else None
+    reg = reg_by_id.get(slot.registration_id) if slot.registration_id is not None else None
     return {
         "member_id": slot.ref,
         "name": account.full_name if account is not None else None,
@@ -212,29 +210,91 @@ def staff_team_member_json(
     }
 
 
-def staff_team_json(team) -> dict[str, Any]:
-    """Full staff view of a team and its slots/registrations (`MANAGE_TEAM_ROSTERS`; ED-07 redacted)."""
+def staff_teams_json(teams_page) -> list[dict[str, Any]]:
+    """Batch-serialize a page of teams with 3 queries total (no N+1; ED-07 redacted)."""
     from . import teams
+    from .models import OrderLineItem, TeamMembership
 
-    event = team.event
-    slots = selectors.slots_of(team.pk)
-    regs = {r.participant_id: r for r in Registration.objects.filter(team_id=team.pk).order_by("id")}
-    leader_row = teams.leader_registration(team)
-    leader_slot = next(
-        (s for s in slots if s.account_id == team.leader_id and s.state in teams.LIVE_SLOT_STATES),
-        None,
-    )
+    team_list = list(teams_page)
+    if not team_list:
+        return []
+    team_ids = [t.pk for t in team_list]
+    slots_by_team: dict[int, list[TeamMembership]] = {tid: [] for tid in team_ids}
+    for slot in TeamMembership.objects.filter(team_id__in=team_ids).select_related("account").order_by("id"):
+        slots_by_team[slot.team_id].append(slot)
+
+    regs_by_id: dict[int, Registration] = {r.pk: r for r in Registration.objects.filter(team_id__in=team_ids)}
+    leader_reg_by_team: dict[int, Registration] = {
+        item.team_id: item.registration
+        for item in OrderLineItem.objects.filter(team_id__in=team_ids).select_related("registration")
+        if item.team_id is not None
+    }
+
+    now = timezone.now()
+    out: list[dict[str, Any]] = []
+    for team in team_list:
+        event = team.event
+        slots = slots_by_team[team.pk]
+        leader_row = leader_reg_by_team.get(team.pk) or teams.leader_registration(team)
+        leader_slot = next(
+            (s for s in slots if s.account_id == team.leader_id and s.state in teams.LIVE_SLOT_STATES),
+            None,
+        )
+        live = sum(1 for s in slots if s.state in teams.LIVE_SLOT_STATES)
+        out.append(
+            {
+                "team_id": team.ref,
+                "name": team.name,
+                "event": {"id": event.pk, "ref": event.ref, "slug": event.slug, "title": event.title},
+                "order_id": team.order.ref,
+                "state": teams.state_of(leader_row),
+                "held_reason": leader_row.held_reason,
+                "roster_lock_at": local_iso(event.roster_lock_at),
+                "roster_locked": teams.roster_locked(event, now),
+                "roster_locked_at": local_iso(team.locked_at),
+                "leader_changed_at": local_iso(team.leader_changed_at),
+                "leader_member_id": leader_slot.ref if leader_slot is not None else None,
+                "size": {
+                    "current": live,
+                    "min": event.min_team_size,
+                    "max": event.max_team_size,
+                    "slots_open": max(0, event.max_team_size - live),
+                },
+                "members": [staff_team_member_json(s, regs_by_id, team.leader_id) for s in slots],
+            }
+        )
+    return out
+
+
+def staff_team_json(team) -> dict[str, Any]:
+    """Full staff view of a team and its slots/registrations (`VIEW_TEAM_ROSTERS` / `MANAGE_TEAM_ROSTERS`;
+    ED-07 redacted)."""
+    return staff_teams_json([team])[0]
+
+
+def review_flag_json(flag) -> dict[str, Any]:
+    """4.6c2 (FR-TEAM-51): Admin review flag with ED-08 redacted participant identity (name and UUID only)."""
     return {
-        "team_id": team.ref,
-        "name": team.name,
-        "event": {"id": event.pk, "ref": event.ref, "slug": event.slug, "title": event.title},
-        "order_id": team.order.ref,
-        "state": teams.state_of(leader_row),
-        "held_reason": leader_row.held_reason,
-        "roster_locked_at": local_iso(team.locked_at),
-        "leader_changed_at": local_iso(team.leader_changed_at),
-        "leader_member_id": leader_slot.ref if leader_slot is not None else None,
-        "members": [staff_team_member_json(s, regs, team.leader_id) for s in slots],
+        "flag_id": flag.ref,
+        "state": flag.state,
+        "event": {
+            "id": flag.event.pk,
+            "ref": flag.event.ref,
+            "slug": flag.event.slug,
+            "title": flag.event.title,
+        },
+        "registration_id": flag.registration.ref,
+        "registration_state": flag.registration.state,
+        "participant": {
+            "name": flag.participant.full_name,
+            "unique_user_id": flag.participant.unique_user_id,
+        },
+        "changed_fields": list(flag.changed_fields),
+        "reasons": list(flag.reasons),
+        "created_at": local_iso(flag.created_at),
+        "resolved_at": local_iso(flag.resolved_at),
+        "resolved_by": {"name": flag.resolved_by.full_name} if flag.resolved_by_id else None,
+        "resolution_reason": flag.resolution_reason,
     }
 
 

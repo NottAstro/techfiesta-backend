@@ -353,3 +353,41 @@ class OrderPayment(models.Model):  # noqa: DJ008
             models.UniqueConstraint(fields=["payment_id"], name="registrations_orderpayment_payment_key")
         ]
         indexes = [models.Index(fields=["order", "id"], name="registrations_opay_order_idx")]
+
+
+class RegistrationReviewFlag(models.Model):  # noqa: DJ008
+    """4.6c2 (FR-TEAM-51): an append-only Admin review flag created when a profile edit (year, campus or
+    programme) makes an existing CONFIRMED registration ineligible. An Admin resolves it with a reason; it
+    never changes or cancels the registration."""
+
+    ref = models.CharField(max_length=11)  # RF-XXXXXXXX
+    registration = models.ForeignKey(Registration, on_delete=models.PROTECT, related_name="+", db_index=False)
+    event = models.ForeignKey(RegisterableEvent, on_delete=models.PROTECT, related_name="+", db_index=False)
+    participant = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="+", db_index=False)
+    changed_fields = models.JSONField()
+    reasons = models.JSONField()
+    state = models.CharField(max_length=10)
+    created_at = models.DateTimeField(db_default=Now())
+    resolved_at = models.DateTimeField(null=True)
+    resolved_by = models.ForeignKey(
+        Account, null=True, on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    resolution_reason = models.TextField(null=True)  # noqa: DJ001  (NULL while OPEN, CHECK when RESOLVED)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="registrations_reviewflag_ref_key"),
+            models.UniqueConstraint(
+                fields=["registration"],
+                condition=Q(state="OPEN"),
+                name="registrations_reviewflag_one_open",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["state", "created_at", "id"], name="registrations_rflag_state_idx"),
+            models.Index(fields=["registration", "id"], name="registrations_rflag_reg_idx"),
+            models.Index(fields=["event", "state", "id"], name="registrations_rflag_ev_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return self.ref
