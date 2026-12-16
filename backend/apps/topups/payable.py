@@ -107,6 +107,10 @@ class TopupPayable:
             label=f"Techfiesta coins: {topup.coins} coins"[:MAX_PAYMENT_LABEL],
         )
 
+    # The core's optional hook (4.11b2): a payment left without an order is a new attempt when resumed.
+    def recheck_new_order(self, *, lock: TargetLock) -> None:
+        self.quote(lock=lock)
+
     @staticmethod
     def _terms_changed(topup: TopUp, stamp: selectors.SettingsStamp, instant) -> bool:
         """Adoption M-4: refuse when the coin expiry is set and the participant was shown none, or a later

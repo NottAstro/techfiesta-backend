@@ -39,7 +39,9 @@ from apps.ledger import verify as ledger_verify
 from apps.payments import clock, jobs, reconcile, webhook
 from apps.payments import initiation as payment_initiation
 from apps.payments import locking as payment_locking
+from apps.payments.adapters import fake
 from apps.payments.adapters import fake_simulator as sim
+from apps.payments.adapters.base import GatewayUnavailable
 from apps.payments.models import Payment
 from apps.redemption import verify as redemption_verify
 from apps.redemption.services import flow
@@ -730,4 +732,36 @@ def test_r9_a_payment_that_arrives_during_a_close_waits_and_no_gateway_order_is_
     results = pause_race(monkeypatch, observer, close, pay, owner=sales_gate, name="hold_for_change")
     assert results["first"][0] == "ok" and results["second"][0] == "refused", results
     assert one(observer, "SELECT count(*) FROM payments_payment WHERE payer_id = %s", [payer]) == 0
+    all_clean(observer)
+
+
+@pytest.mark.srs("FR-TOP-6c", "infrastructure", scope="infrastructure")
+def test_r9_a_retry_that_arrives_during_a_close_waits_and_makes_no_gateway_order(monkeypatch, observer):
+    """The resume of a payment left without an order (MEDIUM-1). Mutation: without `recheck_new_order`, or
+    without `hold_for_change`, the retry creates the order."""
+    payer = new_payer()
+    ref = new_topup(payer)
+    key = f"key-{uuid.uuid4().hex[:16]}"
+
+    def pay():
+        return payment_initiation.initiate(
+            payer=Account.objects.get(pk=payer),
+            target_type="TOPUP",
+            target_ref=ref,
+            key=key,
+            correlation_id=uuid.uuid4(),
+        ).payment.pk
+
+    monkeypatch.setitem(fake.FAILURES, "create_order", 1)
+    with pytest.raises(GatewayUnavailable):
+        committed(pay)
+    close = close_topups()
+    results = pause_race(monkeypatch, observer, close, pay, owner=sales_gate, name="hold_for_change")
+    assert results["first"][0] == "ok" and results["second"][0] == "refused", results
+    row = one(
+        observer,
+        "SELECT state || ':' || coalesce(gateway_order_id, '-') FROM payments_payment WHERE payer_id = %s",
+        [payer],
+    )
+    assert row == "CANCELLED:-", row
     all_clean(observer)

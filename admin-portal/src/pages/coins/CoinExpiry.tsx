@@ -24,6 +24,8 @@ import { useLoad } from '../../hooks/useLoad'
 // figures. No minimum cohort size is applied (ED-C25): the count is only shown.
 
 const PAGE_SIZE = 25
+// The newest runs searched for one still running on the reviewed cohort.
+const RECENT_RUNS = 100
 
 const TYPE_LABEL: Record<CohortType, string> = { NMIMS: 'NMIMS', EXTERNAL: 'External' }
 const RUN_STATE_LABEL: Record<RunState, string> = { RUNNING: 'Running', DONE: 'Done', SUPERSEDED: 'Superseded' }
@@ -35,7 +37,7 @@ export function CoinExpiry() {
 /** Every campus, inactive ones too: participants may still belong to one. */
 const loadCampuses = async () => (await listCatalog('campus', { page_size: 200 })).results
 
-type Review = { cohort: Cohort; figures: DryRun }
+type Review = { cohort: Cohort; figures: DryRun; running: string | null }
 
 function Page() {
   const [cohortPage, setCohortPage] = useState(1)
@@ -64,8 +66,9 @@ function Page() {
     setError(null)
     setReview(null)
     try {
-      const answer = await dryRunCohort(cohort.id)
-      setReview({ cohort: answer.cohort, figures: answer.dry_run })
+      const [answer, recent] = await Promise.all([dryRunCohort(cohort.id), listRuns(1, RECENT_RUNS)])
+      const running = recent.results.find((r) => r.cohort_id === cohort.id && r.state === 'RUNNING')
+      setReview({ cohort: answer.cohort, figures: answer.dry_run, running: running?.id ?? null })
     } catch (e) {
       setError(e instanceof ApiError ? presentError(e).message : 'Something went wrong. Try again.')
     } finally {
@@ -165,6 +168,11 @@ function Page() {
           <p role="status">
             Participants affected: <strong>{review.figures.count}</strong>. Coins that would expire: <strong>{review.figures.total}</strong>.
           </p>
+          {review.running !== null && (
+            <p role="alert" className="form-error">
+              Expiry {review.running} is still running for this cohort. These figures include coins it has not reached yet.
+            </p>
+          )}
           {review.figures.count === 0 ? (
             <p>Nothing would expire for this cohort.</p>
           ) : (
@@ -219,6 +227,7 @@ function Page() {
         {review && (
           <p>
             This expires <strong>{review.figures.total}</strong> coins of <strong>{review.figures.count}</strong> participants. It cannot be undone.
+            {review.running !== null && ` Expiry ${review.running} is still running for this cohort.`}
           </p>
         )}
       </ReasonDialog>

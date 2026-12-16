@@ -144,7 +144,7 @@ const TOPUP_RATE_ERROR = 'Enter a whole number from 1 to 10,000, or leave it emp
 const TOPUP_RUPEE_ERROR = 'Enter whole rupees from 1 to 10,000,000, or leave it empty.'
 const TOPUP_RATE_HELP = 'Top-ups are refused until this is set (FR-TOP-3). Changing it does not revalue coins already issued.'
 const TOPUP_CLOSED_WARNING = 'Top-ups are closed.'
-const TOPUP_CLOSE_HELP = 'Stops new top-ups and new payment attempts at once; the rate is kept (FR-TOP-6c). A payment already under way is still credited.'
+const TOPUP_CLOSE_HELP = 'Stops new top-ups and new payment attempts at once; the rate is kept (FR-TOP-6c). A payment already under way is still credited. Only this switch is ordered against sales in flight; a rate or limit change may not reach a sale already being processed.'
 const TOPUP_CAP_HELP = 'A per-participant cap is worth setting: it limits fraud exposure and the coin float.'
 /** Whole rupees as paise (1 to 10,000,000 rupees), or null when the text is not that. */
 function wholeRupeesToPaise(text: string): number | null {

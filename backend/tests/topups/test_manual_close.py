@@ -13,6 +13,8 @@ from django.db.migrations.executor import MigrationExecutor
 from apps.accounts.models import Role
 from apps.festival.models import PlatformSettings, PlatformSettingsHistory
 from apps.ledger.models import LedgerEntry
+from apps.payments.adapters import fake
+from apps.payments.models import Payment
 from apps.topups.models import TopUp
 from tests.festival.fest_helpers import (
     CONFIG,
@@ -146,3 +148,30 @@ def test_the_migration_reverses_while_open_refuses_while_closed_and_reapplies_op
         executor.loader.build_graph()
         executor.migrate(executor.loader.graph.leaf_nodes())
     assert PlatformSettings.objects.get().topup_closed is False
+
+
+@pytest.mark.srs("FR-TOP-6c", scope="full")
+def test_a_retry_after_the_close_opens_no_gateway_order_for_a_payment_left_without_one(monkeypatch):
+    """MEDIUM-1: the gateway failed, so the payment is INITIATED with no order; the same key resumes it."""
+    tw.open_topups(10)
+    client = tw.signed_in()
+    ref, key = tw.started(client, 10000)["id"], tw.new_key()
+    monkeypatch.setitem(fake.FAILURES, "create_order", 1)
+    assert tw.pay(client, ref, key=key).status_code == 503
+    stranded = Payment.objects.get()
+    assert (stranded.state, stranded.gateway_order_id) == ("INITIATED", None)
+
+    tw.set_settings(topup_closed=True)
+    refused(tw.pay(client, ref, key=key), 409, "RESERVATION_EXPIRED")
+    stranded.refresh_from_db()
+    assert (stranded.state, stranded.terminal_reason, stranded.gateway_order_id) == (
+        "CANCELLED",
+        "SUPERSEDED",
+        None,
+    )
+    assert tw.topup(ref).state == "AWAITING_PAYMENT"  # the close resolves nothing
+    again = tw.pay(client, ref, key=key)  # the key now replays the cancelled payment
+    assert again.json()["payment"]["state"] == "CANCELLED"
+
+    tw.set_settings(topup_closed=False)
+    assert tw.pay(client, ref).status_code == 201

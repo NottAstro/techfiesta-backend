@@ -26,6 +26,7 @@ const base = (over: Record<string, Handler> = {}): Record<string, Handler> => ({
   'GET /api/admin/campuses?page_size=200': page([{ id: 3, name: 'Fake Campus' }]),
   [`GET ${BASE}/cohorts?page=1&page_size=25`]: page([cohort]),
   [`GET ${BASE}/runs?page=1&page_size=25`]: page([]),
+  [`GET ${BASE}/runs?page=1&page_size=100`]: page([]),
   ...over,
 })
 async function open(routes: Record<string, Handler>) {
@@ -101,6 +102,19 @@ describe('dry run and apply', () => {
     expect(section.getByRole('status')).toHaveTextContent('Participants affected: 1. Coins that would expire: 5.')
     expect(section.getByRole('button', { name: 'Apply expiry' })).toBeEnabled()
     expect(posts(calls)).toHaveLength(0)
+  })
+  it('warns when a run is still running for this cohort, and only for this cohort', async () => {
+    const other = run({ id: 'XR-CCCCCCCC', state: 'RUNNING', cohort_id: 'XC-BBBBBBBB' })
+    let mine = false
+    const { user } = await open(
+      base({ [DRY]: dry(4, 90), [`GET ${BASE}/runs?page=1&page_size=100`]: () => page(mine ? [other, run({ state: 'RUNNING' })] : [other]) as object }),
+    )
+    await user.click(await dryRunButton())
+    const section = await screen.findByRole('region', { name: 'Dry run: Campus one' })
+    expect(within(section).queryByRole('alert')).not.toBeInTheDocument()
+    mine = true
+    await user.click(await dryRunButton())
+    expect(await screen.findByText(/Expiry XR-AAAAAAAA is still running for this cohort\. These figures/)).toBeInTheDocument()
   })
   it('offers no apply when nothing would expire', async () => {
     const { user } = await open(base({ [DRY]: dry(0, 0) }))
