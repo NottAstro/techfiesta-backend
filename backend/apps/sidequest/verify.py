@@ -15,7 +15,7 @@ counts only, never a personal value.
 from __future__ import annotations
 
 from django.db import models
-from django.db.models import Count, Max
+from django.db.models import Count, Max, Q
 
 from apps.files import service as files
 from apps.files.models import FilePurpose, StoredFile
@@ -57,12 +57,10 @@ def problems() -> list[str]:
     for ref in Attempt.objects.filter(config_version_id__gt=counter).values_list("ref", flat=True):
         found.append(f"{ref}: config_version newer than the counter")
     for field in ("terminal_assigned_id", "participant_id"):
-        for row in (
-            Attempt.objects.filter(state=AttemptState.STARTED)
-            .values(field)
-            .annotate(n=Count("id"))
-            .filter(n__gt=1)
-        ):
+        qs = Attempt.objects.filter(state=AttemptState.STARTED)
+        if field == "terminal_assigned_id":
+            qs = qs.filter(terminal_assigned__isnull=False)
+        for row in qs.values(field).annotate(n=Count("id")).filter(n__gt=1):
             found.append(f"{field} {row[field]} has {row['n']} STARTED attempts")
     for ref in Attempt.objects.filter(
         state=AttemptState.STARTED, session__closed_at__isnull=False
@@ -100,9 +98,11 @@ def _result_problems() -> list[str]:
         .values_list("ref", flat=True)
     ):
         found.append(f"{ref}: its result row names another attempt")
-    for ref in Attempt.objects.filter(state=AttemptState.SUBMITTED, result_row__isnull=True).values_list(
-        "ref", flat=True
-    ):
+    for ref in Attempt.objects.filter(
+        Q(mystery_config__isnull=True) | Q(verification_method="FILE_IMPORT"),
+        state=AttemptState.SUBMITTED,
+        result_row__isnull=True,
+    ).values_list("ref", flat=True):
         found.append(f"{ref}: SUBMITTED with no result")
     return found
 
@@ -216,6 +216,23 @@ def _review_problems() -> list[str]:
             else:
                 if size != sf.size_bytes or digest != sf.sha256:
                     found.append(f"{sf.ref}: the evidence file does not match its size and hash")
+
+    referenced_photos = set(
+        Attempt.objects.filter(mystery_photo__isnull=False).values_list("mystery_photo_id", flat=True)
+    )
+    for sf in StoredFile.objects.filter(purpose=FilePurpose.MYSTERY_PHOTO, deleted_at__isnull=True).order_by(
+        "id"
+    ):
+        if sf.pk not in referenced_photos:
+            found.append(f"{sf.ref}: orphan MYSTERY_PHOTO stored file")
+        else:
+            try:
+                size, digest = files.hash_stored(sf)
+            except OSError:
+                found.append(f"{sf.ref}: the mystery photo cannot be read")
+            else:
+                if size != sf.size_bytes or digest != sf.sha256:
+                    found.append(f"{sf.ref}: the mystery photo does not match its size and hash")
     return found
 
 

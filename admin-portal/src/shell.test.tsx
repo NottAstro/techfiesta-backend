@@ -32,7 +32,7 @@ const cases: Array<[Role, string[]]> = [
   // Deliberate change, ED-C17 (SD-123): the Permissions link (GRANT_PROCTOR) is Admin only now.
   ['EVENT_COORDINATOR', [...BASIC, 'Events', 'Check-in', 'SideQuest']],
   ['SIDEQUEST_MANAGER', [...BASIC, 'SideQuest']],
-  ['COIN_MANAGER', [...BASIC, 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Settlement']], // slice 4.4b plan section 11.3
+  ['COIN_MANAGER', [...BASIC, 'SideQuest', 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Settlement']], // slice 4.4b + 4.8e
   ['VOLUNTEER', [...BASIC, 'Check-in', 'SideQuest', 'Stall']],
   ['VENDOR', [...BASIC, 'Stall']], // slice 4.12a
 ]

@@ -805,15 +805,7 @@ def main() -> int:
         "FORBIDDEN",
     )
     status, config = admin.call("GET", "/admin/config")
-<<<<<<< HEAD
     past = (datetime.now(UTC) - timedelta(hours=1)).replace(microsecond=0).isoformat()
-=======
-    past = (
-        (datetime.now(timezone.utc) - timedelta(hours=1))
-        .replace(microsecond=0)
-        .isoformat()
-    )
->>>>>>> wip/4.8d-leaderboards
     expect(
         "Admin sets a coin expiry one hour ago: 200 (FR-TOP-20, FR-TOP-20b)",
         admin.call(
@@ -1632,11 +1624,7 @@ def main() -> int:
     print(
         "== events: a Coordinator edits the schedule; the Admin takes the event live (slice 4.3)"
     )
-<<<<<<< HEAD
-    later = lambda days: (datetime.now(UTC) + timedelta(days=days)).isoformat()
-=======
-    later = lambda days: (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()  # noqa: E731
->>>>>>> wip/4.8d-leaderboards
+    later = lambda days: (datetime.now(UTC) + timedelta(days=days)).isoformat()  # noqa: E731
     body = expect(
         "Admin adds an event category: 201",
         admin.call(
@@ -4070,11 +4058,7 @@ def main() -> int:
     ]
     settled = subprocess.run(
         settle_cmd, cwd=backend_dir, capture_output=True, text=True, check=False
-<<<<<<< HEAD
-    )
-=======
     )  # noqa: S603  (fixed command)
->>>>>>> wip/4.8d-leaderboards
     check(
         "the development gateway posts the SIGNED capture webhook: accepted (FR-PAY-6)",
         settled.returncode == 0,
@@ -6077,6 +6061,109 @@ def main() -> int:
         s_board,
         "200 staff leaderboards",
     )
+    # 4.8e: Mystery Quest lifecycle + live participant play on Day 1 (excluded from Day 1 leaderboard, LB-11)
+    status, mq_lvl = admin.call(
+        "POST",
+        "/admin/sidequest/mystery/levels",
+        {
+            "code": "MQ_L1",
+            "label": "Mystery Level 1",
+            "reward_coins": 25,
+            "daily_limit": 3,
+        },
+    )
+    expect("W-e1: Admin creates Mystery level: 201", (status, mq_lvl), 201)
+    lvl_id = mq_lvl.get("level", {}).get("id")
+    status, mq_draft = sq_manager.call(
+        "POST",
+        "/admin/sidequest/mystery",
+        {
+            "festival_day": 1,
+            "title": "Walk Clue",
+            "description": "Solve the walk clue.",
+            "level_id": lvl_id,
+            "opens_local": "00:00",
+            "closes_local": "23:59",
+            "attempt_limit": 3,
+            "activity_kind": "CLUE",
+            "expected_answer": "NMIMS TechFiesta",
+            "coin_reward": 25,
+        },
+    )
+    expect(
+        "W-e2: SideQuest Manager creates Mystery draft: 201", (status, mq_draft), 201
+    )
+    mq_ref = mq_draft.get("config", {}).get("ref")
+    expect(
+        "W-e2: expected_answer never appears in config response",
+        (200 if "expected_answer" not in mq_draft.get("config", {}) else 500, mq_draft),
+        200,
+    )
+    expect(
+        "W-e3: SideQuest Manager cannot approve Mystery config: 403",
+        sq_manager.call("POST", f"/admin/sidequest/mystery/{mq_ref}/approve", {}),
+        403,
+    )
+    expect(
+        "W-e3: SideQuest Manager submits Mystery draft: 200",
+        sq_manager.call("POST", f"/admin/sidequest/mystery/{mq_ref}/submit", {}),
+        200,
+    )
+    expect(
+        "W-e3: Admin approves Mystery config: 200",
+        admin.call("POST", f"/admin/sidequest/mystery/{mq_ref}/approve", {}),
+        200,
+    )
+    expect(
+        "W-e3: SideQuest Manager activates Mystery config: 200",
+        sq_manager.call("POST", f"/admin/sidequest/mystery/{mq_ref}/activate", {}),
+        200,
+    )
+    # A quest is offered only on its own festival day, so Day 1 is today (IST) for the two participant steps.
+    def move_festival(start, days: int, label: str) -> None:
+        _, current = admin.call("GET", "/admin/config")
+        expect(
+            label,
+            admin.call(
+                "PATCH",
+                "/admin/config",
+                {
+                    "version": current.get("version"),
+                    "reason": "Runtime walk: Mystery Quest participant steps",
+                    "festival_start_date": start.isoformat(),
+                    "festival_end_date": (start + timedelta(days=days - 1)).isoformat(),
+                },
+            ),
+            200,
+        )
+
+    today_ist = (datetime.now(UTC) + timedelta(hours=5, minutes=30)).date()
+    move_festival(today_ist, 4, "W-e4: the festival is moved to today: 200")
+    status, mq_today = sq_p1.call("GET", "/sidequest/mystery/today")
+    check(
+        "W-e4: participant reads active Mystery Quest (zero secret leak): 200",
+        status == 200
+        and mq_today.get("available") is True
+        and "NMIMS TechFiesta" not in json.dumps(mq_today),
+        status,
+        mq_today,
+        "200 available",
+    )
+    status, mq_ans = sq_p1.call(
+        "POST", "/sidequest/mystery/answer", {"answer": "  nmims   techfiesta "}
+    )
+    check(
+        "W-e5: participant solves Mystery clue -> REWARDED: 201",
+        status == 201
+        and mq_ans.get("matched") is True
+        and mq_ans.get("rewarded") is True,
+        status,
+        mq_ans,
+        "201 rewarded",
+    )
+
+    move_festival(today_ist.fromisoformat("2027-02-18"), 4, "W-e5: the festival dates are restored: 200")
+
     status, dry_d1 = sq_manager.call("GET", "/staff/sidequest/days/1/settlement")
     preview = dry_d1.get("preview", {})
     check(

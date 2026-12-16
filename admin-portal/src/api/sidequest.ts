@@ -290,9 +290,14 @@ export interface ReviewQueueItem {
   session_ref: string | null
   festival_day: number
   attempt_number_for_day: number
+  quest_type?: 'TYPING' | 'MYSTERY'
+  activity_kind?: string | null
+  mystery_ref?: string | null
+  mystery_title?: string | null
+  mystery_photo_ref?: string | null
   tier: string
   tier_label: string
-  terminal: string
+  terminal: string | null
   terminal_reported: string | null
   review_reason: string | null
   review_reasons: string[]
@@ -344,6 +349,12 @@ export interface AttemptDetail {
   session_ref: string | null
   festival_day: number
   attempt_number_for_day: number
+  quest_type?: 'TYPING' | 'MYSTERY'
+  activity_kind?: string | null
+  mystery_ref?: string | null
+  mystery_version?: number | null
+  mystery_title?: string | null
+  mystery_photo_ref?: string | null
   tier: {
     code: string
     label: string
@@ -352,7 +363,7 @@ export interface AttemptDetail {
     min_speed?: string | null
     min_accuracy?: string | null
   }
-  terminal_assigned: string
+  terminal_assigned: string | null
   started_at: string
   completed_at: string | null
   is_retrospective: boolean
@@ -451,7 +462,9 @@ export function addAttemptNote(ref: string, body: { kind: NoteKind; text: string
   return api.post<{ ok: true; notes: AttemptDetailNote[] }>(`${S}/attempts/${ref}/notes`, { kind: body.kind, text: body.text })
 }
 
-export const listReviewQueue = (filters: { state?: string; review_reason?: string; day?: number; session?: string; flagged?: boolean } = {}) =>
+export const listReviewQueue = (
+  filters: { state?: string; review_reason?: string; day?: number; session?: string; flagged?: boolean; quest_type?: 'TYPING' | 'MYSTERY' } = {},
+) =>
   list<ReviewQueueItem>(
     `${S}/review${buildQuery([
       ['state', filters.state],
@@ -459,6 +472,7 @@ export const listReviewQueue = (filters: { state?: string; review_reason?: strin
       ['day', filters.day],
       ['session', filters.session],
       ['flagged', filters.flagged === undefined ? undefined : String(filters.flagged)],
+      ['quest_type', filters.quest_type],
     ])}`,
   )
 

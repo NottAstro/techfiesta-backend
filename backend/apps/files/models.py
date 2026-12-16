@@ -22,6 +22,8 @@ class FilePurpose(models.TextChoices):
 
     SQ_RESULT = "SQ_RESULT", "SideQuest result file"
     SQ_EVIDENCE = "SQ_EVIDENCE", "SideQuest evidence"
+    MYSTERY_PHOTO = "MYSTERY_PHOTO", "Mystery Quest photo"
+    CHALLENGE_EVIDENCE = "CHALLENGE_EVIDENCE", "Challenge evidence"
 
 
 class StoredFile(models.Model):

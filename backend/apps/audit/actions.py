@@ -277,6 +277,17 @@ class AuditAction(StrEnum):
     SIDEQUEST_LEADERBOARD_CONFIGURED = "sidequest.leaderboard_configured"  # a reason is required
     SIDEQUEST_DAY_SETTLED = "sidequest.day_settled"
     SIDEQUEST_DAY_SETTLEMENT_REFUSED = "sidequest.day_settlement_refused"
+    # 4.8e (plan §2.4): Mystery Quest configuration lifecycle & completions (never log answers!)
+    MYSTERY_CONFIG_CREATED = "sidequest.mystery_config_created"
+    MYSTERY_CONFIG_EDITED = "sidequest.mystery_config_edited"  # reason required once APPROVED/ACTIVE
+    MYSTERY_CONFIG_SUBMITTED = "sidequest.mystery_config_submitted"
+    MYSTERY_CONFIG_APPROVED = "sidequest.mystery_config_approved"
+    MYSTERY_CONFIG_REJECTED = "sidequest.mystery_config_rejected"  # a reason is required
+    MYSTERY_CONFIG_ACTIVATED = "sidequest.mystery_config_activated"
+    MYSTERY_CONFIG_RETIRED = "sidequest.mystery_config_retired"
+    MYSTERY_ANSWER_SUBMITTED = "sidequest.mystery_answer_submitted"
+    MYSTERY_PHOTO_SUBMITTED = "sidequest.mystery_photo_submitted"
+    MYSTERY_COMPLETION_VERIFIED = "sidequest.mystery_completion_verified"  # a reason is required
 
     # The audit log itself (TB-33 export; TB-49 corrections by compensating entries, §2.2.1)
     EXPORTED = "audit.exported"
@@ -357,5 +368,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.SIDEQUEST_REVERSAL_DUE_WAIVED,
         AuditAction.SIDEQUEST_FLAG_REVERSAL_REQUESTED,
         AuditAction.SIDEQUEST_LEADERBOARD_CONFIGURED,
+        AuditAction.MYSTERY_CONFIG_REJECTED,
+        AuditAction.MYSTERY_COMPLETION_VERIFIED,
     }
 )

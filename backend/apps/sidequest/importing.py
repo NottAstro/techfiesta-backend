@@ -44,6 +44,7 @@ from .models import (
     Attempt,
     AttemptState,
     LabSession,
+    QuestType,
     ResultFile,
     ResultRow,
     RowOutcome,
@@ -560,6 +561,16 @@ def _apply_row(
             ROW_MESSAGES[IDENTITY_NOT_FOUND], actor_id,
         )  # fmt: skip
         return
+    if (
+        session.activity.quest_type == QuestType.MYSTERY
+        and (not parsed.sap_id or sap_participant == uid_participant)
+        and parsed.day == session.day_id
+    ):
+        from . import mystery_verification  # it imports this module
+
+        mystery_verification.ensure_import_attempt(
+            session, participant_id=uid_participant, handle=parsed.handle, actor_id=actor_id
+        )
     pick, why = _find(session, parsed)
     if pick is None:
         _finish_without_attempt(
@@ -654,7 +665,7 @@ def _finish_matched(
             session=session,
             event_refs=frozenset({event.ref.upper(), event.slug.upper()}),
             parsed=parsed,
-            terminal_code=attempt.terminal_assigned.code,
+            terminal_code=attempt.terminal_assigned.code if attempt.terminal_assigned_id else "",
             identity_ok=identity_ok,
             limit_exceeded=evaluation.remaining is not None and evaluation.remaining < 0,
             now=now,
@@ -682,7 +693,7 @@ def _finish_matched(
             participant=participant_of(participant),
             event_ref=event.ref,
             actor_permission=_audit_permission(me, proctor=_holds_proctor(me, context, now)),
-            terminal_ref=attempt.terminal_assigned.code,
+            terminal_ref=attempt.terminal_assigned.code if attempt.terminal_assigned_id else "",
             target=("sidequest_attempt", attempt.ref),
             previous_status=previous,
             new_status=attempt.state,

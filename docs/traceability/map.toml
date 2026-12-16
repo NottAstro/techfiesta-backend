@@ -790,9 +790,9 @@ api = "None (no direct-credit endpoint for SQ Mgr)"
 perm = "SQ Mgr denied"
 
 [section."7.10"]
-entity = "MysteryQuestConfig, Attempt"
-api = "POST /api/admin/sidequest/mystery/:id/submit · /approve; PROPOSED: participant Mystery Quest endpoints (TB-35)"
-perm = "Coin Mgr or SQ Mgr propose; Admin approves (§2.4)"
+entity = "MysteryQuestConfig, MysteryQuestConfigVersion, Attempt"
+api = "GET/POST /api/admin/sidequest/mystery/levels; GET/POST /api/admin/sidequest/mystery; GET/PATCH /api/admin/sidequest/mystery/:ref; POST /api/admin/sidequest/mystery/:ref/submit · /approve · /reject · /activate · /retire; POST /api/staff/sidequest/mystery/verify; POST /api/staff/sidequest/mystery/:ref/import; GET /api/sidequest/mystery/today; POST /api/sidequest/mystery/answer · /photo"
+perm = "Coin Mgr (own DRAFT) / SQ Mgr / Admin author; Admin approves/rejects; SQ Mgr / Admin activate/retire; PROCTOR / SIDEQUEST_REVIEW verify; Participant plays"
 
 [section."7.11"]
 entity = "Attempt; PROPOSED: LeaderboardBoard, LeaderboardStanding (TB-23)"

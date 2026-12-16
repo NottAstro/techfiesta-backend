@@ -375,3 +375,22 @@ Coordinator decisions under delegated authority, from the independent reviews of
 | ED-C20 | A team that was ready before lock but whose confirmation the system was still finishing at lock | Confirm it instead of voiding it | Literal void; `held_at` is stored so the answer is one branch. Confirm-after-lock (4.6d B-2(a)) is **not** built until you decide |
 | ED-C21 | Who may start the irreversible 4.15b purge (governance) | Keep the stricter default | A 24 h cooling-off after the export notice, the other Admin can halt or cancel, password re-entry at start, and start refused when no other active Admin exists |
 | ED-C22 | Clear accommodation gender after retention? | Keep it until ED-C14 sets the institutional retention | Gender is kept. Clearing it needs a trigger change that ED-36 says is not made without your decision |
+
+### ED-41, ED-42 and ED-C27: from the 4.8e Mystery Quest repair and review (16 December)
+
+- **ED-41 (Class B, AI-RECOMMENDED — PENDING OWNER REVIEW): a Mystery Quest pays a participant at most once.**
+  - Any attempt on the quest that is not `REJECTED` (a wrong answer) blocks another, whatever the attempt limit allows.
+  - The SRS does not settle it. FR-SQ-8's "Mystery Quest 1/day" supports this reading, and it is the choice that cannot overpay.
+- **ED-42 (Class A): 4.8e implementation choices.**
+  - A staff verification is approved directly only with `approve: true` (stricter than MQ-05); otherwise it goes to review.
+  - A `CLUE` quest requires `attempt_limit`, which bounds guessing (MQ-08). There is no separate per-request answer limit.
+  - The answer, photo and verify routes carry no quest ref: one quest is `ACTIVE` per day, and Volunteers cannot list quests.
+  - `completion_rules` must be empty, and only `require_event_checkin`, `required_event_ids` and `max_bytes` are accepted: a rule that is not enforced is refused.
+  - Clue answers are stored as keyed digests under `CREDENTIAL_HMAC_KEY`. **Rotating that key invalidates every configured answer**; re-enter the answers and re-approve those quests.
+  - `manage.py sidequest_mystery_reconcile` repairs a missed attendance completion. Run it before settling a day.
+  - If a result import stops part-way (crash or revoked grant), **re-run the same import** to recover: it fills the attempts it had already opened.
+  - Follow-ups (Low, not built): an optional `quest_ref` on answer and photo; a cheap pre-check before the locks once a participant has used the quest; a `ReviewDecision` row for in-system approvals; a 403 for a Volunteer with no grant before the verify body is read (today they can learn whether a quest is open, never anything about a participant).
+
+| ID | Decision needed | Recommendation | Interim (built) |
+|---|---|---|---|
+| ED-C27 | May one participant be rewarded more than once for the same Mystery Quest when the attempt limit is above 1? | No | Once per quest (ED-41) |

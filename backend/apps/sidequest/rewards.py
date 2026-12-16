@@ -97,6 +97,13 @@ def issue_for_approved(
         raise RuntimeError("issue_for_approved runs inside a locked transaction.")
     settings_row = SideQuestSettings.objects.get(pk=1)
     tier = DifficultyTier.objects.get(pk=attempt.tier_id)
+    if attempt.mystery_config_version_id is not None:
+        from .models import MysteryQuestConfigVersion
+
+        snap = MysteryQuestConfigVersion.objects.get(pk=attempt.mystery_config_version_id).snapshot
+        reward_coins = int(snap["coin_reward"])  # the version this attempt was made under (FR-SQ-56b)
+    else:
+        reward_coins = tier.reward_coins
     first_bonus = settings_row.first_completion_reward_coins
 
     # SQB-17: win the participant's single FirstCompletion row now; rolls back cleanly if credit fails.
@@ -111,11 +118,11 @@ def issue_for_approved(
     reward_entry: engine.Entry | None = None
     first_entry: engine.Entry | None = None
 
-    if tier.reward_coins > 0:
+    if reward_coins > 0:
         reward_entry = _credit_entry(
             session,
             participant_id=attempt.participant_id,
-            amount=tier.reward_coins,
+            amount=reward_coins,
             source=Source("quest_attempt", attempt.ref),
             correlation_id=correlation_id,
             reason=f"SideQuest attempt reward ({ref_context})",

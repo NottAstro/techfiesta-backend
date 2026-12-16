@@ -318,11 +318,17 @@ def _walk_jpeg(data: bytes) -> tuple[bytes, int, int]:
 # --- entry points ------------------------------------------------------------------------------------------
 
 
-def inspect(data: bytes) -> Checked:
+def inspect(data: bytes, *, max_bytes: int = MAX_BYTES) -> Checked:
     """Steps 2 to 4 of §5.1: judge the signature, walk the structure, strip, and read the dimensions. Pure:
     no database, no file."""
-    if not data or len(data) > MAX_BYTES:
-        raise ImageRefused(SIZE_MESSAGE)
+    limit_mb = max(1, max_bytes // (1024 * 1024))
+    too_big = (
+        SIZE_MESSAGE
+        if max_bytes == MAX_BYTES
+        else f"The image must be at least 1 byte and at most {limit_mb} MB."
+    )
+    if not data or len(data) > max_bytes:
+        raise ImageRefused(too_big)
     kind = detect_type(data[:16])
     if kind not in CONTENT_TYPES:
         raise ImageRefused(TYPE_MESSAGE)
@@ -330,8 +336,8 @@ def inspect(data: bytes) -> Checked:
         cleaned, width, height = _walk_png(data) if kind == "png" else _walk_jpeg(data)
     except (IndexError, struct.error):  # a safety net: every read above is bounds-checked
         raise _damaged() from None
-    if len(cleaned) > MAX_BYTES:
-        raise ImageRefused(SIZE_MESSAGE)
+    if len(cleaned) > max_bytes:
+        raise ImageRefused(too_big)
     return Checked(ext=kind, width=width, height=height, data=cleaned)
 
 

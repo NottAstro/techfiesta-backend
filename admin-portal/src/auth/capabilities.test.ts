@@ -55,7 +55,8 @@ describe('capabilities mirror', () => {
     // Slice 4.12b2 (plan D.12): + OPERATE_ASSIGNED_STALL (VOLUNTEER), 55 -> 56.
     // Slice 4.8d (plan §1.3): + VIEW_SIDEQUEST_LEADERBOARD, VIEW_SIDEQUEST_BOARDS, CONFIGURE_LEADERBOARD_REWARDS, SETTLE_SIDEQUEST_DAY, 56 -> 60.
     // Slice 4.6c2 (plan §21): + VIEW_TEAM_ROSTERS (ADMIN, EVENT_COORDINATOR), 60 -> 61.
-    expect(Object.keys(backend).length).toBe(61)
+    // Slice 4.8e (plan §2.3): + AUTHOR_MYSTERY_QUEST, APPROVE_MYSTERY_QUEST, ACTIVATE_MYSTERY_QUEST, VERIFY_MYSTERY_COMPLETION, PLAY_MYSTERY_QUEST, 61 -> 66.
+    expect(Object.keys(backend).length).toBe(66)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )
@@ -80,8 +81,8 @@ describe('navItemsFor', () => {
     // Slice 4.6e (deliberate change): the check-in desk for Admin, Coordinator and Volunteer.
     ['EVENT_COORDINATOR', [...home, 'Events', 'Check-in', 'SideQuest']],
     ['SIDEQUEST_MANAGER', [...home, 'SideQuest']],
-    // Slice 4.4b (deliberate change, plan 4.4b section 11.3): the Coin Manager gains the two Coins links.
-    ['COIN_MANAGER', [...home, 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Settlement']],
+    // Slice 4.4b / 4.8e: Coin Manager gains Coins, Coin requests, and SideQuest (for Mystery Quest authoring).
+    ['COIN_MANAGER', [...home, 'SideQuest', 'Coins', 'Coin requests', 'Inventory', 'Vendors', 'Settlement']],
     ['VOLUNTEER', [...home, 'Check-in', 'SideQuest', 'Stall']],
     ['VENDOR', [...home, 'Stall']], // slice 4.12a
   ]

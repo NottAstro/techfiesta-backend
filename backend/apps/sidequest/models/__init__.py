@@ -81,13 +81,27 @@ from .leaderboard import (
     TieBreaker,
     TiePayout,
 )
+from .mystery import (
+    KIND_TO_METHOD,
+    MysteryActivityKind,
+    MysteryConfigState,
+    MysteryQuestConfig,
+    MysteryQuestConfigVersion,
+    MysteryVerificationMethod,
+)
 
 __all__ += [
     "BoardScope",
     "BoardStanding",
     "DaySettlement",
+    "KIND_TO_METHOD",
     "LeaderboardConfig",
     "LeaderboardReward",
+    "MysteryActivityKind",
+    "MysteryConfigState",
+    "MysteryQuestConfig",
+    "MysteryQuestConfigVersion",
+    "MysteryVerificationMethod",
     "SettlementMode",
     "TieBreaker",
     "TiePayout",

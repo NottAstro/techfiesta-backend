@@ -43,6 +43,7 @@ from apps.registrations.models import Registration
 from apps.registrations.types import INACTIVE_REGISTRATION_STATES, RegistrationState
 
 from . import cancellation, card, refs, validation
+from . import hooks as attendance_hooks
 from .models import AttendanceRecord
 from .types import STATE_REFUSALS, Method, Outcome, Refusal
 
@@ -245,6 +246,22 @@ def _check_in(
         metadata=metadata,
     )
     registration.state = RegistrationState.CHECKED_IN.value
+    reg_id = registration.pk
+    ev_id = event.pk
+    part_id = participant.pk
+    staff_id = actor.pk
+    rec_attended_at = record.attended_at
+    transaction.on_commit(
+        lambda: attendance_hooks.fire_attendance_recorded(
+            registration_id=reg_id,
+            event_id=ev_id,
+            participant_id=part_id,
+            staff_id=staff_id,
+            attended_at=rec_attended_at,
+            correlation_id=correlation_id,
+            source_address=source_address,
+        )
+    )
     return {
         "outcome": Outcome.CHECKED_IN.value,
         "reason": None,

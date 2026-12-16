@@ -23,7 +23,9 @@ ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 REF_PREFIX = "SF-"
 REF_PATTERN = re.compile(r"^SF-[0-9A-HJKMNP-TV-Z]{8}\Z")
 EXTENSIONS = {"xlsx": "xlsx", "json": "json", "jpg": "jpg", "png": "png", "pdf": "pdf"}
-GENERATED_NAME = re.compile(r"(SQ_RESULT|SQ_EVIDENCE)/[0-9a-f]{32}\.(xlsx|json|jpg|png|pdf)\Z")
+GENERATED_NAME = re.compile(
+    r"(SQ_RESULT|SQ_EVIDENCE|MYSTERY_PHOTO|CHALLENGE_EVIDENCE)/[0-9a-f]{32}\.(xlsx|json|jpg|png|pdf)\Z"
+)
 CHUNK = 64 * 1024
 MAX_REF_DRAWS = 3
 

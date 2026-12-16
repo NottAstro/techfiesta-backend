@@ -36,6 +36,7 @@ ACTIVITY = "ACTIVITY"
 TIER = "TIER"
 TIER_DAILY = "TIER_DAILY"
 FESTIVAL_TOTAL = "FESTIVAL_TOTAL"
+MYSTERY_CONFIG = "MYSTERY_CONFIG"
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,7 @@ class LimitContext:
     rules: list[AttemptLimitRule]  # APPROVED rules
     attempts: list[tuple[int, int]] = field(default_factory=list)  # (tier_id, festival_day) of every attempt
     extra: int = 0  # approved override attempts for (participant, activity, day)
+    mystery_limit: int | None = None  # 4.8e: per-day MysteryQuestConfig.attempt_limit
 
     def for_tier(self, tier: DifficultyTier | None) -> LimitContext:
         """The same rows read for another tier (the card shows every tier)."""
@@ -136,12 +138,17 @@ def _festival_total(ctx: LimitContext) -> LimitResult:
     return LimitResult(min(caps) if caps else None, len(ctx.attempts), FESTIVAL_TOTAL)
 
 
+def _mystery_config(ctx: LimitContext) -> LimitResult:
+    return LimitResult(ctx.mystery_limit, ctx.used_on_day(), MYSTERY_CONFIG)
+
+
 def register_defaults() -> None:
     register_dimension(DAY, _day, per_day=True)
     register_dimension(ACTIVITY, _activity, per_day=True)
     register_dimension(TIER, _tier, per_day=True)
     register_dimension(TIER_DAILY, _tier_daily, per_day=True)
     register_dimension(FESTIVAL_TOTAL, _festival_total, per_day=False)
+    register_dimension(MYSTERY_CONFIG, _mystery_config, per_day=True)
 
 
 @dataclass(frozen=True)
@@ -160,7 +167,12 @@ class Evaluation:
 
 
 def build_context(
-    *, participant_id: int, activity: QuestActivity, tier: DifficultyTier | None, day: int
+    *,
+    participant_id: int,
+    activity: QuestActivity,
+    tier: DifficultyTier | None,
+    day: int,
+    mystery_limit: int | None = None,
 ) -> LimitContext:
     """Read the rows the dimensions need. Call under the participant's limit lock (SQ-6) and the
     `ConfigCounter` share lock: nothing here changes while they are held."""
@@ -188,6 +200,7 @@ def build_context(
         rules=rules,
         attempts=attempts,
         extra=extra,
+        mystery_limit=mystery_limit,
     )
 
 

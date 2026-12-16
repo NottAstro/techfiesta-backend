@@ -84,21 +84,30 @@ def serve_evidence(
     correlation_id: uuid.UUID,
     source_address: str | None = None,
 ) -> tuple[StoredFile, bytes]:
-    """Read verified evidence bytes for a `VIEW_EVIDENCE` holder and audit the view (SC-2)."""
+    """Read verified evidence (or Mystery photo) bytes for a `VIEW_EVIDENCE` holder
+    and audit the view (SC-2)."""
+    from .models import Attempt
+
     v.stored_file_ref_or_404(stored_ref)
-    sf = StoredFile.objects.filter(ref=stored_ref, purpose=FilePurpose.SQ_EVIDENCE).first()
+    sf = StoredFile.objects.filter(
+        ref=stored_ref, purpose__in=(FilePurpose.SQ_EVIDENCE, FilePurpose.MYSTERY_PHOTO)
+    ).first()
     if sf is None:
         raise errors.not_found("There is no such evidence file.")
-    note = (
-        AttemptNote.objects.select_related("attempt__event", "attempt__participant")
-        .filter(stored_file=sf)
-        .first()
-    )
-    if note is None:
+    if sf.purpose == FilePurpose.SQ_EVIDENCE:
+        note = (
+            AttemptNote.objects.select_related("attempt__event", "attempt__participant")
+            .filter(stored_file=sf)
+            .first()
+        )
+        attempt = note.attempt if note is not None else None
+    else:
+        attempt = Attempt.objects.select_related("event", "participant").filter(mystery_photo=sf).first()
+    if attempt is None:
         raise errors.not_found("There is no such evidence file.")
     with transaction.atomic():
         me = lock_actor(actor_id, roles=scope.EVIDENCE_VIEW_ROLES)
-        perm = scope.require_evidence_viewer(me, note.attempt.event, now=clock.instant())
+        perm = scope.require_evidence_viewer(me, attempt.event, now=clock.instant())
         if sf.deleted_at is not None:
             raise errors.not_found("This evidence file has been removed.")
         try:
@@ -110,13 +119,13 @@ def serve_evidence(
             actor=me,
             correlation_id=correlation_id,
             source_address=source_address,
-            participant=participant_of(note.attempt.participant),
-            event_ref=note.attempt.event.ref,
+            participant=participant_of(attempt.participant),
+            event_ref=attempt.event.ref,
             actor_permission=perm,
             target=("stored_file", sf.ref),
             metadata={
                 "stored_file_ref": sf.ref,
-                "attempt_ref": note.attempt.ref,
+                "attempt_ref": attempt.ref,
                 "sha256": sf.sha256,
             },
         )

@@ -57,6 +57,8 @@ LAB_DESK_ROUTES = frozenset(
         "staff-sidequest-attempt",
         "staff-sidequest-attempt-flag",
         "staff-sidequest-attempt-notes",
+        # 4.8e: Mystery verify is a lab-desk route; 403 without a live PROCTOR (tests/sidequest/mystery).
+        "staff-sidequest-mystery-verify",
     }
 )
 VOLUNTEER_REACHABLE = PUBLIC_VIEWS | SHARED_BY_EVERY_SIGNED_IN_ROLE | VOLUNTEER_CHECKIN_DESK | LAB_DESK_ROUTES

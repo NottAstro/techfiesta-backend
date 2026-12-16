@@ -35,6 +35,7 @@ ADMIN_EC = frozenset({Role.ADMIN, Role.EVENT_COORDINATOR})  # the event reads, s
 # method until it holds a live `SIDEQUEST_MANAGE` grant (the walk's Coordinator holds none), so it is barred
 # here and the grant is proven in tests/sidequest.
 ADMIN_SQM = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER})
+ADMIN_SQM_COIN = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.COIN_MANAGER})
 
 # URL name -> method -> the roles the route permission admits.
 EXPECTED: dict[str, dict[str, frozenset[str]]] = {
@@ -180,6 +181,17 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     # Slice 4.8d (plan §1.3): Admin + SQM read config; Admin-only writes (CONFIGURE_LEADERBOARD_REWARDS).
     "admin-sidequest-leaderboards-config": {"GET": ADMIN_SQM},
     "admin-sidequest-leaderboards-config-save": {"PUT": ADMIN_ONLY},
+    # Slice 4.8e (plan §2.3): levels & activation Admin+SQM; authoring Admin+SQM+CM;
+    # approve/reject Admin only.
+    "admin-sidequest-mystery-levels": {"GET": ADMIN_SQM, "POST": ADMIN_SQM},
+    "admin-sidequest-mystery-level": {"PATCH": ADMIN_SQM},
+    "admin-sidequest-mystery-list": {"GET": ADMIN_SQM_COIN, "POST": ADMIN_SQM_COIN},
+    "admin-sidequest-mystery-detail": {"GET": ADMIN_SQM_COIN, "PATCH": ADMIN_SQM_COIN},
+    "admin-sidequest-mystery-submit": {"POST": ADMIN_SQM_COIN},
+    "admin-sidequest-mystery-approve": {"POST": ADMIN_ONLY},
+    "admin-sidequest-mystery-reject": {"POST": ADMIN_ONLY},
+    "admin-sidequest-mystery-activate": {"POST": ADMIN_SQM},
+    "admin-sidequest-mystery-retire": {"POST": ADMIN_SQM},
     "admin-accounts": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-account-lookup": {"GET": ADMIN_ONLY},
     "admin-account-suspend": {"POST": ADMIN_ONLY},

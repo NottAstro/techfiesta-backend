@@ -23,6 +23,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from django.db import transaction
+from django.db.models import Q
 
 from apps.accounts.models import Account, AccountState, Role
 from apps.accounts.services.actors import current_actor
@@ -232,6 +233,7 @@ def _plan_boards(
         )
         for a in Attempt.objects.select_related("participant")
         .filter(
+            Q(mystery_config__isnull=True) | Q(verification_method="FILE_IMPORT"),
             festival_day=day_number,
             state__in=[AttemptState.APPROVED, AttemptState.REWARDED],
             accuracy__isnull=False,

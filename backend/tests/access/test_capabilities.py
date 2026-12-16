@@ -135,6 +135,12 @@ SRS_2_4 = {
     Capability.VIEW_SIDEQUEST_BOARDS: {ADMIN, SQM, EC},
     Capability.CONFIGURE_LEADERBOARD_REWARDS: {ADMIN},
     Capability.SETTLE_SIDEQUEST_DAY: {ADMIN, SQM},
+    # Deliberate change (4.8e plan §2.3): Mystery Quest (+5 capabilities, 61 -> 66).
+    Capability.AUTHOR_MYSTERY_QUEST: {ADMIN, SQM, COIN},
+    Capability.APPROVE_MYSTERY_QUEST: {ADMIN},
+    Capability.ACTIVATE_MYSTERY_QUEST: {ADMIN, SQM},
+    Capability.VERIFY_MYSTERY_COMPLETION: {ADMIN, SQM, EC, VOL},
+    Capability.PLAY_MYSTERY_QUEST: {PART},
 }
 
 

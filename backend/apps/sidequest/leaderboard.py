@@ -668,6 +668,7 @@ def boards_for_day(
     qual_states = [AttemptState.APPROVED, AttemptState.REWARDED]
     query_states = [*qual_states, AttemptState.SUBMITTED] if staff_mode else qual_states
     att_qs = Attempt.objects.select_related("participant").filter(
+        Q(mystery_config__isnull=True) | Q(verification_method="FILE_IMPORT"),
         festival_day=day_number,
         state__in=query_states,
         accuracy__isnull=False,

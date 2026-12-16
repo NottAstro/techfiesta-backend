@@ -96,6 +96,7 @@ def test_no_other_model_carries_a_coin_balance_column():
         "sidequest.LeaderboardReward.coins",
         "sidequest.BoardStanding.reward_coins",
         "sidequest.DaySettlement.payout_coins",
+        "sidequest.MysteryQuestConfig.coin_reward",
     }
     found = []
     for model in apps.get_models():
