@@ -394,3 +394,15 @@ Coordinator decisions under delegated authority, from the independent reviews of
 | ID | Decision needed | Recommendation | Interim (built) |
 |---|---|---|---|
 | ED-C27 | May one participant be rewarded more than once for the same Mystery Quest when the attempt limit is above 1? | No | Once per quest (ED-41) |
+
+### ED-43: challenge conditions and evidence, readings from the 4.9c plan (16 December)
+
+**Class B, AI-RECOMMENDED — PENDING OWNER REVIEW. None of these is approved.** Each is the conservative reading; the CL numbers are those of `phase-4/4.9c-PLAN.md`.
+
+- **CL-17:** a payment condition is met only by a signed webhook capture, judged on the earliest such receipt time. An Admin-applied missed capture does not meet it (FR-CHL-20 says "webhook-confirmed"), even when the gateway's own time was in time. As built, a receipt the payment refused (order or amount mismatch, late or second capture) does not count either.
+- **CL-19:** registration and payment must fall between assignment and the completion deadline. Before acceptance but after assignment counts.
+- **CL-20:** an Event Coordinator may verify and view evidence only with a live `SIDEQUEST_REVIEW` that covers the challenge's required event, or an unscoped one when it has none.
+- **CL-21:** the participant must be the payer. A team member whose leader paid does not meet a payment condition.
+- **CL-22:** one evidence submission (1 to 3 files) per assignment; later uploads are refused.
+- **CL-23:** no event resolver for the challenge ledger source, so reversing a challenge reward is not blocked by a settled event.
+- **CL-24:** the Coin Manager may read the assignments monitor but never an evidence file.

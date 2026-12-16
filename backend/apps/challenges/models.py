@@ -162,3 +162,61 @@ class ChallengePoolVersion(models.Model):
 
     def __str__(self) -> str:
         return f"pool {self.pool_id} v{self.version}"
+
+
+# --- 4.9c: the condition signal (plan section 4) ------------------------------------------------------------
+
+
+class SignalState(models.TextChoices):
+    PENDING = "PENDING", "Pending"
+    PROCESSED = "PROCESSED", "Processed"
+    IGNORED = "IGNORED", "Ignored"
+
+
+class SignalCause(models.TextChoices):
+    PAYMENT = "PAYMENT", "Payment"
+    ZERO_TOTAL = "ZERO_TOTAL", "Zero total"
+    TEAM = "TEAM", "Team"
+    REINSTATEMENT = "REINSTATEMENT", "Reinstatement"
+
+
+class ChallengeConditionSignal(models.Model):
+    """The outbox of "a registration was confirmed", one per registration, inserted inside the confirming
+    transaction and worked later. `participant_id` and `event_id` are copies without a foreign key, so the
+    insert locks nothing more there."""
+
+    registration = models.ForeignKey(
+        "registrations.Registration", on_delete=models.PROTECT, related_name="+", db_index=False
+    )
+    participant_id = models.BigIntegerField()
+    event_id = models.BigIntegerField()
+    registration_confirmed_at = models.DateTimeField()
+    cause = models.CharField(max_length=13, choices=SignalCause)
+    state = models.CharField(
+        max_length=9, choices=SignalState, default=SignalState.PENDING, db_default=SignalState.PENDING.value
+    )
+    processed_at = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(db_default=Now())
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["registration"], name="challenges_signal_registration"),
+            models.CheckConstraint(
+                condition=Q(state__in=[s.value for s in SignalState]), name="challenges_signal_state"
+            ),
+            models.CheckConstraint(
+                condition=Q(cause__in=[c.value for c in SignalCause]), name="challenges_signal_cause"
+            ),
+            models.CheckConstraint(
+                condition=Q(state=SignalState.PENDING, processed_at__isnull=True)
+                | ~Q(state=SignalState.PENDING) & Q(processed_at__isnull=False),
+                name="challenges_signal_processed",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["id"], condition=Q(state="PENDING"), name="challenges_signal_pending_idx")
+        ]
+        ordering = ["pk"]
+
+    def __str__(self) -> str:
+        return f"signal for registration {self.registration_id}"

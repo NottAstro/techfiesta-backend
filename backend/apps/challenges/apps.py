@@ -9,9 +9,12 @@ class ChallengesConfig(AppConfig):
     def ready(self) -> None:
         from apps.core.db.privileges import register_append_only
         from apps.festival import days as festival_days
+        from apps.registrations import confirm_hooks
 
-        from . import references
+        from . import references, signals
 
         # FR-CHL-4: the terms Admin approved are never changed or removed.
         register_append_only("challenges_challengepoolversion")
         festival_days.register_day_reference_check(references.pool_day_references)
+        # 4.9c CL-14: a confirmed registration is recorded for the condition worker.
+        confirm_hooks.register(signals.record_confirmations)
