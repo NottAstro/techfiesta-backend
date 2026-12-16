@@ -14,7 +14,7 @@ const MAX = 'Maximum total per participant (rupees)'
 const STARTS = 'Top-up starts per participant'
 const WINDOW = 'Top-up start window (minutes)'
 const CLOSED = 'Top-ups are closed.'
-const config = (version: number, over: Record<string, number | string | null> = {}): Handler => ({ json: { ok: true, config: fakeConfig(over), version } })
+const config = (version: number, over: Record<string, number | string | boolean | null> = {}): Handler => ({ json: { ok: true, config: fakeConfig(over), version } })
 
 async function open(routes: Record<string, Handler> = {}, cfg: Handler = config(3)) {
   setCsrfCookie('tok')
@@ -124,5 +124,41 @@ describe('the Top-ups group', () => {
     expect(screen.getByLabelText(MAX)).toHaveValue('700') // edited here: kept
     expect(screen.getByLabelText(RATE)).toHaveValue('12') // not edited here: adopts the new rate
     expect(screen.queryByText(CLOSED)).not.toBeInTheDocument()
+  })
+})
+
+// Slice 4.11b2 (FR-TOP-6c): the manual close keeps the rate.
+describe('closing top-ups by hand', () => {
+  const CLOSE = 'Close top-ups'
+  const priced = { topup_coins_per_rupee: 10 }
+
+  it('sends only the switch and the reason, and warns that top-ups are closed', async () => {
+    const { user, calls } = await open({ 'PATCH /api/admin/config': config(4) }, config(3, priced))
+    expect(screen.getByLabelText(CLOSE)).not.toBeChecked()
+    expect(screen.getByLabelText(CLOSE)).toHaveAccessibleDescription(/the rate is kept \(FR-TOP-6c\)/)
+    await user.click(screen.getByLabelText(CLOSE))
+    expect(screen.getByText(CLOSED)).toBeInTheDocument()
+    expect(screen.getByLabelText(RATE)).toHaveValue('10')
+    await save(user)
+    await waitFor(() => expect(patchOf(calls)).toEqual({ version: 3, reason: 'fake reason', topup_closed: true }))
+  })
+
+  it('shows a stored close and reopens with false', async () => {
+    const stored = { json: { ok: true, config: fakeConfig({ ...priced, topup_closed: true }), version: 3 } }
+    const { user, calls } = await open({ 'PATCH /api/admin/config': config(4) }, stored)
+    expect(screen.getByLabelText(CLOSE)).toBeChecked()
+    expect(screen.getByText(CLOSED)).toBeInTheDocument()
+    await user.click(screen.getByLabelText(CLOSE))
+    expect(screen.queryByText(CLOSED)).not.toBeInTheDocument()
+    await save(user)
+    await waitFor(() => expect(patchOf(calls)).toEqual({ version: 3, reason: 'fake reason', topup_closed: false }))
+  })
+
+  it('needs a reason before anything is sent', async () => {
+    const { user, calls } = await open({}, config(3, priced))
+    await user.click(screen.getByLabelText(CLOSE))
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+    expect(await screen.findByText('A reason is required.')).toBeInTheDocument()
+    expect(patchOf(calls)).toBeUndefined()
   })
 })

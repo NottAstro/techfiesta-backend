@@ -55,7 +55,12 @@ def terms_payload(*, payer_id: int, stamp: selectors.SettingsStamp, instant: dat
     informational; it is judged again under G3 at initiation."""
     from . import availability
 
-    shown = availability.check(rate=stamp.rate, coin_expiry_at=stamp.coin_expiry_at, instant=instant)
+    shown = availability.check(
+        rate=stamp.rate,
+        coin_expiry_at=stamp.coin_expiry_at,
+        closed_by_admin=stamp.closed_by_admin,
+        instant=instant,
+    )
     return {
         "open": shown.open,
         "closed_reason": None if shown.closed_reason is None else shown.closed_reason.value,
