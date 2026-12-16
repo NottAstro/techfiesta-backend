@@ -11,7 +11,7 @@ from django.db import models
 from django.db.models import Q, Value
 from django.db.models.functions import Now
 
-from .types import RUN_REF_PATTERN, AttestationKind, HaltCause, Phase, RunState
+from .types import RUN_REF_PATTERN, STATEMENT_KINDS, AttestationKind, HaltCause, Phase, RunState
 
 ACCOUNT = settings.AUTH_USER_MODEL
 
@@ -57,6 +57,7 @@ class PurgeRun(models.Model):
     ended_by = _actor(null=True, blank=True)  # cancel or close
     ended_at = models.DateTimeField(null=True, blank=True)  # cancelled, closed or completed
     heartbeat_at = models.DateTimeField(null=True, blank=True)
+    error_count = models.IntegerField(default=0, db_default=0)  # consecutive failed batches
 
     class Meta:
         db_table = "privacy_purgerun"
@@ -111,12 +112,15 @@ class PurgeRun(models.Model):
 
 class Attestation(models.Model):
     """A recorded statement by a named Admin. The team records neither kind; only the institution's own
-    confirmation and reference justify one. Append-only for every role."""
+    confirmation and reference justify one. Append-only for every role: a statement is withdrawn by a later
+    `REVOCATION` row, and the latest row of a kind wins. `run_ref` names the run it was given for."""
 
     kind = models.CharField(max_length=40, choices=AttestationKind.choices)
     actor = _actor()
     reason = models.TextField()
     approval_reference = models.CharField(max_length=200, blank=True, default="")
+    run_ref = models.CharField(max_length=11, blank=True, default="", db_default="")
+    revokes = models.CharField(max_length=40, blank=True, default="", db_default="")
     created_at = models.DateTimeField(db_default=Now())
     correlation_id = models.UUIDField()
 
@@ -130,6 +134,11 @@ class Attestation(models.Model):
             models.CheckConstraint(
                 condition=~Q(kind="INSTITUTIONAL_PURGE_APPROVAL") | ~Q(approval_reference=""),
                 name="privacy_attestation_reference",
+            ),
+            models.CheckConstraint(
+                condition=(Q(kind=AttestationKind.REVOCATION) & Q(revokes__in=list(STATEMENT_KINDS)))
+                | (~Q(kind=AttestationKind.REVOCATION) & Q(revokes="")),
+                name="privacy_attestation_revokes",
             ),
         ]
 

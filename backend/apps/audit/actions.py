@@ -265,6 +265,8 @@ class AuditAction(StrEnum):
     PRIVACY_PURGE_RESUMED = "privacy.purge_resumed"  # a reason is required
     PRIVACY_PURGE_CANCELLED = "privacy.purge_cancelled"  # a reason is required
     PRIVACY_PURGE_CLOSED = "privacy.purge_closed"  # a reason is required
+    PRIVACY_ATTESTATION_REVOKED = "privacy.attestation_revoked"  # a reason is required
+    PRIVACY_PURGE_PASSWORD_REFUSED = "privacy.purge_password_refused"  # noqa: S105
     PRIVACY_PURGE_COMPLETED = "privacy.purge_completed"
     # 4.8b (plan B.4): result import. Refs and counts only, never a name or an identifier.
     SIDEQUEST_RESULTS_UPLOADED = "sidequest.results_uploaded"  # metadata `stage`: stored, then processed
@@ -379,6 +381,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.PRIVACY_PURGE_RESUMED,
         AuditAction.PRIVACY_PURGE_CANCELLED,
         AuditAction.PRIVACY_PURGE_CLOSED,
+        AuditAction.PRIVACY_ATTESTATION_REVOKED,
         AuditAction.SIDEQUEST_RESULT_ROW_BOUND,  # 4.8b: a manual bind states why (FR-SQ-35d)
         # 4.8c (plan C.4): flag actions, rejections, disqualifications, force-settle and reversal waits.
         AuditAction.SIDEQUEST_FLAG_RAISED,

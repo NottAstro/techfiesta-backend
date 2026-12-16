@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import uuid
 from datetime import date, timedelta
 
@@ -55,6 +56,7 @@ def ready(settings, monkeypatch):
             approval_reference=reference,
             correlation_id=uuid.uuid4(),
         )
+    os.makedirs(private_storage().path("id-documents"), exist_ok=True)
     return first, second
 
 
@@ -62,12 +64,30 @@ def create(api, key="create-key-0001", reason=REASON):
     return api.post(f"{BASE}/purge-runs", {"reason": reason}, HTTP_IDEMPOTENCY_KEY=key)
 
 
+def state_for(run, actor) -> None:
+    """Both statements, naming the run (H-1)."""
+    for kind, reference in (
+        ("SD92_NO_INSTITUTIONAL_HOLD", ""),
+        ("INSTITUTIONAL_PURGE_APPROVAL", "TEST-REFERENCE"),
+    ):
+        Attestation.objects.create(
+            kind=kind,
+            actor=actor,
+            reason=REASON,
+            approval_reference=reference,
+            run_ref=run.ref if run else "",
+            correlation_id=uuid.uuid4(),
+        )
+
+
 def made(ready) -> tuple:
     first, _ = ready
     api = signed_in(first)
     answer = create(api)
     assert answer.status_code == 201, answer.content
-    return api, PurgeRun.objects.get()
+    run = PurgeRun.objects.get()
+    state_for(run, first)
+    return api, run
 
 
 def code_of(answer) -> str:
@@ -133,18 +153,19 @@ def test_reconciliation_open_and_an_active_hold_refuse(ready, monkeypatch):
 @pytest.mark.srs("NFR-PRIV-3", scope="infrastructure")
 def test_without_the_institutions_approval_nothing_is_created_or_released(ready, monkeypatch):
     api, run = made(ready)
-    monkeypatch.setattr(
-        gates.Attestation.objects,
-        "filter",
-        lambda **kw: (
-            Attestation.objects.none()
-            if kw.get("kind") == "INSTITUTIONAL_PURGE_APPROVAL"
-            else Attestation.objects.all()
-        ),
+    Attestation.objects.create(
+        kind="REVOCATION",
+        revokes="INSTITUTIONAL_PURGE_APPROVAL",
+        actor=ready[0],
+        reason=REASON,
+        correlation_id=uuid.uuid4(),
     )
     answer = api.post(f"{BASE}/purge-runs/{run.ref}/export", {})
     assert code_of(answer) == "INSTITUTIONAL_APPROVAL_MISSING"
     monkeypatch.setattr(gates, "STAGES", {**gates.STAGES, "G-5": frozenset()})
+    Attestation.objects.create(
+        kind="SD92_NO_INSTITUTIONAL_HOLD", actor=ready[0], reason=REASON, correlation_id=uuid.uuid4()
+    )
     assert code_of(create(api, key="create-key-0002")) == "INSTITUTIONAL_APPROVAL_MISSING"
 
 

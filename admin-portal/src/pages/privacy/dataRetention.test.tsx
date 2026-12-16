@@ -7,7 +7,7 @@ import type { Handler } from '../../test/fetchMock'
 import { fakeAccount } from '../../test/fixtures'
 import { renderApp } from '../../test/render'
 
-// Slice 4.15b (CONVENTIONS 9ad): export and purge. Fake values only (A-10).
+// Slice 4.15b (CONVENTIONS 9af): export and purge. Fake values only (A-10).
 
 const meAs = (role: Role): Handler => ({ json: { ok: true, account: fakeAccount({ role }) } })
 const run = (over: Record<string, unknown> = {}) => ({
@@ -76,5 +76,33 @@ describe('data retention', () => {
     expect(await screen.findByRole('button', { name: 'Halt' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cancel this run' })).toBeInTheDocument()
     expect(screen.getByText(/no earlier than/)).toBeInTheDocument()
+  })
+
+  it('asks for the password to resume and sends it with the reason', async () => {
+    const { user, calls } = await open(
+      routes(true, [run({ state: 'HALTED', halt_cause: 'ADMIN' })], {
+        'POST /api/admin/privacy/purge-runs/PG-AAAAAAAA/resume': { json: { ok: true, run: run({ state: 'PURGING' }) } },
+      }),
+    )
+    await user.click(await screen.findByRole('button', { name: 'Resume' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Resume PG-AAAAAAAA' }))
+    await user.type(dialog.getByLabelText(/Reason/), 'Checked and resuming')
+    await user.type(dialog.getByLabelText('Your password'), 'synthetic-password')
+    await user.click(dialog.getByRole('button', { name: 'Resume' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ reason: 'Checked and resuming', password: 'synthetic-password' }))
+  })
+
+  it.each([
+    ['State that no institutional hold applies', 'State that no institutional hold applies', { kind: 'SD92_NO_INSTITUTIONAL_HOLD' }],
+    ['Withdraw the institutional approval', 'Withdraw the institutional approval', { kind: 'REVOCATION', revokes: 'INSTITUTIONAL_PURGE_APPROVAL' }],
+  ])('records "%s" against the active run', async (button, title, sent) => {
+    const { user, calls } = await open(
+      routes(true, [run()], { 'POST /api/admin/privacy/attestations': { status: 201, json: { ok: true } } }),
+    )
+    await user.click(await screen.findByRole('button', { name: button }))
+    const dialog = within(screen.getByRole('dialog', { name: title }))
+    await user.type(dialog.getByLabelText(/Reason/), 'Recorded in this test')
+    await user.click(dialog.getByRole('button', { name: 'Record statement' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ ...sent, reason: 'Recorded in this test', run_ref: 'PG-AAAAAAAA' }))
   })
 })

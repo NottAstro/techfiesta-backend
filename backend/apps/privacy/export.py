@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 import os
 import re
 import uuid
@@ -66,6 +67,43 @@ def _account_cells(account: Account) -> list:
     return [values[name] if name in values else getattr(account, name) for name in ACCOUNT_COLUMNS]
 
 
+def cells(account: Account, request: HostelRequest | None) -> list[str]:
+    """One person's row, as the text the CSV holds."""
+    hostel = [""] * len(HOSTEL_COLUMNS)
+    if request is not None:
+        hostel = [
+            request.status,
+            request.check_in,
+            request.check_out,
+            request.room_type,
+            request.travelling_from,
+            request.arrival,
+            request.travel_mode,
+        ]
+    values = [*_account_cells(account), *hostel]
+    return [str(safe_cell("" if value is None else value)) for value in values]
+
+
+def digest(row: list[str]) -> str:
+    return hashlib.sha256(json.dumps(row).encode()).hexdigest()
+
+
+def digests(data: bytes) -> dict[int, str]:
+    """account id -> digest of that person's row in the export."""
+    column = ACCOUNT_COLUMNS.index("account_id")
+    width = len(ACCOUNT_COLUMNS) + len(HOSTEL_COLUMNS)
+    rows = csv.reader(io.StringIO(data.decode("utf-8-sig"), newline=""))
+    next(rows, None)  # the header
+    return {int(row[column]): digest(row) for row in rows if len(row) == width}
+
+
+def live_digests(ids) -> dict[int, str]:
+    """The same digests from the database as it is now."""
+    requests = {r.account_id: r for r in HostelRequest.objects.filter(account_id__in=ids)}
+    people = Account.objects.filter(pk__in=ids).select_related("campus")
+    return {a.pk: digest(cells(a, requests.get(a.pk))) for a in people}
+
+
 def build(*, run_ref: str, snapshot_at: datetime, max_account_id: int) -> tuple[bytes, int]:
     """The CSV bytes and the number of people. Call inside one read snapshot."""
     requests = {
@@ -77,20 +115,7 @@ def build(*, run_ref: str, snapshot_at: datetime, max_account_id: int) -> tuple[
     rows = 0
     people = population().filter(pk__lte=max_account_id).select_related("campus").order_by("pk")
     for account in people.iterator(chunk_size=500):
-        request = requests.get(account.pk)
-        hostel = [""] * len(HOSTEL_COLUMNS)
-        if request is not None:
-            hostel = [
-                request.status,
-                request.check_in,
-                request.check_out,
-                request.room_type,
-                request.travelling_from,
-                request.arrival,
-                request.travel_mode,
-            ]
-        cells = [*_account_cells(account), *hostel]
-        writer.writerow([safe_cell("" if cell is None else cell) for cell in cells])
+        writer.writerow(cells(account, requests.get(account.pk)))
         rows += 1
     writer.writerow([f"# run {run_ref}, taken {snapshot_at.isoformat()}. {HANDLING_LINE}"])
     return out.getvalue().encode("utf-8-sig"), rows

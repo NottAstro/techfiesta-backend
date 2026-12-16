@@ -112,6 +112,24 @@ def has_residue(account_id: int) -> bool:
     return any(model.objects.filter(account_id=account_id).exists() for model in models)
 
 
+def unrecognised_document_holders(account_ids) -> set[int]:
+    """Accounts with a current or earlier (reapplication) ID-document name the system did not generate."""
+    ids = list(Account.objects.filter(pk__in=account_ids).values_list("pk", flat=True))
+    named = list(
+        Account.objects.filter(pk__in=ids).exclude(id_document_ref="").values_list("pk", "id_document_ref")
+    )
+    earlier = AuditLog.objects.filter(
+        target_type="account",
+        target_id__in=[str(pk) for pk in ids],
+        action=AuditAction.APPROVAL_REQUESTED,
+    ).values_list("target_id", "metadata")
+    for target, metadata in earlier.iterator():
+        previous = metadata.get("previous_document") if isinstance(metadata, dict) else None
+        if isinstance(previous, str) and previous:
+            named.append((int(target), previous))
+    return {pk for pk, name in named if not storage.is_generated_name(name)}
+
+
 def id_document_orphans(*, older_than: datetime) -> list[str]:
     """Generated ID-document files nothing refers to (a crashed sign-up), older than `older_than`. A name any
     account refers to, now or in an earlier reapplication of an unpurged account, is kept."""

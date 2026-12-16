@@ -27,6 +27,8 @@ from . import gates
 
 ACTIONS = {
     "ATTEST": "An institutional statement was recorded",
+    "REVOKE": "An institutional statement was withdrawn",
+    "PWFAIL": "A wrong password was entered for a purge step",
     "EXPORT": "A personal-data export was created",
     "GOT": "The personal-data export was downloaded",
     "START": "A personal-data purge was started",

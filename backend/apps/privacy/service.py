@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from apps.accommodation import purge_hooks as accommodation_hooks
 from apps.accommodation.models import HostelRequest, Occupant
+from apps.accounts import purge_hooks as account_hooks
 from apps.accounts import storage as account_storage
 from apps.accounts import throttles
 from apps.accounts.integrity import constraint_name
@@ -41,6 +42,7 @@ from apps.sidequest import purge_hooks as sidequest_hooks
 from . import emails, errors, export, gates, inventory
 from .models import Attestation, PurgeRun
 from .types import (
+    ACTIVE_STATES,
     COOLING_OFF_HOURS,
     EXPORT_LIFETIME_DAYS,
     AttestationKind,
@@ -124,13 +126,7 @@ def blockers(account_ids) -> dict[str, set[int]]:
         | ids(ReversalRequest.objects.filter(state="PENDING_APPROVAL"), "participant_id"),
         "OPEN_REDEMPTION": ids(Redemption.objects.filter(state="PENDING"), "participant_id"),
         "OPEN_STAKE": ids(Stake.objects.filter(state="ACTIVE"), "participant_id"),
-        "UNRECOGNISED_FILE_NAME": {
-            pk
-            for pk, name in Account.objects.filter(pk__in=account_ids)
-            .exclude(id_document_ref="")
-            .values_list("pk", "id_document_ref")
-            if not account_storage.is_generated_name(name)
-        },
+        "UNRECOGNISED_FILE_NAME": account_hooks.unrecognised_document_holders(account_ids),
     }
     return {kind: who for kind, who in found.items() if who}
 
@@ -181,6 +177,31 @@ def _held_count(item: str, sidequest_counts: dict) -> int:
         Occupant.objects.filter(account_id__in=people).count()
         + Application.objects.filter(applicant_id__in=people).count()
     )
+
+
+# --- what the export covers (PG-11) -------------------------------------------------------------------------
+
+
+def usable_export(run: PurgeRun, now: datetime | None = None) -> dict[int, str] | None:
+    """The export's per-person digests, or None when it is deleted, expired, missing or altered."""
+    if run.export_deleted_at is not None or run.export_expires_at <= (now or timezone.now()):
+        return None
+    data = export.read_verified(run.export_name, run.export_sha256)
+    return None if data is None else export.digests(data)
+
+
+def stale_ids(run: PurgeRun, ids, exported: dict[int, str]) -> set[int]:
+    """Whose data the export no longer covers: touched since the snapshot, or a row that differs from the
+    file (a change saved before the snapshot but committed after it)."""
+    found = set(
+        Account.objects.filter(pk__in=ids, updated_at__gt=run.export_snapshot_at).values_list("pk", flat=True)
+    )
+    found |= set(
+        HostelRequest.objects.filter(account_id__in=ids, updated_at__gt=run.export_snapshot_at).values_list(
+            "account_id", flat=True
+        )
+    )
+    return found | {pk for pk, live in export.live_digests(ids).items() if exported.get(pk) != live}
 
 
 # --- the dry run --------------------------------------------------------------------------------------------
@@ -250,30 +271,42 @@ def attest(
     approval_reference: str,
     correlation_id: uuid.UUID,
     source_address: str | None = None,
+    run_ref: str = "",
+    revokes: str = "",
 ) -> Attestation:
     """Record what a named Admin states. Neither kind is ever recorded by code or by the team."""
     institutional = kind == AttestationKind.INSTITUTIONAL_PURGE_APPROVAL
     with transaction.atomic():
         me = _actor(actor_id)
+        if run_ref and get_run(run_ref, lock=True).state not in ACTIVE_STATES:
+            raise errors.refused("WRONG_STATE", "A statement can only name an active run.")
         row = Attestation.objects.create(
             kind=kind,
             actor=me,
             reason=reason,
             approval_reference=approval_reference if institutional else "",
             correlation_id=correlation_id,
+            run_ref=run_ref,
+            revokes=revokes,
         )
+        revocation = kind == AttestationKind.REVOCATION
+        action = AuditAction.PRIVACY_ATTESTATION_RECORDED
+        if institutional:
+            action = AuditAction.PRIVACY_INSTITUTIONAL_APPROVAL_RECORDED
+        elif revocation:
+            action = AuditAction.PRIVACY_ATTESTATION_REVOKED
         audit.record(
-            AuditAction.PRIVACY_INSTITUTIONAL_APPROVAL_RECORDED
-            if institutional
-            else AuditAction.PRIVACY_ATTESTATION_RECORDED,
+            action,
             actor=me,
             correlation_id=correlation_id,
             reason=reason,
             source_address=source_address,
             target=("privacy_attestation", str(row.pk)),
-            metadata={"kind": kind},
+            metadata={"kind": kind, "run": run_ref, "revokes": revokes},
         )
-        emails.notify("ATTEST", actor_id=me.pk, run_id=0, correlation_id=correlation_id)
+        emails.notify(
+            "REVOKE" if revocation else "ATTEST", actor_id=me.pk, run_id=0, correlation_id=correlation_id
+        )
     row.refresh_from_db()
     return row
 
@@ -299,7 +332,8 @@ def create(
         _actor(actor_id)
         replay = earlier()
         if replay is not None:
-            gates.require("download", run=replay)
+            if not gates.enabled():
+                raise errors.refused("PURGE_DISABLED", gates.MESSAGES["PURGE_DISABLED"])
             return replay, True
         gates.require("create", actor_id=actor_id, lock=True)
         _require_no_blockers()
@@ -415,18 +449,11 @@ def cancel(*, actor_id: int, ref: str, reason: str, source_address: str | None =
 # --- start, halt, resume, close -----------------------------------------------------------------------------
 
 
-def start(
-    *,
-    actor_id: int,
-    ref: str,
-    confirmation: str,
-    expected_participants: int,
-    password: str,
-    source_address: str | None = None,
-) -> PurgeRun:
-    """Begin the cooling-off (PG-23). Nothing is purged here."""
+def _with_password(actor_id: int, ref: str, password: str, source_address, operation):
+    """Run `operation(run, me)` under the locks after re-checking the Admin's password (throttled like a
+    login). A wrong password is audited and told to the other Admin."""
     reservations = throttles.Reservations()
-    wrong = False
+    wrong, result = False, None
     try:
         reservations.reserve(
             throttles.AttemptLimiter(throttles.LOGIN_FAILURES_PER_ACCOUNT), f"privacy-start:{actor_id}"
@@ -437,12 +464,39 @@ def start(
             if not me.check_password(password):
                 wrong = True
                 reservations.keep()
+                _audit(
+                    AuditAction.PRIVACY_PURGE_PASSWORD_REFUSED,
+                    run,
+                    actor=me,
+                    source_address=source_address,
+                )
+                emails.notify("PWFAIL", actor_id=me.pk, run_id=run.pk, correlation_id=run.correlation_id)
             else:
-                _start(run, me, confirmation, expected_participants, source_address)
+                result = operation(run, me)
     finally:
         reservations.refund()
     if wrong:
         raise errors.refused("PASSWORD_INVALID", "The password is wrong.", status=403)
+    return run, result
+
+
+def start(
+    *,
+    actor_id: int,
+    ref: str,
+    confirmation: str,
+    expected_participants: int,
+    password: str,
+    source_address: str | None = None,
+) -> PurgeRun:
+    """Begin the cooling-off (PG-23). Nothing is purged here."""
+    run, _ = _with_password(
+        actor_id,
+        ref,
+        password,
+        source_address,
+        lambda run, me: _start(run, me, confirmation, expected_participants, source_address),
+    )
     return run
 
 
@@ -453,20 +507,14 @@ def _start(run, me, confirmation, expected_participants, source_address) -> None
         raise errors.refused("WRONG_STATE", "This run cannot be started.")
     if confirmation != f"PURGE {run.ref}":
         raise errors.invalid("confirmation", f'Type "PURGE {run.ref}" to confirm.', "CONFIRMATION_MISMATCH")
-    gates.require("start", actor_id=me.pk, lock=True)
+    gates.require("start", run=run, actor_id=me.pk, lock=True)
     current = in_scope(run).count()
     if expected_participants != current:
         raise errors.refused("STALE_COUNT", "The number of participants changed.", extra={"current": current})
-    if (
-        run.export_deleted_at is not None
-        or run.export_expires_at <= timezone.now()
-        or export.read_verified(run.export_name, run.export_sha256) is None
-    ):
+    exported = usable_export(run)
+    if exported is None:
         raise errors.refused("NO_EXPORT", "There is no usable export for this run.")
-    changed = in_scope(run).filter(updated_at__gt=run.export_snapshot_at).count()
-    changed += HostelRequest.objects.filter(
-        account_id__in=in_scope(run).values("pk"), updated_at__gt=run.export_snapshot_at
-    ).count()
+    changed = len(stale_ids(run, list(in_scope(run).values_list("pk", flat=True)), exported))
     if changed:
         raise errors.refused(
             "EXPORT_STALE", "Records changed after the export. Create a new run.", extra={"count": changed}
@@ -490,7 +538,16 @@ def _start(run, me, confirmation, expected_participants, source_address) -> None
     emails.notify("START", actor_id=me.pk, run_id=run.pk, correlation_id=run.correlation_id)
 
 
-def halt_locked(run: PurgeRun, *, cause: str, code: str = "", actor=None, reason="", detail=None) -> None:
+def halt_locked(
+    run: PurgeRun,
+    *,
+    cause: str,
+    code: str = "",
+    actor=None,
+    reason="",
+    detail=None,
+    source_address: str | None = None,
+) -> None:
     """Halt a run whose row the caller holds (G0)."""
     run.state = RunState.HALTED
     run.halt_cause, run.halt_code = cause, code
@@ -498,13 +555,21 @@ def halt_locked(run: PurgeRun, *, cause: str, code: str = "", actor=None, reason
     if detail is not None:
         run.skipped = detail
     run.save()
-    _audit(AuditAction.PRIVACY_PURGE_HALTED, run, actor=actor, reason=reason, cause=cause, code=code)
+    _audit(
+        AuditAction.PRIVACY_PURGE_HALTED,
+        run,
+        actor=actor,
+        reason=reason,
+        source_address=source_address,
+        cause=cause,
+        code=code,
+    )
     emails.notify(
         "HALT", actor_id=actor.pk if actor else None, run_id=run.pk, correlation_id=run.correlation_id
     )
 
 
-def halt(*, actor_id: int, ref: str, reason: str) -> PurgeRun:
+def halt(*, actor_id: int, ref: str, reason: str, source_address: str | None = None) -> PurgeRun:
     """Any active Admin, the starter included. Waits on G0, so no batch commits after this one commits."""
     with transaction.atomic():
         me = _actor(actor_id)
@@ -513,39 +578,52 @@ def halt(*, actor_id: int, ref: str, reason: str) -> PurgeRun:
             return run
         if run.state not in (RunState.COOLING_OFF, RunState.PURGING):
             raise errors.refused("WRONG_STATE", "Only a cooling-off or running purge can be halted.")
-        halt_locked(run, cause=HaltCause.ADMIN, actor=me, reason=reason)
+        halt_locked(run, cause=HaltCause.ADMIN, actor=me, reason=reason, source_address=source_address)
     return run
 
 
-def resume(*, actor_id: int, ref: str, reason: str) -> PurgeRun:
-    """Only an active Admin OTHER than the starter (PG-24)."""
-    with transaction.atomic():
-        me = _actor(actor_id)
-        run = get_run(ref, lock=True)
-        if run.started_by_id == me.pk:
-            raise errors.refused("RESUME_NEEDS_OTHER_ADMIN", "The other Admin must resume this run.")
-        if run.state in (RunState.COOLING_OFF, RunState.PURGING) and run.resumed_by_id == me.pk:
-            return run
-        if run.state != RunState.HALTED:
-            raise errors.refused("WRONG_STATE", "Only a halted run can be resumed.")
-        gates.require("resume", run=run, actor_id=me.pk, lock=True)
-        now = timezone.now()
-        run.resumed_by, run.resumed_at = me, now
-        run.halt_cause, run.halt_code, run.skipped = "", "", {}
-        run.phase, run.cursor, run.pass_no, run.pass_purged = Phase.ACCOUNTS, 0, 1, 0
-        if run.purge_begun_at is None:
-            run.state = RunState.COOLING_OFF
-            run.purge_not_before = now + timedelta(hours=COOLING_OFF_HOURS)
-        else:
-            run.state, run.heartbeat_at = RunState.PURGING, now
-            queue_purge(run.pk)
-        run.save()
-        _audit(AuditAction.PRIVACY_PURGE_RESUMED, run, actor=me, reason=reason)
-        emails.notify("RESUME", actor_id=me.pk, run_id=run.pk, correlation_id=run.correlation_id)
+def resume(
+    *, actor_id: int, ref: str, reason: str, password: str, source_address: str | None = None
+) -> PurgeRun:
+    """Only an active Admin OTHER than the starter (PG-24), who re-enters their password."""
+    run, no_export = _with_password(
+        actor_id, ref, password, source_address, lambda run, me: _resume(run, me, reason, source_address)
+    )
+    if no_export:
+        raise errors.refused("NO_EXPORT", "There is no usable export for this run. Close it.")
     return run
 
 
-def close(*, actor_id: int, ref: str, reason: str) -> PurgeRun:
+def _resume(run, me, reason, source_address) -> bool:
+    """True when the run stays halted for want of a usable export (that halt must commit)."""
+    if run.started_by_id == me.pk:
+        raise errors.refused("RESUME_NEEDS_OTHER_ADMIN", "The other Admin must resume this run.")
+    if run.state in (RunState.COOLING_OFF, RunState.PURGING) and run.resumed_by_id == me.pk:
+        return False
+    if run.state != RunState.HALTED:
+        raise errors.refused("WRONG_STATE", "Only a halted run can be resumed.")
+    if in_scope(run).exists() and usable_export(run) is None:
+        halt_locked(run, cause=HaltCause.NO_EXPORT, actor=me, reason=reason, source_address=source_address)
+        return True
+    gates.require("resume", run=run, actor_id=me.pk, lock=True)
+    now = timezone.now()
+    run.resumed_by, run.resumed_at = me, now
+    run.halt_cause, run.halt_code, run.skipped = "", "", {}
+    run.phase, run.cursor, run.pass_no, run.pass_purged = Phase.ACCOUNTS, 0, 1, 0
+    run.error_count = 0
+    if run.purge_begun_at is None:
+        run.state = RunState.COOLING_OFF
+        run.purge_not_before = now + timedelta(hours=COOLING_OFF_HOURS)
+    else:
+        run.state, run.heartbeat_at = RunState.PURGING, now
+        queue_purge(run.pk)
+    run.save()
+    _audit(AuditAction.PRIVACY_PURGE_RESUMED, run, actor=me, reason=reason, source_address=source_address)
+    emails.notify("RESUME", actor_id=me.pk, run_id=run.pk, correlation_id=run.correlation_id)
+    return False
+
+
+def close(*, actor_id: int, ref: str, reason: str, source_address: str | None = None) -> PurgeRun:
     """A halted run is abandoned; a new run covers the rest."""
     with transaction.atomic():
         me = _actor(actor_id)
@@ -556,7 +634,14 @@ def close(*, actor_id: int, ref: str, reason: str) -> PurgeRun:
             raise errors.refused("WRONG_STATE", "Only a halted run can be closed.")
         run.state, run.ended_by, run.ended_at = RunState.CLOSED_INCOMPLETE, me, timezone.now()
         run.save(update_fields=["state", "ended_by", "ended_at"])
-        _audit(AuditAction.PRIVACY_PURGE_CLOSED, run, actor=me, reason=reason, purged=run.purged_count)
+        _audit(
+            AuditAction.PRIVACY_PURGE_CLOSED,
+            run,
+            actor=me,
+            reason=reason,
+            source_address=source_address,
+            purged=run.purged_count,
+        )
         emails.notify("CLOSE", actor_id=me.pk, run_id=run.pk, correlation_id=run.correlation_id)
     return run
 

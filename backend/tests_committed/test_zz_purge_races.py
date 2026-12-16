@@ -7,17 +7,20 @@ Synthetic data only. Each test limits the purge to the accounts it made (`servic
 
 from __future__ import annotations
 
+import hashlib
+import os
 import threading
 import uuid
 from datetime import date, timedelta
 
 import pytest
-from django.db import connections
+from django.db import connections, transaction
 from django.utils import timezone
 
 from apps.accommodation import purge_hooks as accommodation_hooks
 from apps.accounts.models import Account, AccountState
 from apps.accounts.services import approval, profile
+from apps.accounts.storage import private_storage
 from apps.audit.models import AuditLog
 from apps.core.errors import ApiError
 from apps.festival.models import PlatformSettings
@@ -35,6 +38,7 @@ MINE: list[int] = []
 def _world(monkeypatch, settings, observer):  # `observer` first: the test database must be set up
     settings.PRIVACY_PURGE_ENABLED = True
     MINE.clear()
+    os.makedirs(private_storage().path("id-documents"), exist_ok=True)
     closed = timezone.now() - timedelta(days=90)
     monkeypatch.setattr(gates, "closed_at", lambda lock=False: closed)
     monkeypatch.setattr(accommodation_hooks, "retention_pending", lambda today: 0)
@@ -68,7 +72,7 @@ def _people(count: int = 1) -> list[int]:
     return ids
 
 
-def _attest(admin_pk: int) -> None:
+def _attest(admin_pk: int, run_ref: str = "") -> None:
     def make():
         for kind, reference in (
             ("SD92_NO_INSTITUTIONAL_HOLD", ""),
@@ -79,6 +83,7 @@ def _attest(admin_pk: int) -> None:
                 actor_id=admin_pk,
                 reason=REASON,
                 approval_reference=reference,
+                run_ref=run_ref,
                 correlation_id=uuid.uuid4(),
             )
 
@@ -90,6 +95,12 @@ def _run(state: str, **fields) -> tuple[PurgeRun, int, int]:
     starter, other = active_admin(), active_admin()
     _attest(starter)
     now = timezone.now()
+
+    def take():
+        data, rows = export.build(run_ref="PG-RACE", snapshot_at=now, max_account_id=max(MINE))
+        return export.write(data), data, rows
+
+    name, data, rows = committed(take)
     values = {
         "ref": "PG-" + uuid.uuid4().hex[:8].upper().translate(str.maketrans("ILOU", "0000")),
         "state": state,
@@ -97,10 +108,10 @@ def _run(state: str, **fields) -> tuple[PurgeRun, int, int]:
         "reason": REASON,
         "created_by_id": starter,
         "correlation_id": uuid.uuid4(),
-        "export_name": f"privacy-exports/{uuid.uuid4().hex}.csv",
-        "export_sha256": "0" * 64,
-        "export_bytes": 1,
-        "export_rows": len(MINE),
+        "export_name": name,
+        "export_sha256": hashlib.sha256(data).hexdigest(),
+        "export_bytes": len(data),
+        "export_rows": rows,
         "export_snapshot_at": now,
         "export_expires_at": now + timedelta(days=30),
         "started_by_id": starter,
@@ -111,7 +122,9 @@ def _run(state: str, **fields) -> tuple[PurgeRun, int, int]:
         "retention_days_at_start": 30,
         **fields,
     }
-    return committed(lambda: PurgeRun.objects.create(**values)), starter, other
+    run = committed(lambda: PurgeRun.objects.create(**values))
+    _attest(starter, run.ref)
+    return run, starter, other
 
 
 def _state(run) -> str:
@@ -151,8 +164,6 @@ def test_r1_a_locked_account_is_skipped_not_waited_for(monkeypatch, observer):
     run, _, _ = _run("PURGING")
 
     def holder():
-        from django.db import transaction
-
         with transaction.atomic():
             Account.objects.select_for_update().get(pk=pk)
             after_lock()
@@ -224,7 +235,8 @@ def test_r12_two_resumes_move_the_run_once(monkeypatch, observer):
     run, starter, other = _run(
         "HALTED", purge_begun_at=timezone.now(), halted_at=timezone.now(), halt_cause="ADMIN"
     )
-    resume = lambda: service.resume(actor_id=other, ref=run.ref, reason=REASON).state  # noqa: E731
+    monkeypatch.setattr(Account, "check_password", lambda self, raw: True)  # not what this race is about
+    resume = lambda: service.resume(actor_id=other, ref=run.ref, reason=REASON, password="x").state  # noqa: E731, S106
     results = pause_race(monkeypatch, observer, resume, resume, owner=service, name="queue_purge")
     assert results["first"] == ("ok", "PURGING") and results["second"] == ("ok", "PURGING")
     count = committed(
@@ -267,3 +279,31 @@ def test_r14_a_decision_after_the_purge_writes_nothing(monkeypatch, observer):
     results = pause_race(monkeypatch, observer, _batch(run), decide, owner=engine, name="_purge_one")
     assert results["second"][:2] == ("refused", 409)
     assert committed(lambda: Account.objects.get(pk=pk).approval_reason) == ""
+
+
+def test_m1_a_change_committed_after_the_export_snapshot_is_not_purged():
+    """Saved before the snapshot, committed after it: the export holds the old value, the timestamp says
+    nothing changed, and only the comparison with the file keeps the person from being purged."""
+    (pk,) = _people()
+    written, release = threading.Event(), threading.Event()
+
+    def writer():
+        try:
+            with transaction.atomic():
+                Account.objects.filter(pk=pk).update(mobile="9800000007", updated_at=timezone.now())
+                written.set()
+                release.wait(30)
+        finally:
+            connections.close_all()
+
+    thread = threading.Thread(target=writer)
+    thread.start()
+    assert written.wait(30)
+    try:
+        run, _, _ = _run("PURGING")
+    finally:
+        release.set()
+        thread.join(30)
+    assert committed(lambda: Account.objects.get(pk=pk).updated_at) < run.export_snapshot_at
+    assert committed(_batch(run)) == engine.MORE
+    assert not _purged(pk) and _batches(run) == 0

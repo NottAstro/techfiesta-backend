@@ -7,17 +7,17 @@ A crash before commit leaves the rows untouched and the bytes possibly gone; the
 from __future__ import annotations
 
 import logging
+import os
 from datetime import datetime, timedelta
 
 from django.db import connection, transaction
 from django.utils import timezone
 
 from apps.accommodation import purge_hooks as accommodation_hooks
-from apps.accommodation.models import HostelRequest
 from apps.accounts import purge_hooks as account_hooks
 from apps.accounts import retention
 from apps.accounts import storage as account_storage
-from apps.accounts.models import Account, Role
+from apps.accounts.models import Account, ParticipantType, Role
 from apps.audit.actions import AuditAction
 from apps.files import purge_hooks as file_hooks
 from apps.files.models import FilePurpose, StoredFile
@@ -28,7 +28,17 @@ from apps.sidequest import purge_hooks as sidequest_hooks
 
 from . import emails, gates, service
 from .models import PurgeRun
-from .types import BATCH_SIZE, MAX_PASSES, ORPHAN_MIN_AGE_HOURS, STALL_MINUTES, HaltCause, Phase, RunState
+from .types import (
+    BATCH_SIZE,
+    IDEMPOTENCY_EXPIRY_HOURS,
+    MAX_BATCH_ERRORS,
+    MAX_PASSES,
+    ORPHAN_MIN_AGE_HOURS,
+    STALL_MINUTES,
+    HaltCause,
+    Phase,
+    RunState,
+)
 
 logger = logging.getLogger(__name__)
 MORE, STOP = "MORE", "STOP"
@@ -44,6 +54,36 @@ def after_files_deleted() -> None:
 
 def _halt_for_gate(run: PurgeRun, code: str) -> None:
     service.halt_locked(run, cause=GATE_CAUSES.get(code, HaltCause.GATE), code=code)
+
+
+class StorageUnavailable(OSError):
+    """A private directory the purge deletes from is not visible or not writable."""
+
+
+def _require_storage() -> None:
+    """Every storage root that may hold something to delete, checked before any write. A missing directory is
+    never read as "nothing there"."""
+    store = account_storage.private_storage()
+    needed = {store.location}
+    external = Account.objects.filter(participant_type=ParticipantType.EXTERNAL)
+    if external.exists() or Account.objects.exclude(id_document_ref="").exists():
+        needed.add(store.path(account_storage.ID_DOCUMENT_DIR))
+    needed |= {store.path(p) for p in StoredFile.objects.values_list("purpose", flat=True).distinct()}
+    if not all(os.path.isdir(path) and os.access(path, os.W_OK) for path in needed):
+        raise StorageUnavailable("A private file directory is not usable by this process.")
+
+
+def record_failure(run_id: int) -> None:
+    """Count a failed batch in its own transaction; halt after MAX_BATCH_ERRORS in a row."""
+    with transaction.atomic():
+        run = PurgeRun.objects.select_for_update().filter(pk=run_id).first()
+        if run is None or run.state != RunState.PURGING:
+            return
+        run.error_count += 1
+        if run.error_count >= MAX_BATCH_ERRORS:
+            service.halt_locked(run, cause=HaltCause.BATCH_ERRORS)
+        else:
+            run.save(update_fields=["error_count"])
 
 
 # --- begin and stall recovery -------------------------------------------------------------------------------
@@ -62,6 +102,9 @@ def begin_due(*, now: datetime | None = None) -> int:
             failed = gates.failures("begin", run=run, lock=True)
             if failed:
                 _halt_for_gate(run, failed[0].code)
+                continue
+            if service.in_scope(run).exists() and service.usable_export(run, now) is None:
+                service.halt_locked(run, cause=HaltCause.NO_EXPORT)
                 continue
             run.state, run.purge_begun_at, run.heartbeat_at = RunState.PURGING, now, now
             run.save()
@@ -98,27 +141,22 @@ def run_batch(run_id: int, *, now: datetime | None = None) -> str:
             _halt_for_gate(run, failed[0].code)
             return STOP
         now = now or timezone.now()
+        _require_storage()
+        run.error_count = 0
         if run.phase == Phase.FINALISE:
             return _finalise(run, now)
-        return _batch(run, now)
+        exported = service.usable_export(run, now)
+        if exported is None:
+            if service.in_scope(run).exists():
+                service.halt_locked(run, cause=HaltCause.NO_EXPORT)
+                return STOP
+            exported = {}
+        return _batch(run, now, exported)
 
 
-def _stale(run: PurgeRun, ids) -> set[int]:
-    """Changed after the export was taken (PG-11): the copy no longer covers them."""
-    found = set(
-        Account.objects.filter(pk__in=ids, updated_at__gt=run.export_snapshot_at).values_list("pk", flat=True)
-    )
-    found |= set(
-        HostelRequest.objects.filter(account_id__in=ids, updated_at__gt=run.export_snapshot_at).values_list(
-            "account_id", flat=True
-        )
-    )
-    return found
-
-
-def _blockers(run: PurgeRun, ids) -> dict[str, set[int]]:
+def _blockers(run: PurgeRun, ids, exported: dict[int, str]) -> dict[str, set[int]]:
     found = service.blockers(ids)
-    stale = _stale(run, ids)
+    stale = service.stale_ids(run, ids, exported)
     if stale:
         found["CHANGED_SINCE_EXPORT"] = stale
     return found
@@ -128,7 +166,7 @@ def _remaining(run: PurgeRun) -> list[int]:
     return list(service.in_scope(run).values_list("pk", flat=True))
 
 
-def _batch(run: PurgeRun, now: datetime) -> str:
+def _batch(run: PurgeRun, now: datetime, exported: dict[int, str]) -> str:
     accounts = list(
         service.in_scope(run)
         .filter(pk__gt=run.cursor)
@@ -136,9 +174,9 @@ def _batch(run: PurgeRun, now: datetime) -> str:
         .select_for_update(skip_locked=True)[:BATCH_SIZE]
     )
     if not accounts:
-        return _end_of_pass(run, now)
+        return _end_of_pass(run, now, exported)
     ids = [a.pk for a in accounts]
-    blocked = set().union(*_blockers(run, ids).values())  # decided under the account locks
+    blocked = set().union(*_blockers(run, ids, exported).values())  # decided under the account locks
     purged, counts, documents, stored = [], {}, [], []
     for account in accounts:
         if account.pk in blocked:
@@ -200,14 +238,14 @@ def _delete_bytes(documents, stored: list[str]) -> None:
         file_hooks.delete_bytes(name)
 
 
-def _end_of_pass(run: PurgeRun, now: datetime) -> str:
+def _end_of_pass(run: PurgeRun, now: datetime, exported: dict[int, str]) -> str:
     remaining = _remaining(run)
     run.heartbeat_at = now
     if not remaining:
         run.phase, run.skipped = Phase.FINALISE, {}
         run.save()
         return MORE
-    found = _blockers(run, remaining)
+    found = _blockers(run, remaining, exported)
     all_blocked = set(remaining) <= set().union(*found.values())
     if run.pass_no >= MAX_PASSES or (run.pass_purged == 0 and all_blocked):
         service.halt_locked(
@@ -257,7 +295,7 @@ def _finalise(run: PurgeRun, now: datetime) -> str:
     documents = account_hooks.id_document_orphans(older_than=older_than)
     orphans = file_hooks.orphan_names(older_than=older_than)
     left_behind = file_hooks.deleted_but_present()  # D-7
-    idempotency = idempotency_hooks.purge_all()
+    idempotency = idempotency_hooks.purge_finished(older_than=now - timedelta(hours=IDEMPOTENCY_EXPIRY_HOURS))
     notes = accommodation_hooks.delete_access_notes()
 
     run.state, run.ended_at = RunState.COMPLETED, now

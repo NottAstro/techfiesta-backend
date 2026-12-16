@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError } from '../../api/errors'
 import { presentError } from '../../api/messages'
-import { changeRun, createRun, downloadExport, getAttestations, listRuns, previewPurge, recordAttestation, startPurge } from '../../api/privacy'
-import type { AttestationKind, PurgePreview, PurgeRun } from '../../api/privacy'
+import { changeRun, createRun, downloadExport, getAttestations, listRuns, previewPurge, recordAttestation, resumeRun, startPurge } from '../../api/privacy'
+import type { AttestationKind, PurgePreview, PurgeRun, StatementKind } from '../../api/privacy'
 import { newKey } from '../../api/reconciliation'
 import { saveBlob } from '../../api/blobs'
 import { formatInstant } from '../../auth/roleLabels'
@@ -56,6 +56,18 @@ export function DataRetention() {
   return <NavGate path="/data-retention">{() => <Page />}</NavGate>
 }
 
+type Statement = { kind: AttestationKind; revokes?: StatementKind }
+const STATEMENT_NAME: Record<StatementKind, string> = {
+  SD92_NO_INSTITUTIONAL_HOLD: 'No institutional hold applies',
+  INSTITUTIONAL_PURGE_APPROVAL: 'Institutional approval',
+}
+const STATEMENTS: (Statement & { title: string })[] = [
+  { kind: 'SD92_NO_INSTITUTIONAL_HOLD', title: 'State that no institutional hold applies' },
+  { kind: 'INSTITUTIONAL_PURGE_APPROVAL', title: "Record the institution's approval" },
+  { kind: 'REVOCATION', revokes: 'SD92_NO_INSTITUTIONAL_HOLD', title: 'Withdraw the no-hold statement' },
+  { kind: 'REVOCATION', revokes: 'INSTITUTIONAL_PURGE_APPROVAL', title: 'Withdraw the institutional approval' },
+]
+
 function Page() {
   const runs = useLoad(() => listRuns(), [])
   const statements = useLoad(getAttestations, [])
@@ -65,7 +77,8 @@ function Page() {
   const [creating, setCreating] = useState(false)
   const [starting, setStarting] = useState<PurgeRun | null>(null)
   const [change, setChange] = useState<{ run: PurgeRun; action: Change } | null>(null)
-  const [attesting, setAttesting] = useState<AttestationKind | null>(null)
+  const [attesting, setAttesting] = useState<(Statement & { title: string }) | null>(null)
+  const [password, setPassword] = useState('')
   const [reference, setReference] = useState('')
   const [handled, setHandled] = useState(false)
   const [key, setKey] = useState(newKey)
@@ -148,14 +161,18 @@ function Page() {
         <ul>
           {attestations.map((a) => (
             <li key={`${a.kind}:${a.created_at}`}>
-              {a.kind === 'INSTITUTIONAL_PURGE_APPROVAL' ? `Institutional approval, reference ${a.approval_reference}` : 'No institutional hold applies'}: {a.by.name}, {formatInstant(a.created_at)}
+              {a.kind === 'REVOCATION' && a.revokes !== '' ? `Withdrawn: ${STATEMENT_NAME[a.revokes]}` : a.kind === 'INSTITUTIONAL_PURGE_APPROVAL' ? `Institutional approval, reference ${a.approval_reference}` : 'No institutional hold applies'}{a.run_ref && ` (run ${a.run_ref})`}: {a.by.name}, {formatInstant(a.created_at)}
             </li>
           ))}
         </ul>
       )}
+      <p>A statement counts for one run. Before an export it covers creating it; once a run exists, record both again for that run.</p>
       <p>
-        <button type="button" onClick={() => setAttesting('SD92_NO_INSTITUTIONAL_HOLD')}>State that no institutional hold applies</button>{' '}
-        <button type="button" onClick={() => setAttesting('INSTITUTIONAL_PURGE_APPROVAL')}>Record the institution's approval</button>
+        {STATEMENTS.map((statement) => (
+          <span key={statement.title}>
+            <button type="button" className={statement.revokes ? 'button-secondary' : undefined} onClick={() => setAttesting(statement)}>{statement.title}</button>{' '}
+          </span>
+        ))}
       </p>
 
       <h2>Purge runs</h2>
@@ -205,27 +222,44 @@ function Page() {
         open={change !== null}
         title={change ? `${CHANGE_LABEL[change.action]} ${change.run.ref}` : 'Change the run'}
         submitLabel={change ? CHANGE_LABEL[change.action] : 'Save'}
-        onClose={() => setChange(null)}
+        extraFields={['password']}
+        onClose={() => { setChange(null); setPassword('') }}
         onSubmit={async (reason) => {
-          if (change) await changeRun(change.run.ref, change.action, reason)
+          if (change?.action === 'resume') {
+            const sent = password
+            setPassword('')
+            await resumeRun(change.run.ref, reason, sent)
+          } else if (change) await changeRun(change.run.ref, change.action, reason)
           changed()
         }}
       >
-        {change?.action === 'resume' && <p>Only the Admin who did not start the run can resume it.</p>}
+        {change?.action === 'resume' && (
+          <>
+            <p>Only the Admin who did not start the run can resume it.</p>
+            <Field id="resume-password" label="Your password" type="password" autoComplete="current-password" value={password} onChange={setPassword} />
+          </>
+        )}
       </ReasonDialog>
       <ReasonDialog
         open={attesting !== null}
-        title={attesting === 'INSTITUTIONAL_PURGE_APPROVAL' ? "Record the institution's approval" : 'State that no institutional hold applies'}
+        title={attesting?.title ?? 'Record a statement'}
         submitLabel="Record statement"
-        extraFields={['kind', 'approval_reference']}
+        extraFields={['kind', 'approval_reference', 'revokes', 'run_ref']}
         onClose={() => { setAttesting(null); setReference('') }}
         onSubmit={async (reason) => {
-          await recordAttestation(attesting ?? 'SD92_NO_INSTITUTIONAL_HOLD', reason, attesting === 'INSTITUTIONAL_PURGE_APPROVAL' ? reference.trim() : '')
+          if (!attesting) return
+          await recordAttestation({
+            kind: attesting.kind,
+            reason,
+            ...(attesting.revokes && { revokes: attesting.revokes }),
+            ...(attesting.kind === 'INSTITUTIONAL_PURGE_APPROVAL' && { approval_reference: reference.trim() }),
+            ...(current && { run_ref: current.ref }),
+          })
           statements.reload({ quiet: true })
         }}
       >
         <p>It is recorded under your name and cannot be edited or removed. Record it only if it is true.</p>
-        {attesting === 'INSTITUTIONAL_PURGE_APPROVAL' && <Field id="approval-reference" label="The institution's approval reference" value={reference} onChange={setReference} />}
+        {attesting?.kind === 'INSTITUTIONAL_PURGE_APPROVAL' && <Field id="approval-reference" label="The institution's approval reference" value={reference} onChange={setReference} />}
       </ReasonDialog>
       <Dialog open={starting !== null} title="Start the purge" onClose={() => setStarting(null)} dismissOnBackdrop={false}>
         {starting && <StartForm run={starting} onClose={() => setStarting(null)} onDone={() => { setStarting(null); changed() }} />}

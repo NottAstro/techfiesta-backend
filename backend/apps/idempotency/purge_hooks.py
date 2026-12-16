@@ -3,6 +3,12 @@ FINALISE."""
 
 from __future__ import annotations
 
+from datetime import datetime
+
+from django.db.models import Q
+
+from apps.accounts.models import Role
+
 from .models import IdempotencyRecord
 
 
@@ -14,8 +20,10 @@ def purge_account(account_id: int) -> dict[str, int]:
     return {"idempotency": IdempotencyRecord.objects.filter(account_id=account_id).delete()[0]}
 
 
-def purge_all() -> int:
-    return IdempotencyRecord.objects.all().delete()[0]
+def purge_finished(*, older_than: datetime) -> int:
+    """FINALISE: every participant row, and any other row created before `older_than`."""
+    gone = Q(account__role=Role.PARTICIPANT) | Q(created_at__lt=older_than)
+    return IdempotencyRecord.objects.filter(gone).delete()[0]
 
 
 def count() -> int:

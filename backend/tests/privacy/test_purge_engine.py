@@ -22,7 +22,7 @@ from apps.privacy.models import PurgeRun
 from tests.access.helpers import signed_in
 from tests.accounts.auth_api import PASSWORD
 from tests.privacy.helpers import person
-from tests.privacy.test_export_flow import BASE, REASON, code_of, made, ready  # noqa: F401
+from tests.privacy.test_export_flow import BASE, REASON, code_of, made, ready, state_for  # noqa: F401
 
 pytestmark = pytest.mark.django_db
 
@@ -175,8 +175,9 @@ def test_only_the_other_admin_resumes(ready, monkeypatch):
     assert halted.json()["run"]["state"] == "HALTED"
     assert engine.run_batch(run.pk) == engine.STOP and len(purged_ids()) == 1
     body = {"reason": "Resumed in this test"}
-    assert code_of(api.post(f"{BASE}/purge-runs/{run.ref}/resume", body)) == "RESUME_NEEDS_OTHER_ADMIN"
-    answer = signed_in(ready[1]).post(f"{BASE}/purge-runs/{run.ref}/resume", body)
+    refused = api.post(f"{BASE}/purge-runs/{run.ref}/resume", body | {"password": PASSWORD})
+    assert code_of(refused) == "RESUME_NEEDS_OTHER_ADMIN"
+    answer = signed_in(ready[1]).post(f"{BASE}/purge-runs/{run.ref}/resume", body | {"password": PASSWORD})
     assert answer.json()["run"]["state"] == "PURGING"
     assert drain(run).state == "COMPLETED" and len(purged_ids()) == 2
 
@@ -185,7 +186,8 @@ def test_a_run_halted_before_it_began_waits_again_after_resume(ready):
     api, run, _ = started(ready)
     api.post(f"{BASE}/purge-runs/{run.ref}/halt", {"reason": "Halted in this test"})
     before = run.purge_not_before
-    signed_in(ready[1]).post(f"{BASE}/purge-runs/{run.ref}/resume", {"reason": "Resumed in this test"})
+    body = {"reason": "Resumed in this test", "password": PASSWORD}
+    signed_in(ready[1]).post(f"{BASE}/purge-runs/{run.ref}/resume", body)
     run.refresh_from_db()
     assert run.state == "COOLING_OFF" and run.purge_not_before > before
 
@@ -195,6 +197,7 @@ def test_a_closed_run_stays_incomplete_and_a_new_one_may_follow(ready):
     api.post(f"{BASE}/purge-runs/{run.ref}/halt", {"reason": "Halted in this test"})
     answer = api.post(f"{BASE}/purge-runs/{run.ref}/close", {"reason": "Closing it in this test"})
     assert answer.json()["run"]["state"] == "CLOSED_INCOMPLETE"
+    state_for(None, ready[0])  # a new run needs statements given since the last one
     assert (
         api.post(f"{BASE}/purge-runs", {"reason": REASON}, HTTP_IDEMPOTENCY_KEY="create-key-0009").status_code
         == 201
@@ -298,7 +301,7 @@ def test_documents_go_with_the_account_and_old_orphans_are_swept(ready):
     assert drain(begin(run)).state == "COMPLETED"
     assert not there(mine) and not there(old)
     assert there(fresh) and there(staff_ref)
-    assert IdempotencyRecord.objects.count() == 0
+    assert not IdempotencyRecord.objects.filter(account_id=subject.pk).exists()
 
 
 def test_no_mail_is_sent_to_a_purged_address_and_rows_are_redacted(ready):

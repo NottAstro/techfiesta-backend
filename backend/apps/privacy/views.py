@@ -18,7 +18,7 @@ from apps.idempotency import records
 
 from . import errors, gates, service
 from .models import Attestation, PurgeRun
-from .types import AttestationKind
+from .types import STATEMENT_KINDS, AttestationKind
 
 CanPurge = requires(Capability.PURGE_PERSONAL_DATA, "Only an Admin handles the personal-data purge.")
 IDEMPOTENCY_HEADER = "Idempotency-Key"
@@ -96,6 +96,8 @@ def attestation_dict(row: Attestation) -> dict:
         "by": person(row.actor),
         "reason": row.reason,
         "approval_reference": row.approval_reference,
+        "run_ref": row.run_ref,
+        "revokes": row.revokes,
         "created_at": row.created_at.isoformat(),
     }
 
@@ -127,16 +129,26 @@ class AttestationsView(PurgeView):
         )
 
     def post(self, request):
-        data = body_of(request, frozenset({"reason", "kind", "approval_reference"}))
+        data = body_of(request, frozenset({"reason", "kind", "approval_reference", "run_ref", "revokes"}))
         kind = data.get("kind", AttestationKind.SD92_NO_INSTITUTIONAL_HOLD.value)
-        if kind not in {k.value for k in AttestationKind}:
+        if not isinstance(kind, str) or kind not in {k.value for k in AttestationKind}:
             raise errors.invalid("kind", "Not an attestation kind.")
         reference = ""
         if kind == AttestationKind.INSTITUTIONAL_PURGE_APPROVAL:
             reference = text(data, "approval_reference", lowest=3, highest=MAX_REFERENCE)
         elif data.get("approval_reference"):
             raise errors.invalid("approval_reference", "Only an institutional approval has a reference.")
+        run_ref, revokes = data.get("run_ref", ""), data.get("revokes", "")
+        if not isinstance(run_ref, str) or len(run_ref) > 11:
+            raise errors.invalid("run_ref", "Not a run reference.")
+        if kind == AttestationKind.REVOCATION:
+            if not isinstance(revokes, str) or revokes not in {k.value for k in STATEMENT_KINDS}:
+                raise errors.invalid("revokes", "Say which statement is withdrawn.")
+        elif revokes != "":
+            raise errors.invalid("revokes", "Only a withdrawal names a statement.")
         row = service.attest(
+            run_ref=run_ref,
+            revokes=revokes,
             actor_id=request.user.pk,
             kind=kind,
             reason=text(data, "reason"),
@@ -228,7 +240,12 @@ class _ReasonView(PurgeView):
 
     def post(self, request, ref: str):
         data = body_of(request, frozenset({"reason"}))
-        run = getattr(service, self.operation)(actor_id=request.user.pk, ref=ref, reason=text(data, "reason"))
+        run = getattr(service, self.operation)(
+            actor_id=request.user.pk,
+            ref=ref,
+            reason=text(data, "reason"),
+            source_address=audit.client_address(request),
+        )
         return ok({"run": run_dict(run)})
 
 
@@ -236,8 +253,20 @@ class HaltView(_ReasonView):
     operation = "halt"
 
 
-class ResumeView(_ReasonView):
-    operation = "resume"
+class ResumeView(PurgeView):
+    def post(self, request, ref: str):
+        data = body_of(request, frozenset({"reason", "password"}))
+        password = data.get("password")
+        if not isinstance(password, str) or not 1 <= len(password) <= 1024:
+            raise errors.invalid("password", "Enter your password.")
+        run = service.resume(
+            actor_id=request.user.pk,
+            ref=ref,
+            reason=text(data, "reason"),
+            password=password,
+            source_address=audit.client_address(request),
+        )
+        return ok({"run": run_dict(run)})
 
 
 class CloseView(_ReasonView):

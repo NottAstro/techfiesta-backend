@@ -11,6 +11,7 @@ import re
 import secrets
 
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from .models import Account
 
@@ -65,7 +66,7 @@ def issue_unique_user_id(account: Account) -> str:
         try:
             with transaction.atomic():
                 Account.objects.filter(pk=account.pk, unique_user_id__isnull=True).update(
-                    unique_user_id=candidate
+                    unique_user_id=candidate, updated_at=timezone.now()
                 )
         except IntegrityError:
             continue

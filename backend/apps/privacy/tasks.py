@@ -31,11 +31,12 @@ def resume_stalled_purges() -> int:
 
 @shared_task(name="privacy.run_purge")
 def run_purge(run_id: int) -> str:
-    """Run batches until the run completes or halts. An error rolls its batch back; the stall task retries."""
+    """Run batches until the run completes or halts. An error rolls its batch back and is counted."""
     try:
         while engine.run_batch(run_id) == engine.MORE:
             pass
     except Exception:  # noqa: BLE001  (PG-21: id only; no value, path or error text is logged)
         logger.error("Privacy purge batch failed for run id %s and was rolled back.", run_id)
+        engine.record_failure(run_id)
         return "ERROR"
     return "STOPPED"
