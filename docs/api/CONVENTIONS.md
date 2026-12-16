@@ -1012,6 +1012,27 @@ Anonymous 401; disallowed roles 403 before payload lookup.
 
 Anonymous 401; disallowed roles 403 before payload lookup.
 
+## 9ad. Personal-data export and purge (slice 4.15b) — LIVE-PENDING (plan `docs/phase-4/4.15b-PLAN-REFRESH.md`)
+
+Every route is Admin only (`PURGE_PERSONAL_DATA`, never grantable), answers `Cache-Control: no-store`, and CSRF applies to every POST. The purge is **off by default** (`TF_PRIVACY_PURGE_ENABLED`): with it off the dry run, the reads, cancel, halt and close work, and nothing can be exported, downloaded, started or purged. No export or purge happens without both recorded statements. A refusal's plan name is `detail_code`; a gate refusal also lists every failing code in `gates`.
+
+| Route | Body and answer |
+|---|---|
+| `POST /api/admin/privacy/purge/preview` | `{}` -> `{enabled, gates [{id, code, ok, message}], population, records, files, held [{item, columns, count}], blockers [{kind, count, participants}], due_on}`. Counts and Unique User IDs only |
+| `GET /api/admin/privacy/attestations` | `{attestations, purge_enabled, held}` |
+| `POST /api/admin/privacy/attestations` | `{reason, kind?, approval_reference?}` -> 201. `kind`: `SD92_NO_INSTITUTIONAL_HOLD` (default) or `INSTITUTIONAL_PURGE_APPROVAL` (reference required). Append-only |
+| `GET /api/admin/privacy/purge-runs` | Paged, 50 per page |
+| `POST /api/admin/privacy/purge-runs` | `{reason}` with `Idempotency-Key` -> 201 `{run, replayed}`, state `EXPORTED` |
+| `GET /api/admin/privacy/purge-runs/{ref}` | `{run}`; `ref` is `PG-` and 8 characters |
+| `POST …/{ref}/export` | `{}` -> CSV attachment `personal-data-export-{ref}.csv` (UTF-8 with BOM, formulas neutralised). Audited before the first byte. 410 `EXPORT_EXPIRED` after 30 days or deletion |
+| `POST …/{ref}/start` | `{confirmation: "PURGE {ref}", expected_participants, password}` -> 202, `COOLING_OFF` for 24 hours. 400 `CONFIRMATION_MISMATCH`, 403 `PASSWORD_INVALID` (rate limited), 409 `STALE_COUNT` (`current`), `NO_EXPORT`, `EXPORT_STALE`, `BLOCKERS` |
+| `POST …/{ref}/cancel` | `{reason}`; `EXPORTED` or `COOLING_OFF`. Deletes the export |
+| `POST …/{ref}/halt` | `{reason}`; `COOLING_OFF` or `PURGING`; either Admin |
+| `POST …/{ref}/resume` | `{reason}`; `HALTED`; only an Admin other than the starter (`RESUME_NEEDS_OTHER_ADMIN`) |
+| `POST …/{ref}/close` | `{reason}`; `HALTED` -> `CLOSED_INCOMPLETE` |
+
+A request that writes to a purged account is refused 409 `ACCOUNT_PURGED`; a purged account's session ends with 401; a deleted result-evidence file answers 410 (`FILE_PURGED`). State routes are idempotent on their target state.
+
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.
 - **A breaking change needs an SRS change** and is announced to Team A first. Anything marked LIVE-PENDING or OPEN above may change before it is final; the owner decides when this draft is shared.

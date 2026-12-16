@@ -6222,6 +6222,47 @@ def main() -> int:
             409,
         )
 
+    # Slice 4.15b (personal-data export and purge): Admin only, and OFF by default. The walk proves the
+    # refusals and the dry run; it never enables the switch, records no statement and exports nothing.
+    print("== personal-data export and purge, switched off (4.15b)")
+    priv = "/admin/privacy"
+    for path in ("/purge-runs", "/attestations"):
+        expect(
+            f"a participant on {priv}{path}: 403",
+            sq_p1.call("GET", priv + path),
+            403,
+            "FORBIDDEN",
+        )
+    status, payload = admin.call("GET", priv + "/attestations")
+    check(
+        "Admin sees the purge switched off and the held items",
+        status == 200
+        and payload.get("purge_enabled") is False
+        and {h["item"] for h in payload.get("held", [])}
+        == {"C-8", "C-9", "C-10", "C-11", "ED-C22"},
+        status,
+        payload,
+        "200, off",
+    )
+    status, payload = admin.call("POST", priv + "/purge/preview", {})
+    check(
+        "Admin dry run: 200 with the failing gates, no file written",
+        status == 200
+        and payload.get("enabled") is False
+        and any(g["code"] == "PURGE_DISABLED" and not g["ok"] for g in payload["gates"]),
+        status,
+        payload,
+        "200",
+    )
+    status, payload = admin.call("GET", priv + "/purge-runs")
+    check(
+        "no purge run exists",
+        status == 200 and payload.get("count") == 0,
+        status,
+        payload,
+        "0 runs",
+    )
+
     run_django(
         "from django.core.management import call_command; call_command('sidequest_verify')"
     )
