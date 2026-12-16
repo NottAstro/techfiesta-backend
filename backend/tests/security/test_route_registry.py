@@ -323,6 +323,10 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "sidequest-mystery-today": frozenset({"GET"}),
     "sidequest-mystery-answer": frozenset({"POST"}),
     "sidequest-mystery-photo": frozenset({"POST"}),
+    # Slice 4.9b (SRS 15.4.3): the participant challenge routes.
+    "challenge-current": frozenset({"GET"}),
+    "challenge-accept": frozenset({"POST"}),
+    "challenge-reject": frozenset({"POST"}),
     "auth-me": frozenset({"GET"}),
     "auth-profile": frozenset({"PATCH"}),
     "auth-login": frozenset({"POST"}),

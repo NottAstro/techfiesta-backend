@@ -55,6 +55,9 @@ const LABELS: Record<SettingKey | CoinKey, string> = {
   redemption_limit_window_minutes: 'Redemption limit window (minutes)',
   payment_pending_timeout_minutes: 'Payment pending timeout (minutes)',
   announcement_emails_per_minute: 'Announcement emails per minute (1 to 100)',
+  challenge_min_window_minutes: 'Shortest challenge window at festival end (minutes)',
+  challenge_daily_allowance: 'Challenges per participant per day',
+  challenge_reminder_minutes: 'Challenge reminder before the deadline (minutes)',
   coin_expiry_at: 'Coin expiry',
   manual_adjustment_approval_threshold: 'Approval threshold (coins)',
   topup_initiations_per_participant: 'Top-up starts per participant',
@@ -94,6 +97,12 @@ const GROUPS: Array<{ title: string; keys: SettingKey[]; hint?: string }> = [
   { title: 'Payments', keys: ['payment_pending_timeout_minutes'] },
   // Slice 4.7b1 (AN-9, FR-CNT-11): the rate at which an announcement email is queued; 1 to 100 a minute.
   { title: 'Email', keys: ['announcement_emails_per_minute'] },
+  // Slice 4.9b (ED-14, FR-CHL-11e, FR-CHL-14).
+  {
+    title: 'Challenges',
+    keys: ['challenge_daily_allowance', 'challenge_min_window_minutes', 'challenge_reminder_minutes'],
+    hint: 'A challenge is not assigned when the festival ends before the shortest window.',
+  },
 ]
 
 const WHOLE_NUMBER = /^-?\d+$/

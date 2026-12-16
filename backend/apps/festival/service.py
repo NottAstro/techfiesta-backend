@@ -119,6 +119,10 @@ BOUNDS: dict[str, int] = {
     "topup_initiation_window_minutes": MAX_MINUTES,
     # 4.7b1 AN-9 (TD-14): at most 100 a minute (the sweep's own ceiling; the lower bound is MINIMUMS = 1).
     "announcement_emails_per_minute": MAX_ANNOUNCEMENT_RATE,
+    # 4.9b (TD-14): technical guards, as for the other counts and minute settings.
+    "challenge_min_window_minutes": MAX_MINUTES,
+    "challenge_daily_allowance": MAX_COUNT,
+    "challenge_reminder_minutes": MAX_MINUTES,
 }
 # A lower bound above zero, for the settings that have one (4.5 PY-18, 4.6a1 CK-13, 4.7b1 AN-9); every other
 # setting only needs > 0.

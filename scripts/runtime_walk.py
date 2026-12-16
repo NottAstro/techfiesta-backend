@@ -645,14 +645,14 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the twenty-four templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled, 4.6f event_winner, 4.6d2 registration_voided & team_changed_by_admin, 4.6c2 three team emails), password_changed is the SECURITY kind (FR-CNT-15)",
+        "GET /api/admin/email-templates: 200, the twenty-six templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled, 4.6f event_winner, 4.6d2 registration_voided & team_changed_by_admin, 4.6c2 three team emails, 4.9b two challenge emails), password_changed is the SECURITY kind (FR-CNT-15)",
         status == 200
-        and len(kinds) == 24
+        and len(kinds) == 26
         and kinds.get("password_changed") == "SECURITY"
         and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 24 templates, password_changed SECURITY",
+        "200, 26 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -6284,6 +6284,83 @@ def main() -> int:
         status,
         made,
         "200 PENDING_APPROVAL",
+    )
+
+    # 4.9b: assignment, acceptance and withdrawal (FR-CHL-8, 11, 15, 17; ED-13, ED-17). sq_p1's Lab attempt
+    # was approved by a human above, so its trigger waits for an active pool; the walk has no beat.
+    pool = made.get("pool", {})
+    status, made = admin.call("POST", f"{pools}/{pool.get('ref')}/approve", {"version": pool.get("version")})
+    expect("W-g1: Admin approves the changed pool: 200", (status, made), 200)
+    pool = made.get("pool", {})
+    sent_from = mail.size()
+    status, made = sq_manager.call("POST", f"{pools}/{pool.get('ref')}/activate", {"version": pool.get("version")})
+    expect("W-g2: SideQuest Manager activates it again: 200", (status, made), 200)
+    expect("W-g3: staff have no challenge of their own: 403", sq_manager.call("GET", "/challenges/current"), 403)
+    run_django(
+        "from django.utils import timezone; "
+        "from apps.challenges import assignment; from apps.challenges.models import ChallengeTrigger; "
+        "ChallengeTrigger.objects.filter(state='PENDING').update(next_try_at=timezone.now()); "
+        "print(assignment.process_due())"
+    )
+    status, now_open = sq_p1.call("GET", "/challenges/current")
+    mine = (now_open.get("challenges") or [{}])[0]
+    check(
+        "W-g4: the approved participant was assigned one challenge with its terms and deadlines: 200",
+        status == 200
+        and len(now_open.get("challenges", [])) == 1
+        and mine.get("state") == "ASSIGNED"
+        and mine.get("acceptance_fee") == 4
+        and mine.get("can_accept") is True
+        and bool(mine.get("acceptance_deadline"))
+        and "candidate_ids" not in mine,
+        status,
+        now_open,
+        "200 ASSIGNED, fee 4",
+    )
+    check(
+        "W-g5: the Challenge assigned email is delivered",
+        mail.has_text(sq_p1_email, "You have a new challenge", sent_from),
+        status,
+        {},
+        "an email in the worker log",
+    )
+    accept_path = f"/challenges/{mine.get('challenge_id')}/accept"
+    expect(
+        "W-g6: another participant cannot accept it: 404",
+        sq_p2.call("POST", accept_path, {}),
+        404,
+        "NOT_FOUND",
+    )
+    expect("W-g7: the accept route takes no fields: 400", sq_p1.call("POST", accept_path, {"fee": 0}), 400)
+    _, before = sq_p1.call("GET", "/coins/balance")
+    status, taken = sq_p1.call("POST", accept_path, {})
+    _, after = sq_p1.call("GET", "/coins/balance")
+    check(
+        "W-g8: accepting debits the acceptance fee once: 200",
+        status == 200
+        and taken.get("challenge", {}).get("state") == "COMPLETION_PENDING"
+        and before.get("confirmed_balance", 0) - after.get("confirmed_balance", 0) == 4,
+        status,
+        taken,
+        "200 COMPLETION_PENDING, 4 coins less",
+    )
+    expect(
+        "W-g9: a second acceptance is refused: 409",
+        sq_p1.call("POST", accept_path, {}),
+        409,
+        "CHALLENGE_ALREADY_RESOLVED",
+    )
+    status, given_up = sq_p1.call("POST", f"/challenges/{mine.get('challenge_id')}/reject", {})
+    _, final = sq_p1.call("GET", "/coins/balance")
+    check(
+        "W-g10: withdrawing after acceptance is final and keeps the fee (ED-13): 200",
+        status == 200
+        and given_up.get("challenge", {}).get("state") == "REJECTED"
+        and given_up.get("challenge", {}).get("rejected_after_accept") is True
+        and final.get("confirmed_balance") == after.get("confirmed_balance"),
+        status,
+        given_up,
+        "200 REJECTED, no refund",
     )
 
     run_django(

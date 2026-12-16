@@ -853,6 +853,8 @@ KNOWN_CREATION_CALLS = {
     },
     # Slice 4.8e (plan §2.12, TD-38 pattern): Mystery Quest configs, versions and attempts;
     # no Account is made.
+    # Slice 4.9b: the challenge worker assigns a challenge; no Account is made.
+    "challenges/assignment.py": {"ChallengeAssignment.objects.create"},
     "sidequest/mystery.py": {
         "DifficultyTier.objects.create",
         "MysteryQuestConfig.objects.create",

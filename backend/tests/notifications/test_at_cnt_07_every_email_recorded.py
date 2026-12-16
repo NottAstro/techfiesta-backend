@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import smtplib
+import uuid
 from datetime import timedelta
 from pathlib import Path
 
@@ -73,6 +74,14 @@ def _reverse_finalisation(target):
     reverse_finalisation_row(target)
 
 
+def _reject_challenge(target):
+    from apps.challenges import participation
+    from apps.challenges.models import ChallengeAssignment
+
+    row = ChallengeAssignment.objects.get(participant=target)
+    participation.reject(account=target, ref=row.ref, correlation_id=uuid.uuid4())
+
+
 # What makes a queued email of each template not current (SD-81, AUD-20); None: it can never be. A newer email
 # for the same account, template and purpose supersedes it, which needs no account state a constraint guards.
 STALE = {
@@ -109,6 +118,9 @@ STALE = {
     ),
     # 4.6f RF-17: the winner email is stale once its finalisation was reversed (`not-current`).
     "event_winner": lambda target: _reverse_finalisation(target),
+    # 4.9b: both challenge notices are stale once the participant has given the challenge up.
+    "challenge_assigned": lambda target: _reject_challenge(target),
+    "challenge_deadline_reminder": lambda target: _reject_challenge(target),
     "email_changed": None,  # OD-42: never stale (not a credential or decision template)
     "topup_confirmed": None,  # 4.11a: a notice about a credited top-up; it never goes stale
     # 4.7b1 AN-14: stale once the recipient is no longer ACTIVE (also: unpublished, expired, opted out).

@@ -24,7 +24,7 @@
 | **Held at Partial: FR-TEAM-18** | AUD-08: the SRS gives it no acceptance test. The only full-scope evidence (the AT-ACC-15 test in test_profile_reverification.py, which also cites FR-TEAM-18) proves the Unique User ID stays the same through an email change. 'Displayed on the participant's dashboard' (Team A) and 'safe to share with a team leader' are not yet proven. |
 | **Held at Partial: FR-RBAC-6** | 4.3 plan H M-4: AT-RBAC-02 proves a Coordinator cannot view or modify foreign events on the event, schedule, staff and blocker routes; the registrations view (4.6a), check-in (4.6e), results (4.6f) and exports (4.14, FR-ANL-23) must each re-prove it before it is Tested. |
 | **Held at Partial: NFR-PRIV-3** | 4.15a (RT-13): retention jobs SD-90/SD-92 built in 4.15a; export, purge and the Admin-configurable period are 4.15b (SD-94). |
-| **Held at Partial: FR-CNT-13** | 4.7a ET-19, 4.11a TU-17, 4.6d1, 4.6f, 4.6d2, 4.6b2, 4.6c2: templates and registry cover OTP, password changed, staff credentials, external decision, accommodation, top-up, announcements, Admin cancel, winner, roster-lock void, registration confirmed (with QR), payment confirmed, and the three team emails; the remaining rows arrive with their slices. Released when every row of FR_CNT_13_TRIGGERS names a registered template. |
+| **Held at Partial: FR-CNT-13** | 4.7a ET-19, 4.11a TU-17, 4.6d1, 4.6f, 4.6d2, 4.6b2, 4.6c2: templates and registry cover OTP, password changed, staff credentials, external decision, accommodation, top-up, announcements, Admin cancel, winner, roster-lock void, registration confirmed (with QR), payment confirmed, the three team emails and (4.9b) the two challenge emails. Every row of FR_CNT_13_TRIGGERS now names a registered template; the hold is left for the integration review to release. |
 | **Held at Partial: FR-API-10** | 4.2a CS-22 (TD-24), reworded by 4.2b EF-16: every public route built so far, the event feed and the schedule included, is cacheable with strong ETags and 304s; announcements joined it in 4.7b1, and 'survive a traffic spike' needs load evidence (AT-SYS-04, Phase 6). |
 | **Held at Partial: FR-LDG-8** | 4.4a LG-23 (TD-24): the engine proves its own postings are atomic with their audit row (AT-PAY-09 at the engine); 4.12a re-proves 'one transaction' for redemption (hold, reserve, settle and expiry); the other consumer slices (4.9 to 4.11) must each re-prove it (4.6b1a proves it for the registration confirmation: AT-PAY-09 with a real event), so the requirement is not yet fully evidenced. |
 | **Held at Partial: FR-TOP-19b** | 4.4a review M-7: unset means spendable and the configuration shows null (proven at the API), but the 'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read. |
@@ -76,7 +76,7 @@
 | **Held at Partial (acceptance test): AT-ANL-07** | 4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23). |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 409 `Tested`; 152 `Partial`; 91 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 428 `Tested`; 156 `Partial`; 68 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -493,8 +493,8 @@
 |---|---|---|---|---|---|---|---|---|---|
 | FR-CHL-1 | 8.2 (L2125) | Challenges must be organised into daily pools. | — | Challenges | ChallengePool, ChallengeDefinition | POST /api/admin/sidequest/pools/:id/submit · /approve; PROPOSED: pool CRUD (TB-36) | Coin Mgr, SQ Mgr create; Admin approves (§2.4) | No SRS AT | Pending |
 | FR-CHL-2 | 8.2 (L2127) | Coin Manager and SideQuest Manager may create and maintain challenge pools and propose rewards and deadlines. | — | Challenges | ChallengePool, ChallengeDefinition | POST /api/admin/sidequest/pools/:id/submit · /approve; PROPOSED: pool CRUD (TB-36) | Coin Mgr, SQ Mgr create; Admin approves (§2.4) | No SRS AT | Pending |
-| FR-CHL-3 | 8.2 (L2129) | A pool must be approved by Admin before it is activated. | — | Challenges | ChallengePool, ChallengeDefinition | POST /api/admin/sidequest/pools/:id/submit · /approve; PROPOSED: pool CRUD (TB-36) | Coin Mgr, SQ Mgr create; Admin approves (§2.4) | AT-CHL-02, AT-CHL-24 | Pending |
-| FR-CHL-4 | 8.2 (L2131) | Pool definitions must be versioned. | — | Challenges | ChallengePool, ChallengeDefinition | POST /api/admin/sidequest/pools/:id/submit · /approve; PROPOSED: pool CRUD (TB-36) | Coin Mgr, SQ Mgr create; Admin approves (§2.4) | AT-CHL-16 | Pending |
+| FR-CHL-3 | 8.2 (L2129) | A pool must be approved by Admin before it is activated. | — | Challenges | ChallengePool, ChallengeDefinition | POST /api/admin/sidequest/pools/:id/submit · /approve; PROPOSED: pool CRUD (TB-36) | Coin Mgr, SQ Mgr create; Admin approves (§2.4) | AT-CHL-02, AT-CHL-24 | Partial |
+| FR-CHL-4 | 8.2 (L2131) | Pool definitions must be versioned. | — | Challenges | ChallengePool, ChallengeDefinition | POST /api/admin/sidequest/pools/:id/submit · /approve; PROPOSED: pool CRUD (TB-36) | Coin Mgr, SQ Mgr create; Admin approves (§2.4) | AT-CHL-16 | Tested |
 | FR-CHL-5 | 8.2 (L2133) | Example pool contents, for illustration only — the actual pool is Admin's to define: | — | Challenges | ChallengePool, ChallengeDefinition | POST /api/admin/sidequest/pools/:id/submit · /approve; PROPOSED: pool CRUD (TB-36) | Coin Mgr, SQ Mgr create; Admin approves (§2.4) | No SRS AT | Pending |
 | FR-CHL-6 | 8.3 (L2143) | Each challenge must define: | — | Challenges | ChallengeDefinition | PROPOSED: pool CRUD (TB-36) | Coin Mgr, SQ Mgr; Admin approves | No SRS AT | Pending |
 | FR-CHL-7 | 8.4 (L2165) | The acceptance fee must be configurable per challenge or per challenge pool, as a whole-coin amount, through this approval chain: | A-39; A-68 | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-08a | Pending |
@@ -502,34 +502,34 @@
 | FR-CHL-7b | 8.4 (L2174) | Changing a fee on an approved pool must return that pool to `PENDING_APPROVAL`, because the participant-facing terms have changed. | B-41 (unconfirmed) | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-08b | Pending |
 | FR-CHL-7c | 8.4 (L2176) | The acceptance fee must be separate from the final challenge reward. | A-68 | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-08c | Pending |
 | FR-CHL-7d | 8.4 (L2178) | The fee must be a whole number of coins. | A-75 | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-05c | Pending |
-| FR-CHL-7e | 8.4 (L2180) | A zero fee is permitted only where the challenge is explicitly marked free. | A-75 | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-05, AT-CHL-05a | Pending |
+| FR-CHL-7e | 8.4 (L2180) | A zero fee is permitted only where the challenge is explicitly marked free. | A-75 | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-05, AT-CHL-05a | Partial |
 | FR-CHL-7f | 8.4 (L2187) | There is no default fee. A challenge must not reach `APPROVED` unless it either carries `is_free: true`, or carries `is_free: false` with a positive fee. The Admin… | A-75; B-52 (unconfirmed) | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-05b | Pending |
-| FR-CHL-8 | 8.4 (L2191) | Where the fee is non-zero, accepting the challenge must debit it as a `CHALLENGE_ACCEPT_FEE` entry, in the same transaction as the acceptance. | — | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-06 | Pending |
-| FR-CHL-9 | 8.4 (L2193) | Where the participant's available balance is below the fee, acceptance must be refused (FR-LDG-10). | — | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-07 | Pending |
-| FR-CHL-10 | 8.4 (L2195) | The acceptance fee is forfeit and is never refunded in any of these cases: | A-68 | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-08, AT-CHL-08d | Pending |
+| FR-CHL-8 | 8.4 (L2191) | Where the fee is non-zero, accepting the challenge must debit it as a `CHALLENGE_ACCEPT_FEE` entry, in the same transaction as the acceptance. | — | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-06 | Tested |
+| FR-CHL-9 | 8.4 (L2193) | Where the participant's available balance is below the fee, acceptance must be refused (FR-LDG-10). | — | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-07 | Tested |
+| FR-CHL-10 | 8.4 (L2195) | The acceptance fee is forfeit and is never refunded in any of these cases: | A-68 | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | AT-CHL-08, AT-CHL-08d | Tested |
 | FR-CHL-10a | 8.4 (L2206) | The participant receives the final challenge reward only after every configured requirement is verified (FR-CHL-24). | — | Challenges | ChallengeDefinition (is_free, acceptance_fee), LedgerEntry (CHALLENGE_ACCEPT_FEE) | POST /api/challenges/:id/accept; POST /api/admin/sidequest/pools/:id/approve | SQ Mgr proposes; Admin approves; Participant accepts | No SRS AT | Pending |
-| FR-CHL-11 | 8.5 (L2212) | A challenge must be assigned to a participant after they complete and pass their first SideQuest of the day (§7.9.1). | — | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-03 | Pending |
-| FR-CHL-11a | 8.5 (L2214) | Assignment must be triggered only once the attempt has been approved by human review and reached state `APPROVED` (§7.8). | A-61 | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-19 | Pending |
-| FR-CHL-11b | 8.5 (L2216) | The governing sequence is: | A-61 | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-22 | Pending |
-| FR-CHL-11c | 8.5 (L2227) | Because approval may occur well after the attempt, challenge deadlines must be stored as absolute timestamps computed relative to the moment of assignment, from… | A-61 | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-20 | Pending |
-| FR-CHL-11d | 8.5 (L2229) | An Admin-configured offset must be able to extend beyond the end of the festival day on which the attempt was made, where the configuration permits it. | A-61 | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-20 | Pending |
-| FR-CHL-11e | 8.5 (L2231) | Where a configured offset would extend beyond the end of the festival, the deadline must be clamped to the festival end. | B-38 (unconfirmed) | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-21 | Pending |
-| FR-CHL-12 | 8.5 (L2235) | The system must select one challenge at random from the active, approved daily pool, filtered to those the participant is eligible for and has not already been assigned. | — | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-01 | Pending |
-| FR-CHL-13 | 8.5 (L2237) | The system must record, on assignment: the pool version, the random selection, the assignment timestamp, and the challenge's full terms as they stood. | — | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-01 | Pending |
-| FR-CHL-14 | 8.5 (L2239) | One challenge per participant per day. | B-10 (unconfirmed) | Challenges | ChallengeAssignment | GET /api/challenges/current | System; Admin may raise the allowance | AT-CHL-04 | Pending |
-| FR-CHL-15 | 8.5 (L2241) | The participant must receive the challenge with its description, requirements, acceptance deadline and completion deadline. | — | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | No SRS AT | Pending |
-| FR-CHL-16 | 8.6 (L2274) | The participant may accept or reject an assigned challenge. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | Participant (own) | AT-CHL-11 | Pending |
-| FR-CHL-17 | 8.6 (L2276) | Rejection is final for that challenge instance. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | Participant (own) | AT-CHL-09 | Pending |
-| FR-CHL-18 | 8.6 (L2278) | Accepting a challenge does not earn coins. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | Participant (own) | No SRS AT | Pending |
-| FR-CHL-19 | 8.6 (L2280) | Where the challenge requires registration or payment, the participant must complete those requirements before the completion deadline. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | Participant (own) | No SRS AT | Pending |
+| FR-CHL-11 | 8.5 (L2212) | A challenge must be assigned to a participant after they complete and pass their first SideQuest of the day (§7.9.1). | — | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-03 | Tested |
+| FR-CHL-11a | 8.5 (L2214) | Assignment must be triggered only once the attempt has been approved by human review and reached state `APPROVED` (§7.8). | A-61 | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-19 | Tested |
+| FR-CHL-11b | 8.5 (L2216) | The governing sequence is: | A-61 | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-22 | Tested |
+| FR-CHL-11c | 8.5 (L2227) | Because approval may occur well after the attempt, challenge deadlines must be stored as absolute timestamps computed relative to the moment of assignment, from… | A-61 | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-20 | Tested |
+| FR-CHL-11d | 8.5 (L2229) | An Admin-configured offset must be able to extend beyond the end of the festival day on which the attempt was made, where the configuration permits it. | A-61 | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-20 | Tested |
+| FR-CHL-11e | 8.5 (L2231) | Where a configured offset would extend beyond the end of the festival, the deadline must be clamped to the festival end. | B-38 (unconfirmed) | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-21 | Tested |
+| FR-CHL-12 | 8.5 (L2235) | The system must select one challenge at random from the active, approved daily pool, filtered to those the participant is eligible for and has not already been assigned. | — | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-01 | Tested |
+| FR-CHL-13 | 8.5 (L2237) | The system must record, on assignment: the pool version, the random selection, the assignment timestamp, and the challenge's full terms as they stood. | — | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | AT-CHL-01 | Tested |
+| FR-CHL-14 | 8.5 (L2239) | One challenge per participant per day. | B-10 (unconfirmed) | Challenges | ChallengeAssignment | GET /api/challenges/current | System; Admin may raise the allowance | AT-CHL-04 | Tested |
+| FR-CHL-15 | 8.5 (L2241) | The participant must receive the challenge with its description, requirements, acceptance deadline and completion deadline. | — | Challenges | ChallengeAssignment | GET /api/challenges/current | System (assignment) | No SRS AT | Tested |
+| FR-CHL-16 | 8.6 (L2274) | The participant may accept or reject an assigned challenge. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | Participant (own) | AT-CHL-11 | Tested |
+| FR-CHL-17 | 8.6 (L2276) | Rejection is final for that challenge instance. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | Participant (own) | AT-CHL-09 | Tested |
+| FR-CHL-18 | 8.6 (L2278) | Accepting a challenge does not earn coins. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | Participant (own) | No SRS AT | Tested |
+| FR-CHL-19 | 8.6 (L2280) | Where the challenge requires registration or payment, the participant must complete those requirements before the completion deadline. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | Participant (own) | No SRS AT | Partial |
 | FR-CHL-20 | 8.6 (L2282) | Payment satisfying a challenge must be webhook-confirmed before the deadline (FR-PAY-5). | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/webhooks/payment | Gateway → System | AT-CHL-12, AT-CHL-13 | Pending |
 | FR-CHL-21 | 8.6 (L2291) | A successful payment satisfying a challenge must be linked to both the participant and the challenge assignment. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/webhooks/payment | System | AT-CHL-14 | Pending |
 | FR-CHL-22 | 8.6 (L2293) | Where the challenge requires evidence, the participant must upload it before the completion deadline, and it must be reviewed by a SideQuest Manager or Event Coordinator… | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | SQ Mgr, Event Coord (review) | AT-CHL-18 | Pending |
-| FR-CHL-23 | 8.6 (L2295) | A challenge whose completion deadline passes without all conditions verified must become `FAILED`. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | System (deadline job) | AT-CHL-17 | Pending |
+| FR-CHL-23 | 8.6 (L2295) | A challenge whose completion deadline passes without all conditions verified must become `FAILED`. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | System (deadline job) | AT-CHL-17 | Tested |
 | FR-CHL-24 | 8.7 (L2299) | A challenge reward must issue only when every configured condition is verified. | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | No SRS AT | Pending |
 | FR-CHL-25 | 8.7 (L2301) | The reward transaction must include: | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | AT-CHL-15 | Pending |
 | FR-CHL-26 | 8.7 (L2315) | A completed challenge must be rewarded exactly once. | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | AT-CHL-15 | Pending |
-| FR-CHL-27 | 8.7 (L2317) | A `REJECTED`, `EXPIRED` or `FAILED` challenge must never later be rewarded, whatever subsequent state changes occur. | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | AT-CHL-10 | Pending |
+| FR-CHL-27 | 8.7 (L2317) | A `REJECTED`, `EXPIRED` or `FAILED` challenge must never later be rewarded, whatever subsequent state changes occur. | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | AT-CHL-10 | Partial |
 | FR-CHL-28 | 8.7 (L2319) | Challenge rewards must be reversible by the same mechanism as any other coin movement — appended linked reversal with authorised approval (§3.3.6). | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | No SRS AT | Pending |
 
 ### §9 Predictions
@@ -804,7 +804,7 @@
 | FR-DATA-11b | 16.2 (L3717) | Every Mystery Quest `Attempt` must reference the `MysteryQuestConfig` and its version in force when the attempt began, so a later edit cannot change the terms already… | B-44 (unconfirmed) | SideQuest | Attempt (mystery_config_id, mystery_config_version) | — | — | AT-SQ-52 | Tested |
 | FR-DATA-11c | 16.2 (L3719) | `expected_answer` must never appear in any participant-facing API response. | B-44 (unconfirmed) | SideQuest | MysteryQuestConfig (expected_answer) | Every participant-facing response (field excluded) | — | AT-SQ-53 | Tested |
 | FR-DATA-11d | 16.2 (L3727) | A constraint must enforce the `is_free` invariant: `is_free = true` requires `acceptance_fee = 0`; `is_free = false` requires `acceptance_fee > 0`. | B-49 (unconfirmed) | Challenges | ChallengeDefinition (is_free, acceptance_fee check constraint) | — | — | No SRS AT | Pending |
-| FR-DATA-11 | 16.2 (L3731) | `terms_snapshot` must capture the challenge's terms as at assignment, so a later edit to the definition cannot change what the participant accepted (FR-CHL-4). | — | Challenges | ChallengeAssignment (terms_snapshot) | — | — | AT-CHL-16 | Pending |
+| FR-DATA-11 | 16.2 (L3731) | `terms_snapshot` must capture the challenge's terms as at assignment, so a later edit to the definition cannot change what the participant accepted (FR-CHL-4). | — | Challenges | ChallengeAssignment (terms_snapshot) | — | — | AT-CHL-16 | Tested |
 | FR-DATA-12 | 16.2 (L3733) | A unique constraint must prevent two reward entries for one assignment (FR-CHL-26). | — | Challenges | ChallengeAssignment (reward_entry_id unique) | — | — | AT-CHL-15 | Pending |
 | FR-DATA-13 | 16.2 (L3749) | Stock decrement must occur under a row lock on `InventoryItem` inside the redemption transaction (FR-RDM-21). | — | Redemption | InventoryItem (row lock) | — | — | No SRS AT | Partial |
 | FR-DATA-14 | 16.2 (L3757) | A unique constraint on `Occupant.account_id` across active applications must prevent double accommodation (FR-ACM-5). | — | Accommodation | Occupant (account unique across active applications) | — | — | AT-ACM-05 | Tested |
@@ -1066,30 +1066,30 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 
 | AT ID | Line | Test (abridged) | Req (as cited) | Status |
 |---|---|---|---|---|
-| AT-CHL-01 | L4035 | Challenge assigned | FR-CHL-12, FR-CHL-13 | Pending |
-| AT-CHL-02 | L4036 | Unapproved pool used for assignment | FR-CHL-3 | Pending |
-| AT-CHL-03 | L4037 | Challenge assigned before the participant's first passed SideQuest | FR-CHL-11 | Pending |
-| AT-CHL-04 | L4038 | Participant completes their daily challenge and seeks another | FR-CHL-14 | Pending |
-| AT-CHL-05 | L4039 | Challenge marked `is_free: true` | FR-CHL-7e | Pending |
+| AT-CHL-01 | L4035 | Challenge assigned | FR-CHL-12, FR-CHL-13 | Tested |
+| AT-CHL-02 | L4036 | Unapproved pool used for assignment | FR-CHL-3 | Tested |
+| AT-CHL-03 | L4037 | Challenge assigned before the participant's first passed SideQuest | FR-CHL-11 | Tested |
+| AT-CHL-04 | L4038 | Participant completes their daily challenge and seeks another | FR-CHL-14 | Tested |
+| AT-CHL-05 | L4039 | Challenge marked `is_free: true` | FR-CHL-7e | Tested |
 | AT-CHL-05a | L4040 | Challenge with `is_free: false` and a fee of 0 | FR-CHL-7e | Pending |
 | AT-CHL-05b | L4041 | Challenge with neither `is_free: true` nor a positive fee | FR-CHL-7f | Pending |
 | AT-CHL-05c | L4042 | Fractional fee configured | FR-CHL-7d | Pending |
-| AT-CHL-06 | L4043 | Acceptance fee configured at 5 | FR-CHL-8 | Pending |
-| AT-CHL-07 | L4044 | Acceptance attempted with balance below the fee | FR-CHL-9 | Pending |
-| AT-CHL-08 | L4045 | Challenge fails after a fee was paid | FR-CHL-10 | Pending |
+| AT-CHL-06 | L4043 | Acceptance fee configured at 5 | FR-CHL-8 | Tested |
+| AT-CHL-07 | L4044 | Acceptance attempted with balance below the fee | FR-CHL-9 | Tested |
+| AT-CHL-08 | L4045 | Challenge fails after a fee was paid | FR-CHL-10 | Tested |
 | AT-CHL-08a | L4046 | Fee proposed by SideQuest Manager, pool not yet Admin-approved | FR-CHL-7, FR-CHL-7a | Pending |
 | AT-CHL-08b | L4047 | Fee changed on an already-approved pool | FR-CHL-7b | Pending |
 | AT-CHL-08c | L4048 | Fee and reward inspected in the ledger | FR-CHL-7c | Pending |
-| AT-CHL-08d | L4049 | Each of the six forfeit cases exercised | FR-CHL-10 | Pending |
-| AT-CHL-09 | L4050 | Rejected challenge | FR-CHL-17 | Pending |
+| AT-CHL-08d | L4049 | Each of the six forfeit cases exercised | FR-CHL-10 | Tested |
+| AT-CHL-09 | L4050 | Rejected challenge | FR-CHL-17 | Tested |
 | AT-CHL-10 | L4051 | Rejected or expired challenge later satisfied | FR-CHL-27 | Pending |
-| AT-CHL-11 | L4052 | Acceptance after the acceptance deadline | FR-CHL-16, §8.6 | Pending |
+| AT-CHL-11 | L4052 | Acceptance after the acceptance deadline | FR-CHL-16, §8.6 | Tested |
 | AT-CHL-12 | L4053 | Challenge requiring payment by 09:00; browser shows success 08:59, webhook arrives 09:02 | FR-CHL-20 | Pending |
 | AT-CHL-13 | L4054 | Challenge requiring payment, webhook confirmed before the deadline | FR-CHL-20 | Pending |
 | AT-CHL-14 | L4055 | Duplicate payment callback on a challenge | FR-CHL-21 | Pending |
 | AT-CHL-15 | L4056 | Completed challenge | FR-CHL-25, FR-CHL-26, FR-DATA-12 | Pending |
-| AT-CHL-16 | L4057 | Challenge definition edited after assignment | FR-CHL-4, FR-DATA-11 | Pending |
-| AT-CHL-17 | L4058 | Completion deadline passes with conditions unmet | FR-CHL-23 | Pending |
+| AT-CHL-16 | L4057 | Challenge definition edited after assignment | FR-CHL-4, FR-DATA-11 | Tested |
+| AT-CHL-17 | L4058 | Completion deadline passes with conditions unmet | FR-CHL-23 | Tested |
 | AT-CHL-18 | L4059 | Evidence-required challenge completed without review | FR-CHL-22 | Pending |
 
 ### §17.9 Predictions
@@ -1247,10 +1247,10 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-SQ-45d | L4213 | Settlement re-run for an already-settled board | FR-SQ-64b | Tested |
 | AT-SQ-45e | L4214 | Circulation report inspected | FR-SQ-64a, FR-ANL-12 | Tested |
 | AT-SQ-46 | L4215 | Attempt entered retrospectively after a connectivity failure | FR-SYS-11 | Tested |
-| AT-CHL-19 | L4216 | Clean import with no flag, review not yet done | FR-CHL-11a | Pending |
-| AT-CHL-20 | L4217 | Attempt approved at 19:00 | FR-CHL-11c, FR-CHL-11d | Pending |
-| AT-CHL-21 | L4218 | Attempt approved so late that the configured window would be clamped below the usable minimum | FR-CHL-11e | Pending |
-| AT-CHL-22 | L4219 | Order of operations traced for an approved attempt | FR-CHL-11b | Pending |
+| AT-CHL-19 | L4216 | Clean import with no flag, review not yet done | FR-CHL-11a | Tested |
+| AT-CHL-20 | L4217 | Attempt approved at 19:00 | FR-CHL-11c, FR-CHL-11d | Tested |
+| AT-CHL-21 | L4218 | Attempt approved so late that the configured window would be clamped below the usable minimum | FR-CHL-11e | Tested |
+| AT-CHL-22 | L4219 | Order of operations traced for an approved attempt | FR-CHL-11b | Tested |
 | AT-PRD-16 | L4220 | Prediction hold left while its market is unsettled for days | FR-LDG-19, FR-PRD-19 | Tested |
 | AT-PRD-17 | L4221 | Market never settled | FR-LDG-19a | Partial |
 | AT-TOP-15 | L4222 | Coins in circulation exceed the coin value of remaining stock | FR-TOP-6a | Tested |

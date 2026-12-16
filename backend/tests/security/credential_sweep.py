@@ -597,6 +597,15 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     "sidequest.BoardStanding": {
         "scope": FIXED,
     },
+    # 4.9b: the challenge outbox and the assignment. `terms_snapshot` is a copy of the Admin's definition.
+    "challenges.ChallengeTrigger": {"state": FIXED, "skip_reason": FIXED},
+    "challenges.ChallengeAssignment": {
+        "ref": FIXED,
+        "state": FIXED,
+        "terms_snapshot": JSON,
+        "failure_reason": FIXED,
+        "reward_blocked_reason": FIXED,
+    },
     # 4.8e (deliberate addition, plan §2.12, TD-38 pattern): Mystery Quest configs & immutable snapshots.
     "sidequest.MysteryQuestConfig": {
         "ref": FIXED,

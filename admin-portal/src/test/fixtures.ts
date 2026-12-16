@@ -66,6 +66,10 @@ export function fakeConfig(overrides: Record<string, number | string | null> = {
     topup_initiation_window_minutes: 60,
     registration_hold_minutes: 20,
     announcement_emails_per_minute: 60,
+    // Slice 4.9b: the three challenge settings (backend defaults).
+    challenge_min_window_minutes: 60,
+    challenge_daily_allowance: 1,
+    challenge_reminder_minutes: 60,
     coin_expiry_at: null as string | null,
     // Slice 4.4b (plan 11.3): the approval threshold, null by default.
     manual_adjustment_approval_threshold: null as number | null,

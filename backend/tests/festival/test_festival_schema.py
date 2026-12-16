@@ -73,6 +73,10 @@ TB54_CURRENT = {
     "topup_initiations_per_participant": 10,
     "topup_initiation_window_minutes": 60,
     "announcement_emails_per_minute": 60,  # 4.7b1 AN-9 (deliberate change: 28 -> 29 settings)
+    # 4.9b (deliberate change: the three challenge settings deferred from 4.9a, 36 -> 39)
+    "challenge_min_window_minutes": 60,
+    "challenge_daily_allowance": 1,
+    "challenge_reminder_minutes": 60,
 }
 SEED_REASON = "Initial values (TB-54, approved 2026-12-06)"
 SEED_AUDIT_ID = uuid.uuid5(uuid.NAMESPACE_URL, "urn:techfiesta:migration:festival.0001:settings-seed:audit")

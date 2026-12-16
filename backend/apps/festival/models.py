@@ -75,6 +75,12 @@ SETTING_FIELDS: tuple[str, ...] = (
     # minute); festival.0011_announcement_settings (renumbered at
     # integration).
     "announcement_emails_per_minute",
+    # 4.9b (ED-14, FR-CHL-11e, 14; FR-CNT-13): the smallest usable window after the festival-end clamp,
+    # the challenges a participant may be given per day, and how long before the completion deadline the
+    # reminder goes; festival.0014.
+    "challenge_min_window_minutes",
+    "challenge_daily_allowance",
+    "challenge_reminder_minutes",
 )
 MIN_TEAM_LOOKUPS = 5  # 4.6c1 TM-9 (festival_ps_team_lookup_range)
 MAX_TEAM_LOOKUPS = 1000
@@ -253,6 +259,11 @@ class PlatformSettings(models.Model):
     city = models.CharField(max_length=100, null=True, blank=True)
     contact_email = models.CharField(max_length=254, null=True, blank=True)
     social_links = models.JSONField(db_default=Value([], output_field=models.JSONField()))  # [{label, url}]
+
+    # 4.9b (ED-14, FR-CHL-14): see SETTING_FIELDS.
+    challenge_min_window_minutes = models.IntegerField(db_default=60)
+    challenge_daily_allowance = models.IntegerField(db_default=1)
+    challenge_reminder_minutes = models.IntegerField(db_default=60)
 
     updated_at = models.DateTimeField(db_default=Now())
     updated_by = models.ForeignKey(  # NULL = SYSTEM
