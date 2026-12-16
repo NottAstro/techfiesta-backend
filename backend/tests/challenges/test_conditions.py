@@ -31,6 +31,16 @@ from tests.sidequest.world import signed_in
 
 pytestmark = [
     pytest.mark.django_db,
+    pytest.mark.srs(
+        "FR-CHL-19",
+        "FR-CHL-20",
+        "FR-CHL-21",
+        "FR-CHL-24",
+        "FR-CHL-26",
+        "AT-CHL-10",
+        "AT-CHL-14",
+        scope="infrastructure",
+    ),
     pytest.mark.urls("tests.security.probe_urls"),
     pytest.mark.usefixtures("settled", "team_on"),
 ]

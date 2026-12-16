@@ -30,7 +30,7 @@ from tests.content import test_content_images_fixtures as images
 from tests.festival.fest_helpers import make_account
 from tests.sidequest.world import ist, signed_in
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.srs("FR-CHL-22", "AT-CHL-18", scope="infrastructure")]
 
 
 @pytest.fixture(autouse=True)

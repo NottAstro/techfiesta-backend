@@ -76,7 +76,7 @@
 | **Held at Partial (acceptance test): AT-ANL-07** | 4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23). |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 428 `Tested`; 156 `Partial`; 68 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 428 `Tested`; 161 `Partial`; 63 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -522,13 +522,13 @@
 | FR-CHL-17 | 8.6 (L2276) | Rejection is final for that challenge instance. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | Participant (own) | AT-CHL-09 | Tested |
 | FR-CHL-18 | 8.6 (L2278) | Accepting a challenge does not earn coins. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | Participant (own) | No SRS AT | Tested |
 | FR-CHL-19 | 8.6 (L2280) | Where the challenge requires registration or payment, the participant must complete those requirements before the completion deadline. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | Participant (own) | No SRS AT | Partial |
-| FR-CHL-20 | 8.6 (L2282) | Payment satisfying a challenge must be webhook-confirmed before the deadline (FR-PAY-5). | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/webhooks/payment | Gateway → System | AT-CHL-12, AT-CHL-13 | Pending |
-| FR-CHL-21 | 8.6 (L2291) | A successful payment satisfying a challenge must be linked to both the participant and the challenge assignment. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/webhooks/payment | System | AT-CHL-14 | Pending |
-| FR-CHL-22 | 8.6 (L2293) | Where the challenge requires evidence, the participant must upload it before the completion deadline, and it must be reviewed by a SideQuest Manager or Event Coordinator… | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | SQ Mgr, Event Coord (review) | AT-CHL-18 | Pending |
+| FR-CHL-20 | 8.6 (L2282) | Payment satisfying a challenge must be webhook-confirmed before the deadline (FR-PAY-5). | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/webhooks/payment | Gateway → System | AT-CHL-12, AT-CHL-13 | Partial |
+| FR-CHL-21 | 8.6 (L2291) | A successful payment satisfying a challenge must be linked to both the participant and the challenge assignment. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/webhooks/payment | System | AT-CHL-14 | Partial |
+| FR-CHL-22 | 8.6 (L2293) | Where the challenge requires evidence, the participant must upload it before the completion deadline, and it must be reviewed by a SideQuest Manager or Event Coordinator… | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | SQ Mgr, Event Coord (review) | AT-CHL-18 | Partial |
 | FR-CHL-23 | 8.6 (L2295) | A challenge whose completion deadline passes without all conditions verified must become `FAILED`. | — | Challenges | ChallengeAssignment, Payment, Registration | POST /api/challenges/:id/accept; POST /api/challenges/:id/reject; POST /api/challenges/:id/evidence | System (deadline job) | AT-CHL-17 | Tested |
-| FR-CHL-24 | 8.7 (L2299) | A challenge reward must issue only when every configured condition is verified. | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | No SRS AT | Pending |
+| FR-CHL-24 | 8.7 (L2299) | A challenge reward must issue only when every configured condition is verified. | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | No SRS AT | Partial |
 | FR-CHL-25 | 8.7 (L2301) | The reward transaction must include: | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | AT-CHL-15 | Pending |
-| FR-CHL-26 | 8.7 (L2315) | A completed challenge must be rewarded exactly once. | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | AT-CHL-15 | Pending |
+| FR-CHL-26 | 8.7 (L2315) | A completed challenge must be rewarded exactly once. | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | AT-CHL-15 | Partial |
 | FR-CHL-27 | 8.7 (L2317) | A `REJECTED`, `EXPIRED` or `FAILED` challenge must never later be rewarded, whatever subsequent state changes occur. | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | AT-CHL-10 | Partial |
 | FR-CHL-28 | 8.7 (L2319) | Challenge rewards must be reversible by the same mechanism as any other coin movement — appended linked reversal with authorised approval (§3.3.6). | — | Challenges | LedgerEntry (CHALLENGE_REWARD), ChallengeAssignment | — | System; reversals need Admin authorisation | No SRS AT | Pending |
 
@@ -1082,15 +1082,15 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-CHL-08c | L4048 | Fee and reward inspected in the ledger | FR-CHL-7c | Pending |
 | AT-CHL-08d | L4049 | Each of the six forfeit cases exercised | FR-CHL-10 | Tested |
 | AT-CHL-09 | L4050 | Rejected challenge | FR-CHL-17 | Tested |
-| AT-CHL-10 | L4051 | Rejected or expired challenge later satisfied | FR-CHL-27 | Pending |
+| AT-CHL-10 | L4051 | Rejected or expired challenge later satisfied | FR-CHL-27 | Partial |
 | AT-CHL-11 | L4052 | Acceptance after the acceptance deadline | FR-CHL-16, §8.6 | Tested |
 | AT-CHL-12 | L4053 | Challenge requiring payment by 09:00; browser shows success 08:59, webhook arrives 09:02 | FR-CHL-20 | Pending |
 | AT-CHL-13 | L4054 | Challenge requiring payment, webhook confirmed before the deadline | FR-CHL-20 | Pending |
-| AT-CHL-14 | L4055 | Duplicate payment callback on a challenge | FR-CHL-21 | Pending |
+| AT-CHL-14 | L4055 | Duplicate payment callback on a challenge | FR-CHL-21 | Partial |
 | AT-CHL-15 | L4056 | Completed challenge | FR-CHL-25, FR-CHL-26, FR-DATA-12 | Pending |
 | AT-CHL-16 | L4057 | Challenge definition edited after assignment | FR-CHL-4, FR-DATA-11 | Tested |
 | AT-CHL-17 | L4058 | Completion deadline passes with conditions unmet | FR-CHL-23 | Tested |
-| AT-CHL-18 | L4059 | Evidence-required challenge completed without review | FR-CHL-22 | Pending |
+| AT-CHL-18 | L4059 | Evidence-required challenge completed without review | FR-CHL-22 | Partial |
 
 ### §17.9 Predictions
 

@@ -1047,7 +1047,24 @@ One challenge: `challenge_id` (`CA-...`), `festival_day`, `state`, `name`, `desc
 - The fee is never refunded: not on rejection after accepting, and not on failure.
 - `past_deadline: true` can show before the state changes to `EXPIRED` or `FAILED`; use `can_accept` and `can_reject` to offer actions.
 - Refusals: 404 `NOT_FOUND` (unknown or not the caller's); 409 `CHALLENGE_DEADLINE_PASSED`; 409 `CHALLENGE_ALREADY_RESOLVED`; 409 `INSUFFICIENT_COINS` (and the other wallet refusals of a debit); 403 `ACCOUNT_NOT_ACTIVE`; 400 for any body field.
-- Evidence submission and completion have no route yet (4.9c).
+- Evidence submission and the states `UNDER_REVIEW`, `COMPLETED` and `REWARDED`: section 9ae.
+
+## 9ae. Challenge evidence, review and monitor (slice 4.9c) — LIVE-PENDING (SRS §15.4.3, §15.4a, §8.6)
+
+**Participant.** `POST /api/challenges/{challenge_id}/evidence`, `multipart/form-data`, 1 to 3 file parts named `evidence` and no other field, `X-CSRFToken` header. JPEG or PNG only; each at most the configured evidence limit (5 MiB at most), 10 MiB together after metadata is removed. 201 `{"challenge": {...}}` in state `UNDER_REVIEW`. One submission per challenge.
+
+Refusals: 400 (no file, more than 3, another field, not a JPEG or PNG); 413 `FILE_TOO_LARGE`; 404 (unknown or not the caller's); 409 `CHALLENGE_DEADLINE_PASSED`; 409 `CHALLENGE_ALREADY_RESOLVED` (already sent or closed); 409 `VALIDATION_FAILED` with `reason` `NO_EVIDENCE_NEEDED` or `CONDITIONS_UNMET` (pay first); 403 `ACCOUNT_NOT_ACTIVE`; 429 and 503 from the upload limit.
+
+A registration or payment condition needs no request: the challenge updates a little after the registration is confirmed. Read `current` again.
+
+**Staff** (Admin Portal only).
+
+| Route | Who | Meaning |
+|---|---|---|
+| `GET /api/staff/challenges/assignments` | Admin, SideQuest Manager, Coin Manager; Event Coordinator within a `SIDEQUEST_REVIEW` grant | Paged. Filters `state`, `day`, `participant` (Unique User ID), `blocked=true`, `deferred=true` (held over 30 minutes). `counts.states`, and `counts.skipped` for the first three roles. `state=UNDER_REVIEW` is the review queue, oldest first. |
+| `GET /api/staff/challenges/assignments/{ref}` | as above | One assignment. `evidence` and the reviewer's reason only for a reviewer. |
+| `POST /api/staff/challenges/assignments/{ref}/verify` | Admin, SideQuest Manager, Event Coordinator within a grant | `{"decision": "COMPLETE" or "FAIL", "reason": "..."}`. 409 `reason` `CONDITIONS_UNMET` or `AUTOMATIC`; 409 `CHALLENGE_DEADLINE_PASSED` or `CHALLENGE_ALREADY_RESOLVED`. |
+| `GET /api/staff/challenges/assignments/{ref}/evidence/{file_ref}` | as verify | The image as an attachment. Every view is audited. |
 
 ## 14. Change policy
 - **Paths and the envelope are fixed by the SRS.** Changes are additive: new fields, new endpoints, new codes.

@@ -407,6 +407,14 @@ Coordinator decisions under delegated authority, from the independent reviews of
 - **CL-23:** no event resolver for the challenge ledger source, so reversing a challenge reward is not blocked by a settled event.
 - **CL-24:** the Coin Manager may read the assignments monitor but never an evidence file.
 
+Team technical choices made while building 4.9c (Class A, not owner decisions):
+
+- The monitor also admits an Event Coordinator, who sees only what a grant lets them review (they are the reviewer and need a queue).
+- A missing condition answers 409 `VALIDATION_FAILED` with `reason` `CONDITIONS_UNMET`; no error code was added.
+- Verification takes no `version`: the row lock and the state decide the one winner.
+- The minute job re-judges open assignments directly instead of inserting signals, so it also sees a re-confirmation and a webhook applied late.
+- `completed_at` is the SRS `verified_at`; no second column.
+
 ### ED-C28: OWNER decisions on the daily challenge after a late approval (17 December, 4.9b)
 
 **ED-C28 (OWNER decision).** As relayed to the 4.9b slice, in two parts.
