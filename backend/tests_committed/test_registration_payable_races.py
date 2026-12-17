@@ -20,6 +20,7 @@ MUTATIONS (expected, not yet run): removing the callback's re-check makes the or
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
 import pytest
 from django.db import transaction
@@ -178,6 +179,10 @@ def test_race_6b_the_job_holding_the_order_makes_the_capture_wait_and_it_is_then
     payer, order_pk, ref, _ = order_for()
     payment = start(payer, ref)
     back_date(order_pk)
+    # Deliberate change (owner decision 16): the notice must also be late for the PAYMENT, or the job now
+    # leaves the payment to it. Only the order can be back-dated, so the payments clock moves instead.
+    real = clock.now
+    monkeypatch.setattr(clock, "now", lambda: real() + timedelta(hours=1))
     results = pause_race(
         monkeypatch,
         observer,

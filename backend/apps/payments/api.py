@@ -16,7 +16,7 @@ from django.db.models import Count, Min
 
 from apps.accounts.models import Account
 
-from . import locking, registry, state
+from . import locking, notices, registry, state
 from .models import Payment, WebhookReceipt
 from .payables import (
     ClosedPayments,
@@ -57,7 +57,10 @@ def close_open(
 
     No payment row is held on entry; the open payments are locked here, ascending id, `FOR NO KEY UPDATE`.
     With `skip_locked`, a payment that another transaction holds raises `PaymentBusy` (the caller skips and
-    rolls back). `ClosedPayments.succeeded` is the target's SUCCESS payment if it has one: the caller then
+    rolls back). A close to EXPIRED also raises `PaymentBusy` while an in-time capture notice waits (owner
+    decision 16), so every EXPIRED caller must handle it.
+
+    `ClosedPayments.succeeded` is the target's SUCCESS payment if it has one: the caller then
     logs and does not expire or cancel the target. No handler callback is made (H-6)."""
     locking.require_live(lock)
     locking.require_purpose(lock, Purpose.CLOSE)
@@ -88,6 +91,9 @@ def close_open(
                 raise PaymentBusy(f"payment {payment_id} is held by another transaction")
             continue
         if row.state in {s.value for s in OPEN_STATES}:  # re-read under the lock
+            # Owner decision 16: a deadline does not close a payment whose on-time notice is still waiting.
+            if to_state == "EXPIRED" and notices.capture_waiting(row):
+                raise PaymentBusy(f"payment {payment_id} has an on-time capture notice still to be processed")
             held.append(row)
     closed: list[PaymentView] = []
     target_state = PayState(to_state)

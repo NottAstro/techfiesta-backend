@@ -27,6 +27,7 @@ from apps.accounts.models import Role
 from apps.accounts.services.actors import current_actor
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
+from apps.core.db.retry import retry_on_conflict
 from apps.core.db.snapshot import read_snapshot
 from apps.core.errors import ApiError, ErrorCode
 
@@ -217,7 +218,11 @@ def _receipts(flow: str, since: datetime, until: datetime) -> list[tuple[Webhook
     while True:
         page = list(
             WebhookReceipt.objects.filter(
-                payment__flow=flow, id__gt=last, received_at__gte=since, received_at__lte=until
+                # an undecided receipt is listed however old it is: nothing else may ever bring it up again
+                Q(received_at__gte=since) | Q(outcome=ReceiptOutcome.RECEIVED),
+                payment__flow=flow,
+                id__gt=last,
+                received_at__lte=until,
             )
             .select_related("payment")
             .order_by("id")[:PAGE]
@@ -290,7 +295,15 @@ def apply_missed(
             status=409,
             errors={"payment": "Not open."},
         )
-    captured = get_adapter().fetch_order(gateway_order_id=payment.gateway_order_id)  # network, no transaction
+    adapter = get_adapter()
+    if adapter.name != payment.provider:  # another gateway knows nothing of this order: never ask it
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            "This payment was not made through the configured gateway.",
+            status=409,
+            errors={"payment": "Another gateway."},
+        )
+    captured = adapter.fetch_order(gateway_order_id=payment.gateway_order_id)  # network, no transaction
     if captured is None:
         raise ApiError(
             ErrorCode.VALIDATION_FAILED,
@@ -298,25 +311,34 @@ def apply_missed(
             status=409,
             errors={"payment": "No capture."},
         )
-    receipt_id = _store_reconciliation_receipt(payment, captured)
-    result = processing.process(
-        receipt_id=receipt_id, source=Source.RECONCILIATION, actor_id=admin.pk, correlation_id=correlation_id
-    )
-    with transaction.atomic():
-        audit.record(
-            AuditAction.PAYMENT_RECONCILIATION_APPLIED,
-            actor=admin,
-            correlation_id=correlation_id,
-            participant=payment.payer,
-            target=("payment", payment.ref),
-            reason=reason,
-            metadata={
-                "payment": payment.ref,
-                "gateway_payment_id": captured.gateway_payment_id,
-                "outcome": result.outcome if result else None,
-            },
-        )
-    return result
+
+    def attempt() -> processing.ProcessResult:
+        # Security review L-1: the receipt, the capture and the audit row that holds the Admin's reason commit
+        # together or not at all (nothing is left for the reprocessing job to apply without a reason).
+        with transaction.atomic():
+            receipt_id = _store_reconciliation_receipt(payment, captured)
+            result = processing.process(
+                receipt_id=receipt_id,
+                source=Source.RECONCILIATION,
+                actor_id=admin.pk,
+                correlation_id=correlation_id,
+            )
+            audit.record(
+                AuditAction.PAYMENT_RECONCILIATION_APPLIED,
+                actor=admin,
+                correlation_id=correlation_id,
+                participant=payment.payer,
+                target=("payment", payment.ref),
+                reason=reason,
+                metadata={
+                    "payment": payment.ref,
+                    "gateway_payment_id": captured.gateway_payment_id,
+                    "outcome": result.outcome if result else None,
+                },
+            )
+        return result
+
+    return retry_on_conflict(attempt)
 
 
 def _store_reconciliation_receipt(payment: Payment, captured: GatewayPayment) -> int:

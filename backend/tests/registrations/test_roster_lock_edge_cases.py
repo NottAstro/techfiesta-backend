@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
+from django.db.models.functions import Now
 from django.utils import timezone
 
 from apps.accounts.models import Role
@@ -57,7 +58,7 @@ def test_ed_c20_reevaluation_prepass_confirms_team_that_became_ready_right_befor
     pay(cli2, ord2)
     assert {r.state for r in Registration.objects.filter(team__ref=tm2)} == {"PENDING_TEAM_CONFIRMATION"}
     Account.objects.filter(pk=inv2[0].pk).update(state="ACTIVE")
-    RegisterableEvent.objects.filter(pk=ev2.pk).update(roster_lock_at=timezone.now() - timedelta(minutes=1))
+    RegisterableEvent.objects.filter(pk=ev2.pk).update(roster_lock_at=Now())  # ready before this lock
 
     result = roster_lock.run()
     assert result["voided_teams"] == 1 and result["locked"] == 2
@@ -68,7 +69,8 @@ def test_ed_c20_reevaluation_prepass_confirms_team_that_became_ready_right_befor
 
 @pytest.mark.srs("FR-REG-12", "FR-TEAM-44")
 def test_b2_post_lock_first_capture_voids_immediately_and_returns_place():
-    leader, invitees, event, client, order_ref, team_ref = build(1, reward=30, min_size=2)
+    # Deliberate change (owner decision 8): only a team incomplete at lock voids; this invitee never accepts.
+    leader, invitees, event, client, order_ref, team_ref = build(1, reward=30, min_size=2, accept=False)
     started = post(
         client,
         "/api/payments/initiate",

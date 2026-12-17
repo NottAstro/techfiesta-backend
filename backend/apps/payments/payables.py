@@ -96,6 +96,9 @@ class PaymentView:
     created_at: datetime
     state_changed_at: datetime
     correlation_id: uuid.UUID  # of the transaction that produced this view: callbacks reuse it (FR-AUD-2)
+    # `on_success` only: when the signed webhook notice of this capture was received (owner decision 16), so a
+    # payable judges its own deadline on that instant; None for an Admin-applied capture and for plain reads.
+    notice_received_at: datetime | None = None
 
 
 @dataclass(frozen=True)

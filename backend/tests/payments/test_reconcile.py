@@ -221,3 +221,71 @@ def test_the_command_prints_counts_and_refs_only_and_audits_the_run(pending):
     row = AuditLog.objects.get(action="payments.reconciliation_run")
     assert row.metadata["counts"]["GATEWAY_ONLY"] == 1 and row.metadata["flow"] == FLOW
     assert Payment.objects.count() == 1
+
+
+@pytest.mark.srs("infrastructure", scope="infrastructure")
+def test_apply_missed_that_cannot_record_the_admins_reason_applies_nothing(pending, monkeypatch):
+    """Security review L-1: the capture and the audit row with the reason commit together."""
+    import uuid
+
+    from apps.audit import service as audit
+    from apps.audit.actions import AuditAction
+
+    admin = make_account(Role.ADMIN)
+    sim.capture(gateway_order_id=pending.gateway_order_id, gateway_payment_id="pay_atomic")
+    real = audit.record
+
+    def failing(action, **kwargs):
+        if action == AuditAction.PAYMENT_RECONCILIATION_APPLIED:
+            raise RuntimeError("the audit write failed")
+        return real(action, **kwargs)
+
+    monkeypatch.setattr(audit, "record", failing)
+    with pytest.raises(RuntimeError):
+        reconcile.apply_missed(
+            payment_ref=pending.ref, actor_id=admin.pk, correlation_id=uuid.uuid4(), reason="missed"
+        )
+    payment = refresh(pending)
+    assert payment.state == "PENDING" and history(payment) == ["INITIATED", "PENDING"]
+    assert receipts(payment) == []
+    monkeypatch.setattr(audit, "record", real)
+    result = reconcile.apply_missed(
+        payment_ref=pending.ref, actor_id=admin.pk, correlation_id=uuid.uuid4(), reason="missed"
+    )
+    assert result.outcome == "APPLIED" and refresh(pending).state == "SUCCESS"
+
+
+@pytest.mark.srs("infrastructure", scope="infrastructure")
+def test_apply_missed_refuses_a_payment_made_through_another_gateway(pending):
+    """Order binding holds across a change of provider: only the gateway that took the order is asked."""
+    import uuid
+
+    from apps.payments.adapters import registry as adapters
+
+    class Other(fake.FakeAdapter):
+        name = "otherpay"
+
+    admin = make_account(Role.ADMIN)
+    sim.capture(gateway_order_id=pending.gateway_order_id)
+    with adapters.override(Other()), pytest.raises(ApiError) as refused_:
+        reconcile.apply_missed(
+            payment_ref=pending.ref, actor_id=admin.pk, correlation_id=uuid.uuid4(), reason="missed"
+        )
+    assert refused_.value.status == 409 and refresh(pending).state == "PENDING" and receipts(pending) == []
+
+
+@pytest.mark.srs("infrastructure", scope="infrastructure")
+def test_apply_missed_and_compare_fail_closed_with_no_adapter(pending, settings):
+    import uuid
+
+    from apps.payments.adapters.registry import AdapterUnavailable
+
+    admin = make_account(Role.ADMIN)
+    settings.PAYMENT_PROVIDER = "none"
+    with pytest.raises(AdapterUnavailable):
+        reconcile.apply_missed(
+            payment_ref=pending.ref, actor_id=admin.pk, correlation_id=uuid.uuid4(), reason="missed"
+        )
+    with pytest.raises(AdapterUnavailable):
+        compare()
+    assert refresh(pending).state == "PENDING" and receipts(pending) == []

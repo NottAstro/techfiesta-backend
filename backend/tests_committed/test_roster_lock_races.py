@@ -10,9 +10,11 @@ from datetime import timedelta
 import pytest
 from django.db import transaction
 from django.db.backends.signals import connection_created
+from django.db.models.functions import Now
 from django.utils import timezone
 
 from apps.accounts.models import Account, Role
+from apps.core.errors import ApiError
 from apps.events import lifecycle as event_lifecycle
 from apps.events import locks as event_locks
 from apps.events import service as event_service
@@ -22,11 +24,19 @@ from apps.ledger.sources import Source
 from apps.ledger.types import EntryType
 from apps.payments.adapters import fake_simulator as sim
 from apps.payments.models import Payment
-from apps.registrations import event_cancellation, intervention, invitations, locks, roster, roster_lock
+from apps.registrations import (
+    event_cancellation,
+    intervention,
+    invitations,
+    locks,
+    reevaluation,
+    roster,
+    roster_lock,
+)
 from apps.registrations.models import RegistrationOrder, Team
 from tests_committed.race import committed, pause_race
 from tests_committed.test_registration_races import scalar
-from tests_committed.test_team_confirmation_races import capture, clean, pay, team_order
+from tests_committed.test_team_confirmation_races import capture, clean, pay, rewards, team_order
 from tests_committed.test_team_races import (  # noqa: F401
     _BASELINE,
     _baseline,
@@ -68,12 +78,9 @@ def _admin_pk() -> int:
     return committed(make)
 
 
-def _pass_lock(event_pk: int, minutes: int = 1) -> None:
-    committed(
-        lambda: RegisterableEvent.objects.filter(pk=event_pk).update(
-            roster_lock_at=timezone.now() - timedelta(minutes=minutes)
-        )
-    )
+def _pass_lock(event_pk: int) -> None:
+    """The roster locks now, on the database clock: what was done before this call was done before lock."""
+    committed(lambda: RegisterableEvent.objects.filter(pk=event_pk).update(roster_lock_at=Now()))
 
 
 def _real_pay(leader: int, order_ref: str) -> Payment:
@@ -390,4 +397,144 @@ def test_r15_live_transition_and_roster_lock_edit_serialize_under_event_lock(mon
     )
     assert results["first"] == ("ok", EventState.LIVE.value)
     assert results["second"] == ("refused", 409, "VALIDATION_FAILED")
+    clean()
+
+
+# --- Owner decisions 7 and 8: a team complete at lock confirms, once, whichever side holds the locks ---------
+
+
+def _complete_team_after_lock():
+    event_pk, leader, (m0,), order_ref = team_order(1, accepted=1, reward=21, min_team_size=2)
+    payment = pay(leader, order_ref)
+    _pass_lock(event_pk)
+    return event_pk, payment, order_ref
+
+
+def _assert_confirmed_once(observer, event_pk: int, order_ref: str) -> None:
+    states = observer.execute(
+        "SELECT g.state FROM registrations_registration g JOIN registrations_registrationorder o "
+        "ON o.id = g.order_id WHERE o.ref = %s",
+        [order_ref],
+    ).fetchall()
+    assert states == [("CONFIRMED",), ("CONFIRMED",)]
+    assert sorted(amount for _, amount in rewards(observer, order_ref)) == [10, 11]
+    assert (
+        scalar(observer, "SELECT places_taken FROM events_registerableevent WHERE id = %s", [event_pk]) == 1
+    )
+    clean()
+
+
+def test_the_lock_job_skips_while_a_post_lock_capture_confirms_a_complete_team(monkeypatch, observer):
+    event_pk, payment, order_ref = _complete_team_after_lock()
+    results = pause_race(
+        monkeypatch,
+        observer,
+        capture(payment),
+        roster_lock.run,
+        owner=locks,
+        name="after_order_locked",
+        second_blocks=False,
+    )
+    assert results["first"][1] == 200 and results["second"][1]["voided_teams"] == 0
+    committed(roster_lock.run)
+    _assert_confirmed_once(observer, event_pk, order_ref)
+
+
+def test_a_post_lock_capture_waits_for_the_lock_job_and_then_confirms_the_complete_team(
+    monkeypatch, observer
+):
+    event_pk, payment, order_ref = _complete_team_after_lock()
+    results = pause_race(
+        monkeypatch,
+        observer,
+        roster_lock.run,
+        capture(payment),
+        owner=roster_lock,
+        name="after_team_locked",
+    )
+    assert results["first"][1]["voided_teams"] == 0 and results["second"][1] == 200
+    _assert_confirmed_once(observer, event_pk, order_ref)
+
+
+def test_the_lock_job_and_the_reevaluation_job_confirm_a_waiting_complete_team_only_once(
+    monkeypatch, observer
+):
+    event_pk, leader, (m0,), order_ref = team_order(1, accepted=1, reward=21, min_team_size=2)
+    committed(lambda: Account.objects.filter(pk=m0).update(state="SUSPENDED"))
+    _real_pay(leader, order_ref)
+    committed(lambda: Account.objects.filter(pk=m0).update(state="ACTIVE"))
+    _pass_lock(event_pk)
+    results = pause_race(
+        monkeypatch,
+        observer,
+        roster_lock.run,
+        reevaluation.run,
+        owner=roster_lock,
+        name="after_team_locked",
+        second_blocks=False,
+    )
+    assert results["first"][1]["confirmed_teams"] >= 1 and results["second"][1]["errors"] == 0
+    _assert_confirmed_once(observer, event_pk, order_ref)
+
+
+# --- Completeness is as of the lock: an Admin's removal after it cannot complete a team, in either order ------
+
+
+@pytest.mark.parametrize("removal_first", [True, False])
+def test_an_admin_removing_an_unanswered_invitation_after_lock_never_lets_the_job_confirm(
+    monkeypatch, observer, removal_first
+):
+    admin = _admin_pk()
+    event_pk, leader, (m0, m1), order_ref = team_order(2, accepted=1, reward=20, min_team_size=2)
+    _real_pay(leader, order_ref)
+    team_ref = scalar(
+        observer,
+        "SELECT t.ref FROM registrations_team t JOIN registrations_registrationorder o ON o.id = t.order_id "
+        "WHERE o.ref = %s",
+        [order_ref],
+    )
+    unanswered = slot_ref(leader, account=m1)
+    _pass_lock(event_pk)
+
+    def do_remove():
+        try:
+            intervention.remove_member(
+                team_ref,
+                unanswered,
+                {"reason": "Removed after lock."},
+                actor=Account.objects.get(pk=admin),
+                correlation_id=uuid.uuid4(),
+            )
+        except ApiError as refused:
+            return refused.status
+        return 200
+
+    if removal_first:  # the job cannot lock the order the Admin holds; it runs again
+        results = pause_race(
+            monkeypatch,
+            observer,
+            do_remove,
+            roster_lock.run,
+            owner=locks,
+            name="lock_order",
+            second_blocks=False,
+        )
+        assert results["first"][1] == 200 and results["second"][1]["confirmed_teams"] == 0
+        committed(roster_lock.run)
+    else:  # the Admin waits for the job, which has expired the invitation and voided the team
+        results = pause_race(
+            monkeypatch, observer, roster_lock.run, do_remove, owner=roster_lock, name="after_team_locked"
+        )
+        assert results["first"][1]["voided_teams"] == 1 and results["second"][1] == 409
+
+    states = observer.execute(
+        "SELECT DISTINCT g.state FROM registrations_registration g JOIN registrations_registrationorder o "
+        "ON o.id = g.order_id WHERE o.ref = %s",
+        [order_ref],
+    ).fetchall()
+    assert states == [("VOID",)]
+    assert rewards(observer, order_ref) == []
+    assert (
+        scalar(observer, "SELECT places_taken FROM events_registerableevent WHERE id = %s", [event_pk]) == 0
+    )
     clean()

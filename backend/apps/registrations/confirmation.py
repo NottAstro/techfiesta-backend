@@ -112,8 +112,11 @@ def confirm_locked(
     audit_actor: Any,
     correlation_id: uuid.UUID,
     payment_ref: str | None,
+    counted_at: datetime | None = None,
 ) -> dict[str, int]:
-    """Advance a locked AWAITING_PAYMENT order. Returns `{"confirmed": n, "held": m, "cancelled": c}`."""
+    """Advance a locked AWAITING_PAYMENT order. Returns `{"confirmed": n, "held": m, "cancelled": c}`.
+    `instant` is when the order counts as paid; `counted_at` (default `instant`) is when live reservations are
+    recounted, for a payment received in time and processed after the hold (owner decision 16)."""
     items = list(OrderLineItem.objects.filter(order_id=order.pk).order_by("position"))
     event_ids = sorted(item.event_id for item in items)
     paid = RegistrationOrder.objects.filter(pk=order.pk, state=OrderState.AWAITING_PAYMENT.value).update(
@@ -150,7 +153,7 @@ def confirm_locked(
         if event_id in cancelled_events:
             capacity.recount(event_id)  # the released reservation no longer counts as reserved
         else:
-            capacity.convert(event_id=event_id, instant=instant)
+            capacity.convert(event_id=event_id, instant=counted_at or instant)
     # 4.6c1: a team's accepted members hold their own PENDING_PAYMENT rows on this order (TM-15), paid
     # with it.
     members = (
@@ -342,6 +345,17 @@ def _team_line(
     reason = readiness.evaluate(
         team=team, event=event, order=fresh, instant=instant, session_accounts=session.participants
     )
+    if reason == HeldReason.ROSTER_LOCKED:  # owner decision 8 (ED-C20b): complete at lock still confirms
+        reason = readiness.evaluate(
+            team=team,
+            event=event,
+            order=fresh,
+            instant=instant,
+            session_accounts=session.participants,
+            bypass_roster_lock=True,
+        )
+        if reason not in (None, HeldReason.LOCK_SET_STALE):  # incomplete (LOCK_SET_STALE: the lock job does)
+            reason = HeldReason.ROSTER_LOCKED
     if reason is None:
         done = confirm_team_locked(
             team=team,
@@ -354,7 +368,7 @@ def _team_line(
             base=base,
         )
         return done, 0
-    if reason == HeldReason.ROSTER_LOCKED:  # 4.6d2 (B-2 / H-b): post-lock first capture voids immediately
+    if reason == HeldReason.ROSTER_LOCKED:  # 4.6d2 (B-2 / H-b): incomplete at lock voids immediately
         roster_lock.void_team_locked(
             team=team,
             event=event,
