@@ -200,3 +200,64 @@ def test_above_the_row_cap_nothing_is_prepared(settings):
     response = post(client_for(me), url(mine))
     assert response.status_code == 400 and response.json()["detail_code"] == "TOO_MANY_ROWS"
     assert not AuditLog.objects.filter(action=CREATED).exists()
+
+
+@pytest.mark.srs("FR-ANL-23")
+def test_a_token_downloads_once():
+    mine, _theirs, me, _other = world()
+    set_confirmed(make_participant(), mine)
+    client = client_for(me)
+    token = prepare(client, mine)["token"]
+    assert download(client, mine, token).status_code == 200
+    replay = download(client, mine, token)
+    assert replay.status_code == 400 and "token" in replay.json()["errors"]
+    assert replay["Content-Type"] == "application/json"
+    assert AuditLog.objects.filter(action=EXPORTED).count() == 1
+
+
+@pytest.mark.srs("FR-ANL-23")
+def test_every_preparation_gives_a_token_of_its_own(monkeypatch):
+    """Two preparations within one second must not share a token, or the second download would be refused."""
+    monkeypatch.setattr(signing.time, "time", lambda: 1_800_000_001.0)
+    mine, _theirs, me, _other = world()
+    client = client_for(me)
+    first, second = prepare(client, mine)["token"], prepare(client, mine)["token"]
+    assert first != second
+    assert download(client, mine, first).status_code == 200
+    assert download(client, mine, second).status_code == 200
+
+
+@pytest.mark.srs("FR-ANL-23")
+def test_without_the_store_nothing_is_downloaded(monkeypatch):
+    mine, _theirs, me, _other = world()
+    set_confirmed(make_participant(), mine)
+    client = client_for(me)
+    token = prepare(client, mine)["token"]
+
+    def down(*args, **kwargs):
+        raise ConnectionError("store down")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(event_roster.cache, "add", down)
+        response = download(client, mine, token)
+    assert response.status_code == 503, response.content
+    assert response["Content-Type"] == "application/json"
+    assert not AuditLog.objects.filter(action=EXPORTED).exists()
+
+
+@pytest.mark.srs("FR-ANL-23")
+@pytest.mark.parametrize(
+    "ref", ["%00", "EV-%00AAAAAAA", "EV-AAAAAAAA%00", "EV-AAAAAAAA%0A", "ev-aaaaaaaa", "EV-AAAAAAA"]
+)
+def test_a_malformed_event_ref_is_404_before_any_event_query(ref, monkeypatch):
+    mine, _theirs, me, _other = world()
+    client = client_for(me)
+
+    def queried(*args, **kwargs):
+        raise AssertionError("the ref reached the database")
+
+    monkeypatch.setattr(event_roster.scope, "lock_actor", queried)
+    for path, body in (("", {}), ("/download", {"token": "nonsense"})):
+        response = post(client, f"/api/admin/event-exports/{ref}{path}", body)
+        assert response.status_code == 404, response.content
+        assert response.json()["code"] == "NOT_FOUND"
