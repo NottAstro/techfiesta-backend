@@ -52,12 +52,12 @@ def test_the_config_carries_the_price_the_notices_and_the_mode():
     )
     assert body["covered"] == {"first_night": "2027-02-10", "last_night": "2027-02-12", "nights": 3}
     assert body["arrival"] == {"earliest": "2027-02-10", "latest": "2027-02-12"}
-    assert body["departure"] == {"earliest": "2027-02-11", "latest": "2027-02-13"}
+    assert body["departure"] == {"earliest": "2027-02-10", "latest": "2027-02-13"}  # same-day (4.13c A1)
     assert (
         "not pro-rated" in body["flat_charge_notice"]
         and body["non_refundable_notice"] == "Accommodation payments are non-refundable."
     )
-    assert body["privacy_notice"]["version"] == 1 and body["welfare_notice"]["attestation"]
+    assert body["privacy_notice"]["version"] == 2 and body["welfare_notice"]["attestation"]
     assert [o["code"] for o in body["gender_options"]] == ["TEST_G1", "TEST_G2"]
     assert set(body["gender_options"][0]) == {"code", "label"}
 
@@ -65,9 +65,8 @@ def test_the_config_carries_the_price_the_notices_and_the_mode():
 def test_the_default_config_is_closed_and_offers_nothing_invented():
     body = signed_in(external()).get(CONFIG).json()["accommodation"]
     assert (body["intake_mode"], body["open"], body["closed_reason"]) == ("CLOSED", False, "NOT_OPEN")
-    assert (
-        body["charge_per_person_paise"] is None and body["gender_options"] == [] and body["covered"] is None
-    )
+    assert body["charge_per_person_paise"] is None and body["covered"] is None
+    assert [o["code"] for o in body["gender_options"]] == ["MALE", "FEMALE"]  # seeded (4.13c A4)
 
 
 def test_an_nmims_participant_sees_that_they_are_not_eligible():

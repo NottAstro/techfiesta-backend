@@ -6,7 +6,7 @@ accommodation half of NFR-PRIV-2 and waits for the owner's privacy notice text (
 
 from __future__ import annotations
 
-NOTICE_VERSION = 1
+NOTICE_VERSION = 2  # 2: the city travelled from is collected (4.13c A3)
 
 # FR-ACM-12c: "the charge covers the configured period in full and is not pro-rated".
 FLAT_CHARGE_NOTICE = (
@@ -27,8 +27,9 @@ PRIVACY_NOTICE = (
 # terms. It describes what the system does; the institution's own approval is a launch gate, not text.
 WELFARE_NOTICE_VERSION = NOTICE_VERSION  # one accepted version covers the privacy and the purpose notice
 WELFARE_PURPOSE_NOTICE = (
-    "Medical information, accessibility requirements and an emergency contact are collected for each person "
-    "named, for accommodation and safety only. Only the festival organisers can read them, every reading is "
+    "Medical information, accessibility requirements, an emergency contact and the city travelled from are "
+    "collected for each person named, for accommodation and safety only. Only the festival "
+    "organisers can read them, every reading is "
     "recorded, and they are deleted after the retention period the organisers set. They are never shown on a "
     "profile or sent by email."
 )

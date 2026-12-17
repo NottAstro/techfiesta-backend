@@ -468,6 +468,7 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "contact_name": FREE,
         "contact_relationship": FREE,
         "contact_phone": FREE,
+        "travelling_from": FREE,
     },
     # 4.11a (deliberate addition, plan section 13.3, TD-38 pattern): the top-up tables. Every text column is a
     # format-checked reference or a fixed vocabulary (CHECK constraints): none is free text.

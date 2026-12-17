@@ -242,6 +242,8 @@ export interface WelfareDeclaration {
   medical: { status: 'NONE' | 'DECLARED'; description: string | null }
   accessibility: { status: 'NONE' | 'DECLARED'; description: string | null }
   emergency_contact: { name: string; relationship: string; phone: string }
+  /** 4.13c A3: the city the person travels from; null on declarations made before it was asked. */
+  travelling_from?: string | null
 }
 
 export interface ApplicationDetail extends ApplicationRow {
@@ -249,6 +251,10 @@ export interface ApplicationDetail extends ApplicationRow {
   people: ApplicationPerson[]
   charge_per_person_paise: number
   nights: number
+  /** 4.13c A1 and A2: "HH:MM" (null on applications made before times were asked) and the server's day count. */
+  arrival_time?: string | null
+  departure_time?: string | null
+  days?: number
   covered: { first_night: string; last_night: string; nights?: number }
   settings_version: number
   consent: { notice_version: number; consented_at: string }

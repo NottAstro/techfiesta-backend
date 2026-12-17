@@ -86,6 +86,8 @@ function LookupSection() {
                     <dd>{declared(w.medical)}</dd>
                     <dt>Accessibility</dt>
                     <dd>{declared(w.accessibility)}</dd>
+                    <dt>Travelling from</dt>
+                    <dd>{w.travelling_from ?? 'Not recorded'}</dd>
                     <dt>Emergency contact</dt>
                     <dd>
                       {w.emergency_contact.name} ({w.emergency_contact.relationship}), {w.emergency_contact.phone}

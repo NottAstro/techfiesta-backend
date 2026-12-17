@@ -84,8 +84,9 @@ function DetailBody({ application: a, reload }: { application: Detail; reload: (
         </Row>
         <Row label="People">{a.occupant_count}</Row>
         <Row label="Group gender">{a.gender.label}</Row>
-        <Row label="Arrival">{a.arrival_date}</Row>
-        <Row label="Departure">{a.departure_date}</Row>
+        <Row label="Arrival">{[a.arrival_date, a.arrival_time].filter(Boolean).join(' ')}</Row>
+        <Row label="Departure">{[a.departure_date, a.departure_time].filter(Boolean).join(' ')}</Row>
+        {a.days !== undefined && <Row label="Number of days">{a.days}</Row>}
         <Row label="Nights stayed">{a.nights}</Row>
         <Row label="Covered nights">
           {a.covered.first_night} to {a.covered.last_night}
@@ -317,6 +318,7 @@ function WelfareSection({ application: a }: { application: Detail }) {
                 <dl className="summary">
                   <Row label="Medical">{declared(w.medical)}</Row>
                   <Row label="Accessibility">{declared(w.accessibility)}</Row>
+                  <Row label="Travelling from">{w.travelling_from ?? 'Not recorded'}</Row>
                   <Row label="Emergency contact">
                     {w.emergency_contact.name} ({w.emergency_contact.relationship}), {w.emergency_contact.phone}
                   </Row>

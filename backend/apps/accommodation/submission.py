@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -153,12 +153,16 @@ def _check_eligibility(row: Settings, people: list[Person]) -> None:
             )
 
 
-def _check_dates(row: Settings, arrival: date, departure: date) -> None:
+def _check_dates(
+    row: Settings, arrival: date, departure: date, arrival_time: time, departure_time: time
+) -> None:
     first, last = row.first_night, row.last_night
     if arrival < first or arrival > last:
         raise invalid("arrival_date", "Arrival must fall within the covered nights.")
-    if departure <= arrival:
+    if departure < arrival:
         raise invalid("departure_date", "Departure must be after arrival.")
+    if departure == arrival and departure_time <= arrival_time:
+        raise invalid("departure_time", "On the same day, departure must be later than arrival.")
     if departure > last + timedelta(days=1):
         raise invalid("departure_date", "Departure must fall within the covered nights.")
 
@@ -249,6 +253,8 @@ def submit(
     gender: str | None,
     arrival: date,
     departure: date,
+    arrival_time: time,
+    departure_time: time,
     expected_total_paise: int,
     notice_version: int,
     welfare_raw: object,
@@ -301,7 +307,7 @@ def submit(
             check_own_gender(me, gender)  # again under the locks: the profile may have changed meanwhile
             group_gender = _group_gender(me, gender)
             _check_eligibility(row, people)
-            _check_dates(row, arrival, departure)
+            _check_dates(row, arrival, departure, arrival_time, departure_time)
             total = row.charge_per_person_paise * len(people)
             if expected_total_paise != total:
                 raise conflict("expected_total_paise", "The price changed. Review the total and try again.")
@@ -316,6 +322,8 @@ def submit(
                 total_paise=total,
                 arrival_date=arrival,
                 departure_date=departure,
+                arrival_time=arrival_time,
+                departure_time=departure_time,
                 nights=(departure - arrival).days,
                 covered_first_night=row.first_night,
                 covered_last_night=row.last_night,

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import date
+from datetime import date, time
 from typing import Any
 
 from apps.accounts.models import UNIQUE_USER_ID_PATTERN
@@ -18,6 +18,7 @@ from .errors import invalid, invalid_many, not_found
 from .types import CODE_PATTERN, KEY_PATTERN, REF_PATTERN, SAP_PATTERN
 
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}\Z", re.ASCII)
+TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d\Z", re.ASCII)
 UID_PATTERN = re.compile(UNIQUE_USER_ID_PATTERN.replace("$", r"\Z"))
 NOT_A_FIELD = "Not a field of this request."
 MAX_SEARCH = 64
@@ -65,6 +66,12 @@ def day(path: str, raw: Any) -> date:
         return date.fromisoformat(raw)
     except ValueError:
         raise invalid(path, "Must be a real date as YYYY-MM-DD.") from None
+
+
+def clock_time(path: str, raw: Any) -> time:
+    if not isinstance(raw, str) or not TIME_PATTERN.fullmatch(raw):
+        raise invalid(path, "Must be a time as HH:MM, 00:00 to 23:59.")
+    return time.fromisoformat(raw)
 
 
 def whole(path: str, raw: Any, *, low: int, high: int) -> int:

@@ -14,13 +14,14 @@ MUTATIONS. The mutated runs named in each docstring were NOT run when this file 
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import time, timedelta
 
 import pytest
 from django.utils import timezone
 
 from apps.accommodation import expiry, locks, submission, verify
 from apps.accommodation.models import Application, Occupant, Settings
+from apps.accommodation.texts import NOTICE_VERSION
 from apps.accounts.models import Account
 from apps.core.errors import ApiError
 from apps.idempotency import records
@@ -86,8 +87,10 @@ def submit_as(applicant_pk: int, other_pks=()):
             gender="TEST_G1",
             arrival=FIRST_NIGHT,
             departure=LAST_NIGHT + timedelta(days=1),
+            arrival_time=time(10, 0),
+            departure_time=time(10, 0),
             expected_total_paise=CHARGE * (1 + len(others)),
-            notice_version=1,
+            notice_version=NOTICE_VERSION,
             welfare_raw=[declaration() for _ in range(1 + len(others))],
             welfare_attested=True,
             key=f"race{uuid.uuid4().hex[:16]}",

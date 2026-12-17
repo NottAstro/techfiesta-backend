@@ -196,6 +196,9 @@ class Application(models.Model):
     total_paise = models.BigIntegerField()
     arrival_date = models.DateField()
     departure_date = models.DateField()
+    # 4.13c A1: NULL only for applications made before 0008.
+    arrival_time = models.TimeField(null=True)
+    departure_time = models.TimeField(null=True)
     nights = models.SmallIntegerField()
     covered_first_night = models.DateField()
     covered_last_night = models.DateField()
@@ -332,6 +335,8 @@ class OccupantWelfare(models.Model):
     contact_name = models.CharField(max_length=100)
     contact_relationship = models.CharField(max_length=50)
     contact_phone = models.CharField(max_length=10)
+    # 4.13c A3: the city, here so the welfare purge deletes it. NULL only for rows made before 0008.
+    travelling_from = models.CharField(max_length=100, null=True)  # noqa: DJ001
     notice_version = models.SmallIntegerField()  # the purpose disclosure the applicant accepted
     attested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     attested_at = models.DateTimeField()

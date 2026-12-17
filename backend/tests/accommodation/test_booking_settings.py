@@ -14,6 +14,7 @@ from apps.audit.models import AuditLog
 from tests.access.helpers import signed_in
 from tests.accommodation.world import (
     constraint_of,
+    deactivate_seeded_options,
     ensure_options,
     external,
     patch,
@@ -54,7 +55,7 @@ def refused(response, status: int, code: str, field: str) -> dict:
     return body
 
 
-def test_the_default_is_closed_with_every_blocker_and_nothing_seeded():
+def test_the_default_is_closed_with_every_blocker_but_the_seeded_gender_options():
     admin = signed_in(staff())
     body = admin.get(SETTINGS).json()["settings"]
     assert (body["intake_mode"], body["version"], body["capacity"], body["charge_per_person_paise"]) == (
@@ -63,10 +64,13 @@ def test_the_default_is_closed_with_every_blocker_and_nothing_seeded():
         None,
         None,
     )
-    assert body["booking_blockers"] == ALL_BLOCKERS and body["active_gender_options"] == 0
+    seeded = [b for b in ALL_BLOCKERS if b != "NO_GENDER_OPTIONS"]  # Male and Female exist (4.13c A4)
+    assert body["booking_blockers"] == seeded and body["active_gender_options"] == 2
     assert body["nmims_eligible"] is False and body["review_required"] is False  # the recommended defaults
     assert "open" not in body and "hold_minutes" not in body
-    assert GenderOption.objects.count() == 0
+    deactivate_seeded_options()  # the gender gate itself is unchanged
+    body = admin.get(SETTINGS).json()["settings"]
+    assert body["booking_blockers"] == ALL_BLOCKERS and body["active_gender_options"] == 0
 
 
 @pytest.mark.srs("FR-ACM-10", "FR-ACM-11", "ED-C5")
@@ -125,6 +129,7 @@ def test_each_blocker_alone_keeps_booking_closed():
 def test_the_database_refuses_booking_without_its_values_and_without_a_gender_option():
     from tests.accommodation.world import open_booking
 
+    deactivate_seeded_options()
     assert constraint_of(lambda: set_mode("BOOKING")) == "accommodation_open_needs_gender"  # no option yet
     ensure_options()
     assert constraint_of(lambda: set_mode("BOOKING")) == "accommodation_settings_booking_complete"
@@ -280,14 +285,14 @@ def test_gender_options_are_created_edited_and_never_deleted():
     assert patch(admin, OPTIONS + "/NOPE_X", {"version": 1, "label": "x"}).status_code == 404
     assert patch(admin, OPTIONS + "/bad%00", {"version": 1, "label": "x"}).status_code == 404
     listed = admin.get(OPTIONS).json()
-    assert [o["code"] for o in listed["results"]] == ["TEST_G1"]
+    assert [o["code"] for o in listed["results"]] == ["MALE", "FEMALE", "TEST_G1"]
     assert admin.client.delete(OPTIONS + "/TEST_G1", HTTP_X_CSRFTOKEN=admin.token).status_code == 405
     assert sqlstate(lambda: GenderOption.objects.all().delete()) == "23001"  # restrict_violation
 
 
 def test_at_most_twenty_options_and_the_last_active_one_stays_while_booking_is_open():
     admin = signed_in(staff())
-    for n in range(20):
+    for n in range(18):  # two are seeded
         assert post(admin, OPTIONS, {"code": f"TEST_O{n}", "label": f"Option {n}"}).status_code == 201
     refused(post(admin, OPTIONS, {"code": "TEST_O99", "label": "One more"}), 409, "VALIDATION_FAILED", "code")
 

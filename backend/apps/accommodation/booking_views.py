@@ -46,7 +46,10 @@ SUBMIT_KEYS = frozenset(
         "applicant",
         "gender",
         "arrival_date",
+        "arrival_time",
         "departure_date",
+        "departure_time",
+        "days",
         "expected_total_paise",
         "consent",
         "terms_accepted",
@@ -111,9 +114,7 @@ class ConfigView(APIView):
                     "latest": row.last_night.isoformat() if row.last_night else None,
                 },
                 "departure": {
-                    "earliest": (row.first_night + timedelta(days=1)).isoformat()
-                    if row.first_night
-                    else None,
+                    "earliest": row.first_night.isoformat() if row.first_night else None,
                     "latest": (row.last_night + timedelta(days=1)).isoformat() if row.last_night else None,
                 },
                 "opens_at": row.opens_at.isoformat() if row.opens_at else None,
@@ -232,6 +233,13 @@ class ApplicationsView(APIView):
             gender = validation.code("gender", gender)
         arrival = validation.day("arrival_date", data.get("arrival_date"))
         departure = validation.day("departure_date", data.get("departure_date"))
+        arrival_time = validation.clock_time("arrival_time", data.get("arrival_time"))
+        departure_time = validation.clock_time("departure_time", data.get("departure_time"))
+        # 4.13c A2: the server counts the days. A client value is only ever compared, never used.
+        if "days" in data:
+            days = serializers.stay_days(arrival, departure)
+            if type(data["days"]) is not int or data["days"] != days:
+                raise invalid("days", "Does not match the dates. Leave it out, or send the calendar days.")
         expected = validation.whole(
             "expected_total_paise", data.get("expected_total_paise"), low=100, high=10**9
         )
@@ -244,6 +252,8 @@ class ApplicationsView(APIView):
             gender=gender,
             arrival=arrival,
             departure=departure,
+            arrival_time=arrival_time,
+            departure_time=departure_time,
             expected_total_paise=expected,
             notice_version=notice,
             welfare_raw=declarations,

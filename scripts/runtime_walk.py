@@ -3639,7 +3639,8 @@ def main() -> int:
         "Admin settings: CLOSED with every blocker",
         status == 200
         and acc["settings"]["intake_mode"] == "CLOSED"
-        and "NO_GENDER_OPTIONS" in acc["settings"]["booking_blockers"],
+        and "NO_GENDER_OPTIONS" not in acc["settings"]["booking_blockers"]  # Male and Female are seeded
+        and acc["settings"]["booking_blockers"] != [],
         status,
         acc,
         "CLOSED + blockers",
@@ -3712,17 +3713,20 @@ def main() -> int:
             "relationship": "Parent",
             "phone": "9123456780",
         },
+        "travelling_from": "Walktown",
     }
     application = {
         "others": [],
         "applicant": {"welfare": welfare},
         "gender": "WALK_G1",
         "arrival_date": "2027-02-18",
+        "arrival_time": "10:00",
         "departure_date": "2027-02-21",
+        "departure_time": "10:00",
         "expected_total_paise": 100000,
         "consent": True,
         "terms_accepted": True,
-        "notice_version": 1,
+        "notice_version": 2,
         "welfare_attestation": True,
     }
     expect(

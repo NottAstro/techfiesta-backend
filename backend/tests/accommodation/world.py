@@ -25,6 +25,7 @@ from apps.accommodation.models import (
     ParticipantGender,
     Settings,
 )
+from apps.accommodation.texts import NOTICE_VERSION
 from apps.accounts.models import Account, Role
 from tests.access.helpers import signed_in
 from tests.accounts.auth_api import Api, account
@@ -57,6 +58,12 @@ def ensure_options() -> None:
         GenderOption.objects.get_or_create(
             code=code, defaults={"label": label, "display_order": order, "active": True, "version": 1}
         )
+    deactivate_seeded_options()  # the booking tests offer test-only codes (SD-13)
+
+
+def deactivate_seeded_options() -> None:
+    """Switch off the migration's MALE and FEMALE (4.13c A4), for a test about some other option list."""
+    GenderOption.objects.filter(code__in=("MALE", "FEMALE")).update(active=False)
 
 
 def open_booking(**overrides) -> Settings:
@@ -107,6 +114,7 @@ def declaration(**overrides) -> dict:
         "medical": {"status": "NONE", "description": None},
         "accessibility": {"status": "NONE", "description": None},
         "emergency_contact": {"name": "Asha Verma", "relationship": "Mother", "phone": "9123456780"},
+        "travelling_from": "Pune",
     }
     data.update(overrides)
     return data
@@ -119,11 +127,13 @@ def submit_body(others=(), *, gender="TEST_G1", total=None, **overrides) -> dict
         "applicant": {"welfare": declaration()},
         "gender": gender,
         "arrival_date": FIRST_NIGHT.isoformat(),
+        "arrival_time": "10:00",
         "departure_date": (LAST_NIGHT + timedelta(days=1)).isoformat(),
+        "departure_time": "10:00",
         "expected_total_paise": CHARGE * people if total is None else total,
         "consent": True,
         "terms_accepted": True,
-        "notice_version": 1,
+        "notice_version": NOTICE_VERSION,
         "welfare_attestation": True,
     }
     body.update(overrides)

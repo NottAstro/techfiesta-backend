@@ -285,7 +285,7 @@ def test_at_acm_17_the_dates_must_fall_inside_the_covered_nights():
     late = {**submit_body(), "departure_date": (LAST_NIGHT + timedelta(days=2)).isoformat()}
     refused(post(api, URL, late, key=new_key()), 400, "VALIDATION_FAILED", "departure_date")
     back = {**submit_body(), "departure_date": FIRST_NIGHT.isoformat()}
-    refused(post(api, URL, back, key=new_key()), 400, "VALIDATION_FAILED", "departure_date")
+    refused(post(api, URL, back, key=new_key()), 400, "VALIDATION_FAILED", "departure_time")
     refused(
         post(api, URL, {**submit_body(), "arrival_date": "2027-13-01"}, key=new_key()),
         400,
@@ -407,7 +407,7 @@ def test_consent_and_the_notice_version_are_required():
     for flag in ("consent", "terms_accepted", "welfare_attestation"):
         refused(post(api, URL, submit_body(**{flag: False}), key=new_key()), 400, "VALIDATION_FAILED", flag)
     refused(
-        post(api, URL, submit_body(notice_version=2), key=new_key()),
+        post(api, URL, submit_body(notice_version=1), key=new_key()),
         409,
         "VALIDATION_FAILED",
         "notice_version",

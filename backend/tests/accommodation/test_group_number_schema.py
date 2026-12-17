@@ -129,7 +129,7 @@ def test_the_migration_backfills_in_confirmation_order_and_reverses_and_reapplie
             assert cursor.fetchone()[0] == 0
     finally:
         executor.loader.build_graph()
-        executor.migrate([("accommodation", "0007_group_number")])
+        executor.migrate(executor.loader.graph.leaf_nodes("accommodation"))
     after = list(
         Application.objects.filter(pk__in=[r.pk for r in rows])
         .order_by("confirmed_at", "id")

@@ -1,5 +1,5 @@
 """Welfare declarations (ED-33, owner ACC-2): medical information, accessibility requirements and an
-emergency contact, REQUIRED for every occupant of a booking.
+emergency contact and the city each person travels from, REQUIRED for every occupant of a booking.
 
 * Stored in `OccupantWelfare`: a separate, purgeable table (never on the profile, never append-only).
 * Entered by the applicant for every occupant at submission, with an attestation that each named person agreed
@@ -37,7 +37,7 @@ from .texts import WELFARE_NOTICE_VERSION
 
 PHONE = re.compile(r"^[6-9][0-9]{9}\Z")
 STATUSES = ("NONE", "DECLARED")
-DECLARATION_KEYS = frozenset({"medical", "accessibility", "emergency_contact"})
+DECLARATION_KEYS = frozenset({"medical", "accessibility", "emergency_contact", "travelling_from"})
 PART_KEYS = frozenset({"status", "description"})
 CONTACT_KEYS = frozenset({"name", "relationship", "phone"})
 MAX_DESCRIPTION = 500
@@ -93,10 +93,13 @@ def parse_declaration(
     and the value is never echoed."""
     before = len(errors)
     if not isinstance(raw, dict) or set(raw) - DECLARATION_KEYS or DECLARATION_KEYS - set(raw):
-        errors[path] = "Send medical, accessibility and emergency_contact."
+        errors[path] = "Send medical, accessibility, emergency_contact and travelling_from."
         return None
     medical = _part(raw["medical"], f"{path}.medical", errors)
     access = _part(raw["accessibility"], f"{path}.accessibility", errors)
+    city = _text(raw["travelling_from"], 2, 100)
+    if city is None:
+        errors[f"{path}.travelling_from"] = "2 to 100 characters."
     contact = raw["emergency_contact"]
     name = relation = phone = None
     if not isinstance(contact, dict) or set(contact) != CONTACT_KEYS:
@@ -123,6 +126,7 @@ def parse_declaration(
         "contact_name": name,
         "contact_relationship": relation,
         "contact_phone": phone,
+        "travelling_from": city,
     }
 
 
@@ -171,6 +175,7 @@ def _view(row: OccupantWelfare) -> dict[str, Any]:
             "relationship": row.contact_relationship,
             "phone": row.contact_phone,
         },
+        "travelling_from": row.travelling_from,
     }
 
 
