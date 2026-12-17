@@ -246,6 +246,19 @@ def test_a_two_event_order_shows_a_coordinator_nothing_of_the_other_event(world)
 
 
 @pytest.mark.srs("FR-RBAC-6", scope="infrastructure")
+def test_no_staff_registration_view_carries_the_order_reference(world):
+    """4.6a2/I2 (owner decision of 17 December 2026): a shared order must not link two events."""
+    mine_reg, _ = _shared_order(world)
+    order_ref = mine_reg.order.ref
+    for client in (world["coord"], world["admin"]):
+        for url in (_list(world["mine"]), f"/api/admin/registrations/{mine_reg.ref}"):
+            response = client.get(url)
+            assert response.status_code == 200
+            text = response.content.decode()
+            assert order_ref not in text and "order_id" not in text
+
+
+@pytest.mark.srs("FR-RBAC-6", scope="infrastructure")
 def test_searching_a_participant_registered_elsewhere_shows_only_this_events_row(world):
     body = world["coord"].get(_list(world["mine"]) + "?q=lovelace").json()
     assert body["count"] == 1 and body["results"][0]["registration_id"] == world["reg_ada"].ref
@@ -278,10 +291,10 @@ def test_the_detail_shows_only_the_payment_ref_and_state(world, monkeypatch):
 
     monkeypatch.setattr("apps.registrations.payable.open_payment", lambda order: _View())
     body = world["coord"].get(f"/api/admin/registrations/{world['reg_ada'].ref}")
-    assert body.json()["registration"]["order"]["payment"] == {
-        "payment_id": "PY-ABCD2345",
-        "state": "SUCCESS",
-    }
+    # 4.6a2/I2 (17 December 2026): a Coordinator gets no reference that two registrations could share.
+    assert body.json()["registration"]["order"]["payment"] == {"state": "SUCCESS"}
+    admin = world["admin"].get(f"/api/admin/registrations/{world['reg_ada'].ref}").json()["registration"]
+    assert admin["order"]["payment"] == {"payment_id": "PY-ABCD2345", "state": "SUCCESS"}
     for leaked in ("RAW", "SIG", "GW-SECRET", "amount_paise"):
         assert leaked not in body.content.decode()
 

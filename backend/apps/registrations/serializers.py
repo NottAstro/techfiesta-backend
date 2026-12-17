@@ -9,6 +9,8 @@ from typing import Any
 
 from django.utils import timezone
 
+from apps.accounts.models import Account, Role
+
 from . import qr, selectors
 from .checkout import DryRun
 from .evaluate import Line
@@ -246,7 +248,6 @@ def staff_teams_json(teams_page) -> list[dict[str, Any]]:
                 "team_id": team.ref,
                 "name": team.name,
                 "event": {"id": event.pk, "ref": event.ref, "slug": event.slug, "title": event.title},
-                "order_id": team.order.ref,
                 "state": teams.state_of(leader_row),
                 "held_reason": leader_row.held_reason,
                 "roster_lock_at": local_iso(event.roster_lock_at),
@@ -366,7 +367,6 @@ def staff_row_json(registration: Registration) -> dict[str, Any]:
         "option": registration.option.title if registration.option_id is not None else None,
         "is_paid": registration.is_paid,
         "void_reason": registration.void_reason,
-        "order_id": registration.order.ref,
         "created_at": local_iso(registration.created_at),
     }
 
@@ -387,11 +387,18 @@ def staff_event_json(event) -> dict[str, Any]:
     }
 
 
-def staff_detail_json(registration: Registration, item, history: list[OrderStateChange]) -> dict[str, Any]:
+def staff_detail_json(
+    registration: Registration, item, history: list[OrderStateChange], *, viewer: Account
+) -> dict[str, Any]:
     """One registration for staff. The order is shown only as far as this registration concerns it: its
-    other line items (other events a Coordinator may not see) and its total are left out."""
+    other line items (other events a Coordinator may not see) and its total are left out, and so is its
+    reference (owner decision of 17 December 2026, 4.6a2/I2: a Coordinator of two events must not see that
+    two registrations share an order). For the same reason only an Admin gets the payment's reference."""
     order = registration.order
     event = registration.event
+    payment = payment_json(order)
+    if payment is not None and viewer.role != Role.ADMIN:
+        payment = {"state": payment["state"]}
     return {
         "registration_id": registration.ref,
         "event": {"id": event.pk, "ref": event.ref, "slug": event.slug, "title": event.title},
@@ -409,12 +416,11 @@ def staff_detail_json(registration: Registration, item, history: list[OrderState
         "cancellation_reason": registration.cancellation_reason,
         "qr_invalidated_at": local_iso(registration.qr_invalidated_at),
         "order": {
-            "order_id": order.ref,
             "state": order.state,
             "reservation_expires_at": local_iso(order.reservation_expires_at),
             "created_at": local_iso(order.created_at),
             "expired_at": local_iso(order.expired_at),
-            "payment": payment_json(order),
+            "payment": payment,
             "state_history": [
                 {"from": change.from_state, "to": change.to_state, "at": local_iso(change.created_at)}
                 for change in history

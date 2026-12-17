@@ -82,6 +82,10 @@ def test_admin_and_assigned_coordinator_read_rosters_with_minimal_identity_only(
     detail = world["coord"].get(f"/api/admin/teams/{world['team'].ref}")
     assert detail.status_code == 200 and detail.json()["team"]["team_id"] == world["team"].ref
 
+    # 4.6a2/I2 (17 December 2026): no order reference in any staff team shape
+    for resp in (res, detail, world["admin"].get(f"/api/admin/teams/{world['team'].ref}")):
+        assert "order_id" not in resp.content.decode() and '"OR-' not in resp.content.decode()
+
     # Live name edit appears immediately (FR-TEAM-52)
     world["member"].full_name = "Member Two Renamed"
     world["member"].save(update_fields=["full_name"])

@@ -17,7 +17,6 @@ const TEAM = {
   team_id: 'TM-7K3M9Q2D',
   name: 'Vector Squad',
   event: { id: 12, ref: 'EV-7K3M9Q2D', slug: 'code-relay', title: 'Code Relay' },
-  order_id: 'OR-12345678',
   state: 'PENDING_CONFIRMATION',
   held_reason: 'OUTSTANDING_INVITATIONS',
   roster_lock_at: '2027-02-15T23:59:00+05:30',

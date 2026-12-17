@@ -18,7 +18,6 @@ const ROW = (n: number, over: Record<string, unknown> = {}) => ({
   option: null,
   is_paid: true,
   void_reason: null,
-  order_id: `OR-0000000${n}`,
   created_at: '2027-02-01T10:00:00+05:30',
   ...over,
 })
@@ -73,7 +72,6 @@ describe('Event registrations', () => {
             paid_at: '2027-02-01T10:05:00+05:30',
             voided_at: null,
             order: {
-              order_id: 'OR-00000001',
               state: 'PAID',
               reservation_expires_at: null,
               created_at: null,

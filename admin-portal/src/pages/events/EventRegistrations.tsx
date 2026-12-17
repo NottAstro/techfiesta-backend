@@ -175,10 +175,10 @@ function Detail({ refId }: { refId: string }) {
       <dd>{d.is_paid ? when(d.paid_at) : 'Not paid'}</dd>
       <dt>Order</dt>
       <dd>
-        {d.order.order_id}, {d.order.state}
+        {d.order.state}
       </dd>
       <dt>Payment</dt>
-      <dd>{d.order.payment === null ? 'None started' : `${d.order.payment.payment_id}, ${d.order.payment.state}`}</dd>
+      <dd>{d.order.payment === null ? 'None started' : [d.order.payment.payment_id, d.order.payment.state].filter(Boolean).join(', ')}</dd>
       <dt>Order history</dt>
       <dd>
         <ol>

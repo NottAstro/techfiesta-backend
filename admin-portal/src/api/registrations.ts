@@ -20,7 +20,6 @@ export interface StaffRegistrationRow {
   option: string | null
   is_paid: boolean
   void_reason: string | null
-  order_id: string
   created_at: string | null
 }
 
@@ -58,12 +57,11 @@ export interface StaffRegistrationDetail {
   cancellation_reason: string | null
   qr_invalidated_at: string | null
   order: {
-    order_id: string
     state: string
     reservation_expires_at: string | null
     created_at: string | null
     expired_at: string | null
-    payment: { payment_id: string; state: string } | null
+    payment: { payment_id?: string; state: string } | null
     state_history: Array<{ from: string | null; to: string; at: string | null }>
   }
 }
