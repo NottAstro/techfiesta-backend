@@ -537,3 +537,149 @@ Classes: **A** build fully from approved requirements; **B** build configurable,
 | ED-C14, ED-C21, ED-C22 | Open | B | Purge built; no real export or purge | Retention period | Institutional retention and purge governance | privacy | Activation only |
 | ED-C13, ED-C15 | Open | B | Accommodation built; intake CLOSED | Intake mode | Permission and opening | accommodation | Activation only |
 | ED-C8, OD-01 to OD-04 | Open | B | Adapters configurable; no live gateway, email or hosting | Deployment settings | Providers and accounts | payments, notifications | Activation only |
+
+## Owner decisions of 17 December 2026, 17:00 IST
+
+The owner answered `PHASE-4-OWNER-DECISIONS.md`: every recommendation in Parts 1 and 2 is accepted except the payment gateway. These entries supersede the earlier "pending owner review" and "open" labels; the earlier text is kept as history. Institutional items (Part 3) are NOT approved by this. Part 4 stays deferred.
+
+**Payment gateway (OD-01; numbers 27 and 36): OPEN.** No provider is selected. ED-31 and SD-120 B1 naming Razorpay are not approval of any provider. Build provider-neutral payment engineering only; no live payments.
+
+### Choices (Part 1)
+
+| No. | ID and question | Decision | Engineering |
+|---|---|---|---|
+| 1 | ED-C35 A challenge condition was met, then the registration or payment was cancelled or refunded before the reward (REG:478) | OWNER-APPROVED: Re-check at reward time; the challenge fails | To build |
+| 2 | ED-C34 The required event becomes unavailable after the fee is paid (REG:466) | OWNER-APPROVED: Return the fee automatically when the organisers cancel the event | To build |
+| 3 | ED-C32 Approvals made before the challenge feature went live (REG:463) | OWNER-APPROVED: No challenge for them; add a go-live marker | To build |
+| 4 | ED-C23 Formula of the top-up stock guard (REG:496, P4/4.11b2 §3 Q1) | OWNER-APPROVED: Close when spendable coins minus stock value reaches a margin in coins | In build |
+| 5 | ED-C23/Q3 to Q9 Guard details (P4/4.11b2 §3) | OWNER-APPROVED: Q3 spendable coins; Q4 judge current figures; Q5 same stock as the dashboard; Q6 reopen automatically; Q7 honour a started top-up; Q8 credit a capture after a manual close; Q9 generic participant message | In build |
+| 6 | ED-C25 Minimum size of a coin-expiry group (REG:509) | OWNER-APPROVED: Minimum of 10 | To build |
+| 7 | ED-C20 A team ready before roster lock but not yet confirmed by the system (REG:375) | OWNER-APPROVED: Confirm it | To build |
+| 8 | ED-C20b (= 4.6d/B-2) A team whose payment lands after roster lock (P4/4.6d §0.5) | OWNER-APPROVED: Confirm if the team was complete at lock | To build |
+| 9 | ED-C2 An accommodation payment captured too late (REG:150) | OWNER-APPROVED: Refund outside the system | Per current behaviour |
+| 10 | ED-C10 A top-up paid in time that can no longer be credited (REG:174) | OWNER-APPROVED: Refund outside the system and email the participant | To build |
+| 11 | 4.6f/C-1 Who gets the winner coin reward (P4/4.6f §0.4) | OWNER-APPROVED: First place only | Per current behaviour |
+| 12 | 4.6f/C-2 Must a winner have checked in? | OWNER-APPROVED: No, keep the warning | Per current behaviour |
+| 13 | 4.14b2 A coin reversal that was filed and rejected blocks festival close-out (P4/4.14b2 record) | OWNER-APPROVED: An Admin waiver with a reason, audited | To build |
+| 14 | ED-C27 (= ED-41) More than one reward per Mystery Quest | OWNER-APPROVED: Once only | Per current behaviour |
+| 15 | ED-C24 (= ED-40) Expiry date extended after a sweep | OWNER-APPROVED: Nothing more is expired | Per current behaviour |
+| 16 | Payment on time, processed late (new; `payments/processing.py:265`) | OWNER-APPROVED: Judge by when the verified notice was received | To build |
+| 17 | N-6 Suspending a staff account leaves its permission grants (acceptance package:845) | OWNER-APPROVED: Revoke grants on suspension | To build |
+| 18 | N-3 Expired temporary password (acceptance package:842) | OWNER-APPROVED: Require a fresh issue, as FR-RBAC-14g says | To build |
+| 19 | N-5 Sign-ups never verified (acceptance package:844) | OWNER-APPROVED: Expire after 7 days (you may change the number) | To build |
+| 20 | N-7 One Admin can set the other's temporary password | OWNER-APPROVED: Allow, and notify the affected Admin | To build |
+| 21 | 4.6a2/I2 A Coordinator of two events can see they share one order (P4/4.6a2 §2a) | OWNER-APPROVED: Remove the order reference from staff views | To build |
+| 22 | SQC-7 May a reviewer decide a flag they raised? | OWNER-APPROVED: Yes, audited | Per current behaviour |
+| 23 | Coin Manager reads all Mystery Quest set-ups (new; `mystery_views.py:135`) | OWNER-APPROVED: Only their own proposals | To build |
+| 24 | LB-C1 Names on public leaderboards | OWNER-APPROVED: None until the institution approves | Per current behaviour |
+| 25 | MQ-C1 May Vendors confirm booth visits? (P4/4.8d-e-4.9 plan) | OWNER-APPROVED: No, unless limited to their own stall visit | Per current behaviour |
+| 26 | FR-PRD-1 It cites a gamification SRS v1.1 that was never supplied | OWNER-APPROVED: Treat SRS v1.4 as complete and record it | Per current behaviour |
+| 27 | Live payment adapter (ED-31 says built; only the fake one exists) | **OPEN**: payment gateway deferred by the owner | Not to be built for any provider |
+| 28 | C-2 columns Coordinator export (your 17 Dec instruction; columns are mine) | OWNER-APPROVED: User ID, name, state, checked-in | In build |
+| 29 | Backup push. 55+ commits exist only on this laptop; history contains a handover note with your name, email and a local path | OWNER-APPROVED: Push `int/final` and the three work branches to the private GitHub repository | Per current behaviour |
+| 30 | 4.15b/C-8 May the purge delete immutable result files and clear IDs in result rows? | OWNER-APPROVED: Yes, through a purge-only guard | To build |
+| 31 | 4.15b/C-10 Clear external handles stored on attempts? | OWNER-APPROVED: Yes, same guard | To build |
+| 32 | 4.15b/C-11 Replace team names chosen by participants? | OWNER-APPROVED: Yes | To build |
+| 33 | 4.15b/verification_reason Clear staff free text on accounts? | OWNER-APPROVED: Yes, like other mutable reasons | To build |
+| 34 | 4.15b/L-8 Delete the export copy at completion? | OWNER-APPROVED: Keep 30 days | Per current behaviour |
+| 35 | 4.15b/approver Must a different Admin record the institutional approval? | OWNER-APPROVED: Yes | To build |
+| 36 | 4.15b/C-9 Drop the raw payment webhook payload? | **OPEN**: payment gateway deferred by the owner | Not to be built for any provider |
+
+Notes: ED-C2 (no. 9) records the owner's position; finance agreement and an SRS v1.5 erratum are still needed. LB-C1 (no. 24) publishes no names until the institution approves. No. 29 authorises the backup push of `int/final` and the three named work branches, including the history holding the handover note.
+
+### Built defaults confirmed (Part 2): OWNER-APPROVED as built
+
+| ID | Approved behaviour |
+|---|---|
+| ED-01 | Signed-in pending or rejected users may verify, resend, reapply |
+| ED-02 | Email change sends a notice to the old address |
+| ED-03 | Registration cannot open while a prerequisite is unannounced |
+| ED-04 | A prerequisite bought in the same checkout does not count |
+| ED-05 | No cooldown after an unpaid expiry |
+| ED-06 | At most 5 redemptions waiting per participant |
+| ED-07 | One registration per team member; held slots for people without accounts |
+| ED-08 | Coordinator roster access is read-only |
+| ED-09 | After lock only an Admin changes a team; no additions |
+| ED-10 | Event cancellation is a marker with no refund path |
+| ED-12 | Expiry takes balance minus holds, then expires later releases |
+| ED-13 | Participants may withdraw; the fee is kept |
+| ED-15 | Every SideQuest approval needs a human, except in-system Mystery |
+| ED-16 | Both import identities must match, else review |
+| ED-17 | Mystery Quest counts as a first SideQuest |
+| ED-18 | Proctor flags; only a reviewer disqualifies |
+| ED-19 | Accommodation review off by default; lapsed holds expire |
+| ED-20 | Prerequisite rules extended to edits, archive and concurrency |
+| ED-21 | A payer suspended before capture is paid but not confirmed |
+| ED-22 | Payment timeout before hold lapse fails the order |
+| ED-23 | Whole coins per rupee |
+| ED-24 | Top-ups in whole rupees |
+| ED-25 | No top-ups after spending closes |
+| ED-27 | One accommodation yes/no preference per account |
+| ED-32 | Gender declared for someone else is not saved to their profile |
+| ED-33 | Welfare data shape: per occupant, purgeable, Admin-only, audited |
+| ED-36 | Gender kept with booking; welfare access notes purged |
+| ED-37 | Team demotion reverses only the removed member's coins |
+| ED-38 | One coin reversal function (technical) |
+| ED-39 | Submitting results never voids a registration mid-payment |
+| ED-44/CL-17 | A challenge payment counts only from a signed webhook |
+| ED-44/CL-19 | Registration and payment count from assignment to the deadline |
+| ED-44/CL-20 | A Coordinator needs review permission to verify evidence |
+| ED-44/CL-21 | Only the payer meets a payment condition |
+| ED-44/CL-22 | One evidence submission per assignment |
+| ED-44/CL-23 | Challenge reward reversal is not blocked by a settled event |
+| ED-44/CL-24 | Coin Manager sees assignments, never evidence files |
+| ED-C29 | Retired or empty pool at late approval: no challenge |
+| ED-C30 | Paper record eligibility follows existing attempt rules |
+| ED-C31 | A skipped challenge is never re-issued |
+| ED-C33 | A day-tied challenge with no event may be drawn later |
+| ED-C21 | 24-hour purge cooling-off, other Admin can halt |
+| ED-C22 | Gender kept until retention is set |
+| 4.6c/B-2 | An invite to an unverified account is held until activation |
+| 4.6c/B-3 | No team checkout at or after roster lock |
+| 4.6c/B-4 | A held slot binds when an account takes that SAP ID |
+| 4.6d/B-1 | Plan's cancellable states and phases |
+| 4.6d/B-3 | Unconfirmed rows are voided when results are pending |
+| 4.6d/B-4 | Admin may intervene before lock too |
+| 4.6d/B-5 | Payer is emailed when cancellation closes an unpaid order |
+| 4.6d/B-6 | A cancelled event stays listed, flagged; the cascade continues |
+| 4.6d/B-8 | Closing a cancelled event's order also voids sibling items |
+| 4.6e/B-1 | Volunteers may check in by typed key |
+| 4.6e/B-2 | QR check-in only while live; manual also after |
+| 4.6e/B-3 | A restricted account's QR is refused |
+| 4.6e/B-4 | No team check-in before roster lock |
+| 4.6e/B-5 | No check-in undo |
+| 4.6f/B-1 | No ties |
+| 4.6f/B-2 | Events with no placings need a note |
+| 4.6f/B-3 | Results may be revised before finalisation |
+| 4.6f/B-5 | A cancelled winner blocks finalisation |
+| 4.7b1/B-1 | Platform emails go to active participants not opted out |
+| 4.7b1/B-2 | Unpublishing cancels unsent emails |
+| 4.7b1/B-3 | Email preference is on until turned off |
+| 4.11b/B-1 | Global expiry includes suspended participants |
+| 4.11b/B-2 | Coins credited after a sweep are not expired by that run |
+| 4.11b/B-3 | Expiring a group does not close its spending |
+| 4.12b1/B-1 | Settlement divergence tolerance is zero |
+| 4.12b1/B-2 | Stall corrections are flagged, not divergent |
+| 4.12b1/B-3 | Coin Manager views and reconciles but cannot export |
+| 4.13/B-2 | No participant cancellation of accommodation |
+| 4.13/B-3 | A failed payment may be retried until the hold ends |
+| 4.13/B-4 | Eligibility judged at submission |
+| 4.13/B-5 | Rejected or expired applicants may apply again |
+| 4.13/B-6 | The applicant is always one of the occupants |
+| 4.13b/B-1 | Warden export includes completed stays |
+| 4.13b/B-2 | Delta export lists later removals |
+| 4.13b/B-3 | "Other" campus shown without the typed name |
+| 4.15b/B-1 | Retention counts from reconciliation close-out |
+| 4.15b/B-2 | Purge is Admin-started, never automatic |
+| 4.15b/B-3 | Export excludes welfare data and ID files |
+| 4.15b/B-4 | Staff free text in editable rows is cleared |
+| 4.15b/B-6 | Purge covers every participant, not staff |
+| 4.15b/B-8 | Consent and type fields are kept; campus cleared |
+| 4.15b/B-9 | A purged person may sign up again |
+| 4.12b2/C-1 | Each stall is run by its Vendor account holder |
+| 4.12b2/C-2 | Each Vendor login belongs to one named person |
+| SQC-4 | Staff duty accounts are individual, created by you |
+| B-22 (SRS) | A pass is an approval plus an optional tier threshold |
+| B-24 (SRS) | External identity is a staff-recorded handle |
+| B-25 (SRS) | Leaderboard rewards are a table per activity and tier |
+| B-27 (SRS) | Handover by short redemption code, pending list as fallback |
