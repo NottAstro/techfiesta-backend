@@ -122,7 +122,8 @@ INVENTORY: dict[str, Entry] = {
     "accommodation.ParticipantGender": delete_rows("account gender source set_by set_at", "4.13a reserved"),
     "accommodation.AccommodationPreference": delete_rows("account answer updated_at", "personal answer"),
     "accommodation.OccupantWelfare": delete_rows(
-        "id occupant medical_status medical_description accessibility_status accessibility_description "
+        "id occupant travelling_from medical_status medical_description accessibility_status "
+        "accessibility_description "
         "contact_name contact_relationship contact_phone notice_version attested_by attested_at entered_by "
         "created_at updated_at",
         "ED-33",
@@ -131,7 +132,8 @@ INVENTORY: dict[str, Entry] = {
     "accommodation.Application": kept(
         "booking record; guards unchanged",
         keep="id ref applicant state occupant_count charge_per_person_paise total_paise arrival_date "
-        "departure_date nights covered_first_night covered_last_night settings_version hold_expires_at "
+        "departure_date arrival_time departure_time nights covered_first_night covered_last_night "
+        "settings_version hold_expires_at "
         "consent_notice_version consented_at paid_at confirmed_at confirmed_by rejected_at rejected_by "
         "expired_at completed_at group_no correlation_id created_at",
         held={"gender": "ED-C22"},

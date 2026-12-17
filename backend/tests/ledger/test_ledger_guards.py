@@ -74,6 +74,8 @@ def test_no_other_model_carries_a_coin_balance_column():
         "events.RegisterableEvent.base_coin_reward",
         "events.RegisterableEvent.winner_coin_reward",
         "festival.PlatformSettings.coin_expiry_at",
+        # Deliberate change (4.11b): the Admin-set margin of the top-up stock guard (configuration).
+        "festival.PlatformSettings.topup_stock_guard_margin_coins",
         # Deliberate change (4.12a adoption M-3): an item's configured price, and the price snapshotted on a
         # redemption (the hold amount, RD-8); neither is a participant's holdings.
         "redemption.InventoryItem.price_coins",

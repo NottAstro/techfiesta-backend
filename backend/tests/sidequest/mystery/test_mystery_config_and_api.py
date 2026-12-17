@@ -952,6 +952,8 @@ def test_a_vendor_cannot_confirm_a_booth_visit(world):
         response = call(signed_in(person(Role.VENDOR)), "POST", MYSTERY_VERIFY, body | extra)
         assert response.status_code == 403
     assert not Attempt.objects.filter(participant=p).exists()
+
+
 @pytest.mark.srs("AT-SEC-06", "AT-SEC-07")
 def test_a_mystery_photo_is_stored_under_a_generated_name_and_executables_are_refused(
     world, settings, private_media

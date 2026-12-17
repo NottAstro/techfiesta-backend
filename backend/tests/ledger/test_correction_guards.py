@@ -24,6 +24,7 @@ APPS = Path(settings.BASE_DIR) / "apps"
 CORRECTION_TYPES = frozenset({"MANUAL_CREDIT", "MANUAL_DEBIT", "ADJUSTMENT", "REVERSAL", "TOPUP_REVERSAL"})
 POSTING_METHODS = frozenset({"credit", "debit", "reverse", "adjust"})
 ALLOWED = frozenset({"ledger/corrections.py", "ledger/engine.py"})
+READS = frozenset({"filter", "exclude", "get", "Q"})  # `type=` in a query posts nothing
 
 
 def _resolve(node: ast.AST, constants: dict[str, str]) -> str | None:
@@ -71,7 +72,8 @@ def correction_sites(source: str) -> list[str]:
             and node.args[1].value in ("adjust", "reverse")
         ):
             sites.append(f"line {node.lineno}: getattr(..., {node.args[1].value!r})")
-        for keyword in node.keywords:
+        name = getattr(node.func, "attr", getattr(node.func, "id", None))
+        for keyword in () if name in READS else node.keywords:
             if keyword.arg == "type" and _resolve(keyword.value, constants) in CORRECTION_TYPES:
                 sites.append(f"line {node.lineno}: type={_resolve(keyword.value, constants)}")
     return sites
@@ -143,6 +145,8 @@ def test_self_test_each_form_of_a_correction_posting_is_found(source, expected):
 @pytest.mark.parametrize(
     "source",
     [
+        "LedgerEntry.objects.filter(type=EntryType.REVERSAL.value)",  # a read
+        "Q(type=EntryType.REVERSAL.value)",
         "queryset.reverse()",  # a QuerySet's reverse takes no entry_id
         "session.credit(type=EntryType.QUEST_REWARD, amount=5)",
         "session.debit(type='CHALLENGE_ACCEPT_FEE', amount=5)",

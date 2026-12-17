@@ -15,6 +15,7 @@ the image, and "Payment confirmed" is shared with top-up (4.11a).
 
 from __future__ import annotations
 
+from apps.accommodation.texts import CAMPUS_ENTRY_NOTICE
 from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
 from apps.notifications import rendering
@@ -101,7 +102,8 @@ CONFIRMED_BODY = (
     "{{ greeting }}\n\n"
     "Your registration {{ registration_ref }} for {{ event_title }} is confirmed.\n\n"
     "Your entry QR code is on your registration page when you sign in to the Techfiesta website. "
-    "Keep it private and show it at the event.\n"
+    "Keep it private and show it at the event.\n\n"
+    f"{CAMPUS_ENTRY_NOTICE}\n"
 )
 CONFIRMED_PROVIDERS: dict[str, Provider] = {
     **COMMON,

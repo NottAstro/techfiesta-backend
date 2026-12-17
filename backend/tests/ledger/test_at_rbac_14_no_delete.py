@@ -112,6 +112,11 @@ def test_AT_RBAC_14_even_the_owner_role_cannot_update_delete_or_truncate_an_entr
             "ALTER TABLE challenges_challengeevidence DISABLE TRIGGER "
             "challenges_challengeevidence_no_truncate"
         )
+        # Deliberate change (4.14c): a rejection waiver references a reversal due, so it joins the group.
+        cursor.execute(
+            "ALTER TABLE sidequest_reversalrejectionwaiver DISABLE TRIGGER "
+            "sidequest_reversalrejectionwaiver_no_truncate"
+        )
         group = (
             "TRUNCATE ledger_ledgerentry, ledger_hold, ledger_balance,"
             " challenges_challengeassignment, challenges_challengeevidence, challenges_challengetrigger,"
@@ -120,7 +125,8 @@ def test_AT_RBAC_14_even_the_owner_role_cannot_update_delete_or_truncate_an_entr
             " topups_topup, topups_topuppayment, results_finalisationaward,"
             " sidequest_attempt, sidequest_resultrow, sidequest_proctorflag,"
             " sidequest_flagresolution, sidequest_reversaldue, sidequest_firstcompletion,"
-            " sidequest_attemptnote, sidequest_reviewdecision, sidequest_boardstanding"
+            " sidequest_attemptnote, sidequest_reviewdecision, sidequest_boardstanding,"
+            " sidequest_reversalrejectionwaiver"
         )
     assert sqlstate(group) == RESTRICT_VIOLATION
 
