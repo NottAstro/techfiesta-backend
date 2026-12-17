@@ -771,13 +771,21 @@ def test_no_vendor_body_carries_a_balance_a_contact_value_or_an_identifier():
 def test_a_vendor_is_refused_every_coin_history_route_and_roles_are_kept_apart():
     scene = make_scene()
     stall = http(scene.vendor.account)
-    for url in (
-        "/api/coins/history",
-        "/api/coins/balance",
-        "/api/admin/coins/participant/" + scene.participant.unique_user_id,
-        "/api/admin/coins/entry/TX-00000000",
-    ):
-        assert send(stall, "GET", url).status_code in (403, 404), url
+    entry_ref = LedgerEntry.objects.filter(participant_id=scene.participant.pk).first().ref
+    uid = scene.participant.unique_user_id
+    real_routes = (  # apps/ledger/staff_urls.py: each exists (the Admin reads it) and refuses the Vendor
+        f"/api/admin/coins/participants/{uid}",
+        f"/api/admin/coins/participants/{uid}/history",
+        f"/api/admin/coins/entries/{entry_ref}",
+        "/api/admin/coins/adjustments",
+        "/api/admin/coins/reversals",
+    )
+    boss = http(scene.admin)
+    for url in real_routes:
+        assert send(boss, "GET", url).status_code == 200, url
+        _error(send(stall, "GET", url), 403, "FORBIDDEN")
+    for url in ("/api/coins/history", "/api/coins/balance"):
+        assert send(stall, "GET", url).status_code == 403, url
     assert send(stall, "GET", "/api/coins/history").status_code == 403
     _error(send(stall, "GET", "/api/coins/balance"), 403, "FORBIDDEN")
     participant = http(scene.participant)

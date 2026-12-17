@@ -125,7 +125,8 @@ def test_pure_ranking_and_reward_allocation_rules():
     assert all(p.reward_coins == 0 for p in no_prizes)
 
 
-@pytest.mark.srs("FR-SQ-61", "FR-CFG-13", "AT-RBAC-06", "AT-RBAC-07")
+@pytest.mark.srs("FR-SQ-61", "FR-CFG-13")
+@pytest.mark.srs("AT-RBAC-06", "AT-RBAC-07", scope="infrastructure")  # the reward configuration, not the coin routes
 def test_admin_config_crud_audit_stale_version_day_settled_and_permissions(world):
     admin = signed_in(world.admin)
     sqm = signed_in(world.sqm)

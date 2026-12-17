@@ -205,7 +205,9 @@ def test_retrospective_attempt_rewarded_only_after_review(world):
     assert rev.status_code == 200 and rev.json()["attempt"]["state"] == AttemptState.REWARDED
 
 
-@pytest.mark.srs("AT-RBAC-06", "AT-RBAC-07", "AT-RBAC-18", "AT-RBAC-19", "FR-RBAC-3b", "FR-RBAC-11")
+@pytest.mark.srs("AT-RBAC-18", "AT-RBAC-19", "FR-RBAC-3b", "FR-RBAC-11")
+# No direct credit, debit or reversal is attempted here: tests/ledger/test_correction_permissions.py does.
+@pytest.mark.srs("AT-RBAC-06", "AT-RBAC-07", scope="infrastructure")
 def test_rbac_boundaries_for_proctor_sqm_and_coordinator(world):
     _, att = _submitted(world)
     world.proctor(world.volunteer, session=True)

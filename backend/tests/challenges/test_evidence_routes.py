@@ -5,12 +5,16 @@ AT-CHL-18; CL-16, CL-20, CL-22, CL-24)."""
 from __future__ import annotations
 
 import io
+import pathlib
+import re
 import uuid
 from datetime import timedelta
 
 import pytest
 from django.conf import settings
+from django.conf import settings as settings_module
 from django.core.management import call_command
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import CommandError
 from django.db import DatabaseError, transaction
 from rest_framework.test import APIClient
@@ -166,8 +170,6 @@ def test_a_fault_after_storing_discards_the_bytes(world, monkeypatch, settings):
             checked=(images_checked(),),
             correlation_id=uuid.uuid4(),
         )
-    import pathlib
-
     kept = [p for p in pathlib.Path(settings.PRIVATE_MEDIA_ROOT).rglob("*") if p.is_file()]
     assert not any("CHALLENGE_EVIDENCE" in str(p) for p in kept)
     assert stored_files().count() == 0 and ChallengeEvidence.objects.count() == 0
@@ -207,3 +209,59 @@ def test_the_cleanup_removes_only_old_unreferenced_files(world):
     assert submissions.cleanup_orphans(now=later + timedelta(minutes=1)) == 1
     assert StoredFile.objects.get(pk=orphan.pk).deleted_at is not None
     assert stored_files().filter(deleted_at__isnull=True).count() == 1
+
+
+EXECUTABLES = {
+    "windows": b"MZ\x90\x00\x03\x00\x00\x00synthetic-executable",
+    "elf": b"\x7fELF\x02\x01\x01\x00synthetic-executable",
+    "shell": b"#!/bin/sh\necho synthetic\n",
+    "php": b"<?php echo 'synthetic'; ?>",
+    "svg": b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>",
+    "html": b"<!doctype html><script>alert(1)</script>",
+}
+
+
+def _on_disk(root) -> list:
+    base = pathlib.Path(root)
+    return [p for p in base.rglob("*") if p.is_file() and "CHALLENGE_EVIDENCE" in p.parts]
+
+
+def _upload_named(who, row, data: bytes, filename: str, content_type: str):
+    api = signed_in(who)
+    token = api.client.cookies[settings_module.CSRF_COOKIE_NAME].value
+    part = SimpleUploadedFile(filename, data, content_type=content_type)
+    return api.client.post(
+        f"/api/challenges/{row.ref}/evidence", {"evidence": [part]}, format="multipart", HTTP_X_CSRFTOKEN=token
+    )
+
+
+@pytest.mark.srs("AT-SEC-06")
+@pytest.mark.parametrize("kind", sorted(EXECUTABLES))
+def test_executable_content_is_refused_as_challenge_evidence_whatever_it_is_called(world, settings, kind):
+    """Both the name and the declared type say PNG; the bytes decide. Nothing is stored."""
+    who, row = accepted(world)
+    done = _upload_named(who, row, EXECUTABLES[kind], "proof.png", "image/png")
+    assert done.status_code == 400, done.content
+    assert stored_files().count() == 0 and ChallengeEvidence.objects.count() == 0
+    assert _on_disk(settings.PRIVATE_MEDIA_ROOT) == [] and reload(row).state == S.COMPLETION_PENDING
+
+
+@pytest.mark.srs("AT-SEC-07", "AT-SEC-06")
+def test_the_stored_evidence_name_is_system_generated_and_an_appended_script_is_dropped(world, settings):
+    who, row = accepted(world)
+    polyglot = images.png_plain() + b"<?php echo 'SCRIPTMARK'; ?>"
+
+    done = _upload_named(who, row, polyglot, "../../UPLOADNAME.php", "application/x-httpd-php")
+
+    assert done.status_code == 201, done.content
+    stored = stored_files().get()
+    assert re.fullmatch(r"CHALLENGE_EVIDENCE/[0-9a-f]{32}\.png", stored.storage_name)
+    (path,) = _on_disk(settings.PRIVATE_MEDIA_ROOT)
+    assert path.name == stored.storage_name.split("/")[1]
+    assert "uploadname" not in str(path).lower() and b"SCRIPTMARK" not in path.read_bytes()
+    assert "uploadname" not in done.content.decode().lower()
+    # private storage, outside the web root: no static or media URL reaches it
+    root = pathlib.Path(settings.PRIVATE_MEDIA_ROOT).resolve()
+    for public in (getattr(settings, "STATIC_ROOT", None), getattr(settings, "MEDIA_ROOT", None)):
+        assert not public or not root.is_relative_to(pathlib.Path(public).resolve())
+    assert APIClient().get(f"/media/{stored.storage_name}").status_code == 404

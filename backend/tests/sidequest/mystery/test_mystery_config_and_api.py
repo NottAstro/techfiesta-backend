@@ -6,6 +6,8 @@ AT-SQ-51..53). Synthetic fixtures only.
 
 from __future__ import annotations
 
+import re
+import pathlib
 import io
 import logging
 import uuid
@@ -22,6 +24,7 @@ from apps.audit.models import AuditLog
 from apps.core.errors import ApiError
 from apps.festival.models import PlatformSettings
 from apps.files import service as files
+from apps.files.models import StoredFile
 from apps.ledger import corrections
 from apps.ledger.models import Balance
 from apps.registrations.models import Registration
@@ -885,3 +888,53 @@ def test_reconcile_repairs_a_missed_attendance_even_after_retirement(world, monk
         call_command("sidequest_mystery_reconcile", stdout=out)
         assert out.getvalue().strip() == expected
     assert Balance.objects.get(participant=p).balance == 15
+
+
+@pytest.mark.srs("AT-SEC-06", "AT-SEC-07")
+def test_a_mystery_photo_is_stored_under_a_generated_name_and_executables_are_refused(
+    world, settings, private_media
+):
+    lvl = _make_level(world, reward_coins=40)
+    _create_submit_approve_activate(
+        world,
+        level_id=lvl["id"],
+        day=1,
+        activity_kind="PHOTO",
+        expected_answer=None,
+        opens_local="09:00",
+        closes_local="18:00",
+        coin_reward=40,
+        attempt_limit=3,
+        evidence_constraints={"max_bytes": 1024 * 1024},
+    )
+    p = world.registered()
+    api = signed_in(p)
+
+    def on_disk() -> list:
+        base = pathlib.Path(settings.PRIVATE_MEDIA_ROOT)
+        return [f for f in base.rglob("*") if f.is_file() and "MYSTERY_PHOTO" in f.parts]
+
+    for data in (
+        b"MZ\x90\x00\x03\x00synthetic-executable",
+        b"\x7fELF\x02\x01\x01\x00synthetic-executable",
+        b"#!/bin/sh\necho synthetic\n",
+        b"<?php echo 'synthetic'; ?>",
+    ):
+        refused = _post_photo(api, data, filename="proof.png", content_type="image/png")
+        assert refused.status_code == 400, refused.content
+    assert on_disk() == [] and not StoredFile.objects.filter(purpose="MYSTERY_PHOTO").exists()
+
+    done = _post_photo(
+        api,
+        imgfx.png() + b"<?php echo 'SCRIPTMARK'; ?>",
+        filename="UPLOADNAME.php",
+        content_type="application/x-httpd-php",
+    )
+
+    assert done.status_code == 201, done.content
+    stored = StoredFile.objects.get(purpose="MYSTERY_PHOTO")
+    assert re.fullmatch(r"MYSTERY_PHOTO/[0-9a-f]{32}\.png", stored.storage_name)
+    (path,) = on_disk()
+    assert path.name == stored.storage_name.split("/")[1]
+    assert "uploadname" not in str(path).lower() and b"SCRIPTMARK" not in path.read_bytes()
+    assert "uploadname" not in done.content.decode().lower()

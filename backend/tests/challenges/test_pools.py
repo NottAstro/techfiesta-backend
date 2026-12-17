@@ -26,6 +26,7 @@ def detail(world, pool):
 # --- The acceptance cases ------------------------------------------------------------------------------------
 
 
+@pytest.mark.srs("AT-CHL-02", scope="infrastructure")  # activation; the assignment half is in test_assignments
 def test_at_chl_02_an_unapproved_pool_cannot_be_activated(world):
     pool = world.add(world.pool())
     world.act(pool, "activate", status=409)
@@ -34,6 +35,8 @@ def test_at_chl_02_an_unapproved_pool_cannot_be_activated(world):
     assert ChallengePool.objects.get(ref=pool["ref"]).state == PoolState.PENDING_APPROVAL
 
 
+@pytest.mark.srs("AT-CHL-05a")
+@pytest.mark.srs("FR-CHL-7e", scope="infrastructure")
 def test_at_chl_05a_a_paid_challenge_with_a_fee_of_zero_is_refused_at_configuration(world):
     pool = world.pool()
     body = world.add(pool, is_free=False, acceptance_fee=0, status=400)
@@ -41,6 +44,8 @@ def test_at_chl_05a_a_paid_challenge_with_a_fee_of_zero_is_refused_at_configurat
     assert not ChallengeDefinition.objects.exists()
 
 
+@pytest.mark.srs("AT-CHL-05b")
+@pytest.mark.srs("FR-CHL-7f", scope="infrastructure")
 def test_at_chl_05b_a_challenge_with_neither_blocks_approval_and_is_named(world):
     pool = world.add(world.pool(), name="Left unset", is_free=...)
     pool = world.act(pool, "submit", by=world.sqm)
@@ -51,6 +56,8 @@ def test_at_chl_05b_a_challenge_with_neither_blocks_approval_and_is_named(world)
     assert not ChallengePoolVersion.objects.exists()
 
 
+@pytest.mark.srs("AT-CHL-05c")
+@pytest.mark.srs("FR-CHL-7d", scope="infrastructure")
 @pytest.mark.parametrize("fee", [2.5, "3", True, -1])
 def test_at_chl_05c_a_fee_that_is_not_a_whole_number_of_coins_is_refused(world, fee):
     body = world.add(world.pool(), is_free=False, acceptance_fee=fee, status=400)
@@ -58,6 +65,8 @@ def test_at_chl_05c_a_fee_that_is_not_a_whole_number_of_coins_is_refused(world, 
     assert not ChallengeDefinition.objects.exists()
 
 
+@pytest.mark.srs("AT-CHL-08a")
+@pytest.mark.srs("FR-CHL-7", "FR-CHL-7a", scope="infrastructure")
 def test_at_chl_08a_a_proposed_fee_has_no_effect_until_admin_approves(world):
     pool = world.add(world.pool(), is_free=False, acceptance_fee=5)
     pool = world.act(pool, "submit", by=world.sqm)
@@ -66,6 +75,8 @@ def test_at_chl_08a_a_proposed_fee_has_no_effect_until_admin_approves(world):
     world.act(pool, "activate", by=world.sqm, status=409)
 
 
+@pytest.mark.srs("AT-CHL-08b")
+@pytest.mark.srs("FR-CHL-7b", scope="infrastructure")
 def test_at_chl_08b_changing_a_fee_returns_an_approved_pool_to_pending(world):
     pool = world.approved(is_free=False, acceptance_fee=3)
     pool = world.act(pool, "activate", by=world.sqm)
@@ -100,6 +111,8 @@ def test_any_participant_facing_change_returns_an_approved_pool_to_pending(world
     assert changed["state"] == "PENDING_APPROVAL"
 
 
+@pytest.mark.srs("AT-CHL-23")
+@pytest.mark.srs("FR-CHL-7a", scope="infrastructure")
 def test_at_chl_23_approval_covers_the_pool_its_rewards_and_its_fees_as_one_package(world):
     pool = world.add(world.pool(), name="Paid one", is_free=False, acceptance_fee=3, reward_coins=20)
     pool = world.add(pool, name="Free one", reward_coins=5)
@@ -116,6 +129,8 @@ def test_at_chl_23_approval_covers_the_pool_its_rewards_and_its_fees_as_one_pack
     assert AuditLog.objects.filter(action="challenges.pool_approved", target_id=approved["ref"]).exists()
 
 
+@pytest.mark.srs("AT-CHL-24")
+@pytest.mark.srs("FR-CHL-3", scope="infrastructure")
 def test_at_chl_24_a_sidequest_manager_cannot_approve_their_own_pool(world):
     pool = world.add(world.pool(by=world.sqm), by=world.sqm)
     pool = world.act(pool, "submit", by=world.sqm)
