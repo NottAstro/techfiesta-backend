@@ -56,6 +56,7 @@ class Template(StrEnum):
     CHALLENGE_ASSIGNED = "challenge_assigned"  # FR-CNT-13 (4.9b): registered by `apps.challenges.emails`
     CHALLENGE_DEADLINE_REMINDER = "challenge_deadline_reminder"  # FR-CNT-13 (4.9b): the same
     EVENT_WINNER = "event_winner"  # FR-CNT-13 "Winner notification on finalisation" (4.6f RF-17); `results`
+    TEMPORARY_PASSWORD_NOTICE = "temporary_password_notice"  # noqa: S105  (N-7: to the affected Admin)
 
 
 class Kind(StrEnum):
@@ -390,6 +391,46 @@ register(
         subject="Techfiesta '26: your password was changed",
         body=ALARM_BODY,
         providers={**COMMON, "changed_at": lambda ctx: _local(ctx.row.created_at)},
+    )
+)
+
+
+def _issuing_admin_name(ctx: RenderContext) -> str:
+    from apps.accounts.models import Account
+
+    return Account.objects.values_list("full_name", flat=True).get(pk=int(ctx.row.purpose))
+
+
+register(
+    TemplateSpec(
+        key=str(Template.TEMPORARY_PASSWORD_NOTICE),
+        label="Temporary password issued to an Admin",
+        trigger="An Admin was issued a temporary password by the other Admin (N-7; not an FR-CNT-13 row)",
+        kind=Kind.SECURITY,
+        placeholders=(
+            GREETING,
+            NAME,
+            Placeholder("admin_name", "The Admin who issued it.", "Sample Admin"),
+            Placeholder(
+                "happened_at",
+                "When it was issued (Asia/Kolkata).",
+                "01 Jan 2027, 10:00 IST",
+                required=True,
+                numeric=True,
+            ),
+        ),
+        subject="Techfiesta '26: a temporary password was issued for your account",
+        body=(
+            "{{ greeting }}\n\n"
+            "{{ admin_name }} issued a temporary password for your Techfiesta '26 Admin account on "
+            "{{ happened_at }}. Your earlier password no longer works.\n\n"
+            "If you did not ask for this, contact the organisers immediately.\n"
+        ),
+        providers={
+            **COMMON,
+            "admin_name": _issuing_admin_name,
+            "happened_at": lambda ctx: _local(ctx.row.created_at),
+        },
     )
 )
 

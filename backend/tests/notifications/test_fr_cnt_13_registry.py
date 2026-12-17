@@ -93,6 +93,7 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_tho
         "email_changed",
         "accommodation_export_notice",
         "reconciliation_closeout_notice",  # 4.14b1 RC-8: a security notice to the other Admin
+        "temporary_password_notice",  # N-7: a security notice to the affected Admin
         "team_changed_by_admin",  # 4.6d2 ED-09: Admin team intervention notice (outside FR-CNT-13)
     }
     # Deliberate change (4.13a, 4.11a plan section 13.3, 4.7b1): 13 -> 10 empty rows, the accommodation,

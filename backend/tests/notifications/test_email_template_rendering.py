@@ -94,6 +94,14 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             f"Export Person on {when}.\n\n"
             "If you were not expecting it, contact the other Admin straight away.\n"
         )
+    if key == "temporary_password_notice":  # N-7: new text; `ready_row` names "Issue Person"
+        when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
+        return "Techfiesta '26: a temporary password was issued for your account", (
+            f"{greeting}\n\n"
+            f"Issue Person issued a temporary password for your Techfiesta '26 Admin account on {when}. "
+            "Your earlier password no longer works.\n\n"
+            "If you did not ask for this, contact the organisers immediately.\n"
+        )
     if key == "reconciliation_closeout_notice":  # 4.14b1 RC-8: `ready_row` names "Close Person", a reopen
         when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
         return "Techfiesta: reconciliation was closed or reopened", (
