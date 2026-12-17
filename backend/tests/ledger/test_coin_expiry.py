@@ -14,7 +14,7 @@ from apps.ledger import clock, expiry, tasks, verify
 from apps.ledger.models import ExpiryRun, HoldExpiryMark, LedgerEntry
 from apps.ledger.types import HoldKind
 from tests.festival.fest_helpers import client_for, make_account
-from tests.ledger.correction_helpers import adjust, admin, call, manager, new_key
+from tests.ledger.correction_helpers import adjust, admin, call, manager
 from tests.ledger.expiry_helpers import (
     apply,
     campus,
@@ -208,7 +208,7 @@ def test_a_release_by_the_participant_is_expired_as_system_and_a_hold_placed_aft
     assert verify.problems() == []
 
 
-@pytest.mark.srs("FR-TOP-20c", "AT-TOP-11d")
+@pytest.mark.srs("FR-TOP-20c", "AT-TOP-11d", scope="infrastructure")  # a cohort run: nothing is extended
 def test_a_staff_correction_after_a_run_is_not_re_expired_and_the_expiry_entries_stay():
     """AT-TOP-11d: restoring is by compensating credit entries; the EXPIRY entries are never deleted."""
     a = make_participant()
@@ -219,9 +219,80 @@ def test_a_staff_correction_after_a_run_is_not_re_expired_and_the_expiry_entries
     outcome = adjust(boss, a, kind="MANUAL_CREDIT", amount=100, reason="Restore the expired coins")
     assert outcome.status == 201
     assert state_of(a)[0] == 100
-    drain(apply(boss, _everyone(), key=new_key()).run) if False else None
+    assert expiry.advance(sweep_run_of(sweep).pk) == (0, True)  # the finished run, run again
+    assert tasks.run_coin_expiry() == 0
+    assert state_of(a)[0] == 100 and [e.pk for e in expiries_of(a)] == [sweep.pk]
     assert LedgerEntry.objects.filter(pk=sweep.pk, type="EXPIRY").exists()
     assert verify.problems(strict_corrections=True) == []
+
+
+def sweep_run_of(entry) -> ExpiryRun:
+    return ExpiryRun.objects.get(ref=entry.source_id)
+
+
+@pytest.mark.urls("tests.security.probe_urls")
+@pytest.mark.srs("FR-TOP-20c", "AT-TOP-11d")
+def test_AT_TOP_11d_an_extension_after_a_sweep_restores_by_credit_and_nothing_is_expired_again():
+    """The Admin extends the global timestamp after the scheduled sweep has expired the coins (through the
+    real configuration route), restores them with a reasoned compensating credit, and the job runs again."""
+    a = make_participant()
+    credit(a, 100)
+    set_coin_expiry(past())
+    assert tasks.run_coin_expiry() == 1 and state_of(a)[0] == 0
+    (sweep,) = expiries_of(a)
+    run = sweep_run_of(sweep)
+    boss = admin()
+    client = client_for(boss)
+    version = PlatformSettings.objects.get(pk=1).version
+    later = seconds_from_now(7200)
+
+    extended = call(
+        client,
+        "PATCH",
+        "/api/admin/config",
+        {"version": version, "reason": "Extend after the sweep", "coin_expiry_at": later.isoformat()},
+    )
+
+    assert extended.status_code == 200, extended.content
+    assert PlatformSettings.objects.get(pk=1).coin_expiry_at == later
+    assert AuditLog.objects.filter(reason="Extend after the sweep", actor_id=boss.pk).exists()
+    assert state_of(a)[0] == 0  # an extension alone restores nothing
+    restored = adjust(boss, a, kind="MANUAL_CREDIT", amount=100, reason="Restore after the extension")
+    assert restored.status == 201
+    assert tasks.run_coin_expiry() == 0 and expiry.advance(run.pk) == (0, True)
+    assert state_of(a)[0] == 100
+    assert [(e.pk, e.amount) for e in expiries_of(a)] == [(sweep.pk, sweep.amount)]  # kept, not deleted
+    credit_row = LedgerEntry.objects.get(
+        participant_id=a.pk, type="MANUAL_CREDIT", reason__startswith="Restore"
+    )
+    assert credit_row.amount == 100 and ExpiryRun.objects.filter(kind="GLOBAL").count() == 1
+    assert verify.problems(strict_corrections=True) == []
+
+
+@pytest.mark.urls("tests.security.probe_urls")
+@pytest.mark.srs("AT-TOP-11a")
+def test_AT_TOP_11a_after_the_configured_expiry_a_redemption_and_a_stake_are_both_refused():
+    from apps.predictions.models import Stake
+    from apps.redemption.models import Redemption
+    from tests.predictions.helpers import admin as market_admin
+    from tests.predictions.helpers import make_event, new_market
+    from tests.redemption.world import http, make_scene, send, start_via_api
+    from tests.redemption.world import new_key as fresh_key
+
+    scene = make_scene(price=70, funds=200)
+    market = new_market(market_admin(), make_event())
+    set_coin_expiry(past())
+    client = http(scene.participant)
+
+    redemption = start_via_api(client, scene)
+    stake_body = {"outcome": 1, "amount": 30, "basis_version": market.basis_version}
+    staked = send(client, "POST", f"/api/predictions/markets/{market.ref}/stake", stake_body, key=fresh_key())
+
+    for response in (redemption, staked):
+        assert response.status_code == 409, response.content
+        assert response.json()["code"] == "COIN_SPENDING_CLOSED"
+    assert not Redemption.objects.exists() and not Stake.objects.exists()
+    assert state_of(scene.participant)[:2] == (200, 0)
 
 
 # --- idempotency ----------------------------------------------------------------------------------
@@ -444,7 +515,8 @@ def test_AT_TOP_10_the_scheduled_sweep_expires_every_participants_coins_at_the_t
     assert verify.problems(strict_corrections=True) == []
 
 
-@pytest.mark.srs("AT-TOP-11", "AT-TOP-11b", "FR-TOP-19", "FR-TOP-19b")
+@pytest.mark.srs("AT-TOP-11b", "FR-TOP-19b")
+@pytest.mark.srs("AT-TOP-11", "FR-TOP-19", scope="infrastructure")  # the sweep alone, no redemption
 def test_no_sweep_without_a_timestamp_or_before_it_and_the_festival_calendar_has_no_effect():
     a = make_participant()
     credit(a, 100)
@@ -453,6 +525,50 @@ def test_no_sweep_without_a_timestamp_or_before_it_and_the_festival_calendar_has
     set_coin_expiry(seconds_from_now(3600))
     assert tasks.run_coin_expiry() == 0 and not ExpiryRun.objects.exists()
     assert state_of(a)[0] == 100
+
+
+@pytest.mark.urls("tests.security.probe_urls")
+@pytest.mark.srs("AT-TOP-11", "FR-TOP-19")
+@pytest.mark.parametrize("timestamp", ["unset", "ahead"])
+def test_AT_TOP_11_a_redemption_after_the_festival_end_date_is_permitted(timestamp):
+    """The festival has ended (its end date set through the configuration route) and no expiry timestamp is
+    reached: a real redemption starts and is handed over."""
+    from apps.redemption.models import Redemption
+    from tests.redemption.world import http, make_scene, send, start_via_api
+    from tests.redemption.world import new_key as redemption_key
+
+    scene = make_scene(price=70, funds=100)
+    today = timezone.localdate()
+    changes = {
+        "festival_start_date": (today - timezone.timedelta(days=10)).isoformat(),
+        "festival_end_date": (today - timezone.timedelta(days=7)).isoformat(),
+    }
+    if timestamp == "ahead":
+        changes["coin_expiry_at"] = seconds_from_now(3600).isoformat()
+    version = PlatformSettings.objects.get(pk=1).version
+    saved = call(
+        client_for(admin()),
+        "PATCH",
+        "/api/admin/config",
+        {"version": version, "reason": "The festival is over", **changes},
+    )
+    assert saved.status_code == 200, saved.content
+    assert PlatformSettings.objects.get(pk=1).festival_end_date < today
+    assert tasks.run_coin_expiry() == 0
+
+    started = start_via_api(http(scene.participant), scene)
+
+    assert started.status_code == 201, started.content
+    row = Redemption.objects.get(ref=started.json()["redemption"]["ref"])
+    done = send(
+        http(scene.vendor.account),
+        "POST",
+        "/api/vendor/redemptions/confirm",
+        {"redemption": row.ref, "code": row.code},
+        key=redemption_key(),
+    )
+    assert done.status_code == 200, done.content
+    assert state_of(scene.participant)[:2] == (30, 0) and not expiries_of(scene.participant)
 
 
 @pytest.mark.srs("FR-TOP-17")

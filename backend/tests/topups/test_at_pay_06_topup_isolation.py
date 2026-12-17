@@ -13,7 +13,6 @@ from tests.topups import world as tw
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
 
 
-@pytest.mark.srs("AT-PAY-06", "FR-PAY-3")
 @pytest.mark.srs("AT-PAY-06", "FR-PAY-3", scope="infrastructure")
 def test_topup_isolation_a_topup_ref_sent_as_a_registration_order_and_an_order_ref_sent_as_a_topup_are_404():
     tw.open_topups(10)
@@ -53,3 +52,38 @@ def test_topup_isolation_a_cross_type_or_cross_topup_link_is_refused_and_the_tar
         sqlstate("UPDATE payments_payment SET target_id = %s WHERE id = %s", [second.pk, payment_id])
         == "23001"
     )
+
+
+@pytest.mark.srs("AT-PAY-06")
+def test_a_captured_topup_payment_cannot_be_applied_to_a_registration():
+    """A real top-up payment is captured while a registration order of the same participant awaits payment:
+    it pays the top-up only, and the database refuses to move it to the order."""
+    from apps.registrations.models import RegistrationOrder
+    from tests.payments.helpers import deliver
+    from tests.registrations.helpers import checkout, client_for, make_event
+
+    tw.open_topups(10)
+    api = tw.signed_in()
+    ref = tw.started(api, 10000)["id"]
+    started = tw.post(
+        api, tw.PAY, {"target_type": "TOPUP", "target_id": ref}, HTTP_IDEMPOTENCY_KEY=tw.new_key()
+    )
+    assert started.status_code == 201, started.content
+    payment = Payment.objects.get(ref=started.json()["payment"]["id"])
+    buyer = payment.payer
+    ordered = checkout(client_for(buyer), [make_event(fee=10000)], 10000)
+    assert ordered.status_code == 201, ordered.content
+    order = RegistrationOrder.objects.get(payer_id=buyer.pk)
+
+    assert deliver(payment).status_code == 200
+
+    payment.refresh_from_db()
+    order.refresh_from_db()
+    assert (payment.state, payment.flow) == ("SUCCESS", "TOPUP")
+    assert order.state == "AWAITING_PAYMENT"
+    refusal = sqlstate(
+        "UPDATE payments_payment SET flow = 'REGISTRATION', target_type = 'REGISTRATION_ORDER', "
+        "target_id = %s WHERE id = %s",
+        [order.pk, payment.pk],
+    )
+    assert refusal == "23001"

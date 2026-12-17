@@ -19,8 +19,7 @@ from tests.payments.helpers import initiate, new_key, payer, post, refresh, sign
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
 
 
-@pytest.mark.srs("FR-PAY-9")
-@pytest.mark.srs("FR-PAY-4", "FR-PAY-9", "infrastructure", scope="infrastructure")
+@pytest.mark.srs("FR-PAY-4", "FR-PAY-9", scope="infrastructure")
 def test_initiation_creates_a_pending_payment_for_the_quoted_amount_and_returns_a_publishable_checkout(probe):
     account = payer()
     target = stub.make_target(account.pk, amount_paise=125000)

@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import pytest
 
+from apps.access.selectors import NO_CONTEXT, has_permission
 from apps.accounts.models import Role
 from apps.ledger.models import AdjustmentRequest, LedgerEntry, ReversalRequest
 from apps.ledger.types import EntryType
+from tests.access.helpers import make_grant
 from tests.festival.fest_helpers import client_for, make_account
 from tests.ledger.correction_helpers import (
     ADJUST,
@@ -182,3 +184,33 @@ def test_a_coin_manager_lists_only_their_own_requests_and_an_admin_lists_all(wor
         "still_permitted": True,
     }
     assert "threshold" not in str(queue)  # the threshold is never shown (AJ-15)
+
+
+@pytest.mark.srs("AT-RBAC-06", "AT-RBAC-07")
+@pytest.mark.parametrize(
+    ("role", "proctor"),
+    [(Role.SIDEQUEST_MANAGER, False), (Role.VOLUNTEER, True), (Role.EVENT_COORDINATOR, True)],
+    ids=["sidequest-manager", "volunteer-proctor", "coordinator-proctor"],
+)
+def test_a_sidequest_manager_and_a_proctor_cannot_credit_debit_or_reverse(world, role, proctor):
+    """The direct coin routes, attempted by the role itself with valid bodies: 403 `FORBIDDEN` each time and
+    nothing written. A held PROCTOR grant changes nothing."""
+    participant, target = world
+    actor = make_account(role)
+    if proctor:
+        grant = make_grant(actor, admin(), "PROCTOR")
+        assert has_permission(actor, "PROCTOR", context=NO_CONTEXT), grant
+    client = client_for(actor)
+    before = (LedgerEntry.objects.count(), AdjustmentRequest.objects.count(), ReversalRequest.objects.count())
+    body = {"unique_user_id": participant.unique_user_id, "amount": 10, "reason": "Direct attempt"}
+    attempts = {
+        "credit": (ADJUST, {**body, "kind": "MANUAL_CREDIT"}),
+        "debit": (ADJUST, {**body, "kind": "MANUAL_DEBIT"}),
+        "reversal": (REVERSALS, {"transaction_id": target.ref, "reason": "Direct attempt"}),
+    }
+    for name, (url, sent) in attempts.items():
+        response = call(client, "POST", url, sent, key=new_key())
+        assert response.status_code == 403, (name, response.content)
+        assert response.json()["code"] == "FORBIDDEN", name
+    after = (LedgerEntry.objects.count(), AdjustmentRequest.objects.count(), ReversalRequest.objects.count())
+    assert after == before

@@ -36,7 +36,9 @@ def _snapshot(participant, hold_id):
 
 @pytest.mark.srs("AT-PAY-09", "FR-LDG-8", scope="infrastructure")
 @pytest.mark.parametrize("point", ["entry_inserted", "hold_written", "balance_updated"])
-def test_AT_PAY_09_a_failure_after_the_insert_leaves_the_hold_active_and_writes_nothing(monkeypatch, point):
+def test_engine_atomicity_a_failure_after_the_insert_leaves_the_hold_active_and_writes_nothing(
+    monkeypatch, point
+):
     """Mutation (expected, not yet run): committing the entry outside the caller's block leaves a RELEASED
     entry behind, so the snapshot differs."""
     a = make_participant()
@@ -56,7 +58,7 @@ def test_AT_PAY_09_a_failure_after_the_insert_leaves_the_hold_active_and_writes_
 
 
 @pytest.mark.srs("AT-PAY-09", "FR-LDG-8", scope="infrastructure")
-def test_AT_PAY_09_a_failure_in_the_insert_leaves_the_same_state(monkeypatch):
+def test_engine_atomicity_a_failure_in_the_insert_leaves_the_same_state(monkeypatch):
     a = make_participant()
     credit(a, 100)
     placed = hold(a, 40, HoldKind.REDEMPTION)
@@ -72,7 +74,7 @@ def test_AT_PAY_09_a_failure_in_the_insert_leaves_the_same_state(monkeypatch):
 
 
 @pytest.mark.srs("AT-PAY-09", "FR-LDG-8", scope="infrastructure")
-def test_AT_PAY_09_outside_a_transaction_the_engine_raises_a_misuse(monkeypatch):
+def test_engine_atomicity_outside_a_transaction_the_engine_raises_a_misuse(monkeypatch):
     monkeypatch.setattr(locks, "connection", SimpleNamespace(in_atomic_block=False))
     a = make_participant()
     with pytest.raises(LedgerMisuse):
@@ -80,7 +82,7 @@ def test_AT_PAY_09_outside_a_transaction_the_engine_raises_a_misuse(monkeypatch)
 
 
 @pytest.mark.srs("AT-PAY-09", "FR-LDG-8", scope="infrastructure")
-def test_AT_PAY_09_a_session_cannot_be_used_after_its_block_has_ended():
+def test_engine_atomicity_a_session_cannot_be_used_after_its_block_has_ended():
     a = make_participant()
     with posting([a]) as session:
         pass

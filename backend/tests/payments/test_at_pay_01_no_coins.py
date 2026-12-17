@@ -30,8 +30,7 @@ def imports_of(path: Path) -> set[str]:
     return found
 
 
-@pytest.mark.srs("AT-PAY-01", "FR-PAY-1")
-@pytest.mark.srs("AT-PAY-01", "FR-PAY-1", "infrastructure", scope="infrastructure")
+@pytest.mark.srs("AT-PAY-01", "FR-PAY-1", scope="infrastructure")
 def test_coins_offered_as_payment_are_refused_and_the_amount_is_the_quotes(probe):
     account = payer()
     target = stub.make_target(account.pk, amount_paise=70000)
@@ -62,3 +61,33 @@ def test_a_quote_refuses_a_zero_negative_or_non_integer_amount(amount):
     assert Quote(amount_paise=1, not_after=None, label="ok").amount_paise == 1
     with pytest.raises(ValueError):
         Quote(amount_paise=5, not_after=None, label="x" * 81)
+
+
+@pytest.mark.srs("AT-PAY-01")
+def test_coins_offered_for_a_real_registration_fee_are_refused():
+    """A real paid event: coins offered at checkout or at payment initiation are refused, nothing is paid."""
+    from apps.payments.models import Payment
+    from apps.registrations.models import RegistrationOrder
+    from tests.payments.helpers import new_key, post
+    from tests.registrations.helpers import checkout, client_for, make_event, make_participant
+
+    buyer = make_participant()
+    client = client_for(buyer)
+    event = make_event(fee=10000)
+    for field in ({"coins": 100}, {"payment_method": "COINS"}):
+        assert checkout(client, [event], 10000, extra=field).status_code == 400, field
+    assert not Payment.objects.exists()
+    ordered = checkout(client, [event], 10000)
+    assert ordered.status_code == 201, ordered.content
+    order = RegistrationOrder.objects.get(payer_id=buyer.pk)
+    api = signed_in(buyer)
+    for field in ({"coins": 100}, {"payment_method": "COINS"}, {"currency": "COIN"}):
+        response = post(
+            api,
+            "/api/payments/initiate",
+            {"target_type": "REGISTRATION_ORDER", "target_id": order.ref, **field},
+            HTTP_IDEMPOTENCY_KEY=new_key(),
+        )
+        assert response.status_code == 400, (field, response.content)
+    order.refresh_from_db()
+    assert order.state == "AWAITING_PAYMENT" and not Payment.objects.exists()

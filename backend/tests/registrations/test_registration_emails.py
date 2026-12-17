@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from django.core import mail
+from django.utils import timezone
 
 from apps.accounts.models import AccountState
 from apps.notifications.models import EmailLog, EmailTemplateVersion
@@ -36,7 +39,7 @@ def test_zero_total_checkout_queues_and_delivers_qr_email_without_payment_email(
     assert not EmailLog.objects.filter(template="registration_payment_confirmed", account=account).exists()
 
     mail.outbox.clear()
-    assert deliver_email(conf_logs[0].pk) == "SENT"
+    assert deliver_email(conf_logs[0].pk, now=timezone.now() + timedelta(seconds=1)) == "SENT"
     assert len(mail.outbox) == 1
     msg = mail.outbox[0]
     assert "Free Workshop" in msg.body and reg.ref in msg.body
@@ -59,7 +62,7 @@ def test_payment_confirmed_email_formats_rupees_and_event_titles_without_attachm
     pay_log = EmailLog.objects.get(template="registration_payment_confirmed", account=account)
     assert pay_log.purpose == order_ref
     mail.outbox.clear()
-    assert deliver_email(pay_log.pk) == "SENT"
+    assert deliver_email(pay_log.pk, now=timezone.now() + timedelta(seconds=1)) == "SENT"
     assert len(mail.outbox) == 1
     msg = mail.outbox[0]
     assert msg.attachments == []

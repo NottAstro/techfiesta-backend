@@ -5,9 +5,11 @@ Gender and every personal field appear only in the Admin detail; welfare only on
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 
 import pytest
 from django.core import mail
+from django.utils import timezone
 
 from apps.accommodation.models import (
     Application,
@@ -187,7 +189,7 @@ def test_the_rejection_email_renders_the_reason_and_nothing_personal():
     row = make_application(external(), state="PAID")
     post(admin, f"{BASE}/{row.ref}/reject", {"reason": "Eligibility was misstated."})
     email = EmailLog.objects.get(template="accommodation_rejected")
-    assert service.deliver(email.pk) == "SENT"
+    assert service.deliver(email.pk, now=timezone.now() + timedelta(seconds=1)) == "SENT"
     body = mail.outbox[-1].body
     assert "Eligibility was misstated." in body and row.ref in body
     assert "TEST_G" not in body and "9123456780" not in body
@@ -204,7 +206,7 @@ def test_the_confirmation_email_lists_the_nights_the_amount_and_every_member():
     row = make_application(a, (b,), state="PAID")
     post(admin, f"{BASE}/{row.ref}/confirm")
     for email in EmailLog.objects.filter(template="accommodation_confirmed"):
-        assert service.deliver(email.pk) == "SENT"
+        assert service.deliver(email.pk, now=timezone.now() + timedelta(seconds=1)) == "SENT"
     body = mail.outbox[-1].body
     assert "10 Feb 2027 to 12 Feb 2027" in body and "3 nights" in body
     assert "Rs " not in body and "cash" in body and "warden" in body  # 4.13d: no amount; who is paid
@@ -219,7 +221,7 @@ def test_an_email_about_a_decision_that_no_longer_holds_is_not_sent():
     post(admin, f"{BASE}/{row.ref}/confirm")
     post(admin, f"{BASE}/{row.ref}/reject", {"reason": "Changed our mind."})  # CONFIRMED -> REJECTED
     email = EmailLog.objects.get(template="accommodation_confirmed")
-    assert service.deliver(email.pk) is not None
+    assert service.deliver(email.pk, now=timezone.now() + timedelta(seconds=1)) == "FAILED"
     email.refresh_from_db()
     assert (email.state, email.last_error) == ("FAILED", "not-current")
 

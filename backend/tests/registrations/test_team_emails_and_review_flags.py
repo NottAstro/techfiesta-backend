@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import timedelta
 
 import pytest
 from django.core import mail
 from django.db import IntegrityError, InternalError, connection, transaction
 from django.test import Client
+from django.utils import timezone
 
 from apps.accounts.models import AccountState, Role
 from apps.audit.actions import AuditAction
@@ -42,7 +44,7 @@ pytestmark = [
 def _deliver_all():
     for row in EmailLog.objects.filter(state=EmailState.PENDING).order_by("id"):
         EmailLog.objects.filter(pk=row.pk).update(next_attempt_at=row.created_at)
-        mail_service.deliver(row.pk)
+        assert mail_service.deliver(row.pk, now=timezone.now() + timedelta(seconds=1)) == EmailState.SENT
 
 
 @pytest.mark.srs(
@@ -156,7 +158,7 @@ def test_rollback_queues_no_team_email_and_stale_invite_ends_not_current():
     slot = TeamMembership.objects.get(team=team, account=mate)
     send(client_for(mate), "POST", f"/api/invitations/{slot.ref}/decline", {})
     EmailLog.objects.filter(pk=row.pk).update(next_attempt_at=row.created_at)
-    assert mail_service.deliver(row.pk) == EmailState.FAILED
+    assert mail_service.deliver(row.pk, now=timezone.now() + timedelta(seconds=1)) == EmailState.FAILED
     row.refresh_from_db()
     assert row.last_error == "not-current"
 

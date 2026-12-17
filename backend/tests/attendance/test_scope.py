@@ -26,7 +26,7 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.mark.srs("FR-REG-25")
-@pytest.mark.srs("FR-REG-25", "FR-RBAC-6", "AT-RBAC-02", scope="infrastructure")
+@pytest.mark.srs("FR-RBAC-6", "AT-RBAC-02", scope="infrastructure")
 def test_an_admin_checks_in_at_any_event_a_coordinator_and_a_volunteer_only_at_their_own(settled):
     own, other = live_event(), live_event()
     admin = Desk(make_account(Role.ADMIN), other)

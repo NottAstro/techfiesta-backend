@@ -4,9 +4,11 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
 import pytest
 from django.core import mail
+from django.utils import timezone
 
 from apps.accounts.models import Role
 from apps.notifications import template_versions
@@ -92,7 +94,7 @@ def test_render_selection_and_deliver_forward_attachments_cleanly(monkeypatch):
     row.refresh_from_db()
 
     mail.outbox.clear()
-    assert deliver(row.pk) == "SENT"
+    assert deliver(row.pk, now=timezone.now() + timedelta(seconds=1)) == "SENT"
     assert len(mail.outbox) == 1
     assert mail.outbox[0].attachments == [("probe.png", b"\x89PNG\r\n\x1a\nPROBE", "image/png")]
     rendered = render_selection(row, Selection(subject="Hi {{ name }}", body="Body {{ name }}", version=None))

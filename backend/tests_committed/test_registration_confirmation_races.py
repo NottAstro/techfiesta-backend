@@ -16,10 +16,12 @@ from __future__ import annotations
 
 import threading
 import uuid
+from datetime import timedelta
 
 import pytest
 from django.db import OperationalError, connections, transaction
 from django.db.backends.signals import connection_created
+from django.utils import timezone
 
 from apps.accounts.models import Account, AccountState
 from apps.ledger import locks as ledger_locks
@@ -603,7 +605,9 @@ def test_race_R13_concurrent_delivery_of_confirmation_email_sends_once_with_qr_a
     def worker():
         try:
             barrier.wait(timeout=10)
-            outcomes.append(notifications_service.deliver(email_id))
+            outcomes.append(
+                notifications_service.deliver(email_id, now=timezone.now() + timedelta(seconds=1))
+            )
         finally:
             connections.close_all()
 

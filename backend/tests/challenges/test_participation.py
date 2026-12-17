@@ -4,7 +4,10 @@
 
 from __future__ import annotations
 
+import io
+
 import pytest
+from django.core.management import call_command
 from django.db import DatabaseError, transaction
 
 from apps.accounts.models import Account, AccountState, Role
@@ -13,7 +16,7 @@ from apps.challenges import conditions, sweep
 from apps.challenges.models import ChallengeAssignment
 from apps.festival.models import PlatformSettings
 from apps.ledger import verify as ledger_verify
-from apps.ledger.models import LedgerEntry
+from apps.ledger.models import LedgerEntry, ReversalRequest
 from apps.notifications import templates
 from apps.notifications.models import EmailLog
 from apps.sidequest import clock
@@ -292,3 +295,72 @@ def test_the_three_settings_are_admin_editable_and_bounded(world):
     done = call(admin, "PATCH", "/api/admin/config", body)
     assert done.status_code == 200 and done.json()["config"]["challenge_daily_allowance"] == 2
     assert PlatformSettings.objects.get(pk=1).challenge_daily_allowance == 2
+
+
+def _verify(world, row, decision: str):
+    body = {"decision": decision, "reason": "Checked at the stall"}
+    done = call(signed_in(world.sqm), "POST", f"/api/staff/challenges/assignments/{row.ref}/verify", body)
+    assert done.status_code == 200, done.content
+    return done.json()["assignment"]
+
+
+@pytest.mark.srs("AT-CHL-08d", "FR-CHL-10")
+def test_at_chl_08d_a_challenge_failed_at_review_keeps_the_fee(world):
+    """The "fails the challenge" case of FR-CHL-10, with a paid fee: no reward and no return entry."""
+    who, row = given(world, **FEE)
+    world.act(who, row, "accept")
+    after_fee = balance(who)
+    assert _verify(world, row, "FAIL")["state"] == "FAILED"
+    row = reload(row)
+    assert (row.state, row.failure_reason) == ("FAILED", "REVIEW_FAILED")
+    sweep.fail_due()
+    sweep.expire_due()
+    assert entries_of(row) == [("CHALLENGE_ACCEPT_FEE", 5)] and balance(who) == after_fee
+    assert ledger_verify.problems(strict_corrections=True) == []
+
+
+@pytest.mark.srs("AT-CHL-08c", "FR-CHL-7c")
+def test_at_chl_08c_the_fee_and_the_reward_are_two_separate_ledger_entries(world):
+    who, row = given(world, **FEE)
+    before = balance(who)
+    world.act(who, row, "accept")
+    assert _verify(world, row, "COMPLETE")["state"] == "REWARDED"
+    assert entries_of(row) == [("CHALLENGE_ACCEPT_FEE", 5), ("CHALLENGE_REWARD", 8)]  # never 3 net
+    row = reload(row)
+    assert row.acceptance_fee_entry_id != row.reward_entry_id
+    fee = LedgerEntry.objects.get(pk=row.acceptance_fee_entry_id)
+    reward = LedgerEntry.objects.get(pk=row.reward_entry_id)
+    assert (fee.balance_effect, reward.balance_effect) == (-5, 8) and balance(who) == before + 3
+    assert ledger_verify.problems(strict_corrections=True) == []
+
+
+@pytest.mark.srs("FR-CHL-28")
+def test_a_challenge_reward_is_reversed_by_a_linked_entry_an_admin_approves(world):
+    """Through the ordinary correction routes: a Coin Manager asks, an Admin approves; nothing is deleted."""
+    who, row = given(world, **FEE)
+    world.act(who, row, "accept")
+    before = balance(who)
+    _verify(world, row, "COMPLETE")
+    row = reload(row)
+    reward = LedgerEntry.objects.get(pk=row.reward_entry_id)
+    count = LedgerEntry.objects.count()
+
+    asked = call(
+        signed_in(person(Role.COIN_MANAGER)),
+        "POST",
+        "/api/admin/coins/reversals",
+        {"transaction_id": reward.ref, "reason": "Awarded in error"},
+        idempotency_key="chl28-reversal-1",
+    )
+    assert asked.status_code == 202, asked.content
+    assert LedgerEntry.objects.count() == count  # nothing moves before the approval
+    pending = ReversalRequest.objects.get(target_entry_id=reward.pk)
+    approved = call(signed_in(world.admin), "POST", f"/api/admin/coins/reversals/{pending.ref}/approve", {})
+    assert approved.status_code == 200, approved.content
+
+    reversal = LedgerEntry.objects.get(type="REVERSAL", linked_entry_id=reward.pk)
+    assert (reversal.amount, reversal.balance_effect) == (8, -8) and balance(who) == before
+    assert LedgerEntry.objects.filter(pk=reward.pk, type="CHALLENGE_REWARD", amount=8).exists()
+    assert entries_of(row) == [("CHALLENGE_ACCEPT_FEE", 5), ("CHALLENGE_REWARD", 8)]  # the fee stays
+    assert ledger_verify.problems(strict_corrections=True) == []
+    call_command("challenges_verify", stdout=io.StringIO())

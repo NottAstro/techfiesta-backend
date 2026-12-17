@@ -62,7 +62,6 @@ def _event(event) -> RegisterableEvent:
     return RegisterableEvent.objects.get(pk=event.pk)
 
 
-@pytest.mark.srs("FR-REG-43")
 @pytest.mark.srs("FR-REG-43", scope="infrastructure")
 def test_unfinalising_reverses_each_award_by_one_linked_applied_request_and_ledger_verify_passes():
     event, people, client = _finalised()

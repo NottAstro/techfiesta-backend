@@ -55,7 +55,6 @@ def _event(event) -> RegisterableEvent:
     return RegisterableEvent.objects.get(pk=event.pk)
 
 
-@pytest.mark.srs("FR-REG-40")
 @pytest.mark.srs("FR-REG-40", "FR-DATA-18", scope="infrastructure")
 def test_first_place_gets_the_reward_others_nothing_and_the_posting_is_pinned():
     event, people, client = _pending()

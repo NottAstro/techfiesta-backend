@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from django.core import mail
 from django.utils import timezone
@@ -49,9 +51,9 @@ def test_cancelled_or_suspended_registrant_before_send_becomes_not_current(publi
     cancel_row = EmailLog.objects.get(correlation_id=dispatch.correlation_id, account=p_cancel)
     ok_row = EmailLog.objects.get(correlation_id=dispatch.correlation_id, account=p_checked)
 
-    assert email_service.deliver(suspended_row.pk) == "FAILED"
-    assert email_service.deliver(cancel_row.pk) == "FAILED"
-    assert email_service.deliver(ok_row.pk) == "SENT"
+    assert email_service.deliver(suspended_row.pk, now=timezone.now() + timedelta(seconds=1)) == "FAILED"
+    assert email_service.deliver(cancel_row.pk, now=timezone.now() + timedelta(seconds=1)) == "FAILED"
+    assert email_service.deliver(ok_row.pk, now=timezone.now() + timedelta(seconds=1)) == "SENT"
 
     suspended_row.refresh_from_db()
     cancel_row.refresh_from_db()

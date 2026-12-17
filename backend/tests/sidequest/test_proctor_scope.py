@@ -182,6 +182,9 @@ def test_a_revoked_grant_stops_the_lab_desk_at_the_next_request(world):
     )
     assert r.status_code == 200
     assert call(signed_in(world.volunteer), "GET", f"{LAB}/sessions").json()["results"] == []
+    # the session opened before the revocation is refused at the desk too (no new sign-in needed)
+    refused_now = do_checkin(api, world, world.registered())
+    assert refused_now.status_code in (401, 403), refused_now.content
 
 
 def test_sqb1_a_coordinator_uses_the_lab_desk_only_while_holding_proctor(world):

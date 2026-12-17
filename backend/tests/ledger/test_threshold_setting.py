@@ -64,7 +64,7 @@ def test_a_value_outside_the_range_or_not_a_whole_number_is_refused(bad):
 
 
 @pytest.mark.srs("AT-RBAC-04")
-@pytest.mark.srs("FR-CFG-12", "AT-RBAC-04", scope="infrastructure")
+@pytest.mark.srs("FR-CFG-12", scope="infrastructure")
 def test_a_coin_manager_cannot_read_or_change_the_threshold():
     client = client_for(make_account(Role.COIN_MANAGER))
     assert client.get(CONFIG).status_code == 403
