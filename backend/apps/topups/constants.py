@@ -41,7 +41,7 @@ class CloseReason(StrEnum):
 
 
 class ClosedBy(StrEnum):
-    """Why the availability check refuses """
+    """Why the availability check refuses"""
 
     RATE_UNSET = "RATE_UNSET"
     SPENDING_CLOSED = "SPENDING_CLOSED"

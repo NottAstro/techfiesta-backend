@@ -30,8 +30,8 @@ class StockGuard:
 
 def guard_closes(*, margin: int | None, spendable: int, stock_value: int) -> bool:
     """The guard's formula, the literal reading of FR-TOP-6b: the value of free stock has fallen below the
-    spendable coins by the margin or more. An unset margin never closes. Another basis (a percentage, or counting
-    the coins being bought) replaces this function only."""
+    spendable coins by the margin or more. An unset margin never closes. Another basis (a percentage, or
+    counting the coins being bought) replaces this function only."""
     return margin is not None and spendable - stock_value >= margin
 
 

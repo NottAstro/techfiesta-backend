@@ -88,9 +88,7 @@ def shown_to_admin(client=None) -> dict:
     ],
 )
 def test_the_formula_at_its_boundaries(margin, spendable, stock_value, closes):
-    assert (
-        availability.guard_closes(margin=margin, spendable=spendable, stock_value=stock_value) is closes
-    )
+    assert availability.guard_closes(margin=margin, spendable=spendable, stock_value=stock_value) is closes
 
 
 @pytest.mark.srs("FR-TOP-6b", "AT-TOP-17", scope="infrastructure")
@@ -198,9 +196,7 @@ def test_a_manual_close_is_named_before_the_guard():
 
 
 @pytest.mark.srs("FR-TOP-6b", scope="infrastructure")
-@pytest.mark.parametrize(
-    "role", [Role.COIN_MANAGER, Role.EVENT_COORDINATOR, Role.VENDOR, Role.PARTICIPANT]
-)
+@pytest.mark.parametrize("role", [Role.COIN_MANAGER, Role.EVENT_COORDINATOR, Role.VENDOR, Role.PARTICIPANT])
 def test_only_an_admin_reads_the_admin_status(role):
     assert client_for(make_account(role)).get(STATUS).status_code == 403
 
