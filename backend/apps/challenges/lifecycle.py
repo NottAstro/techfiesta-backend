@@ -20,7 +20,7 @@ TRANSITIONS: dict[str, frozenset[str]] = {
     S.PAYMENT_PENDING: frozenset({S.COMPLETION_PENDING, S.REJECTED, S.FAILED}),
     S.COMPLETION_PENDING: frozenset({S.UNDER_REVIEW, S.COMPLETED, S.REJECTED, S.FAILED}),
     S.UNDER_REVIEW: frozenset({S.COMPLETED, S.FAILED}),
-    S.COMPLETED: frozenset({S.REWARDED}),
+    S.COMPLETED: frozenset({S.REWARDED, S.FAILED}),  # FAILED: ED-C35, ED-C34
     S.REWARDED: frozenset(),
     S.REJECTED: frozenset(),
     S.EXPIRED: frozenset(),

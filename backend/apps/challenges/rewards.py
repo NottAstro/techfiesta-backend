@@ -13,13 +13,15 @@ from apps.audit.actions import AuditAction
 from apps.ledger.errors import LedgerRefusal, Refusal
 from apps.ledger.sources import Source
 from apps.ledger.types import EntryType
+from apps.sidequest import clock
 
 from . import assignment as assignments
-from . import lifecycle
+from . import facts, lifecycle
 from .models import AssignmentState as S
 from .models import ChallengeAssignment
 
 SYSTEM = "SYSTEM"  # the verifier of an AUTOMATIC completion
+CONDITION_WITHDRAWN = "CONDITION_WITHDRAWN"
 
 
 def complete(
@@ -40,11 +42,31 @@ def complete(
 
 
 def reward_locked(session, assignment: ChallengeAssignment, *, correlation_id: uuid.UUID) -> bool:
-    """For a COMPLETED assignment under `engine.lock` and its row lock. A participant who is not active keeps
-    it COMPLETED, marked and retried by the worker (CL-11); nothing is raised to the caller."""
+    """For a COMPLETED assignment under `engine.lock` and its row lock. The registration and payment are
+    checked again here: one cancelled or refunded since it was met fails the challenge (ED-C35). A participant
+    who is not active keeps it COMPLETED, marked and retried by the worker (CL-11); nothing is raised to the
+    caller."""
     if assignment.state != S.COMPLETED:
         return False
     me = session.accounts[assignment.participant_id]
+    if facts.condition_withdrawn(registration_id=assignment.registration_id):
+        previous = lifecycle.move(
+            assignment,
+            S.FAILED,
+            closed_at=clock.instant(),
+            failure_reason=CONDITION_WITHDRAWN,
+            reward_blocked_reason="",
+        )
+        lifecycle.record(
+            AuditAction.CHALLENGE_FAILED,
+            assignment,
+            actor=audit.SYSTEM,
+            participant=participant_of(me),
+            correlation_id=correlation_id,
+            previous=previous,
+            cause=CONDITION_WITHDRAWN,
+        )
+        return False
     terms = assignment.terms_snapshot
     try:
         entry = session.credit(

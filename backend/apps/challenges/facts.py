@@ -9,6 +9,7 @@ from datetime import datetime
 from apps.payments import api as payments
 from apps.payments.payables import PaymentView, TargetType
 from apps.registrations.models import Registration
+from apps.registrations.types import CONFIRMED_STATES
 
 
 @dataclass(frozen=True)
@@ -40,3 +41,19 @@ def payment_fact(*, registration_id: int, participant_id: int) -> PaymentFact | 
         return None
     confirmed_at = payments.first_webhook_capture_at(payment_id=payment.id)
     return None if confirmed_at is None else PaymentFact(payment.id, confirmed_at)
+
+
+def condition_withdrawn(*, registration_id: int | None) -> bool:
+    """ED-C35 (owner, 17 December): whether the registration a challenge was met with is no longer held, or the
+    payment behind it was refunded. A refund moves no payment state: it is the payment's `REFUNDED` receipt."""
+    if registration_id is None:
+        return False
+    state, order_id = Registration.objects.values_list("state", "order_id").get(pk=registration_id)
+    if state not in CONFIRMED_STATES:
+        return True
+    if order_id is None:
+        return False
+    payment = payments.succeeded_payment(target_type=TargetType.REGISTRATION_ORDER.value, target_id=order_id)
+    if payment is None:
+        return False
+    return bool(payments.receipt_outcome_counts(payment_ids=[payment.id]).get(payment.id, {}).get("REFUNDED"))
