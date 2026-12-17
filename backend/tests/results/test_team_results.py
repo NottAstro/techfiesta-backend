@@ -34,12 +34,15 @@ from tests.results.helpers import (
     audit_rows,
     balance_of,
     client_for,
+    confirmed_in,
     coordinator_of,
     finalise,
+    live_event,
     make_account,
     plant,
     post,
     settle,
+    submit,
     unfinalise,
     unsettle,
     url,
@@ -91,8 +94,8 @@ def _join_existing_event(event: RegisterableEvent, n_invitees: int):
 # --- T-9 & ED-C26: team placement, finalisation, unfinalisation, settle -------------------------------------
 
 
-@pytest.mark.srs("FR-REG-40")
-@pytest.mark.srs("FR-REG-38", "FR-REG-40", "FR-REG-41", "FR-DATA-18", scope="infrastructure")
+@pytest.mark.srs("FR-REG-40", "FR-REG-38")
+@pytest.mark.srs("FR-REG-41", "FR-DATA-18", scope="infrastructure")
 def test_team_results_submit_finalise_unfinalise_and_settle():
     # 4-member winning team with R = 50 -> [13, 13, 12, 12] (ED-C26 cap: sum == 50, never 52)
     leader1, invitees1, event, c1, o1, t1_ref = build(
@@ -436,3 +439,13 @@ def test_h5_held_rows_with_rewards_blocks_live_to_results_pending_submission():
     assert reg_held.ref in blocker["refs"]
     assert blocker["link"] == f"/events/{event.pk}/registrations"
     assert CapacityReservation.objects.filter(order__ref=o1).exists()
+
+    # FR-REG-38, the other half: placed participants of a solo event, in order, with notes
+    solo = live_event()
+    (_, first), (_, second) = confirmed_in(solo), confirmed_in(solo)
+    placed = submit(client_for(coordinator_of(solo)), solo, [second, first], notes="Solo standings")
+    assert placed.status_code == 201, placed.content
+    stored = EventResult.objects.get(event_id=solo.pk)
+    assert stored.notes == "Solo standings"
+    in_order = ResultPlacement.objects.filter(result=stored).order_by("position")
+    assert [(p.registration.ref, p.position) for p in in_order] == [(second.ref, 1), (first.ref, 2)]

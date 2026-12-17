@@ -19,9 +19,8 @@ pytestmark = pytest.mark.django_db
 PROBE = "/probe/proctor"
 
 
-@pytest.mark.srs("AT-RBAC-10")
-@pytest.mark.urls("tests.access.probe_urls")
 @pytest.mark.srs("AT-RBAC-10", "FR-RBAC-16", scope="infrastructure")
+@pytest.mark.urls("tests.access.probe_urls")
 def test_a_revoked_proctor_is_refused_on_the_next_request_and_a_replayed_cookie_fails():
     admin = staff(Role.ADMIN)
     holder = staff(Role.VOLUNTEER)

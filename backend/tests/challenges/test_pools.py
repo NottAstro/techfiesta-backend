@@ -26,7 +26,9 @@ def detail(world, pool):
 # --- The acceptance cases ------------------------------------------------------------------------------------
 
 
-@pytest.mark.srs("AT-CHL-02", scope="infrastructure")  # activation; the assignment half is in test_assignments
+@pytest.mark.srs(
+    "AT-CHL-02", scope="infrastructure"
+)  # activation; the assignment half is in test_assignments
 def test_at_chl_02_an_unapproved_pool_cannot_be_activated(world):
     pool = world.add(world.pool())
     world.act(pool, "activate", status=409)

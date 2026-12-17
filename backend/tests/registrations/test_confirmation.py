@@ -139,7 +139,6 @@ def test_one_capture_pays_the_order_confirms_each_child_posts_the_reward_and_min
 
 
 @pytest.mark.srs("AT-PAY-04", "FR-PAY-7")
-@pytest.mark.srs("AT-PAY-04", "FR-PAY-7", scope="infrastructure")
 def test_the_same_capture_three_times_confirms_once(shopper):
     account, client = shopper
     event = make_event(fee=10000, base_coin_reward=40)
@@ -452,7 +451,7 @@ def test_the_schema_refuses_a_malformed_or_repeated_qr_token_and_a_double_confir
 
 
 @pytest.mark.srs("AT-PAY-26")
-@pytest.mark.srs("AT-PAY-26", "FR-ANL-17", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-17", scope="infrastructure")
 def test_apply_missed_confirms_through_the_same_callback_with_the_admin_as_the_actor(shopper):
     """SD-120 B2: a missed capture applied by an Admin reaches `on_success` through the normal Tx-P; the reward's
     ledger actor, the order history and the audit rows name the Admin (never SYSTEM)."""

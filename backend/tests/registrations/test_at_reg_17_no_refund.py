@@ -49,8 +49,8 @@ def refund_definitions(source: str, module: str) -> list[str]:
     return found
 
 
-@pytest.mark.srs("AT-REG-17", "FR-REG-34")
-@pytest.mark.srs("AT-REG-17", "FR-REG-34", "FR-TEAM-49", scope="infrastructure")
+@pytest.mark.srs("AT-REG-17")
+@pytest.mark.srs("FR-REG-34", "FR-TEAM-49", scope="infrastructure")
 def test_no_route_has_refund_in_its_path_or_name():
     offenders = [(r.url, r.name) for r in walk("config.urls") if "refund" in f"{r.url} {r.name}".lower()]
     assert offenders == []
@@ -67,7 +67,6 @@ def test_no_function_method_or_class_in_the_product_is_named_refund():
     assert offenders == []
 
 
-@pytest.mark.srs("AT-REG-17", "FR-REG-34")
 @pytest.mark.srs("AT-REG-17", "FR-REG-34", scope="infrastructure")
 def test_there_is_no_refund_entry_type_payment_state_or_adapter_method():
     assert [t for t in EntryType if "refund" in f"{t.name} {t.value}".lower()] == []

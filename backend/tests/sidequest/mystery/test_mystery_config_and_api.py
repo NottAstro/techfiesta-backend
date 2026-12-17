@@ -6,10 +6,10 @@ AT-SQ-51..53). Synthetic fixtures only.
 
 from __future__ import annotations
 
-import re
-import pathlib
 import io
 import logging
+import pathlib
+import re
 import uuid
 from datetime import timedelta
 

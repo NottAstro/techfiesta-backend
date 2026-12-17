@@ -355,9 +355,7 @@ def test_a_challenge_reward_is_reversed_by_a_linked_entry_an_admin_approves(worl
     assert asked.status_code == 202, asked.content
     assert LedgerEntry.objects.count() == count  # nothing moves before the approval
     pending = ReversalRequest.objects.get(target_entry_id=reward.pk)
-    approved = call(
-        signed_in(world.admin), "POST", f"/api/admin/coins/reversals/{pending.ref}/approve", {}
-    )
+    approved = call(signed_in(world.admin), "POST", f"/api/admin/coins/reversals/{pending.ref}/approve", {})
     assert approved.status_code == 200, approved.content
 
     reversal = LedgerEntry.objects.get(type="REVERSAL", linked_entry_id=reward.pk)

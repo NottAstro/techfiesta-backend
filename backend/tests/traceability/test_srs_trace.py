@@ -63,6 +63,51 @@ INFRA = {{"scope": "infrastructure"}}
     assert [scope for scope, _ in cit.bad_scopes] == ["**unpacked keywords"]
 
 
+DUAL = f"""
+import pytest
+
+pytestmark = {MARK}("FR-API-4", scope="infrastructure")
+
+
+@{MARK}("FR-API-4", "FR-DATA-6")
+@{MARK}("FR-DATA-6", scope="infrastructure")
+{DEF}both():
+    pass
+
+
+@{MARK}("AT-ACC-14", scope="infrastructure")
+{DEF}AT_ACC_14_named():
+    pass
+
+
+@{MARK}("FR-API-5")
+{DEF}one_scope_only():
+    pass
+"""
+
+
+def test_one_test_citing_an_id_at_both_scopes_is_reported(srs_trace, srs_doc, tmp_path):
+    """Module marks, decorators and the AT test name all count. Mutation caught: drop the `dual` scan."""
+    (tmp_path / "test_dual.py").write_text(DUAL, encoding="utf-8")
+    cit = srs_trace.collect_test_citations(srs_doc, roots=[tmp_path])
+    assert sorted((cid, where.rsplit("::", 1)[1]) for cid, where in cit.dual) == [
+        ("AT-ACC-14", "test_AT_ACC_14_named"),
+        ("FR-API-4", "test_both"),
+        ("FR-DATA-6", "test_both"),
+    ]
+
+
+def test_check_rejects_a_dual_scope_citation(srs_trace, srs_doc, tmp_path, monkeypatch):
+    (tmp_path / "test_dual.py").write_text(DUAL, encoding="utf-8")
+    monkeypatch.setattr(srs_trace, "TEST_ROOTS", [tmp_path])
+    _, problems = srs_trace.render_matrix(srs_doc, srs_trace.Mapping(srs_trace.DEFAULT_MAP))
+    assert any("FR-DATA-6 at both full and infrastructure scope" in p for p in problems)
+
+
+def test_no_test_in_the_repository_cites_an_id_at_both_scopes(srs_trace, srs_doc):
+    assert srs_trace.collect_test_citations(srs_doc).dual == []
+
+
 def test_status_is_tested_only_when_evidence_is_complete(srs_trace):
     cit = srs_trace.Citations(
         full={"AT-1": ["f"], "R-direct": ["f"]},

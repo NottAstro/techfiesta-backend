@@ -17,6 +17,7 @@ Requires Python 3.11+ (tomllib). No third-party packages. Run from anywhere:
 from __future__ import annotations
 
 import argparse
+import ast
 import collections
 import dataclasses
 import hashlib
@@ -643,6 +644,59 @@ class Citations:
     infra: dict[str, list[str]]
     unknown: list[tuple[str, str]]
     bad_scopes: list[tuple[str, str]]
+    #: (ID, file::test) where one test cites the same ID at both scopes; the full citation would then count
+    #: although the infrastructure one says the evidence is partial.
+    dual: list[tuple[str, str]] = dataclasses.field(default_factory=list)
+
+
+def _marker_citations(node: ast.AST) -> list[tuple[str, str]]:
+    """(ID, scope) for every srs marker call inside `node` (a decorator or a `pytestmark` value)."""
+    out: list[tuple[str, str]] = []
+    for call in ast.walk(node):
+        if not (isinstance(call, ast.Call) and ast.unparse(call.func) == "pytest.mark.srs"):
+            continue
+        scope = "full"
+        for kw in call.keywords:
+            if kw.arg == "scope" and isinstance(kw.value, ast.Constant):
+                scope = kw.value.value
+        out += [(a.value, scope) for a in call.args if isinstance(a, ast.Constant)]
+    return out
+
+
+def _pytestmark_citations(body: list[ast.stmt]) -> list[tuple[str, str]]:
+    return [
+        cited
+        for stmt in body
+        if isinstance(stmt, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in stmt.targets)
+        for cited in _marker_citations(stmt.value)
+    ]
+
+
+def dual_scope_citations(source: str) -> list[tuple[str, str]]:
+    """(ID, test name) for each test that carries `ID` at both full and infrastructure scope.
+
+    A test's citations are its own markers, its class's and module's `pytestmark` or class markers, and the
+    AT ID in an `test_AT_<AREA>_<NN>_` name (full scope).
+    """
+    found: list[tuple[str, str]] = []
+
+    def visit(body: list[ast.stmt], inherited: list[tuple[str, str]], prefix: str) -> None:
+        inherited = inherited + _pytestmark_citations(body)
+        for node in body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                continue
+            cited = inherited + [c for d in node.decorator_list for c in _marker_citations(d)]
+            if isinstance(node, ast.ClassDef):
+                visit(node.body, cited, f"{prefix}{node.name}.")
+            elif node.name.startswith("test_"):
+                cited += [(f"AT-{t.group(1)}-{t.group(2)}", "full") for t in TEST_AT_RE.finditer(node.name)]
+                full = {cid for cid, scope in cited if scope == "full"}
+                infra = {cid for cid, scope in cited if scope == "infrastructure"}
+                found.extend((cid, prefix + node.name) for cid in sorted(full & infra))
+
+    visit(ast.parse(source).body, [], "")
+    return found
 
 
 def collect_test_citations(doc: Doc, roots: list[Path] | None = None) -> Citations:
@@ -650,6 +704,7 @@ def collect_test_citations(doc: Doc, roots: list[Path] | None = None) -> Citatio
     infra: dict[str, list[str]] = collections.defaultdict(list)
     unknown: list[tuple[str, str]] = []
     bad_scopes: list[tuple[str, str]] = []
+    dual: list[tuple[str, str]] = []
     for root in roots if roots is not None else TEST_ROOTS:
         if not root.exists():
             continue
@@ -663,6 +718,10 @@ def collect_test_citations(doc: Doc, roots: list[Path] | None = None) -> Citatio
                 if p.is_relative_to(ROOT)
                 else p.as_posix()
             )
+            try:
+                dual.extend((cid, f"{rel}::{name}") for cid, name in dual_scope_citations(txt))
+            except SyntaxError:
+                bad_scopes.append(("unparsable test file", rel))
             for m in re.finditer(r"def (test_\w+)", txt):
                 for t in TEST_AT_RE.finditer(m.group(1)):
                     aid = f"AT-{t.group(1)}-{t.group(2)}"
@@ -688,7 +747,7 @@ def collect_test_citations(doc: Doc, roots: list[Path] | None = None) -> Citatio
                         target[cid].append(rel)
                     else:
                         unknown.append((cid, rel))
-    return Citations(dict(full), dict(infra), unknown, bad_scopes)
+    return Citations(dict(full), dict(infra), unknown, bad_scopes, dual)
 
 
 # Requirements the owner holds at Partial even when every SRS acceptance test citing them passes, because the
@@ -1229,6 +1288,10 @@ def render_matrix(doc: Doc, mapping: Mapping) -> tuple[str, list[str]]:
     for scope, where in cit.bad_scopes:
         problems.append(
             f"srs marker with invalid scope {scope!r} ({where}); use one of {VALID_SCOPES}"
+        )
+    for cid, where in cit.dual:
+        problems.append(
+            f"test cites {cid} at both full and infrastructure scope ({where}); keep the one that is true"
         )
     for rid in HELD_PARTIAL:
         if rid not in doc.reqs:

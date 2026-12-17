@@ -36,7 +36,7 @@ def desk():
 
 
 @pytest.mark.srs("FR-REG-26", "FR-REG-27")
-@pytest.mark.srs("FR-REG-26", "FR-REG-27", "FR-REG-22", scope="infrastructure")
+@pytest.mark.srs("FR-REG-22", scope="infrastructure")
 def test_a_qr_scan_checks_in_with_every_field_one_audit_row_and_no_coins(desk, settled):
     participant, registration = confirmed_in(desk.event)
     coins = (LedgerEntry.objects.count(), list(Balance.objects.values_list("pk", "participant_id")))
@@ -74,7 +74,6 @@ def test_a_qr_scan_checks_in_with_every_field_one_audit_row_and_no_coins(desk, s
 
 
 @pytest.mark.srs("FR-REG-28")
-@pytest.mark.srs("FR-REG-28", scope="infrastructure")
 def test_a_second_scan_is_already_checked_in_with_the_original_and_writes_nothing(desk, settled):
     _, registration = confirmed_in(desk.event)
     first = desk.scan(registration).json()
@@ -95,7 +94,6 @@ def test_a_second_scan_is_already_checked_in_with_the_original_and_writes_nothin
         )
 
 
-@pytest.mark.srs("FR-REG-30")
 @pytest.mark.srs("FR-REG-30", scope="infrastructure")
 @pytest.mark.parametrize(
     ("state", "reason"),
@@ -131,7 +129,6 @@ def test_a_registration_that_is_not_confirmed_is_refused_with_its_reason_and_not
     assert R.objects.get(pk=registration.pk).state == state
 
 
-@pytest.mark.srs("FR-REG-30")
 @pytest.mark.srs("FR-REG-30", "FR-REG-23", scope="infrastructure")
 def test_a_cancelled_registrations_qr_is_refused_cancelled(desk):
     from tests.registrations.helpers import planted
@@ -356,3 +353,39 @@ def test_no_payload_token_or_key_reaches_a_log_line(desk, caplog):
     for secret in (good, registration.qr_token, "70099988877", registration.participant.full_name):
         assert secret not in text
     assert "bad signature" in text
+
+
+@pytest.mark.srs("FR-REG-30")
+def test_every_state_that_is_not_confirmed_is_refused_with_its_own_reason(desk):
+    """Unpaid, awaiting team confirmation, cancelled and void, each refused with its reason."""
+    from tests.registrations.helpers import planted
+
+    held = "CASE WHEN %s = 'PENDING_TEAM_CONFIRMATION' THEN 'ACCOUNT_NOT_ACTIVE' END"
+    cleared = (
+        "UPDATE registrations_registration SET state = %s, held_reason = " + held + ", confirmed_at = NULL, "  # noqa: S608
+        "base_coins_awarded = NULL, qr_token = NULL, voided_at = CASE WHEN %s = 'VOID' THEN "
+        "statement_timestamp() END, void_reason = CASE WHEN %s = 'VOID' THEN 'ORDER_EXPIRED' END WHERE id = %s"
+    )
+    for state, reason in (
+        ("PENDING_PAYMENT", "UNPAID"),
+        ("PENDING_TEAM_CONFIRMATION", "AWAITING_TEAM_CONFIRMATION"),
+        ("VOID", "VOID"),
+    ):
+        _, registration = confirmed_in(desk.event)
+        planted([(cleared, [state, state, state, state, registration.pk])])
+        registration.refresh_from_db()
+        body = desk.key_in(registration).json()
+        assert (body["outcome"], body["reason"]) == ("REFUSED", reason), state
+    _, cancelled = confirmed_in(desk.event)
+    planted(
+        [
+            (
+                "UPDATE registrations_registration SET state = 'CANCELLED', cancelled_at = now(), "
+                "cancelled_by_id = participant_id, cancellation_reason = 'Test' WHERE id = %s",
+                [cancelled.pk],
+            )
+        ]
+    )
+    body = desk.scan(cancelled).json()
+    assert (body["outcome"], body["reason"]) == ("REFUSED", "CANCELLED")
+    assert AttendanceRecord.objects.count() == 0

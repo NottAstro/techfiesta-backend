@@ -14,7 +14,7 @@ from apps.ledger import clock, expiry, tasks, verify
 from apps.ledger.models import ExpiryRun, HoldExpiryMark, LedgerEntry
 from apps.ledger.types import HoldKind
 from tests.festival.fest_helpers import client_for, make_account
-from tests.ledger.correction_helpers import adjust, admin, call, manager, new_key
+from tests.ledger.correction_helpers import adjust, admin, call, manager
 from tests.ledger.expiry_helpers import (
     apply,
     campus,
@@ -262,9 +262,37 @@ def test_AT_TOP_11d_an_extension_after_a_sweep_restores_by_credit_and_nothing_is
     assert tasks.run_coin_expiry() == 0 and expiry.advance(run.pk) == (0, True)
     assert state_of(a)[0] == 100
     assert [(e.pk, e.amount) for e in expiries_of(a)] == [(sweep.pk, sweep.amount)]  # kept, not deleted
-    credit_row = LedgerEntry.objects.get(participant_id=a.pk, type="MANUAL_CREDIT", reason__startswith="Restore")
+    credit_row = LedgerEntry.objects.get(
+        participant_id=a.pk, type="MANUAL_CREDIT", reason__startswith="Restore"
+    )
     assert credit_row.amount == 100 and ExpiryRun.objects.filter(kind="GLOBAL").count() == 1
     assert verify.problems(strict_corrections=True) == []
+
+
+@pytest.mark.urls("tests.security.probe_urls")
+@pytest.mark.srs("AT-TOP-11a")
+def test_AT_TOP_11a_after_the_configured_expiry_a_redemption_and_a_stake_are_both_refused():
+    from apps.predictions.models import Stake
+    from apps.redemption.models import Redemption
+    from tests.predictions.helpers import admin as market_admin
+    from tests.predictions.helpers import make_event, new_market
+    from tests.redemption.world import http, make_scene, send, start_via_api
+    from tests.redemption.world import new_key as fresh_key
+
+    scene = make_scene(price=70, funds=200)
+    market = new_market(market_admin(), make_event())
+    set_coin_expiry(past())
+    client = http(scene.participant)
+
+    redemption = start_via_api(client, scene)
+    stake_body = {"outcome": 1, "amount": 30, "basis_version": market.basis_version}
+    staked = send(client, "POST", f"/api/predictions/markets/{market.ref}/stake", stake_body, key=fresh_key())
+
+    for response in (redemption, staked):
+        assert response.status_code == 409, response.content
+        assert response.json()["code"] == "COIN_SPENDING_CLOSED"
+    assert not Redemption.objects.exists() and not Stake.objects.exists()
+    assert state_of(scene.participant)[:2] == (200, 0)
 
 
 # --- idempotency ----------------------------------------------------------------------------------

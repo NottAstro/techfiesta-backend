@@ -20,7 +20,7 @@ from apps.payments.models import Payment
 from apps.reconciliation import runs
 from apps.reconciliation.models import Item, Run
 from tests.payments import stub
-from tests.payments.helpers import deliver, payer, refresh, signed_in, started, webhook
+from tests.payments.helpers import deliver, payer, post, refresh, signed_in, started, webhook
 from tests.payments.schema_helpers import insert_payment
 from tests.reconciliation.helpers import admin
 
@@ -51,7 +51,6 @@ def keys(run: Run) -> set[str]:
     return set(run.items.values_list("subject_key", flat=True))
 
 
-@pytest.mark.srs("AT-PAY-19", "FR-PAY-10")
 @pytest.mark.srs("FR-ANL-16", "FR-PAY-10", "AT-PAY-19", "AT-ACM-08", scope="infrastructure")
 def test_a_run_lists_the_gateway_only_and_system_only_classes_with_stable_subject_keys(pending):
     sim.capture(gateway_order_id=pending.gateway_order_id, gateway_payment_id="pay_missed")  # no webhook came
@@ -74,7 +73,31 @@ def test_a_run_lists_the_gateway_only_and_system_only_classes_with_stable_subjec
 
 
 @pytest.mark.srs("AT-PAY-19", "FR-PAY-10")
-@pytest.mark.srs("FR-ANL-16", "AT-PAY-19", scope="infrastructure")
+def test_one_admin_triggered_run_lists_system_only_gateway_only_and_mismatched_payments(pending):
+    """All three classes of FR-PAY-10 in one run that an Admin starts through the real route."""
+    sim.capture(gateway_order_id=pending.gateway_order_id, gateway_payment_id="pay_missed_all")  # no webhook
+    system = another()
+    assert deliver(system).status_code == 200  # SUCCESS here, never captured at the gateway
+    short = another()
+    assert deliver(short, amount=short.amount_paise - 1).status_code == 200  # amount mismatch
+    api = signed_in(admin())
+    started_run = post(api, "/api/admin/reconciliation/runs", {"flow": FLOW, "scope": "FULL"}, **{})
+    assert started_run.status_code in (200, 201, 202), started_run.content
+    run = Run.objects.get(flow=FLOW)
+    if run.state not in ("DONE", "FAILED"):
+        runs.execute(run.pk)
+        run.refresh_from_db()
+    assert run.state == "DONE"
+    by_class = run.counts["by_class"]
+    assert (by_class["GATEWAY_ONLY"], by_class["AMOUNT_MISMATCH"]) == (1, 1) and by_class["SYSTEM_ONLY"] >= 1
+    found = keys(run)
+    system, short = refresh(system), refresh(short)
+    assert f"PAYMENT:GATEWAY_ONLY:{pending.ref}:pay_missed_all" in found
+    assert f"PAYMENT:SYSTEM_ONLY:{system.ref}:{system.gateway_payment_id}" in found
+    assert any(short.ref in key and "AMOUNT_MISMATCH" in key for key in found), found
+
+
+@pytest.mark.srs("FR-ANL-16", "AT-PAY-19", "FR-PAY-10", scope="infrastructure")
 def test_every_other_class_is_found_through_a_run(pending, advance):
     other = another()
     assert deliver(other, amount=other.amount_paise - 1).status_code == 200

@@ -44,7 +44,6 @@ def _routes():
 
 
 @pytest.mark.srs("AT-REG-16", "FR-REG-33")
-@pytest.mark.srs("AT-REG-16", "FR-REG-33", scope="infrastructure")
 def test_every_route_that_cancels_something_is_an_admin_route():
     """The route inventory: a path or name that cancels, voids or withdraws is under `/api/admin/`, with two
     named exceptions that are not registrations (a payment's own cancel is the gateway's webhook, not a route)."""
@@ -54,6 +53,8 @@ def test_every_route_that_cancels_something_is_an_admin_route():
         if any(word in text for word in CANCEL_WORDS) and not route.url.startswith("/api/admin/"):
             offenders.append((route.url, name))
     assert offenders == []
+    # and no registration route gives a participant any method that could cancel
+    _participant_methods_are_refused()
 
 
 @pytest.mark.srs("AT-REG-16", "FR-REG-33", scope="infrastructure")
@@ -70,23 +71,9 @@ def test_the_admin_cancel_routes_are_exactly_the_event_and_the_one_registration_
     assert [n for n in names if "order" in n] == []
 
 
-@pytest.mark.srs("AT-REG-16", "FR-REG-33")
 @pytest.mark.srs("AT-REG-16", "FR-REG-33", scope="infrastructure")
 def test_a_participant_has_no_method_but_read_and_checkout_on_the_registration_routes():
-    participant = make_participant()
-    client = client_for(participant)
-    for route, name in _routes():
-        if name not in PARTICIPANT_ROUTES:
-            continue
-        for method in ALL_METHODS:
-            if method in ("HEAD", "OPTIONS"):
-                continue
-            is_read = method == "GET"
-            is_checkout = method == "POST" and name in {"registrations", "registrations-validate"}
-            if is_read or is_checkout:
-                continue
-            response = send(client, method, route.url, {})
-            assert response.status_code == 405, (route.url, method, response.status_code)
+    _participant_methods_are_refused()
 
 
 @pytest.mark.parametrize(
@@ -152,3 +139,20 @@ def test_the_scan_sees_a_planted_call(tmp_path):
         "    cancel_locked()\n"
     )
     assert _mentions_cancel_locked(sample) == [1, 2, 4, 5]
+
+
+def _participant_methods_are_refused() -> None:
+    participant = make_participant()
+    client = client_for(participant)
+    for route, name in _routes():
+        if name not in PARTICIPANT_ROUTES:
+            continue
+        for method in ALL_METHODS:
+            if method in ("HEAD", "OPTIONS"):
+                continue
+            is_read = method == "GET"
+            is_checkout = method == "POST" and name in {"registrations", "registrations-validate"}
+            if is_read or is_checkout:
+                continue
+            response = send(client, method, route.url, {})
+            assert response.status_code == 405, (route.url, method, response.status_code)

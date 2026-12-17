@@ -13,8 +13,8 @@ from datetime import timedelta
 import pytest
 from django.conf import settings
 from django.conf import settings as settings_module
-from django.core.management import call_command
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import DatabaseError, transaction
 from rest_framework.test import APIClient
@@ -231,7 +231,10 @@ def _upload_named(who, row, data: bytes, filename: str, content_type: str):
     token = api.client.cookies[settings_module.CSRF_COOKIE_NAME].value
     part = SimpleUploadedFile(filename, data, content_type=content_type)
     return api.client.post(
-        f"/api/challenges/{row.ref}/evidence", {"evidence": [part]}, format="multipart", HTTP_X_CSRFTOKEN=token
+        f"/api/challenges/{row.ref}/evidence",
+        {"evidence": [part]},
+        format="multipart",
+        HTTP_X_CSRFTOKEN=token,
     )
 
 

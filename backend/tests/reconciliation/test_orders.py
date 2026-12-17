@@ -8,9 +8,11 @@ import uuid
 import pytest
 from django.db.models import Sum
 
+from apps.accounts.models import Role
 from apps.reconciliation import orders
 from apps.registrations import expiry
 from apps.registrations.models import OrderLineItem, RegistrationOrder
+from tests.ledger.helpers import make_staff
 from tests.payments.helpers import deliver, signed_in
 from tests.payments.payable_contract import started_ref
 from tests.reconciliation.helpers import scalar
@@ -39,7 +41,7 @@ def test_a_clean_paid_order_has_no_finding(world):
 
 
 @pytest.mark.srs("AT-PAY-23")
-@pytest.mark.srs("FR-ANL-16a", "AT-PAY-23", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-16a", scope="infrastructure")
 def test_row_1_an_order_total_that_differs_from_its_line_items(world):
     order_id, ref, _ = paid_order(world)
     lines = OrderLineItem.objects.filter(order_id=order_id).aggregate(total=Sum("fee_amount"))["total"]
@@ -60,6 +62,12 @@ def test_row_1_an_order_total_that_differs_from_its_line_items(world):
         and finding.total_paise == 59999
         and finding.state == "PAID"
     )
+    # surfaced to the Admin by the reconciliation route (the Admin's session, real URL)
+    shown = signed_in(make_staff(Role.ADMIN)).get(
+        "/api/admin/reconciliation/orders", {"check": "TOTAL_MISMATCH"}
+    )
+    assert shown.status_code == 200, shown.content
+    assert ref in shown.content.decode()
 
 
 @pytest.mark.srs("AT-PAY-24")
@@ -89,7 +97,7 @@ def test_row_2_an_order_paid_with_a_child_never_marked_paid(world):
 
 
 @pytest.mark.srs("AT-PAY-25")
-@pytest.mark.srs("FR-ANL-16a", "AT-PAY-25", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-16a", scope="infrastructure")
 def test_row_3_an_expired_or_failed_order_that_still_holds_an_active_reservation(world):
     expired_id, _ = world.target()
     world.lapse(expired_id)

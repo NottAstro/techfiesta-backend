@@ -54,7 +54,7 @@ def run_flow():
 
 
 @pytest.mark.srs("AT-PAY-20")
-@pytest.mark.srs("FR-ANL-17", "FR-PAY-10", "AT-PAY-20", scope="infrastructure")
+@pytest.mark.srs("FR-ANL-17", "FR-PAY-10", scope="infrastructure")
 def test_applying_a_missed_accommodation_capture_confirms_through_on_success_and_makes_the_run_stale(missed):
     application, payment = missed
     first = run_flow()
@@ -142,7 +142,6 @@ OWN_MODELS = {"Run", "Item", "Acknowledgement", "CloseoutEvent", "CloseoutState"
 APP = Path(__file__).resolve().parents[2] / "apps" / "reconciliation"
 
 
-@pytest.mark.srs("AT-PAY-20")
 @pytest.mark.srs("FR-ANL-17", "AT-PAY-20", scope="infrastructure")
 def test_the_app_writes_no_payment_order_registration_or_ledger_row_of_its_own():
     """The effect of an apply comes only from `process()`: this app's ORM writes name only its own models, and
