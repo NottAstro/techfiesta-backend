@@ -39,6 +39,7 @@ from apps.accounts.models import Account, AccountState, ParticipantType, Role
 from apps.attendance.models import AttendanceRecord
 from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
+from apps.challenges.models import AssignmentState, ChallengeAssignment
 from apps.ledger.models import AdjustmentRequest, Balance, Hold, LedgerEntry, ReversalRequest
 from apps.ledger.types import RequestState
 from apps.notifications.models import EmailLog, EmailState
@@ -63,7 +64,11 @@ TEXT, COINS, PAISE, COUNT, TIME, FLAG = "text", common.UNIT_COINS, common.UNIT_P
 UID = "participant__unique_user_id"
 PARTICIPANT = ("unique_user_id", "Participant", TEXT)
 EVENT = ("event", "Event", TEXT)
-PAYMENT_STATES = {"success": ("SUCCESS",), "pending": ("INITIATED", "PENDING"), "failed": ("FAILED",)}
+PAYMENT_STATES = {  # read filters only: analytics never writes a payment
+    "success": Q(state="SUCCESS"),
+    "pending": Q(state__in=("INITIATED", "PENDING")),
+    "failed": Q(state="FAILED"),
+}
 
 
 class BadFilter(ValueError):
@@ -274,7 +279,7 @@ def reservations(params) -> Listing:
 def payments(params) -> Listing:
     rows = _given(Payment.objects.filter(flow__in=dashboard.PAYMENT_FLOWS), params, flow="flow")
     if "status" in params:
-        rows = rows.filter(state__in=PAYMENT_STATES[params["status"]])
+        rows = rows.filter(PAYMENT_STATES[params["status"]])
     return Listing(
         rows.values(
             "ref", "flow", "state", "amount_paise", "created_at", unique_user_id=F("payer__unique_user_id")
@@ -763,6 +768,45 @@ def first_completions(params) -> Listing:
     )
 
 
+# --- Challenges -------------------------------------------------------------------------------------------
+
+
+def challenge_assignments(params) -> Listing:
+    """Every assignment, or one state's or set's. "Accepted" is every acceptance ever made; `completed` marks
+    the ones the completion rate counts. No evidence, failure or verification reason is listed."""
+    done = (AssignmentState.COMPLETED, AssignmentState.REWARDED)
+    rows = _given(ChallengeAssignment.objects.all(), params, state="state")
+    if params.get("set") == "accepted":
+        rows = rows.filter(accepted_at__isnull=False)
+    elif params.get("set") == "completed":
+        rows = rows.filter(state__in=done)
+    return Listing(
+        rows.annotate(completed=ExpressionWrapper(Q(state__in=done), output_field=BooleanField()))
+        .values(
+            "ref",
+            "state",
+            "festival_day",
+            "assigned_at",
+            "accepted_at",
+            "completed",
+            challenge=F("definition__ref"),
+            unique_user_id=F(UID),
+        )
+        .order_by("-assigned_at", "-id"),
+        [
+            ("ref", "Assignment", TEXT),
+            PARTICIPANT,
+            ("challenge", "Challenge", TEXT),
+            ("festival_day", "Day", COUNT),
+            ("state", "State", TEXT),
+            ("assigned_at", "Assigned", TIME),
+            ("accepted_at", "Accepted", TIME),
+            ("completed", "Completed", FLAG),
+        ],
+        matched="completed",
+    )
+
+
 def _names(buckets) -> tuple[str, ...]:
     return tuple(item[0] for item in buckets)
 
@@ -898,4 +942,10 @@ DATASETS: dict[str, Dataset] = {
     ),
     "unresolved-flags": Dataset("Unresolved flags", C.VIEW_ATTEMPTS, unresolved_flags, {}),
     "first-completions": Dataset("First-completion rewards", C.VIEW_ATTEMPTS, first_completions, {}),
+    "challenge-assignments": Dataset(
+        "Challenge assignments",
+        C.VIEW_CHALLENGE_ASSIGNMENTS,
+        challenge_assignments,
+        {"state": one_of(*AssignmentState.values), "set": one_of("accepted", "completed")},
+    ),
 }

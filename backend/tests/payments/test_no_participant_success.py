@@ -24,6 +24,8 @@ VOCABULARY = {"payments/types.py"}
 READERS = {
     # Deliberate addition (4.14a1): the analytics dashboard only reads payment states to count them.
     "analytics/reports/dashboard.py",
+    # Deliberate addition (FR-ANL-3): the drill-down record lists filter payments by the same states.
+    "analytics/reports/datasets.py",
     "payments/api.py",
     "payments/serializers.py",
     "payments/verify.py",

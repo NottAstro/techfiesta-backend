@@ -229,13 +229,31 @@ def test_the_challenges_group_counts_every_metric_of_the_srs_row(world):
     }
 
 
+@pytest.mark.srs("FR-ANL-3", scope="infrastructure")
+def test_every_challenges_figure_drills_to_records_that_reconcile(world):
+    one_of_each(world)
+    client = signed_in(admin())
+    for key, shown in figures().items():
+        route, params = shown["drill"]["route"], shown["drill"]["params"]
+        assert route.startswith("/reports/records/"), key
+        path = "/api/admin/analytics/records/" + route.removeprefix("/reports/records/")
+        done = client.get(path, params)
+        assert done.status_code == 200, (key, done.content)
+        body = done.json()
+        if shown["unit"] == "percent":
+            found = round(100 * body["matched"] / body["count"], 1)
+        else:
+            found = body[{"count": "count", "coins": "total"}[shown["unit"]]]
+        assert found == shown["value"], key
+
+
 @pytest.mark.srs("FR-ANL-2")
 def test_an_empty_group_has_zero_counts_and_no_rate():
     found = figures()
     assert found["challenges.assigned"]["value"] == 0 and found["challenges.fee_coins"]["value"] == 0
     assert found["challenges.completion_rate"]["value"] is None
     assert found["challenges.rejected"]["drill"] == {
-        "route": "/sidequest/challenge-assignments",
+        "route": "/reports/records/challenge-assignments",
         "params": {"state": "REJECTED"},
     }
 

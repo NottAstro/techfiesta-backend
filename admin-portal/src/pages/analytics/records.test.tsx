@@ -98,7 +98,7 @@ describe('the dashboard links reach the records (ED-35: Admin only)', () => {
       },
     })
     const groups = Object.fromEntries(
-      ['registrations', 'orders', 'revenue', 'coins', 'predictions', 'vendors', 'accommodation', 'accounts', 'health', 'teams', 'attendance', 'sidequest'].map((g) => [`${BASE}/dashboard/${g}`, group(g)]),
+      ['registrations', 'orders', 'revenue', 'coins', 'predictions', 'vendors', 'accommodation', 'accounts', 'health', 'teams', 'attendance', 'sidequest', 'challenges'].map((g) => [`${BASE}/dashboard/${g}`, group(g)]),
     )
     // the other Home cards are not under test: each shows its own error
     const unused: Handler = { status: 500, json: { ok: false, code: 'SERVER_ERROR', message: 'Not mocked here.', errors: {} } }

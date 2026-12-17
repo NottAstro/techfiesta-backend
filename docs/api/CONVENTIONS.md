@@ -824,7 +824,6 @@ Read-only routes (the reports below and the record listings), **Admin only** (`V
 | Route | Query | Answer |
 |---|---|---|
 | `GET /api/admin/analytics/dashboard/<group>` | — | `{group, computed_at, figures[], available}`; `group` is `registrations`, `orders`, `revenue`, `coins` (adds `balanced`), `predictions`, `vendors`, `accommodation`, `accounts`, `health`, `teams`, `attendance`, `sidequest` (9ad) or `challenges` (4.14c: `challenges.assigned`, `.accepted`, `.rejected`, `.expired`, `.completed`, `.failed`, `.completion_rate`, `.fee_coins`). Any other name is `404` |
-| `GET /api/admin/analytics/dashboard/<group>` | — | `{group, computed_at, figures[], available}`; `group` is `registrations`, `orders`, `revenue`, `coins` (adds `balanced`), `predictions`, `vendors`, `accommodation`, `accounts`, `health`, `teams`, `attendance` or `sidequest` (9ad). Any other name is `404`, `challenges` included (4.9 is not built) |
 | `GET /api/admin/analytics/redemptions` | `vendor` (`VN-`), `item` (`IT-`), `from`, `to`, `page`, `page_size` | The records behind "Total redemptions" (see **Record listings** below). Also needs `MANAGE_INVENTORY` |
 | `GET /api/admin/analytics/issued-coins` | `line` (an issued circulation line), `from`, `to`, `page`, `page_size` | The records behind "Total coins issued". Also needs `VIEW_COIN_LEDGER` |
 | `GET /api/admin/analytics/records/<dataset>` | the dataset's own filters, `page`, `page_size` | The records behind every other figure (see **Record lists** below). Also needs the dataset's capability |
@@ -871,6 +870,7 @@ Read-only routes (the reports below and the record listings), **Admin only** (`V
 | `participant-days` | `VIEW_ATTEMPTS` | `day` | `sidequest.active.*`, `.attempts_per_participant_day` |
 | `unresolved-flags` | `VIEW_ATTEMPTS` | none | `sidequest.unresolved_flags` |
 | `first-completions` | `VIEW_ATTEMPTS` | none | `sidequest.first_completions` |
+| `challenge-assignments` | `VIEW_CHALLENGE_ASSIGNMENTS` | `state`, `set=accepted\|completed` | `challenges.*` except the fee figure; `challenges.completion_rate` is `set=accepted` with `matched` = completed. `challenges.fee_coins` is `ledger?line=challenge_fee` (`VIEW_COIN_LEDGER`; the fees collected, a returned fee is on the reversals line) |
 
   Participants are named by Unique User ID only, staff by name. No contact detail, SAP ID, gender, free-text reason or evidence is listed, and filters are states, references, flags and dates only.
 - **Windows** (`from`, `to`) are inclusive Asia/Kolkata dates, at most 31 days; the default is the last 7 days. A bad date or a longer period is `400 VALIDATION_FAILED` keyed by the parameter.
