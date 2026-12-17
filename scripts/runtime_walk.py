@@ -6853,7 +6853,7 @@ def main() -> int:
         status == 200
         and payload.get("purge_enabled") is False
         and {h["item"] for h in payload.get("held", [])}
-        == {"C-8", "C-9", "C-10", "C-11", "ED-C22"},
+        == {"C-9", "ED-C22"},
         status,
         payload,
         "200, off",

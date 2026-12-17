@@ -12,7 +12,13 @@ from django.db import connection, transaction
 
 from apps.privacy.models import PurgeRun
 from tests.ledger.helpers import all_immediate, sqlstate
-from tests.privacy.helpers import person, pseudonymise, purge_run, run_values
+from tests.privacy.helpers import (
+    approve_as_another_admin,
+    person,
+    pseudonymise,
+    purge_run,
+    run_values,
+)
 from tests.reconciliation.helpers import admin, insert_event, scalar
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
@@ -225,6 +231,7 @@ def test_the_database_refuses_a_reopen_while_a_purge_run_has_begun(run_state):
     _close(who)
     mark = transaction.savepoint()
     insert_event(seq=2, kind="REOPENED", actor_id=who.pk)
+    approve_as_another_admin(run.ref)  # decision 35: no waiting or running purge without it
     PurgeRun.objects.filter(pk=run.pk).update(**run_values(run_state, who.pk))
     assert (
         sqlstate(
