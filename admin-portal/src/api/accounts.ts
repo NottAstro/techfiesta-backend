@@ -79,6 +79,18 @@ export const forcePasswordReset = (id: number, reason: string) =>
     { reason },
   )
 
+export type IdentityDocument = 'NMIMS_ID_CARD' | 'GOVERNMENT_PHOTO_ID'
+
+export interface RestoreAccountBody {
+  email: string
+  identity_document: IdentityDocument
+  reason: string
+}
+
+/** ED-C4: restores a taken-over participant account. No password, code or token comes back. */
+export const restoreAccount = (id: number, body: RestoreAccountBody) =>
+  api.post<{ ok: true; account: AccountSummary }>(`/admin/accounts/${pathId(id)}/recover`, body)
+
 /** N-8 staff lookup for grantors (Admin, SideQuest Manager, Event Coordinator). `q` is 2 to 100 characters. */
 export interface LookupResult {
   id: number

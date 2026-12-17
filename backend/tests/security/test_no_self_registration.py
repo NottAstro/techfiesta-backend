@@ -500,6 +500,7 @@ GRANT_AND_ACTION_CODES = {
     AuditAction.SETUP_LINK_ISSUED,
     AuditAction.TEMPORARY_PASSWORD_ISSUED,
     AuditAction.FORCED_RESET,
+    AuditAction.ACCOUNT_RECOVERED,  # ED-C4
     AuditAction.APPROVED,
     AuditAction.REJECTED,
     AuditAction.PERMISSION_GRANTED,

@@ -4,7 +4,7 @@ import type { Role } from '../api/types'
 // SUBJECT TO CP-Z (Task 10, SD-70..SD-87). A UI convenience only: the backend is authoritative and its 403 is
 // shown when it disagrees. Mirrors docs/api/CONVENTIONS.md section 8.
 
-export type AccountAction = 'suspend' | 'reinstate' | 'role' | 'credential' | 'force-reset' | 'reissue-link'
+export type AccountAction = 'suspend' | 'reinstate' | 'role' | 'credential' | 'force-reset' | 'reissue-link' | 'restore'
 
 export const STAFF_ROLES: readonly StaffRole[] = [
   'ADMIN',
@@ -37,6 +37,8 @@ export function actionsFor(actor: Role, target: AccountSummary): AccountAction[]
   if (actor === 'ADMIN' && isStaff(target) && !pending && (target.state === 'ACTIVE' || target.state === 'SUSPENDED')) {
     out.push('force-reset')
   }
+  // ED-C4: an ACTIVE participant account only; staff recovery is out of scope.
+  if (actor === 'ADMIN' && !isStaff(target) && target.state === 'ACTIVE' && !target.is_self) out.push('restore')
   return out
 }
 

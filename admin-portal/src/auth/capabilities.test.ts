@@ -61,7 +61,8 @@ describe('capabilities mirror', () => {
     // Slice 4.9c: + VIEW_CHALLENGE_ASSIGNMENTS, VERIFY_CHALLENGES, 70 -> 72.
     // Slice 4.15b: + PURGE_PERSONAL_DATA (ADMIN), 72 -> 73.
     // Slice 4.14d (C-1, C-2): + VIEW_SCOPED_DASHBOARD, EXPORT_EVENT_ROSTER, 73 -> 75.
-    expect(Object.keys(backend).length).toBe(75)
+    // ED-C4 (deliberate change): + RECOVER_PARTICIPANT_ACCOUNT (Admin only), 75 -> 76.
+    expect(Object.keys(backend).length).toBe(76)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )

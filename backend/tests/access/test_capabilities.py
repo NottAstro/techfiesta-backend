@@ -27,6 +27,7 @@ SRS_2_4 = {
         ADMIN
     },  # "Add / remove Volunteers"; deliberate change, ED-C16 (SD-122): was {ADMIN, EC}
     Capability.APPROVE_EXTERNAL: {ADMIN},  # "Approve external participants"
+    Capability.RECOVER_PARTICIPANT_ACCOUNT: {ADMIN},  # deliberate change, ED-C4: restore a taken account
     Capability.GRANT_PROCTOR: {
         ADMIN
     },  # "Grant / revoke Proctor permission"; deliberate change, ED-C17 (SD-123): was {ADMIN, SQM, EC}
@@ -180,6 +181,7 @@ ROUTES = [
     ("POST", "/api/admin/accounts/999999/reinstate", ADMIN_ONLY),
     ("POST", "/api/admin/accounts/999999/credential-setup", ADMIN_ONLY),
     ("POST", "/api/admin/accounts/999999/role", ADMIN_ONLY),
+    ("POST", "/api/admin/accounts/999999/recover", ADMIN_ONLY),
     ("POST", "/api/admin/accounts/999999/force-password-reset", ADMIN_ONLY),
     ("GET", "/api/admin/accounts/external", ADMIN_ONLY),
     ("POST", "/api/admin/accounts/external/999999/decision", ADMIN_ONLY),

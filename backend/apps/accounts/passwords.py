@@ -235,7 +235,8 @@ def revoke_issued_credentials(account: Account, *, now=None) -> list[str]:
 
 
 def discard_password(account: Account) -> None:
-    """N-5: an expired, never-verified signup keeps no password. The caller holds the account row lock."""
+    """An unusable password: N-5 (an expired signup) and ED-C4 (a recovered account, whose previous holder may
+    know it). The caller holds the account row lock."""
     account.set_unusable_password()
     account.save(update_fields=["password", "updated_at"])
 
@@ -249,6 +250,7 @@ def set_security_state(
     correlation_id: uuid.UUID,
     action: AuditAction = AuditAction.SECURITY_STATE_SET,
     source_address: str | None = None,
+    metadata: dict | None = None,
 ) -> Account:
     """Set a restriction and end every session. Never `NONE`, which clears only with a password (14s)."""
     state = SecurityState(state)
@@ -279,6 +281,7 @@ def set_security_state(
             previous_status=previous,
             new_status=state,
             source_address=source_address,
+            metadata=metadata,
         )
     return locked
 

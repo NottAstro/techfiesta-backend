@@ -87,7 +87,8 @@ describe('role-based actions', () => {
     expect(buttonNames('Pending Staff')).toEqual(['Suspend', 'Change role', 'Reissue setup link instead', 'Permissions'])
     // credential-setup needs an ACTIVE account and force-reset is refused for pending setup: nothing offered.
     expect(buttonNames('Suspended Pending')).toEqual(['Reinstate', 'Change role', 'Permissions'])
-    expect(buttonNames('Some Participant')).toEqual(['Suspend'])
+    // Deliberate change, ED-C4: an Admin can restore a taken-over participant account.
+    expect(buttonNames('Some Participant')).toEqual(['Suspend', 'Restore taken-over account'])
     expect(screen.getByRole('button', { name: 'Create account' })).toBeInTheDocument()
   })
 

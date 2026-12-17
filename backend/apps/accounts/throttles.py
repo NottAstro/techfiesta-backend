@@ -145,6 +145,9 @@ CHECKIN_LOOKUPS = Scope("checkin-lookup", "", "", limit=30, window_minutes=5)
 # 4.8b (ED-43, NFR-SEC-8 "result upload", SD-40): result-file uploads per staff account. A code constant,
 # fail-closed; no SRS or owner number exists.
 RESULT_UPLOADS = Scope("result-upload", "", "", limit=30, window_minutes=10)
+# ED-C4 (NFR-SEC-8, SD-40): account recoveries per Admin, refused attempts included. A code constant,
+# fail-closed; no SRS or owner number exists.
+ACCOUNT_RECOVERIES = Scope("account-recovery", "", "", limit=10, window_minutes=60)
 
 
 class RateLimitStoreUnavailable(ApiError):

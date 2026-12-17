@@ -6836,6 +6836,73 @@ def main() -> int:
         "0 runs",
     )
 
+    # ED-C4: last, because it takes the second participant's address and password away.
+    print("== ED-C4: an Admin restores a taken-over participant account")
+    status, found = admin.call("GET", f"/admin/accounts?q={second_email}")
+    target_id = ((found.get("results") or [{}])[0]).get("id")
+    restored_email = f"walk-restored-{run}@nmims.in"
+    recovery = {
+        "email": restored_email,
+        "identity_document": "NMIMS_ID_CARD",
+        "reason": "Runtime walk: recovery check",
+    }
+    mark = mail.size()
+    status, restored = admin.call("POST", f"/admin/accounts/{target_id}/recover", recovery)
+    check(
+        "Admin restores the account to a new address: 200 FORCE_PASSWORD_RESET",
+        status == 200
+        and restored.get("account", {}).get("email") == restored_email
+        and restored.get("account", {}).get("security_state") == "FORCE_PASSWORD_RESET",
+        status,
+        restored,
+        "200 restored",
+    )
+    expect(
+        "the previous holder's session is refused: 401",
+        sq_p2.call("GET", "/auth/me"),
+        401,
+        "AUTHENTICATION_REQUIRED",
+    )
+    check(
+        "the old address is told that the email address changed",
+        mail.has_text(second_email, "email address of your Techfiesta", mark),
+        200,
+        {},
+        "a notice",
+    )
+    newcomer = Client(args.base, "restored")
+    newcomer.bootstrap()
+    expect(
+        "the old password no longer works: 401",
+        newcomer.call("POST", "/auth/login", {"id": restored_email, "password": second_password}),
+        401,
+        "INVALID_CREDENTIALS",
+    )
+    restore_code, _ = mail.wait(restored_email, "code", after=mark)
+    status, verified = newcomer.call(
+        "POST", "/auth/password/reset/verify", {"id": restored_email, "otp": restore_code}
+    )
+    restored_password = f"Walk-{secrets.token_urlsafe(9)}"
+    expect(
+        "the code sent to the new address sets a new password: 200",
+        newcomer.call(
+            "POST",
+            "/auth/password/reset/complete",
+            {
+                "reset_token": verified.get("reset_token"),
+                "new_password": restored_password,
+                "new_password_confirm": restored_password,
+            },
+        ),
+        200,
+    )
+    newcomer.bootstrap()
+    expect(
+        "the restored person signs in with the new address: 200",
+        newcomer.call("POST", "/auth/login", {"id": restored_email, "password": restored_password}),
+        200,
+    )
+
     run_django(
         "from django.core.management import call_command; call_command('sidequest_verify')"
     )

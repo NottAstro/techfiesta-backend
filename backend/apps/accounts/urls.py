@@ -38,6 +38,11 @@ urlpatterns = [
         name="admin-account-reinstate",
     ),
     path("admin/accounts/<int:account_id>/role", views.AccountRoleView.as_view(), name="admin-account-role"),
+    path(  # ED-C4: restore a taken-over participant account
+        "admin/accounts/<int:account_id>/recover",
+        views.AccountRecoverView.as_view(),
+        name="admin-account-recover",
+    ),
     # Admin: the external approval queue (FR-TEAM-11; TB-34)
     path("admin/accounts/external", views.ExternalQueueView.as_view(), name="admin-external-queue"),
     path(
