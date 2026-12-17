@@ -5,17 +5,22 @@ the lock. A team incomplete at lock still voids."""
 
 from __future__ import annotations
 
+import uuid
 from datetime import timedelta
 
 import pytest
+from django.db.models.functions import Now
 from django.utils import timezone
 
-from apps.accounts.models import Account
+from apps.accounts.models import Account, Role
+from apps.accounts.services import staff_accounts
+from apps.events import service as event_service
 from apps.events.models import RegisterableEvent
 from apps.ledger.models import LedgerEntry
 from apps.payments.models import Payment
-from apps.registrations import reevaluation, roster_lock, verify
+from apps.registrations import clock, intervention, reevaluation, roster_lock, verify
 from apps.registrations.models import Registration, Team, TeamMembership
+from tests.accounts.auth_api import account
 from tests.payments.helpers import capture_event, new_key, post, webhook
 from tests.registrations.helpers import client_for, send
 from tests.registrations.test_team_confirmation import build, pay, slot_of_ref
@@ -40,7 +45,9 @@ def start_payment(client, order_ref) -> Payment:
 
 
 def pass_lock(event) -> None:
-    RegisterableEvent.objects.filter(pk=event.pk).update(roster_lock_at=timezone.now() - timedelta(minutes=1))
+    """The roster locks now, on the database clock (a versioned edit, as every change to the time is): what
+    was done before this call was done before lock."""
+    edit_event(event, roster_lock_at=clock.checkout_instant().isoformat())
 
 
 def rows(team_ref):
@@ -140,3 +147,183 @@ def test_a_payment_after_the_lock_voids_a_complete_team_with_a_member_who_is_not
     Account.objects.filter(pk=invitees[0].pk).update(state="SUSPENDED")
     assert webhook(capture_event(payment)).status_code == 200
     assert_voided(team_ref)
+
+
+# --- Completeness is judged as of the lock, whatever changes before the job or capture runs -----------------
+
+
+def edit_event(event, **data) -> None:
+    """An Admin's configuration edit through the service, so it is versioned."""
+    event.refresh_from_db()
+    event_service.update_event(
+        event.pk,
+        data,
+        version=event.version,
+        reason="Corrected by the committee.",
+        actor=account(role=Role.ADMIN),
+        correlation_id=uuid.uuid4(),
+    )
+
+
+def admin_remove(team_ref, invitee) -> None:
+    intervention.remove_member(
+        team_ref,
+        slot_of_ref(team_ref, invitee).ref,
+        {"reason": "Removed after lock."},
+        actor=account(role=Role.ADMIN),
+        correlation_id=uuid.uuid4(),
+    )
+
+
+def paid_with_one_unanswered(*, reward=20):
+    """A paid team at its minimum (leader and one accepted member) with a second invitation unanswered."""
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=reward, min_size=2, accept=False)
+    slot = slot_of_ref(team_ref, invitees[0])
+    assert send(client_for(invitees[0]), "POST", f"/api/invitations/{slot.ref}/accept", {}).status_code == 200
+    pay(client, order_ref)
+    return leader, invitees, event, team_ref
+
+
+def voided_rows(team_ref) -> set:
+    return {r.state for r in rows(team_ref)}
+
+
+def test_removing_an_unanswered_invitation_after_lock_does_not_complete_the_team_for_the_lock_job():
+    leader, invitees, event, team_ref = paid_with_one_unanswered()
+    pass_lock(event)
+    admin_remove(team_ref, invitees[1])
+    result = roster_lock.run()
+    assert (result["confirmed_teams"], result["voided_teams"]) == (0, 1)
+    assert_voided(team_ref)
+
+
+def test_removing_an_unanswered_invitation_after_lock_does_not_complete_the_team_for_reevaluation():
+    leader, invitees, event, team_ref = paid_with_one_unanswered()
+    Registration.objects.filter(team__ref=team_ref).update(held_reason="LOCK_SET_STALE")
+    pass_lock(event)
+    admin_remove(team_ref, invitees[1])
+    assert reevaluation.run()["confirmed"] == 0
+    assert voided_rows(team_ref) == {"PENDING_TEAM_CONFIRMATION"}
+    roster_lock.run()
+    assert_voided(team_ref)
+
+
+def test_an_invitation_withdrawn_after_lock_does_not_complete_the_team_for_a_late_capture():
+    """The binding sweep withdraws a duplicate held slot by itself, also after the lock."""
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=30, min_size=2, accept=False)
+    slot = slot_of_ref(team_ref, invitees[0])
+    assert send(client_for(invitees[0]), "POST", f"/api/invitations/{slot.ref}/accept", {}).status_code == 200
+    payment = start_payment(client, order_ref)
+    pass_lock(event)
+    TeamMembership.objects.filter(pk=slot_of_ref(team_ref, invitees[1]).pk).update(
+        state="REMOVED", removed_at=Now(), removed_by_id=leader.pk
+    )
+    assert webhook(capture_event(payment)).status_code == 200
+    assert_voided(team_ref)
+
+
+def test_a_minimum_lowered_after_lock_does_not_complete_the_team_for_the_lock_job():
+    leader, invitees, event, client, order_ref, team_ref = build(1, reward=20, min_size=2)
+    Account.objects.filter(pk=invitees[0].pk).update(state="SUSPENDED")  # paid, and the system did not finish
+    pay(client, order_ref)
+    Account.objects.filter(pk=invitees[0].pk).update(state="ACTIVE")
+    edit_event(event, min_team_size=3)  # two members: incomplete from here
+    pass_lock(event)
+    edit_event(event, min_team_size=2)
+    assert roster_lock.run()["voided_teams"] == 1
+    assert_voided(team_ref)
+
+
+def test_a_minimum_lowered_after_lock_does_not_complete_the_team_for_a_late_capture():
+    leader, invitees, event, client, order_ref, team_ref = build(1, reward=20, min_size=2)
+    payment = start_payment(client, order_ref)
+    edit_event(event, min_team_size=3)  # two members: incomplete from here
+    pass_lock(event)
+    edit_event(event, min_team_size=2)
+    assert webhook(capture_event(payment)).status_code == 200
+    assert_voided(team_ref)
+
+
+@pytest.mark.parametrize("answer", ["declined", "withdrawn"])
+def test_an_invitation_closed_before_lock_leaves_the_team_complete(answer):
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=21, min_size=2, accept=False)
+    first = slot_of_ref(team_ref, invitees[0])
+    assert (
+        send(client_for(invitees[0]), "POST", f"/api/invitations/{first.ref}/accept", {}).status_code == 200
+    )
+    Account.objects.filter(pk=invitees[0].pk).update(state="SUSPENDED")  # paid, and the system did not finish
+    pay(client, order_ref)
+    second = slot_of_ref(team_ref, invitees[1])
+    if answer == "declined":
+        response = send(client_for(invitees[1]), "POST", f"/api/invitations/{second.ref}/decline", {})
+    else:
+        response = send(client, "DELETE", f"/api/teams/{team_ref}/members/{second.ref}")
+    assert response.status_code == 200, response.content
+    Account.objects.filter(pk=invitees[0].pk).update(state="ACTIVE")
+    pass_lock(event)
+    assert roster_lock.run()["confirmed_teams"] == 1
+    assert_confirmed_rows(team_ref, coins=[10, 11])
+
+
+def assert_confirmed_rows(team_ref, *, coins: list[int]) -> None:
+    """As `assert_confirmed`, for a team that also has an ended (CANCELLED) row."""
+    live = [r for r in rows(team_ref) if r.state != "CANCELLED"]
+    assert {r.state for r in live} == {"CONFIRMED"}
+    assert rewards() == coins
+    assert verify.problems() == []
+
+
+def waiting_trio(*, min_size: int):
+    """A paid team of three, all accepted before lock, that the system has not confirmed."""
+    leader, invitees, event, client, order_ref, team_ref = build(2, reward=21, min_size=min_size)
+    Account.objects.filter(pk=invitees[0].pk).update(state="SUSPENDED")
+    pay(client, order_ref)
+    Account.objects.filter(pk=invitees[0].pk).update(state="ACTIVE")
+    return invitees, event, team_ref
+
+
+def test_a_member_removed_after_lock_from_a_complete_team_leaves_the_rest_confirmed():
+    invitees, event, team_ref = waiting_trio(min_size=2)
+    pass_lock(event)
+    admin_remove(team_ref, invitees[1])
+    assert roster_lock.run()["confirmed_teams"] == 1
+    assert_confirmed_rows(team_ref, coins=[10, 11])
+
+
+def test_a_member_removed_after_lock_that_takes_the_team_below_the_minimum_still_voids_it():
+    invitees, event, team_ref = waiting_trio(min_size=3)
+    pass_lock(event)
+    admin_remove(team_ref, invitees[1])
+    assert roster_lock.run()["voided_teams"] == 1
+    assert {r.state for r in rows(team_ref)} == {"VOID", "CANCELLED"}
+    assert rewards() == []
+
+
+def test_a_lock_time_an_admin_sets_in_the_past_counts_what_was_done_before_the_edit():
+    """The roster stayed open until the edit, so the edit is when it locked."""
+    event, team_ref = waiting_team("LOCK_SET_STALE")
+    edit_event(event, roster_lock_at=(timezone.now() - timedelta(hours=1)).isoformat())
+    assert roster_lock.run()["confirmed_teams"] == 1
+    assert_confirmed(team_ref, coins=[10, 11])
+
+
+@pytest.mark.parametrize("reinstated", ["before lock", "after lock"])
+def test_a_member_suspended_at_lock_leaves_the_team_incomplete(reinstated):
+    leader, invitees, event, client, order_ref, team_ref = build(1, reward=21, min_size=2)
+    admin = account(role=Role.ADMIN)
+    staff_accounts.suspend(invitees[0].pk, reason="Under review.", actor=admin, source_address=None)
+    pay(client, order_ref)
+
+    def reinstate():
+        staff_accounts.reinstate(invitees[0].pk, reason="Cleared.", actor=admin, source_address=None)
+
+    if reinstated == "before lock":
+        reinstate()
+        pass_lock(event)
+        assert roster_lock.run()["confirmed_teams"] == 1
+        assert_confirmed(team_ref, coins=[10, 11])
+    else:
+        pass_lock(event)
+        reinstate()
+        assert roster_lock.run()["voided_teams"] == 1
+        assert_voided(team_ref)

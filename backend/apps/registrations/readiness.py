@@ -10,6 +10,9 @@ ledger session that will post their share. `cheap_reason` is the lock-free part 
 that pending rows always say why they wait; `refresh_held` rewrites it and returns None when the team is
 ready.
 SLOT_OPEN no longer exists: under ED-C19 (c) a ready team confirms at payment.
+
+After the roster lock the team must also have been complete AT the lock (`reason_at_lock`; owner decisions 7
+and 8 cover only such teams), so nothing that changes afterwards can complete it.
 """
 
 from __future__ import annotations
@@ -19,7 +22,9 @@ from datetime import datetime
 from typing import Any
 
 from apps.accounts.models import Account, AccountState
-from apps.events.models import RegisterableEvent
+from apps.audit.actions import AuditAction
+from apps.audit.models import AuditLog
+from apps.events.models import EventConfigVersion, RegisterableEvent
 
 from .models import Registration, Team, TeamMembership
 from .types import CONFIRMED_STATES, ExpireReason, HeldReason, RegistrationState, SlotState
@@ -96,6 +101,65 @@ def cheap_reason(team: Team, event: RegisterableEvent) -> HeldReason | None:
     return None
 
 
+def lock_instant(event: RegisterableEvent) -> datetime:
+    """When the roster froze: `roster_lock_at`, or, when an Admin set that time in the past, the edit that set
+    it (the roster was open until then)."""
+    froze = event.roster_lock_at
+    set_at = None
+    versions = EventConfigVersion.objects.filter(event_id=event.pk).order_by("-version")
+    for created_at, snapshot in versions.values_list("created_at", "snapshot"):
+        value = snapshot.get("roster_lock_at")
+        if value is None or datetime.fromisoformat(value) != froze:
+            break
+        set_at = created_at
+    return froze if set_at is None else max(froze, set_at)
+
+
+def reason_at_lock(team: Team, event: RegisterableEvent) -> HeldReason | None:
+    """Why the team was not complete when the roster froze, or None when it was. Read from what outlasts later
+    changes: each slot's set-once timestamps (slots are never deleted), the event's configuration versions
+    (the team size limits then in force) and the audit trail of suspensions. `>= at` is after the lock (N-7).
+    Eligibility values have no history, so eligibility is only judged as it is now (`evaluate`)."""
+    at = lock_instant(event)
+    accepted: list[int] = []
+    slots = TeamMembership.objects.filter(team_id=team.pk, invited_at__lt=at)
+    for account_id, state, responded, removed, expired in slots.values_list(
+        "account_id", "state", "responded_at", "removed_at", "expired_at"
+    ):
+        if (removed is not None and removed < at) or (expired is not None and expired < at):
+            continue  # the slot had already ended
+        if responded is None or responded >= at:
+            return HeldReason.OUTSTANDING_INVITATIONS
+        if state != SlotState.DECLINED.value:
+            accepted.append(account_id)
+    then = (
+        EventConfigVersion.objects.filter(event_id=event.pk, created_at__lte=at)
+        .order_by("-version")
+        .values_list("snapshot", flat=True)
+        .first()
+    ) or {"min_team_size": event.min_team_size, "max_team_size": event.max_team_size}
+    if not then["min_team_size"] <= len(accepted) <= then["max_team_size"]:
+        return HeldReason.TEAM_SIZE
+    if _suspended_at(accepted, at):
+        return HeldReason.ACCOUNT_NOT_ACTIVE
+    return None
+
+
+def _suspended_at(account_ids: list[int], at: datetime) -> bool:
+    """Whether any of the accounts was suspended at `at`: its last suspension or reinstatement before then."""
+    changes = (
+        AuditLog.objects.filter(
+            target_type="account",
+            target_id__in=[str(pk) for pk in account_ids],
+            action__in=(AuditAction.ACCOUNT_SUSPENDED, AuditAction.ACCOUNT_REINSTATED),
+            created_at__lt=at,
+        )
+        .order_by("created_at", "id")
+        .values_list("target_id", "action")
+    )
+    return AuditAction.ACCOUNT_SUSPENDED in dict(changes).values()
+
+
 class Busy(Exception):  # noqa: N818  (a control-flow signal: the job skips what it cannot lock)
     """A lock the job takes `SKIP LOCKED` was busy."""
 
@@ -124,6 +188,10 @@ def evaluate(
         return HeldReason.EVENT_CLOSED
     if event.state not in (EventState.REGISTRATION_OPEN, EventState.REGISTRATION_CLOSED, EventState.LIVE):
         return HeldReason.EVENT_CLOSED
+    if event.roster_lock_at is not None and instant >= event.roster_lock_at:
+        reason = reason_at_lock(team, event)
+        if reason is not None:
+            return reason
     reason = cheap_reason(team, event)
     if reason is not None:
         return reason
