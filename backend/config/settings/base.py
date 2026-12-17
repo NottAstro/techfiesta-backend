@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.sidequest",  # 4.8a: SideQuest lab operations
     "apps.challenges",  # 4.9: daily challenge pools and assignments
     "apps.reconciliation",  # 4.14b1: reconciliation, close-out and exports
+    "apps.privacy",  # 4.15b: personal-data export and purge
 ]
 # django.contrib.admin is deliberately not installed (Phase 1 assumption A5): §16.2 Account defines no
 # is_staff / is_superuser fields, and the Admin Portal is the only administrative UI (FR-SYS-2).
@@ -170,6 +171,12 @@ SESSION_COOKIE_SAMESITE = "Lax"  # production value depends on OD-04
 # The CSRF token lives in its own cookie, so it never needs a stored session (SD-24).
 CSRF_USE_SESSIONS = False
 
+# --- Personal-data purge (4.15b, NFR-PRIV-3) ------------------------------------------------------------
+# The kill switch of the irreversible purge. OFF unless the deployment environment says exactly "true";
+# turning it on is an owner action. While it is off, no export is created or downloaded and no purge starts,
+# resumes or runs a batch (the preview stays available).
+PRIVACY_PURGE_ENABLED = env("TF_PRIVACY_PURGE_ENABLED", "false") == "true"
+
 # --- Time (FR-API-8, FR-DATA-20) -------------------------------------------------------------------------
 LANGUAGE_CODE = "en-in"
 TIME_ZONE = "Asia/Kolkata"
@@ -252,6 +259,11 @@ CELERY_BEAT_SCHEDULE = {
     "announcements-fan-out": {"task": "content.announcements_fan_out", "schedule": 60.0},
     # 4.14b1 RC-2: fail a gateway reconciliation run that stopped (RUNNING or QUEUED for 15 minutes)
     "reconciliation-fail-stale-runs": {"task": "reconciliation.fail_stale_runs", "schedule": 300.0},
+    # 4.15b PG-9: delete personal-data exports 30 days old
+    "privacy-delete-expired-exports": {"task": "privacy.delete_expired_exports", "schedule": 3600.0},
+    # 4.15b PG-23 / PG-15: begin runs after the 24-hour wait; re-queue a run whose worker stopped
+    "privacy-begin-due-purges": {"task": "privacy.begin_due_purges", "schedule": 300.0},
+    "privacy-resume-stalled-purges": {"task": "privacy.resume_stalled_purges", "schedule": 300.0},
     # 4.8c C.5: remove unreferenced evidence files older than 24 h; never waits (SKIP LOCKED)
     "sidequest-cleanup-orphan-evidence": {"task": "sidequest.cleanup_orphan_evidence", "schedule": 3600.0},
     # 4.8d LB-07: settle due SideQuest festival days when free of blockers; skips busy/blocked days

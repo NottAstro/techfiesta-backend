@@ -20,6 +20,7 @@ const PATHS: Record<string, string> = {
   '/reconciliation': 'M4 7h12M12.5 3.5 16 7l-3.5 3.5M20 17H8M11.5 13.5 8 17l3.5 3.5',
   '/closeout': 'M7.5 10.5V7.5a4.5 4.5 0 0 1 9 0v3M5 10.5h14V21H5zM9.5 15.5l2 2 3.5-4',
   '/exports': 'M12 4v11M8 11l4 4 4-4M5 19h14',
+  '/data-retention': 'M5 7h14M9 7V4.5h6V7M7 7l1 13h8l1-13M10 11v5M14 11v5',
   '/permissions': 'M7.5 10.5V7.5a4.5 4.5 0 0 1 9 0v3M5 10.5h14V21H5zM12 14.5v3',
   '/reports': 'M4 20h16M6.5 20v-7M11 20V6M15.5 20v-10M20 20v-5',
   '/audit': 'M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v15.5L15.5 18.5 12 20.5l-3.5-2-3 2V5A1.5 1.5 0 0 1 7 3.5zM9 8.5h6M9 12h6',
@@ -52,6 +53,6 @@ export const NAV_GROUPS: { title: string; routes: string[] }[] = [
   { title: 'Festival', routes: ['/events', '/checkin', '/sidequest', '/content', '/announcements'] },
   { title: 'People', routes: ['/accounts', '/approvals', '/accommodation'] },
   { title: 'Coins', routes: ['/coins', '/coins/requests', '/coins/expiry', '/predictions', '/stall', '/inventory', '/vendors', '/settlement'] },
-  { title: 'Reconciliation', routes: ['/reconciliation', '/closeout', '/exports'] },
+  { title: 'Reconciliation', routes: ['/reconciliation', '/closeout', '/exports', '/data-retention'] },
   { title: 'Admin', routes: ['/permissions', '/reports', '/audit', '/settings'] },
 ]

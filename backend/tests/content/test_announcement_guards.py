@@ -15,6 +15,7 @@ PREFERENCE_READERS = {
     "apps/notifications/preferences.py",
     "apps/content/announcement_email.py",
     "apps/content/fanout.py",
+    "apps/notifications/purge_hooks.py",  # 4.15b: deletes a purged account's preference
 }
 DEFINERS = {"apps/notifications/models.py"}
 

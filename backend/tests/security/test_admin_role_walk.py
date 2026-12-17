@@ -40,6 +40,17 @@ ADMIN_SQM_COIN = frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.COIN_MANAGE
 # URL name -> method -> the roles the route permission admits.
 EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-config": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
+    # 4.15b: the personal-data export and purge
+    "admin-privacy-purge-preview": {"POST": ADMIN_ONLY},
+    "admin-privacy-attestations": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-privacy-purge-runs": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-privacy-purge-run": {"GET": ADMIN_ONLY},
+    "admin-privacy-purge-run-export": {"POST": ADMIN_ONLY},
+    "admin-privacy-purge-run-cancel": {"POST": ADMIN_ONLY},
+    "admin-privacy-purge-run-start": {"POST": ADMIN_ONLY},
+    "admin-privacy-purge-run-halt": {"POST": ADMIN_ONLY},
+    "admin-privacy-purge-run-resume": {"POST": ADMIN_ONLY},
+    "admin-privacy-purge-run-close": {"POST": ADMIN_ONLY},
     "admin-campuses": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
     "admin-campus": {"PATCH": ADMIN_ONLY},
     "admin-event-categories": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},

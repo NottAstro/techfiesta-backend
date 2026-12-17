@@ -51,6 +51,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Reconciliation', to: '/reconciliation', capability: 'MANAGE_RECONCILIATION' },
   { label: 'Close-out', to: '/closeout', capability: 'MANAGE_RECONCILIATION' },
   { label: 'Exports', to: '/exports', capability: 'EXPORT_FESTIVAL_DATA' },
+  // Slice 4.15b: the personal-data export and purge, Admin only.
+  { label: 'Data retention', to: '/data-retention', capability: 'PURGE_PERSONAL_DATA' },
   {
     label: 'Permissions',
     to: '/permissions',

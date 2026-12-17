@@ -48,6 +48,7 @@ from enum import StrEnum
 from django.db import IntegrityError, connection, transaction
 from django.db.models.functions import Now
 
+from apps.accounts import purge_hooks
 from apps.accounts.identifiers import UID_PATTERN
 from apps.accounts.models import Account, Role
 from apps.accounts.services.actors import current_actor
@@ -354,6 +355,7 @@ def _participant_id(unique_user_id: str) -> int:
     )
     if pk is None:
         raise _not_found("There is no such participant.")
+    purge_hooks.refuse_if_purged_id(pk)  # 4.15b D-11: no new adjustment for a purged account
     return pk
 
 

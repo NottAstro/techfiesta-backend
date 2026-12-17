@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from apps.accounts import purge_hooks
 from apps.accounts.models import Account, AccountState, Role, SecurityState
 from apps.core.errors import ApiError
 from apps.registrations.models import Registration
@@ -36,11 +37,14 @@ class Refuse(Exception):
 
 def participant_id_by_key(key_type: str, value: str) -> int | None:
     """A plain read, before any lock: the participant account's id (immutable) for one identifier."""
-    return (
+    found = (
         Account.objects.filter(**{key_type: value}, role=Role.PARTICIPANT)
-        .values_list("pk", flat=True)
+        .values_list("pk", "personal_data_purged_at")
         .first()
     )
+    if found is not None and found[1] is not None:
+        raise purge_hooks.AccountPurged  # 4.15b D-11
+    return found[0] if found else None
 
 
 def registration_for(event_id: int, participant_id: int) -> Registration | None:

@@ -110,6 +110,7 @@ def reset_eligible(account) -> bool:
     return (
         account.state == AccountState.ACTIVE
         and account.security_state != SecurityState.PENDING_PASSWORD_SETUP
+        and account.personal_data_purged_at is None  # 4.15b PG-25
     )
 
 

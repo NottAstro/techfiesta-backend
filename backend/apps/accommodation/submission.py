@@ -98,7 +98,7 @@ def _resolve(others: list[tuple[str, str]]) -> list[tuple[Account, str]]:
     for index, (kind, value) in enumerate(others, start=1):
         column = "sap_id" if kind == IdentityKind.SAP else "unique_user_id"
         account = Account.objects.filter(role=Role.PARTICIPANT, **{column: value}).first()
-        if account is None:
+        if account is None or account.personal_data_purged_at is not None:  # 4.15b D-11
             raise cannot_add(index - 1, ErrorCode.MEMBER_NOT_FOUND)
         found.append((account, kind))
     return found

@@ -185,6 +185,8 @@ class DownloadView(_Viewer):
             now = clock.instant()
             if not scope.may_view_results(me, rf.session.activity.event, now=now):
                 raise errors.forbidden(scope.NOT_VIEWER)
+            if rf.stored_file.deleted_at is not None:  # 4.15b D-8: purged, never read
+                raise errors.file_purged()
             try:
                 data = files.read_verified(rf.stored_file)
             except (files.FileIntegrityError, OSError):

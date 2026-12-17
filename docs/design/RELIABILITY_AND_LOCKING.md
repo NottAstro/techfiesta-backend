@@ -112,6 +112,11 @@ Every 4.8c flag, note, decision, force-settle, and reversal-due write respects a
 3. **Finalisation blocker (`sidequest.unresolved_flags`):** `blockers.unresolved_flags` reads under the event-finalisation / settle gate lock (`G8g`), refusing to clear while any `ProctorFlag` (`FLAGGED` or `POST_REWARD_FLAG`) or unwaived/unreversed `ReversalDue` exists for the SideQuest event or any of its quests.
 4. **Evidence upload & cleanup:** Evidence multipart files (`jpg`/`png`/`pdf`, `<= 5 MiB` each, max 5) are staged through `files.service.save_validated` and finalized only after `ProctorFlag` rows commit; failed writes remove unreferenced blobs, and no file bytes touch PostgreSQL.
 
+### 2.2f Personal-data purge (slice 4.15b; `docs/phase-4/4.15b-PLAN-REFRESH.md`)
+- **State routes:** the acting Admin `FOR SHARE`, then the `PurgeRun` row `FOR UPDATE` (G0).
+- **Batch:** one transaction per batch: run row (G0) -> gates -> at most 50 accounts (G1, `FOR UPDATE SKIP LOCKED`, never waits) -> derived rows (G2) -> audit and cursor -> `SET CONSTRAINTS ALL IMMEDIATE` -> file bytes deleted -> commit. A halt waits for the batch in progress; no later batch commits.
+- **Why bytes go last:** a file deletion cannot be rolled back. A crash before commit leaves the rows untouched; the retry reports the files absent.
+
 ### 2.3 Dependencies and test design
 - **OD-05 (hold accounting) must be decided first.** The balance row's meaning depends on it.
 - **Tests:** two real connections or threads race for the last place, last stock unit and same balance (AT-REG-03f, AT-RDM-09, AT-PAY-10); an advisory-locked job refuses a second concurrent run; deadlock retry converges; `lock_timeout` surfaces as a clean error.

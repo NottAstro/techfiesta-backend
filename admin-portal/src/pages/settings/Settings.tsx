@@ -21,7 +21,7 @@ import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Owner-accepted contract (Task 4, SD-35..SD-46). Admin only (CONFIGURE_PLATFORM).
 
-const LABELS: Record<SettingKey | CoinKey, string> = {
+const LABELS: Record<SettingKey | CoinKey | 'personal_data_retention_days', string> = {
   otp_validity_minutes: 'One-time code validity (minutes)',
   otp_max_failed_verifications: 'Failed code checks before a lock',
   otp_cooldown_minutes: 'Code lock cooling-off (minutes)',
@@ -66,6 +66,7 @@ const LABELS: Record<SettingKey | CoinKey, string> = {
   topup_coins_per_rupee: 'Coins per rupee',
   topup_min_amount_paise: 'Minimum top-up (rupees)',
   topup_max_total_paise: 'Maximum total per participant (rupees)',
+  personal_data_retention_days: 'Keep personal data for (days after the close-out)',
   topup_closed: 'Close top-ups',
 }
 
@@ -162,6 +163,7 @@ function wholeRupeesToPaise(text: string): number | null {
   const paise = toPaise(text)
   return paise !== null && paise >= 100 && paise <= 1_000_000_000 ? paise : null
 }
+const toRetention = (n: number | null | undefined) => (n === null || n === undefined ? '' : String(n))
 const isPast = (iso: string | null) => iso !== null && Date.parse(iso) < Date.now()
 
 type Loaded = { values: ConfigValues; version: number }
@@ -213,12 +215,13 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
   const [coin, setCoin] = useState(() => toCoinInput(initial.values.coin_expiry_at))
   const [thr, setThr] = useState(() => toThreshold(initial.values.manual_adjustment_approval_threshold))
   const [topup, setTopup] = useState(() => toTopup(initial.values))
+  const [retention, setRetention] = useState(() => toRetention(initial.values.personal_data_retention_days))
   const [reason, setReason] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
   const [conflict, setConflict] = useState<{ n: number; keys: string[] } | null>(null)
   const [confirming, setConfirming] = useState<Partial<ConfigValues> | null>(null)
   const [toast, notify] = useDelayedToast()
-  const form = useApiForm([...SETTING_KEYS, ...COIN_SETTING_KEYS, 'reason', 'version'])
+  const form = useApiForm([...SETTING_KEYS, ...COIN_SETTING_KEYS, 'personal_data_retention_days', 'reason', 'version'])
   const sent = useRef(0)
 
   /** Parse the inputs and return only the keys that differ from what was loaded. */
@@ -252,6 +255,9 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
       if (text !== '' && paise === null) errors[key] = TOPUP_RUPEE_ERROR
       else if (text !== topupBase[field].trim()) changes[key] = text === '' ? null : paise
     }
+    const days = retention.trim()
+    if (days !== '' && !(/^\d{1,4}$/.test(days) && Number(days) >= 1 && Number(days) <= 3650)) errors.personal_data_retention_days = 'Enter a whole number from 1 to 3,650, or leave it empty.'
+    else if (days !== toRetention(loaded.values.personal_data_retention_days)) changes.personal_data_retention_days = days === '' ? null : Number(days)
     return { changes, errors }
   }
 
@@ -273,6 +279,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
             setText((cur) => rebaseText(cur, toText(loaded.values), toText(fresh.config)))
             setCoin((cur) => rebaseCoin(cur, toCoinInput(loaded.values.coin_expiry_at), toCoinInput(fresh.config.coin_expiry_at)))
             setTopup((cur) => rebaseTopup(cur, toTopup(loaded.values), toTopup(fresh.config)))
+            setRetention((cur) => (cur === toRetention(loaded.values.personal_data_retention_days) ? toRetention(fresh.config.personal_data_retention_days) : cur))
             setThr((cur) => (cur.none === toThreshold(loaded.values.manual_adjustment_approval_threshold).none && cur.value === toThreshold(loaded.values.manual_adjustment_approval_threshold).value ? toThreshold(fresh.config.manual_adjustment_approval_threshold) : cur))
           } catch {
             /* the 409 message below still shows */
@@ -288,6 +295,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
       setCoin(toCoinInput(next.values.coin_expiry_at))
       setThr(toThreshold(next.values.manual_adjustment_approval_threshold))
       setTopup(toTopup(next.values))
+      setRetention(toRetention(next.values.personal_data_retention_days))
       setReason('')
       notify(`Settings saved. Now at version ${next.version}.`)
     }
@@ -377,6 +385,19 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
           {COIN_GROUP_KEYS.map((key) => (
             <Field key={key} id={`setting-${key}`} label={LABELS[key]} value={text[key]} onChange={(v) => setText((t) => ({ ...t, [key]: v }))} error={errorOf(key)} autoComplete="off" inputMode="numeric" />
           ))}
+        </fieldset>
+        <fieldset>
+          <legend>Personal data</legend>
+          <Field
+            id="setting-personal_data_retention_days"
+            label={LABELS.personal_data_retention_days}
+            value={retention}
+            onChange={setRetention}
+            error={errorOf('personal_data_retention_days')}
+            autoComplete="off"
+            inputMode="numeric"
+            hint="Empty means not set: no personal data can be exported for a purge or purged."
+          />
         </fieldset>
         <fieldset>
           <legend>Top-ups</legend>
@@ -469,7 +490,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
 
 /** The settings whose values differ between two loads (shown after a 409). */
 function differingKeys(a: ConfigValues, b: ConfigValues): string[] {
-  return [...SETTING_KEYS, ...COIN_SETTING_KEYS].filter((k) => (a[k] ?? null) !== (b[k] ?? null))
+  return [...SETTING_KEYS, ...COIN_SETTING_KEYS, 'personal_data_retention_days' as const].filter((k) => (a[k] ?? null) !== (b[k] ?? null))
 }
 
 function rebaseText(cur: Record<SettingKey, string>, old: Record<SettingKey, string>, fresh: Record<SettingKey, string>) {

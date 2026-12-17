@@ -52,7 +52,7 @@ from apps.notifications.models import EmailLog, EmailState
 from apps.notifications.service import cancel_pending_credential_emails, queue_email
 from apps.notifications.templates import Template
 
-from .. import credentials, hooks, throttles
+from .. import credentials, hooks, purge_hooks, throttles
 from ..credentials import PROFILE_FIELD_OF_PURPOSE, CredentialError
 from ..integrity import violated_fields
 from ..models import (
@@ -178,6 +178,7 @@ def update_profile(account: Account, data: dict, *, source_address: str | None) 
         wrong_current = False
         with transaction.atomic():
             locked = Account.objects.select_for_update().get(pk=account.pk)
+            purge_hooks.refuse_if_purged(locked)  # 4.15b PG-25
             _refuse_state(locked, held=bool(held))
             if held and not locked.check_password(data["current"]):  # P-4; nothing has been written yet
                 wrong_current = True
@@ -331,6 +332,7 @@ def confirm_change(account: Account, purpose: str, code: str, *, source_address:
     taken_fields: set[str] = set()
     with transaction.atomic():
         locked = Account.objects.select_for_update().get(pk=account.pk)
+        purge_hooks.refuse_if_purged(locked)  # 4.15b PG-25
         pending = (
             PendingProfileChange.objects.select_for_update()
             .filter(account_id=locked.pk, field=field, consumed_at__isnull=True)

@@ -95,6 +95,8 @@ def resolve(key: Key) -> Resolution:
     if account is None:
         outcome = Outcome.HELD if key.kind == KeyType.SAP else Outcome.NOT_FOUND
         return Resolution(key, outcome, None)
+    if account.personal_data_purged_at is not None:  # 4.15b D-11: a purged person cannot be invited
+        return Resolution(key, Outcome.NOT_ACTIVE, account)
     if account.state == AccountState.ACTIVE:
         return Resolution(key, Outcome.BOUND, account)
     if account.state == AccountState.PENDING_OTP and key.kind == KeyType.SAP:

@@ -67,8 +67,11 @@ def test_the_payments_core_imports_no_business_app_and_a_business_app_only_the_s
             # a business app (registrations, later): only the two seam modules, and only from its own code
             if "/migrations/" in rel or rel.startswith("ledger/"):
                 continue
-            # 4.14a1: the read-only analytics reports may import the payment MODELS (to count), nothing else
+            # 4.14a1: the read-only analytics reports may import the payment MODELS (to count), nothing else.
+            # 4.15b: the purge service reads payments only through the payments app's purge hooks.
             allowed = SEAM | ({"apps.payments.models"} if rel.startswith("analytics/") else set())
+            if rel == "privacy/service.py":
+                allowed = allowed | {"apps.payments.purge_hooks"}
             wall_problems += [f"{rel}: {name}" for name in payments_imports(source) if name not in allowed]
     assert core_problems == [] and wall_problems == []
 

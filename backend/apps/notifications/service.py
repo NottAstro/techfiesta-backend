@@ -49,6 +49,8 @@ from django.core.mail import EmailMessage
 from django.db import connection, transaction
 from django.utils import timezone
 
+from apps.accounts import purge_hooks as account_purge
+
 from . import templates
 from .models import EmailLog, EmailState
 from .templates import CREDENTIAL_TEMPLATES, DECISION_TEMPLATES, Template
@@ -58,6 +60,7 @@ logger = logging.getLogger("apps.notifications")
 MAX_ATTEMPTS = 5
 RETRY_BACKOFF_MINUTES = (1, 2, 4, 8)  # after attempts 1..4; the fifth failure is final
 NOT_CURRENT = "not-current"  # last_error: the worker refused a stale credential email (F1)
+PURGED = "[purged]"  # the shape notification purge_hooks leaves on every row
 CANCELLED = "cancelled"  # last_error: a business operation superseded a pending credential email (F1)
 
 
@@ -84,6 +87,20 @@ def queue_email(
     template = Template(template)
     if template in CREDENTIAL_TEMPLATES and not (account is not None and account.pk):
         raise ValueError(f"{template} needs the account it mints a credential for.")
+    if account is not None and account.pk and account_purge.is_purged(account.pk):  # 4.15b PG-25
+        if template in CREDENTIAL_TEMPLATES:
+            raise account_purge.AccountPurged
+        # The business operation must not fail: record the notice in the purged shape and send nothing.
+        return EmailLog.objects.create(
+            recipient=PURGED,
+            template=template,
+            trigger=trigger,
+            account=account,
+            purpose=purpose,
+            correlation_id=correlation_id,
+            state=EmailState.FAILED,
+            last_error=PURGED,
+        )
     row = EmailLog.objects.create(
         recipient=recipient or account.email,
         template=template,
@@ -117,6 +134,12 @@ def queue_bulk(
     template = Template(template)
     if template in CREDENTIAL_TEMPLATES or template in DECISION_TEMPLATES:
         raise ValueError(f"{template} cannot be queued in bulk.")
+    purged = set(
+        get_user_model()
+        .objects.filter(pk__in=[a.pk for a, _ in rows], personal_data_purged_at__isnull=False)
+        .values_list("pk", flat=True)
+    )
+    rows = [(account, due) for account, due in rows if account.pk not in purged]  # 4.15b PG-25
     EmailLog.objects.bulk_create(
         [
             EmailLog(

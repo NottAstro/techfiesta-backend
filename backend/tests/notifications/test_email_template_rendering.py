@@ -94,6 +94,15 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             f"Export Person on {when}.\n\n"
             "If you were not expecting it, contact the other Admin straight away.\n"
         )
+    if key == "privacy_purge_notice":  # 4.15b PG-20: `ready_row` names "Export Person" and no run
+        when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
+        return "Techfiesta: personal-data purge notice", (
+            f"{greeting}\n\n"
+            f"A personal-data export was created, by Export Person, on {when}.\n\n"
+            "No purge run is involved.\n\n"
+            "If you were not expecting this, contact the other Admin straight away. Either Admin can halt a "
+            "purge from the Data retention page.\n"
+        )
     if key == "reconciliation_closeout_notice":  # 4.14b1 RC-8: `ready_row` names "Close Person", a reopen
         when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
         return "Techfiesta: reconciliation was closed or reopened", (

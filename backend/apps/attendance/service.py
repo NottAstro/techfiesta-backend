@@ -29,6 +29,7 @@ from django.db import IntegrityError, transaction
 from django.db.models.functions import Now
 
 from apps.access.capabilities import Capability, role_has
+from apps.accounts import purge_hooks
 from apps.accounts.models import Account, Role
 from apps.accounts.services.actors import current_actor
 from apps.accounts.throttles import CHECKIN_LOOKUPS, CHECKIN_SCANS, AttemptLimiter
@@ -468,6 +469,8 @@ def lookup(*, actor_id: int, body: dict) -> dict:
             if key.isdigit()
             else Account.objects.filter(unique_user_id=key.upper()).first()
         )
+        if participant is not None:
+            purge_hooks.refuse_if_purged(participant)  # 4.15b D-11
         registration = None
         if participant is not None:
             registration = (
