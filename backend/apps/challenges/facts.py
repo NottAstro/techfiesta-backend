@@ -44,8 +44,9 @@ def payment_fact(*, registration_id: int, participant_id: int) -> PaymentFact | 
 
 
 def condition_withdrawn(*, registration_id: int | None) -> bool:
-    """ED-C35 (owner, 17 December): whether the registration a challenge was met with is no longer held, or the
-    payment behind it was refunded. A refund moves no payment state: it is the payment's `REFUNDED` receipt."""
+    """ED-C35 (owner, 17 December): whether the registration a challenge was met with is no longer held,
+    or the payment behind it was refunded. A refund moves no payment state: it is the payment's `REFUNDED`
+    receipt."""
     if registration_id is None:
         return False
     state, order_id = Registration.objects.values_list("state", "order_id").get(pk=registration_id)

@@ -16,7 +16,7 @@ from apps.ledger.types import EntryType
 from apps.sidequest import clock
 
 from . import assignment as assignments
-from . import facts, lifecycle
+from . import cancellation, facts, lifecycle
 from .models import AssignmentState as S
 from .models import ChallengeAssignment
 
@@ -49,7 +49,11 @@ def reward_locked(session, assignment: ChallengeAssignment, *, correlation_id: u
     if assignment.state != S.COMPLETED:
         return False
     me = session.accounts[assignment.participant_id]
-    if facts.condition_withdrawn(registration_id=assignment.registration_id):
+    lapsed = facts.condition_withdrawn(registration_id=assignment.registration_id)
+    # Read after `lapsed`: an event's cascade cancels registrations only after its cancellation has committed.
+    if cancellation.ends_challenge(assignment):
+        return False  # ED-C34: left COMPLETED for `cancellation`, which returns the fee
+    if lapsed:
         previous = lifecycle.move(
             assignment,
             S.FAILED,

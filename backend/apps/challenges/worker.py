@@ -12,7 +12,7 @@ from apps.accounts.models import AccountState
 from apps.ledger import engine
 from apps.sidequest import clock
 
-from . import judge, lifecycle, rewards
+from . import cancellation, judge, lifecycle, rewards
 from .models import ACCEPTED_OPEN_STATES, ChallengeAssignment, ChallengeConditionSignal, SignalState
 from .models import AssignmentState as S
 
@@ -111,10 +111,10 @@ def _each(ids, operation, found: dict[str, int]) -> None:
 
 
 def process_due(limit: int = BATCH) -> dict[str, int]:
-    """Every minute: pending signals; then every open assignment whose facts were never recorded (a lost or
-    refused signal, a registration confirmed again, a webhook applied late); then blocked rewards of
-    participants who are active again."""
-    found: dict[str, int] = {}
+    """Every minute: the challenges of cancelled events (ED-C34); pending signals; then every open assignment
+    whose facts were never recorded (a lost or refused signal, a registration confirmed again, a webhook
+    applied late); then blocked rewards of participants who are active again."""
+    found: dict[str, int] = {"cancelled": cancellation.process_due(limit)}
     signals = ChallengeConditionSignal.objects.filter(state=SignalState.PENDING).order_by("pk")
     _each(list(signals.values_list("pk", flat=True)[:limit]), process_signal, found)
 

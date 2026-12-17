@@ -44,9 +44,7 @@ def cancel_registration(world, who, event) -> None:
 def decide(world, row, decision: str = "COMPLETE") -> None:
     from apps.challenges import verification
 
-    verification.verify(
-        actor=world.sqm, ref=row.ref, decision=decision, reason="Seen", correlation_id=cid()
-    )
+    verification.verify(actor=world.sqm, ref=row.ref, decision=decision, reason="Seen", correlation_id=cid())
 
 
 def registered_challenge(world, **over):
