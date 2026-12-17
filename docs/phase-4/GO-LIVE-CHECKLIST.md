@@ -20,7 +20,7 @@ Written 18 December 2026; checked against the code at `3c53d95`. Nothing here ha
 
 - [ ] Set `personal_data_retention_days` (platform settings) to **180 or more**.
 - [ ] Set `welfare_retention_days` (accommodation settings) to **180 or more**.
-- [ ] The application accepts any value from 1 to 3650 for both, so the 180-day minimum is a manual check.
+- [ ] The application refuses a new value under 180 for either. There is no database check, so confirm that no value already stored is under 180.
 - [ ] Arrange the 180-day log period at the hosting level; the application deletes no logs by age.
 - [ ] Production purge stays **off** (`TF_PRIVACY_PURGE_ENABLED` unset, the default) until the owner approves it.
 - [ ] When a purge is approved: after the run is created (the export), a **second active Admin**, not the one who starts it, records the institutional purge approval for that run. The other gates also apply (festival ended, reconciliation closed, retention passed, no hold, welfare retention passed, the SD-92 no-hold statement). See `4.15b-SLICE-RECORD.md`.
