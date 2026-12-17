@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
 import pytest
 from django.core import mail
@@ -38,7 +39,7 @@ def test_cancelled_or_invalidated_registration_before_delivery_marks_not_current
 
     Registration.objects.filter(pk=reg.pk).update(qr_invalidated_at=timezone.now())
     mail.outbox.clear()
-    assert deliver_email(row.pk) == "FAILED"
+    assert deliver_email(row.pk, now=timezone.now() + timedelta(seconds=1)) == "FAILED"
     row.refresh_from_db()
     assert (row.state, row.last_error, row.attempts) == ("FAILED", "not-current", 0)
     assert mail.outbox == []
@@ -76,7 +77,7 @@ def test_checked_in_registration_before_email_delivery_still_delivers_qr_attachm
     assert reg.state == "CHECKED_IN"
 
     mail.outbox.clear()
-    assert deliver_email(row.pk) == "SENT"
+    assert deliver_email(row.pk, now=timezone.now() + timedelta(seconds=1)) == "SENT"
     assert len(mail.outbox) == 1
     assert len(mail.outbox[0].attachments) == 1
 
@@ -98,7 +99,7 @@ def test_payment_confirmed_not_sent_when_order_is_not_paid(shopper):
         purpose=order_ref,
     )
     mail.outbox.clear()
-    assert deliver_email(row.pk) == "FAILED"
+    assert deliver_email(row.pk, now=timezone.now() + timedelta(seconds=1)) == "FAILED"
     row.refresh_from_db()
     assert (row.state, row.last_error, row.attempts) == ("FAILED", "not-current", 0)
     assert mail.outbox == []

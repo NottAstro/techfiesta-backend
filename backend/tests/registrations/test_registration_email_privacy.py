@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from django.core import mail
+from django.utils import timezone
 
 from apps.notifications.models import EmailLog
 from apps.notifications.service import deliver as deliver_email
@@ -40,7 +43,7 @@ def test_confirmation_emails_never_persist_body_or_leak_raw_qr_token_in_log_or_b
 
     mail.outbox.clear()
     for row in rows:
-        assert deliver_email(row.pk) == "SENT"
+        assert deliver_email(row.pk, now=timezone.now() + timedelta(seconds=1)) == "SENT"
 
     assert len(mail.outbox) == 2
     for msg in mail.outbox:

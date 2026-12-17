@@ -10,11 +10,13 @@ is never placed in the email body.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from io import BytesIO
 
 import pytest
 import segno
 from django.core import mail
+from django.utils import timezone
 
 from apps.notifications.models import EmailLog
 from apps.notifications.service import deliver as deliver_email
@@ -38,7 +40,7 @@ def _deliver_all(*, template: str | None = None) -> list[EmailLog]:
         qs = qs.filter(template=template)
     rows = list(qs)
     for row in rows:
-        assert deliver_email(row.pk) == "SENT"
+        assert deliver_email(row.pk, now=timezone.now() + timedelta(seconds=1)) == "SENT"
     return rows
 
 

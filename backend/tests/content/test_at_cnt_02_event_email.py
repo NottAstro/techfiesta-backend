@@ -223,7 +223,7 @@ def test_at_cnt_02_event_scoped_email_targets_only_confirmed_and_checked_in_for_
 
     mail.outbox.clear()
     for row in queued_rows:
-        assert email_service.deliver(row.pk) == "SENT"
+        assert email_service.deliver(row.pk, now=timezone.now() + timedelta(seconds=1)) == "SENT"
     assert len(mail.outbox) == 3
     assert {m.to[0] for m in mail.outbox} == {c1.email, c2.email, checked_in.email}
 

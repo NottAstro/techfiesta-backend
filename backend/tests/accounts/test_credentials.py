@@ -77,7 +77,9 @@ def test_AT_ACC_35_an_otp_row_holds_a_hash_and_a_purpose_and_the_code_is_nowhere
         row = queue_email(
             Template.SIGNUP_OTP, account=account, trigger="signup", correlation_id=CID, purpose=SIGNUP
         )
-    deliver(row.pk)  # minted by the worker (TB-47), as in production
+    assert (
+        deliver(row.pk, now=timezone.now() + timedelta(seconds=1)) == "SENT"
+    )  # minted by the worker (TB-47), as in production
     code = re.search(r"code is: (\d{6})", mail.outbox[0].body).group(1)
     otp = EmailOtp.objects.get()
     assert otp.purpose == SIGNUP and re.fullmatch(r"[0-9a-f]{64}", otp.code_hash)
