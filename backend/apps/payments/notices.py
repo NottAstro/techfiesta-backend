@@ -9,15 +9,22 @@ A notice being stored right now is not yet visible to them, so the webhook holds
 (shared) until its receipt commits, and `capture_waiting` only TRIES it (exclusive): refused means a notice is
 in flight, so the expiry leaves the payment for the next run; granted means any later notice waits until the
 expiry has committed and is received after it. No row lock is taken before the target's (S-3), and nothing
-that holds another lock ever waits for this one."""
+that holds another lock ever waits for this one.
+
+The deferral is bounded. A notice still undecided `GIVE_UP_AFTER` past the deadline (processing that fails
+every time) stops holding the payment, which then expires like any other. Its receipt is never discarded: it
+stays RECEIVED, listed by reconciliation as UNPROCESSED_RECEIPT for an Admin to follow up, and as LATE_CAPTURE
+if it is ever decided after the expiry."""
 
 from __future__ import annotations
 
-from datetime import datetime
+import logging
+from datetime import datetime, timedelta
 
 from django.db import connection
 from django.db.models import Min
 
+from . import clock
 from .models import Payment, WebhookReceipt
 from .types import EventKind, ReceiptOutcome, ReceiptSource
 
@@ -30,6 +37,11 @@ def _waiting(payment: Payment):
         outcome=ReceiptOutcome.RECEIVED.value,
     )
 
+
+logger = logging.getLogger(__name__)
+
+# The reprocessing job retries every minute, so this is far longer than any passing fault.
+GIVE_UP_AFTER = timedelta(hours=24)
 
 _LOCK_CLASS = 16  # the two-key advisory space of this module (owner decision 16)
 
@@ -47,7 +59,16 @@ def capture_waiting(payment: Payment) -> bool:
         cursor.execute("SELECT pg_try_advisory_xact_lock(%s, %s::int)", [_LOCK_CLASS, payment.pk])
         if not cursor.fetchone()[0]:
             return True
-    return _waiting(payment).filter(received_at__lte=payment.expires_at).exists()
+    if not _waiting(payment).filter(received_at__lte=payment.expires_at).exists():
+        return False
+    if clock.now() < payment.expires_at + GIVE_UP_AFTER:
+        return True
+    logger.error(
+        "Payment %s: an on-time capture notice is still undecided past the limit and no longer holds it "
+        "open. An Admin must follow it up in reconciliation.",
+        payment.ref,
+    )
+    return False
 
 
 def received_at(payment: Payment, receipt: WebhookReceipt) -> datetime | None:

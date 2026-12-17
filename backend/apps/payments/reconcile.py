@@ -218,7 +218,11 @@ def _receipts(flow: str, since: datetime, until: datetime) -> list[tuple[Webhook
     while True:
         page = list(
             WebhookReceipt.objects.filter(
-                payment__flow=flow, id__gt=last, received_at__gte=since, received_at__lte=until
+                # an undecided receipt is listed however old it is: nothing else may ever bring it up again
+                Q(received_at__gte=since) | Q(outcome=ReceiptOutcome.RECEIVED),
+                payment__flow=flow,
+                id__gt=last,
+                received_at__lte=until,
             )
             .select_related("payment")
             .order_by("id")[:PAGE]
