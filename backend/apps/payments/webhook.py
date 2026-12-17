@@ -145,7 +145,8 @@ INSERT INTO payments_webhookreceipt
      currency,
      payment_id, raw_body, body_sha256, body_bytes, signature, signed_at, source, outcome, received_at,
      processed_at)
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+        COALESCE(%s, statement_timestamp()),
         CASE WHEN %s = 'RECEIVED' THEN NULL ELSE statement_timestamp() END)
 ON CONFLICT (provider, event_key) DO NOTHING
 RETURNING id
@@ -170,9 +171,11 @@ def _store_receipt(
             outcome = ReceiptOutcome.RECEIVED
         keep_body = outcome is ReceiptOutcome.RECEIVED
         body = verified.body
+        received_at = None  # the database's own statement time
         if keep_body and event.kind is EventKind.CAPTURED:
             notices.hold_off_expiry(matched[0])
-        received_at = clock.now()  # after the hold, so no expiry can have run between it and the insert
+            # The deadline clock (owner decision 16), read after the hold so no expiry can run in between.
+            received_at = clock.now()
         with connection.cursor() as cursor:
             cursor.execute(
                 _INSERT,
