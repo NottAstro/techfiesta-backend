@@ -83,6 +83,7 @@ import { Funnel } from './pages/analytics/Funnel'
 import { Holds } from './pages/analytics/Holds'
 import { Indicators } from './pages/analytics/Indicators'
 import { Oversight } from './pages/analytics/Oversight'
+import { IssuedCoinRecords, RedemptionRecords } from './pages/analytics/Records'
 import { ReportsHome } from './pages/analytics/ReportsHome'
 import { CoinManagers, StaffActivity } from './pages/analytics/Staff'
 import { Home } from './pages/Home'
@@ -228,6 +229,8 @@ export function App() {
           <Route path="/reports/coin-managers" element={<CoinManagers />} />
           <Route path="/reports/indicators" element={<Indicators />} />
           <Route path="/reports/oversight" element={<Oversight />} />
+          <Route path="/reports/redemptions" element={<RedemptionRecords />} />
+          <Route path="/reports/issued-coins" element={<IssuedCoinRecords />} />
           <Route path="/audit" element={<AuditLog />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/settings/festival" element={<Festival />} />

@@ -5176,6 +5176,8 @@ def main() -> int:
         "coin-managers",
         "indicators",
         "oversight",
+        "redemptions",
+        "issued-coins",
     ):
         status, body = admin.call("GET", f"/admin/analytics/{path}")
         check(
@@ -5196,6 +5198,20 @@ def main() -> int:
         circulation,
         "balanced",
     )
+    for group_name, key, path, total in (
+        ("vendors", "vendors.redemptions", "redemptions", "count"),
+        ("coins", "coins.issued", "issued-coins", "total_coins"),
+    ):
+        status, body = admin.call("GET", f"/admin/analytics/dashboard/{group_name}")
+        figure = next((f for f in body.get("figures", []) if f["key"] == key), {})
+        status, listed = admin.call("GET", f"/admin/analytics/{path}")
+        check(
+            f"the {path} listing reconciles with the dashboard figure {key}",
+            status == 200 and listed.get(total) == figure.get("value"),
+            status,
+            listed,
+            f"{total} equal to the figure",
+        )
     text = json.dumps(bodies)
     check(
         "no email address appears in any analytics answer",

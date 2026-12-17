@@ -1,4 +1,4 @@
-"""Analytics routes (plan A.3): eight names, GET only, Admin only (VIEW_ANALYTICS)."""
+"""Analytics routes (plan A.3): ten names, GET only, Admin only (VIEW_ANALYTICS)."""
 
 from django.urls import path
 
@@ -25,4 +25,14 @@ urlpatterns = [
     ),
     path("admin/analytics/oversight", views.OversightView.as_view(), name="admin-analytics-oversight"),
     path("admin/analytics/indicators", views.IndicatorsView.as_view(), name="admin-analytics-indicators"),
+    path(
+        "admin/analytics/redemptions",
+        views.RedemptionRecordsView.as_view(),
+        name="admin-analytics-redemptions",
+    ),
+    path(
+        "admin/analytics/issued-coins",
+        views.IssuedCoinRecordsView.as_view(),
+        name="admin-analytics-issued-coins",
+    ),
 ]

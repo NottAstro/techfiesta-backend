@@ -18,6 +18,8 @@ ROUTES = [f"{BASE}/dashboard/{g}" for g in GROUPS] + [
     f"{BASE}/coin-managers",
     f"{BASE}/indicators",
     f"{BASE}/oversight",
+    f"{BASE}/redemptions",
+    f"{BASE}/issued-coins",
 ]
 NON_ADMIN = [role for role in Role.values if role != Role.ADMIN]
 

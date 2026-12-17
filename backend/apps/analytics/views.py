@@ -14,13 +14,16 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.core.errors import ApiError, ErrorCode
+from apps.core.pagination import EnvelopePageNumberPagination
 from apps.core.responses import ok
 
 from .limits import AnalyticsLimiter
-from .permissions import CanViewAnalytics
-from .reports import circulation, common, dashboard, funnel, holds, indicators, oversight, staff
+from .permissions import CanManageInventory, CanViewAnalytics, CanViewCoinLedger
+from .reports import circulation, common, dashboard, funnel, holds, indicators, oversight, records, staff
 
 EVENT_REF = re.compile(r"^EV-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII)
+VENDOR_REF = re.compile(r"^VN-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII)
+ITEM_REF = re.compile(r"^IT-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII)
 
 
 class AnalyticsView(APIView):
@@ -49,6 +52,65 @@ def _choice(params, name: str, allowed) -> str | None:
     if value not in allowed:
         raise _invalid(name, "Not one of: " + ", ".join(allowed) + ".")
     return value
+
+
+def _reference(params, name: str, pattern: re.Pattern, example: str) -> str | None:
+    value = params.get(name)
+    if value is None or value == "":
+        return None
+    if not pattern.fullmatch(value):
+        raise _invalid(name, f"Use a reference such as {example}.")
+    return value
+
+
+class _RecordsView(AnalyticsView):
+    """A paged list of the records behind a figure. The count, the coin total and the page come from one
+    snapshot."""
+
+    def respond(self, request, queryset_of, page_query, row, coins_column: str):
+        paginator = EnvelopePageNumberPagination()
+        with common.snapshot() as snap:
+            queryset = queryset_of()
+            coins = records.total_coins(queryset, coins_column)
+            page = paginator.paginate_queryset(page_query(queryset), request, view=self)
+            rows = [row(item) for item in page]
+        response = paginator.get_paginated_response(rows)
+        response.data["computed_at"] = snap.iso()
+        response.data["total_coins"] = coins
+        return response
+
+
+class RedemptionRecordsView(_RecordsView):
+    permission_classes = [*AnalyticsView.permission_classes, CanManageInventory]
+
+    def get(self, request):
+        params = request.query_params
+        vendor = _reference(params, "vendor", VENDOR_REF, "VN-ABCD2345")
+        item = _reference(params, "item", ITEM_REF, "IT-ABCD2345")
+        start, end = common.period_from(params)
+        return self.respond(
+            request,
+            lambda: records.redemptions(vendor=vendor, item=item, start=start, end=end),
+            records.redemption_page_query,
+            records.redemption_row,
+            "price_coins",
+        )
+
+
+class IssuedCoinRecordsView(_RecordsView):
+    permission_classes = [*AnalyticsView.permission_classes, CanViewCoinLedger]
+
+    def get(self, request):
+        params = request.query_params
+        line = _choice(params, "line", circulation.ISSUED_LINES)
+        start, end = common.period_from(params)
+        return self.respond(
+            request,
+            lambda: records.issued_entries(line=line, start=start, end=end),
+            records.issued_page_query,
+            records.issued_row,
+            "balance_effect",
+        )
 
 
 class DashboardGroupView(AnalyticsView):

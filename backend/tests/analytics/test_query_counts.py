@@ -17,6 +17,8 @@ PATHS = [f"dashboard/{g}" for g in GROUPS] + [
     "coin-managers",
     "indicators",
     "oversight",
+    "redemptions",
+    "issued-coins",
 ]
 
 

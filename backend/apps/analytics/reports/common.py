@@ -174,6 +174,22 @@ def window_from(params, *, today: date | None = None) -> Window:
     return Window(first, last)
 
 
+def period_from(params) -> tuple[datetime | None, datetime | None]:
+    """Optional `from` and `to` (inclusive Asia/Kolkata dates) of a record listing, as [start, end) instants.
+    No default and no cap: a listing with neither must reconcile with its all-time figure (FR-ANL-3), and
+    it is paged."""
+    first, last = _date(params, "from"), _date(params, "to")
+    if first is not None and last is not None and first > last:
+        raise _bad("from", "The start date is after the end date.")
+    # the far ends of the calendar cannot be turned into an instant, and no record is near them
+    for name, value in (("from", first), ("to", last)):
+        if value is not None and not 2000 <= value.year <= 2999:
+            raise _bad(name, "Use a date as YYYY-MM-DD.")
+    start = None if first is None else Window(first, first).start
+    end = None if last is None else Window(last, last).end
+    return start, end
+
+
 def positive_int(
     params, name: str, *, default: int | None = None, maximum: int = 1_000_000, minimum: int = 1
 ) -> int | None:

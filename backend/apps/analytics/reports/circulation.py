@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 
 from apps.ledger.models import Balance, Hold, LedgerEntry
 from apps.ledger.types import Direction, EntryType
@@ -91,6 +91,24 @@ def line_for(entry_type: str, direction: str | None) -> str | None:
     if isinstance(target, dict):
         return target.get(Direction(direction)) if direction in {d.value for d in Direction} else None
     return target
+
+
+ISSUED_LINES = tuple(key for key, (_label, side) in LINES.items() if side == ISSUED)
+
+
+def issued_filter(line: str | None = None) -> Q:
+    """The ledger entries behind `issued_total` (or behind one issued line of it): the same `LINE_OF` mapping
+    the report sums by, so a listing of them cannot drift from the figure (FR-ANL-3)."""
+    wanted = ISSUED_LINES if line is None else (line,)
+    condition = Q(pk__in=[])  # matches nothing until a type is added
+    for entry_type, target in LINE_OF.items():
+        if isinstance(target, dict):
+            for direction, key in target.items():
+                if key in wanted:
+                    condition |= Q(type=entry_type.value, direction=direction.value)
+        elif target in wanted:
+            condition |= Q(type=entry_type.value)
+    return condition
 
 
 def rounding_surplus() -> dict[str, Any]:

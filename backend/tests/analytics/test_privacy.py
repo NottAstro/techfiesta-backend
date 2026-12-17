@@ -56,6 +56,8 @@ def test_no_personal_value_or_key_appears_in_any_analytics_response():
             "coin-managers",
             "indicators",
             "oversight",
+            "redemptions",
+            "issued-coins",
         )
     ]
     from apps.accounts.models import Account

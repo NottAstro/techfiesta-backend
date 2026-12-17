@@ -234,7 +234,7 @@ def coins(snap: Snapshot) -> Group:
             "Total coins issued",
             report["issued_total"],
             unit=UNIT_COINS,
-            drill=drill("/coins"),
+            drill=drill("/reports/issued-coins"),
         ),
         figure("coins.removed", "Total coins removed", report["removed_total"], unit=UNIT_COINS),
         figure("coins.redeemed", "Redeemed at stalls", lines.get("redeemed", 0), unit=UNIT_COINS),
@@ -256,7 +256,11 @@ def coins(snap: Snapshot) -> Group:
         if line["side"] == "ISSUED":
             figures.append(
                 figure(
-                    f"coins.issued.{line['key']}", f"Issued: {line['label']}", line["coins"], unit=UNIT_COINS
+                    f"coins.issued.{line['key']}",
+                    f"Issued: {line['label']}",
+                    line["coins"],
+                    unit=UNIT_COINS,
+                    drill=drill("/reports/issued-coins", line=line["key"]),
                 )
             )
     return Group(figures, extra={"balanced": report["balanced"]})
@@ -324,8 +328,14 @@ def vendors(snap: Snapshot) -> Group:
     )
     stock = _stock_summary()
     figures = [
-        figure("vendors.redemptions", "Total redemptions", total, drill=drill("/vendors")),
-        figure("vendors.coins", "Coins redeemed", int(coins_total), unit=UNIT_COINS),
+        figure("vendors.redemptions", "Total redemptions", total, drill=drill("/reports/redemptions")),
+        figure(
+            "vendors.coins",
+            "Coins redeemed",
+            int(coins_total),
+            unit=UNIT_COINS,
+            drill=drill("/reports/redemptions"),
+        ),
         figure(
             "vendors.low_stock",
             "Pools below their low-stock threshold",
@@ -335,11 +345,13 @@ def vendors(snap: Snapshot) -> Group:
         figure("vendors.out_of_stock", "Pools out of stock", stock["out"], drill=drill("/inventory")),
     ]
     for row in by_stall:
+        stall_drill = drill("/reports/redemptions", vendor=row["vendor__ref"])
         figures.append(
             figure(
                 f"vendors.stall.{row['vendor__ref']}.redemptions",
                 f"Redemptions: {row['vendor__stall_name']}",
                 row["n"],
+                drill=stall_drill,
             )
         )
         figures.append(
@@ -348,10 +360,18 @@ def vendors(snap: Snapshot) -> Group:
                 f"Coins: {row['vendor__stall_name']}",
                 row["coins"] or 0,
                 unit=UNIT_COINS,
+                drill=stall_drill,
             )
         )
     for row in top_items:
-        figures.append(figure(f"vendors.item.{row['item__ref']}", f"Top item: {row['item__name']}", row["n"]))
+        figures.append(
+            figure(
+                f"vendors.item.{row['item__ref']}",
+                f"Top item: {row['item__name']}",
+                row["n"],
+                drill=drill("/reports/redemptions", item=row["item__ref"]),
+            )
+        )
     return Group(figures)
 
 
