@@ -9,7 +9,8 @@ One transaction: the active-Admin lock, the acting Admin re-read (AUD-30), the t
 lock `update_profile`, `confirm_change`, the password change and the reset take, so each sees the other's
 result). Then every credential issued to the account is revoked (codes, reset tokens, queued credential
 emails), pending email and SAP ID changes are retired, the password is made unusable, the new address is set,
-`FORCE_PASSWORD_RESET` is set (which ends every session and writes the one audit row), a reset code is queued
+`FORCE_PASSWORD_RESET` is set (which ends every session and writes the one audit row, carrying keyed
+hashes of the old and new addresses, never the addresses), a reset code is queued
 to the new address and a notice to the old one. The Admin sees no password, code or token.
 
 Targets are `ACTIVE` participants only: staff recovery is out of scope (and covers self-use, refused first),
@@ -28,7 +29,7 @@ from apps.core.errors import ApiError, ErrorCode
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 
-from .. import passwords, throttles
+from .. import credentials, passwords, throttles
 from ..admin_set import lock_admin_set
 from ..email_domain import college_email_required, is_college_email
 from ..integrity import violated_fields
@@ -136,6 +137,8 @@ def restore(
             source_address=source_address,
             metadata={
                 "identity_document": identity_document,
+                "old_email_hmac": credentials.email_fingerprint(old_email),
+                "new_email_hmac": credentials.email_fingerprint(email),
                 "revoked": revoked,
                 "retired_pending_change_ids": retired,
             },

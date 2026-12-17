@@ -7,6 +7,9 @@ emailed reset. Admin only, participants only, never self, with a written reason 
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+
 import pytest
 from django.core import mail
 from django.db import transaction
@@ -201,6 +204,24 @@ def test_one_audit_row_records_the_admin_the_reason_and_the_document_type_but_no
     assert (row.previous_status, row.new_status) == ("NONE", "FORCE_PASSWORD_RESET")
     assert row.metadata["identity_document"] == "NMIMS_ID_CARD"
     assert "@" not in str(row.metadata)
+
+
+def test_the_audit_row_carries_keyed_hashes_of_the_old_and_new_addresses(settings):
+    """Mutation caught: a raw address, an unkeyed digest, or the two the same way round."""
+    person = student()
+    old = person.email
+    assert admin_api().post(url(person), body()).status_code == 200
+    (row,) = recoveries(person)
+
+    def keyed(address: str) -> str:
+        key = settings.CREDENTIAL_HMAC_KEY.encode()
+        return hmac.new(key, f"audit-email:{address.lower()}".encode(), hashlib.sha256).hexdigest()
+
+    assert row.metadata["old_email_hmac"] == keyed(old)
+    assert row.metadata["new_email_hmac"] == keyed(NEW_COLLEGE)
+    for address in (old, NEW_COLLEGE):
+        assert address not in f"{row.metadata}{row.reason}"
+        assert hashlib.sha256(address.encode()).hexdigest() not in str(row.metadata)
 
 
 def test_an_account_already_restored_can_be_restored_again_to_correct_a_mistyped_address():

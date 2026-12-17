@@ -99,6 +99,12 @@ def token_hash(kind: str, token: str) -> str:
     return _hmac(f"{kind}:{token}")
 
 
+def email_fingerprint(address: str) -> str:
+    """A keyed hash of an email address for an audit record: a known address can be checked against it, and it
+    cannot be read back or guessed without the key."""
+    return _hmac(f"audit-email:{address.strip().lower()}")
+
+
 def _now(now: datetime | None) -> datetime:
     return now or timezone.now()
 
