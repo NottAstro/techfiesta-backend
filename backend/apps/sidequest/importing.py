@@ -51,6 +51,7 @@ from .models import (
     SideQuestSettings,
 )
 from .sources import RawRow, ResultSource, SourceRead
+from .tier_terms import tier_as_attempted
 from .xlsx_reader import XlsxRefused
 
 IDEMPOTENCY_SCOPE = "sidequest-result-import"
@@ -661,7 +662,7 @@ def _finish_matched(
         )
         decision = routing.decide(
             attempt=attempt,
-            tier=attempt.tier,
+            tier=tier_as_attempted(attempt, attempt.tier),
             session=session,
             event_refs=frozenset({event.ref.upper(), event.slug.upper()}),
             parsed=parsed,

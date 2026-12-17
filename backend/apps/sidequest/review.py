@@ -39,6 +39,7 @@ from .models import (
     ReviewDecisionKind,
     SideQuestSettings,
 )
+from .tier_terms import tier_as_attempted
 
 REVIEWABLE_STATES = frozenset({AttemptState.SUBMITTED, AttemptState.UNDER_REVIEW, AttemptState.FLAGGED})
 MAX_BULK = 50
@@ -165,7 +166,10 @@ def _apply_approval(
         if attempt.result_row_id is None:
             raise errors.no_result()
         unmet, uncheckable = routing.evaluate_thresholds(
-            attempt.tier, accuracy=attempt.accuracy, score=attempt.score, speed=attempt.speed
+            tier_as_attempted(attempt, attempt.tier),
+            accuracy=attempt.accuracy,
+            score=attempt.score,
+            speed=attempt.speed,
         )
         if uncheckable:
             raise errors.threshold_uncheckable(uncheckable[0])
@@ -852,18 +856,17 @@ def attempt_detail(*, actor_id: int, attempt_ref: str) -> dict:
             "full_name": attempt.participant.full_name,
             "unique_user_id": attempt.participant.unique_user_id,
         }
+        then = tier_as_attempted(attempt, attempt.tier)
         payload["tier"].update(
             {
                 "reward_coins": (
                     int(attempt.mystery_config_version.snapshot["coin_reward"])
                     if attempt.mystery_config_version_id
-                    else attempt.tier.reward_coins
+                    else then.reward_coins
                 ),
-                "min_score": str(attempt.tier.min_score) if attempt.tier.min_score is not None else None,
-                "min_speed": str(attempt.tier.min_speed) if attempt.tier.min_speed is not None else None,
-                "min_accuracy": (
-                    str(attempt.tier.min_accuracy) if attempt.tier.min_accuracy is not None else None
-                ),
+                "min_score": str(then.min_score) if then.min_score is not None else None,
+                "min_speed": str(then.min_speed) if then.min_speed is not None else None,
+                "min_accuracy": (str(then.min_accuracy) if then.min_accuracy is not None else None),
             }
         )
         payload["result"] = (

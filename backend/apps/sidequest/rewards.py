@@ -28,6 +28,7 @@ from .models import (
     ReviewDecisionKind,
     SideQuestSettings,
 )
+from .tier_terms import tier_as_attempted
 
 
 @dataclass(frozen=True)
@@ -96,7 +97,7 @@ def issue_for_approved(
     if not connection.in_atomic_block:
         raise RuntimeError("issue_for_approved runs inside a locked transaction.")
     settings_row = SideQuestSettings.objects.get(pk=1)
-    tier = DifficultyTier.objects.get(pk=attempt.tier_id)
+    tier = tier_as_attempted(attempt, DifficultyTier.objects.get(pk=attempt.tier_id))
     if attempt.mystery_config_version_id is not None:
         from .models import MysteryQuestConfigVersion
 
