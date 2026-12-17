@@ -4,9 +4,10 @@
 .xlsx file. A POST because it writes an audit row and moves personal data out of the system: CSRF applies, a
 browser never prefetches it, and no date travels in a URL or an access log.
 
-Order of events: capability (Admin only, `MANAGE_ACCOMMODATION`), parse and bound the body, build the workbook
-from one snapshot, commit the audit row (and the other Admin's notice), and only then return the bytes. If
-the audit write fails the answer is 503 and no file leaves. Errors stay JSON.
+Order of events: capability (Admin only, `MANAGE_ACCOMMODATION`), parse and bound the body, count it
+against the Admin's limit (5 an hour, fail closed), build the workbook from one snapshot, commit the audit
+row (and the other Admin's notice), and only then return the bytes. If the audit write fails the answer is
+503 and no file leaves. Errors stay JSON.
 
 There is no GET route, no export by email or link and no stored copy, and no warden account, role or access
 of any kind exists or is created here (ED-35).
@@ -30,6 +31,7 @@ from apps.core.errors import ApiError, ErrorCode
 
 from . import completion, validation, warden_export
 from .errors import invalid
+from .limits import ExportLimiter
 
 logger = logging.getLogger("apps.accommodation")
 
@@ -90,6 +92,7 @@ class ExportView(APIView):
         since = _since(scope, data)
         reason = _reason(data.get("reason"))
 
+        ExportLimiter().reserve(request.user.pk)
         built = warden_export.build(scope=scope, since=since)
         try:
             warden_export.record_release(
