@@ -450,6 +450,7 @@ Admin only (`CONFIGURE_PLATFORM` for templates, `VIEW_FULL_AUDIT` for the log); 
 
 - **Template language.** `{{ name }}` only, one pass, from each template's placeholder list; nothing is evaluated, and HTML is sent as typed in a plain-text email (SD-110 (2)).
 - **Guards.** Credential templates (the three code emails and the staff setup link) need their code or link exactly once, in the body only; credential and security templates (the password-changed alert) refuse links, domain names, `@` signs and IP addresses; credential templates refuse runs of four or more digits. A stored name holding a link or such a digit run is left out of every email.
+- **Fixed security text (N-7).** `temporary_password_notice` (sent to an Admin whom the other Admin issued a temporary password) always carries a code-owned statement above the body (when it happened, and the issuing Admin's name, sign-in email and account number) and the prefix `[Temporary password issued]` before the subject. An edit, a reset or a later version cannot change or remove them; the editable subject and body follow them. The preview shows both (with sample values) and `rules` says so; `built_in` and `current` hold only the editable text.
 - **Fallback.** If a stored text fails the running release's checks, the built-in text is sent and the template shows `valid: false`.
 
 ## 9d. Public content: sponsors, speakers, FAQ (slice 4.2a); events and schedule (slice 4.2b, 9b.1) — LIVE-PENDING (TD-48, TD-50; SD-112, SD-113)

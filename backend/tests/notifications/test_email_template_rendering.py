@@ -96,11 +96,19 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
         )
     if key == "temporary_password_notice":  # N-7: new text; `ready_row` names "Issue Person"
         when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
-        return "Techfiesta '26: a temporary password was issued for your account", (
+        issuer = Account.objects.get(pk=int(row.purpose))
+        return "[Temporary password issued] Techfiesta '26: security notice for your Admin account", (
+            "SYSTEM SECURITY STATEMENT (added by Techfiesta; it cannot be edited)\n"
+            f"A temporary password was issued for your Admin account on {when}.\n"
+            f"Issued by the Admin: Issue Person, sign-in email {issuer.email}, "
+            f"account number {issuer.pk}.\n"
+            "Your earlier password no longer works. If you did not ask for this, contact the organisers "
+            "immediately: the Admin named here can now sign in as you.\n"
+            "Any text below can be edited by an Admin and does not change or cancel this statement.\n"
+            "END OF SYSTEM STATEMENT\n\n"
             f"{greeting}\n\n"
-            f"Issue Person issued a temporary password for your Techfiesta '26 Admin account on {when}. "
-            "Your earlier password no longer works.\n\n"
-            "If you did not ask for this, contact the organisers immediately.\n"
+            f"This notice is about the temporary password issued on {when}. "
+            "The statement above says who issued it.\n"
         )
     if key == "reconciliation_closeout_notice":  # 4.14b1 RC-8: `ready_row` names "Close Person", a reopen
         when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")

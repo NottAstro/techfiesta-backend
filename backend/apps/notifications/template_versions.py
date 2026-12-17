@@ -123,7 +123,9 @@ def preview(key: str, subject, body) -> dict[str, str]:
     nothing and writes nothing (M-2). Raises `Invalid` with the same errors a save would give."""
     spec = spec_for(key)
     subject, body = checked(spec, subject, body)
-    shown_subject, shown_body = rendering.sample_render(spec, subject, body)
+    shown_subject, shown_body = spec.with_fixed_text(
+        *rendering.sample_render(spec, subject, body), spec.fixed_sample
+    )
     if spec.attachment_note:
         shown_body = f"{shown_body}\n\n[{spec.attachment_note}]"
     return {"subject": shown_subject, "body": shown_body}

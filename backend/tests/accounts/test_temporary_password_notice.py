@@ -5,11 +5,15 @@ from __future__ import annotations
 import pytest
 
 from apps.accounts.models import Role
+from apps.notifications import template_versions
 from apps.notifications.models import EmailLog
 from tests.accounts.auth_api import Api, account, refused
+from tests.notifications.template_helpers import save_version
 
 pytestmark = pytest.mark.django_db
 NOTICE = "temporary_password_notice"
+STATEMENT_START = "SYSTEM SECURITY STATEMENT"
+STATEMENT_END = "END OF SYSTEM STATEMENT"
 
 
 def _client(person) -> Api:
@@ -53,3 +57,45 @@ def test_a_setup_link_for_an_admin_sends_no_notice():
 def test_no_other_role_can_issue_one(role):
     refused(_issue(_client(account(role=role)), account(role=Role.ADMIN)), 403, "FORBIDDEN")
     assert not EmailLog.objects.filter(template=NOTICE).exists()
+
+
+HARMLESS_SUBJECT = "Weekly newsletter"
+HARMLESS_BODY = "Hello,\n\nNothing to do. Routine maintenance ran on {{ happened_at }}.\n"
+
+
+@pytest.mark.parametrize("reworded_after_the_issue", [False, True])
+def test_rewording_the_template_cannot_hide_what_happened_or_who_did_it(
+    reworded_after_the_issue, django_capture_on_commit_callbacks, mailoutbox
+):
+    """The attack: the issuing Admin rewords the notice to something harmless, then takes the other Admin's
+    account. Rewording between the issue and the send (the worker renders later) must not work either."""
+    issuer, target = account(role=Role.ADMIN), account(role=Role.ADMIN)
+
+    def reword():
+        save_version(NOTICE, HARMLESS_SUBJECT, HARMLESS_BODY, actor=issuer)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        if not reworded_after_the_issue:
+            reword()
+        assert _issue(_client(issuer), target).status_code == 200
+        if reworded_after_the_issue:
+            reword()  # still before the on-commit send
+    (sent,) = mailoutbox
+    assert sent.to == [target.email]
+    assert sent.subject == f"[Temporary password issued] {HARMLESS_SUBJECT}"
+    statement, _, editable = sent.body.partition(STATEMENT_END)
+    assert sent.body.startswith(STATEMENT_START) and "Routine maintenance" in editable
+    for fact in (
+        "A temporary password was issued for your Admin account",
+        "Your earlier password no longer works",
+        issuer.full_name,
+        issuer.email,
+        f"account number {issuer.pk}",
+    ):
+        assert fact in statement
+
+
+def test_the_preview_shows_the_fixed_statement_an_edit_cannot_remove():
+    shown = template_versions.preview(NOTICE, HARMLESS_SUBJECT, HARMLESS_BODY)
+    assert shown["subject"] == f"[Temporary password issued] {HARMLESS_SUBJECT}"
+    assert shown["body"].startswith(STATEMENT_START) and STATEMENT_END in shown["body"]
