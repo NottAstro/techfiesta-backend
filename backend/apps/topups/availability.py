@@ -1,7 +1,7 @@
 """Whether coins are on sale now (FR-TOP-3, TU-12, B-3).
 
 `CLOSED_BY_ADMIN` is the Admin's manual switch (FR-TOP-6c). `STOCK_GUARD` is the stock-aware guard
-(FR-TOP-6b), off unless an Admin sets a margin (ED-C23 is open: no value is supplied). The guard stores
+(FR-TOP-6b), off unless an Admin sets a margin (ED-C23: a margin in coins, no default). The guard stores
 nothing: it is judged from the figures at the moment of asking, so it reopens when they allow.
 """
 
@@ -30,8 +30,8 @@ class StockGuard:
 
 def guard_closes(*, margin: int | None, spendable: int, stock_value: int) -> bool:
     """The guard's formula, the literal reading of FR-TOP-6b: the value of free stock has fallen below the
-    spendable coins by the margin or more. An unset margin never closes. Another basis (ED-C23 record, Q1 and
-    Q4: a percentage, or counting the coins being bought) replaces this function only."""
+    spendable coins by the margin or more. An unset margin never closes. Another basis (a percentage, or counting
+    the coins being bought) replaces this function only."""
     return margin is not None and spendable - stock_value >= margin
 
 

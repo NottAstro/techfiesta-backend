@@ -158,7 +158,7 @@ const TOPUP_RUPEE_ERROR = 'Enter whole rupees from 1 to 10,000,000, or leave it 
 const TOPUP_RATE_HELP = 'Top-ups are refused until this is set (FR-TOP-3). Changing it does not revalue coins already issued.'
 const TOPUP_CLOSED_WARNING = 'Top-ups are closed.'
 const TOPUP_CLOSE_HELP = 'Stops new top-ups and new payment attempts at once; the rate is kept (FR-TOP-6c). A payment already under way is still credited. Only this switch is ordered against sales in flight; a rate or limit change may not reach a sale already being processed.'
-// Slice 4.11b2 (FR-TOP-6b, ED-C23 open): no value is suggested; blank is off.
+// Slice 4.11b2 (FR-TOP-6b, ED-C23): no value is suggested; blank is off.
 const MARGIN_ERROR = 'Enter a whole number of coins from 0 to 1,000,000,000, or leave it empty.'
 const MARGIN_HELP = 'Empty means the guard is off. When set, top-ups close while spendable coins exceed the coin value of free stock by this many coins or more, and reopen when that is no longer so (FR-TOP-6b). Top-ups already started can still be paid. Before any stock is entered its value is 0. The guard is approximate: top-ups under way together can pass the margin.'
 const TOPUP_CAP_HELP = 'A per-participant cap is worth setting: it limits fraud exposure and the coin float.'

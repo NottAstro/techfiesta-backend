@@ -243,7 +243,7 @@ class PlatformSettings(models.Model):
     topup_max_total_paise = models.BigIntegerField(null=True, blank=True)
     # 4.11b2 (FR-TOP-6c): the Admin's manual close. It keeps the rate; `sales_gate` orders it against sales.
     topup_closed = models.BooleanField(default=False, db_default=False)
-    # 4.11b2 (FR-TOP-6b, ED-C23 open): top-ups close while spendable coins exceed the coin value of free stock
+    # 4.11b2 (FR-TOP-6b, ED-C23): top-ups close while spendable coins exceed the coin value of free stock
     # by this many coins or more; null = the guard is off (the default). Nothing is seeded.
     topup_stock_guard_margin_coins = models.BigIntegerField(null=True, blank=True)
     # 4.8d LB-C1: whether participant-facing SideQuest leaderboards show names.

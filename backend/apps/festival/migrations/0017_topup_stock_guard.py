@@ -1,5 +1,5 @@
 # 4.11b2 (FR-TOP-6b): the stock-aware top-up guard's margin on `PlatformSettings`. Additive and reversible.
-# Nullable, no default: null is "off" (ED-C23 is open; nothing is seeded). Reverse refuses while a margin is
+# Nullable, no default: null is "off" (nothing is seeded; ED-C23 sets no value). Reverse refuses while a margin is
 # set, so unapplying cannot switch the guard off by itself (TD-42).
 #
 # Numbered 0017 because an unmerged branch holds festival 0016; the dependency is re-pointed at the merge.

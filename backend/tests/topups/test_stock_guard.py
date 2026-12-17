@@ -1,7 +1,7 @@
 """The stock-aware top-up guard (4.11b2; FR-TOP-6b; AT-TOP-16, AT-TOP-17).
 
-The guard is a margin in coins on `PlatformSettings`, null (off) unless an Admin sets one (ED-C23: no value is
-supplied, so nothing is seeded). Sales close while spendable coins minus the coin value of free stock reaches
+The guard is a margin in coins on `PlatformSettings`, null (off) unless an Admin sets one (ED-C23 sets no
+value, so nothing is seeded). Sales close while spendable coins minus the coin value of free stock reaches
 the margin, with the figures of the FR-TOP-6a circulation report. Nothing is stored when it trips. A top-up
 already started can still be paid. Every margin here is a made-up test value."""
 

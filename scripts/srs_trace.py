@@ -754,11 +754,6 @@ HELD_PARTIAL: dict[str, str] = {
         "other consumer slices (4.9 to 4.11) must each re-prove it (4.6b1a proves it for the registration "
         "confirmation: AT-PAY-09 with a real event), so the requirement is not yet fully evidenced."
     ),
-    "FR-TOP-6b": (
-        "4.11b2 (TD-24): the guard is built, off by default and proven (AT-TOP-16, AT-TOP-17) on the literal "
-        "reading of the margin (spendable coins minus the coin value of free stock, in coins); ED-C23 is open, "
-        "so the owner has not confirmed that basis or supplied a margin."
-    ),
     "FR-TOP-19b": (
         "4.4a review M-7: unset means spendable and the configuration shows null (proven at the API), but the "
         "'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read."
