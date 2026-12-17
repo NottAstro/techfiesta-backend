@@ -20,6 +20,7 @@ from apps.accounts.models import Account, AccountSession, AccountState, Particip
 from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
 from apps.festival.models import (
+    CHALLENGE_SETTING_FIELDS,
     COIN_SETTING_FIELDS,
     FESTIVAL_SETTING_FIELDS,
     SETTING_FIELDS,
@@ -139,6 +140,7 @@ def test_an_admin_reads_every_setting_and_the_version():
         | set(FESTIVAL_SETTING_FIELDS)
         | set(COIN_SETTING_FIELDS)
         | set(SIDEQUEST_SETTING_FIELDS)
+        | set(CHALLENGE_SETTING_FIELDS)
         | {"day_labels"}
     )
     assert body["days"] == []  # dates unset (DP-1)
