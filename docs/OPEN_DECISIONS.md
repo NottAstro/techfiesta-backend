@@ -40,7 +40,7 @@ Conflict IDs (`C-xx`) and gap IDs (`G-xx`) refer to `SRS_ANALYSIS.md` §4 and §
 | OD-12 | Sign-in for SUSPENDED and REJECTED accounts; how a REJECTED applicant reapplies | 2 | **Decided 2026-12-06** (SD-10): see detail |
 | OD-13 | Team registration row model, and slots held for keys with no account | 4.6 | See detail **Status 2026-12-11:** ED-07 (AI-recommended); see `docs/AI_DECISION_REGISTER.md` |
 | OD-14 | The NMIMS campus list | 2 (seed data only) | **Decided 2026-12-10** (SD-119): the owner's six campuses plus "Other" with a typed campus name |
-| OD-15 | Gender option values for accommodation | 4.13 | Owner to supply the list the hostel office uses **Status 2026-12-11:** ED-C5 (owner); see `docs/AI_DECISION_REGISTER.md` |
+| OD-15 | Gender option values for accommodation | 4.13 | Owner to supply the list the hostel office uses **Status 2026-12-11:** ED-C5 (owner); see `docs/AI_DECISION_REGISTER.md` **Status 2026-12-17:** owner: Male, Female; see `docs/AI_DECISION_REGISTER.md` |
 | OD-16 | Is human review mandatory for every SideQuest attempt? What is `REVIEW_REQUIRED`? | 4.8 | See detail **Status 2026-12-11:** ED-15 (AI-recommended); see `docs/AI_DECISION_REGISTER.md` |
 | OD-17 | Import identity: precedence between the file's Unique User ID and the external-handle join | 4.8 | Both must agree; on disagreement, route the row to review **Status 2026-12-11:** ED-16 (AI-recommended); see `docs/AI_DECISION_REGISTER.md` |
 | OD-18 | Payment retry on a `FAILED` order; the state of children when an order `EXPIRED`s | 4.6 | See detail **Status 2026-12-11:** SD-120 (B6): no retry on a FAILED order; children VOID with ORDER_EXPIRED or ORDER_FAILED; see `docs/AI_DECISION_REGISTER.md` |

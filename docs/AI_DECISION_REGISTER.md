@@ -683,3 +683,25 @@ Notes: ED-C2 (no. 9) records the owner's position; finance agreement and an SRS 
 | B-24 (SRS) | External identity is a staff-recorded handle |
 | B-25 (SRS) | Leaderboard rewards are a table per activity and tier |
 | B-27 (SRS) | Handover by short redemption code, pending list as fallback |
+
+## Owner clarifications of 17 December 2026, 17:15 IST
+
+Source: the owner's written instruction (the owner states he is President of NMIMS TechFiesta'27 and the developer overseeing the platform). "Owner" decisions are recorded as such; none of them is an institutional approval. Earlier entries are kept unchanged.
+
+| Existing ID | Type | Record | Still open |
+|---|---|---|---|
+| ED-C14 | Institutional fact, reported by the owner | The college has granted permission to store data. This is not blanket approval of sensitive-data collection, retention, deletion, export, access or offline copies. The launch gate is unchanged: the approval reference and retention period are not set | Written reference, retention period, and the other items above |
+| ED-C5, OD-15 | Owner decision | Gender values are Male and Female | None for the values |
+| ED-33 (ACC-2), ED-C12 | Owner requirement, additional | The accommodation form collects: whether accommodation is required; number of days (calculated from or validated against the dates); check-in date and time; check-out date and time; city travelling from; emergency contact name, relationship and phone. Collected only when accommodation is requested | **Contradiction:** this list omits the medical and accessibility declarations that ACC-2 made required and not removable. They stay required until the owner says otherwise |
+| ED-35, ED-36 | Owner, unchanged | Emergency contact details are sensitive: not in public views, exports, URLs, analytics or logs; only authorised accommodation personnel. Today that means the two Admins (ED-35); no new role is created | Whether anyone else is meant by "accommodation personnel" |
+| ED-C15, ED-34 | Unchanged | Accommodation intake stays CLOSED | Institutional requirements |
+| ED-C3 | **Proposed** by the owner for Finance and Legal | Organiser cancels a paid event: full refund of the event fee | Institutional approval |
+| ED-C2 | **Proposed** | Accommodation payment received and no place available: full refund | Institutional approval |
+| ED-C11 | **Proposed** | A participant who cancels accommodation independently gets no refund, with clear disclosure before payment. No participant cancel route exists (4.13/B-2) | Institutional approval |
+| ED-C10 | **Proposed** | A top-up paid but not creditable: refund of the amount paid | Institutional approval |
+| ED-C2, C3, C10, C11 | Owner | All refunds stay outside the portal until the gateway and the institutional refund process are approved. Gateway OPEN; no live payments | |
+| N-4 | Owner decision | The official student email domain is `nmims.in`; NMIMS sign-up and the OTP use that address. External participants are not affected | None |
+| ED-35, SD-121 | Owner, adds detail | President and Vice President hold separate administrator accounts on individual official college addresses (the cap of two already exists) | The exact staff domain is taken to be `nmims.in` |
+| SD-97 (b) | Owner decision, supersedes the pending "institutional recovery process" | No two-person institutional lockout workflow. Recovery stays with verified identity and official email; no permanent bypass | A written procedure for the case where both Admins lose their mailboxes |
+
+OTP rules (single use, configurable expiry, attempt limit, resend throttle, no enumeration, no code in audit or logs) restate existing requirements and need no new decision ID.
