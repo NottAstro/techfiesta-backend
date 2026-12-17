@@ -6,6 +6,7 @@ webhook to the running server. Refused unless the provider is `fake` and fakes a
 server)."""
 
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from django.conf import settings
@@ -16,6 +17,7 @@ from apps.payments.adapters import fake_simulator as sim
 from apps.payments.adapters import registry
 from apps.payments.models import Payment
 
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
 EVENTS = {"captured": "payment.captured", "failed": "order.failed", "cancelled": "payment.cancelled"}
 
 
@@ -30,6 +32,9 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         if settings.PAYMENT_PROVIDER != "fake" or not registry.fake_allowed():
             raise CommandError("The fake gateway is not allowed here.")
+        target = urllib.parse.urlsplit(options["url"])
+        if target.scheme != "http" or target.username is not None or target.hostname not in LOCAL_HOSTS:
+            raise CommandError("Only a local URL is allowed.")
         if not refs.valid_ref(options["ref"]):
             raise CommandError("Give a payment reference such as PY-7K2M9QXA.")
         payment = Payment.objects.filter(ref=options["ref"]).first()
@@ -49,14 +54,12 @@ class Command(BaseCommand):
             amount=payment.amount_paise,
             currency=payment.currency,
         )
-        request = urllib.request.Request(  # noqa: S310  (a local development URL; the scheme is checked below)
+        request = urllib.request.Request(  # noqa: S310  (a local development URL, checked above)
             options["url"],
             data=body,
             method="POST",
             headers={"Content-Type": "application/json", **sim.signed_headers(body)},
         )
-        if not options["url"].startswith(("http://127.0.0.1", "http://localhost")):
-            raise CommandError("Only a local URL is allowed.")
         try:
             with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
                 self.stdout.write(f"webhook answered {response.status}")
