@@ -57,7 +57,10 @@ def close_open(
 
     No payment row is held on entry; the open payments are locked here, ascending id, `FOR NO KEY UPDATE`.
     With `skip_locked`, a payment that another transaction holds raises `PaymentBusy` (the caller skips and
-    rolls back). `ClosedPayments.succeeded` is the target's SUCCESS payment if it has one: the caller then
+    rolls back). A close to EXPIRED also raises `PaymentBusy` while an in-time capture notice waits (owner
+    decision 16), so every EXPIRED caller must handle it.
+
+    `ClosedPayments.succeeded` is the target's SUCCESS payment if it has one: the caller then
     logs and does not expire or cancel the target. No handler callback is made (H-6)."""
     locking.require_live(lock)
     locking.require_purpose(lock, Purpose.CLOSE)

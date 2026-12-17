@@ -24,7 +24,7 @@ import traceback
 import uuid
 
 import pytest
-from django.db import OperationalError, connections
+from django.db import OperationalError, connection, connections
 from django.db.backends.signals import connection_created
 from django.test import Client
 
@@ -51,17 +51,20 @@ from tests.payments import stub
 from tests_committed.race import Pause, _run, blocked_by, committed
 
 pytestmark = [pytest.mark.django_db, pytest.mark.srs("FR-PAY-7", "FR-PAY-11", scope="infrastructure")]
-_probe_ready = False
+
+
+def _probe_exists() -> bool:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT to_regclass('payments_probe_target') IS NOT NULL")
+        return cursor.fetchone()[0]
 
 
 @pytest.fixture(autouse=True)
 def _world():
     """The probe tables (once), the stub registered for the race, a clean fake gateway, and a lock timeout that
     cannot hang a test."""
-    global _probe_ready
-    if not _probe_ready:
+    if not committed(_probe_exists):  # another race module may have loaded this one under another name
         committed(stub.create_probe_tables)
-        _probe_ready = True
     sim.reset()
 
     def apply(sender, connection, **kwargs):
@@ -393,6 +396,9 @@ def test_race_8_tx2_after_the_job_expired_the_payment_reports_expired_and_never_
 
 
 def _close(target_id: int):
+    """A real closure of the target (CANCELLED). Deliberate change (owner decision 16): a deadline close now
+    refuses a payment with an in-time notice waiting (`test_on_time_notice_races.py`)."""
+
     def run():
         from django.db import transaction
 
@@ -403,8 +409,8 @@ def _close(target_id: int):
             return len(
                 api.close_open(
                     lock=lock,
-                    to_state="EXPIRED",
-                    reason="TARGET_EXPIRED",
+                    to_state="CANCELLED",
+                    reason="TARGET_CLOSED",
                     actor_id=None,
                     correlation_id=uuid.uuid4(),
                     skip_locked=False,
@@ -438,8 +444,8 @@ def test_race_9_a_capture_and_close_open_give_one_terminal_outcome_and_one_callb
     )
     monkeypatch.setattr(locking, "lock_payment", original)
     assert (results["first"][0], results["second"][0]) == ("ok", "ok")
-    if close_first:  # the close won: the capture arrived at an EXPIRED payment
-        assert state_of(observer, payment) == "EXPIRED" and outcomes(observer, payment) == ["LATE_CAPTURE"]
+    if close_first:  # the close won: the capture arrived at a CANCELLED payment
+        assert state_of(observer, payment) == "CANCELLED" and outcomes(observer, payment) == ["LATE_CAPTURE"]
         assert callbacks(observer, payment, "success") == 0
     else:  # the capture won: close_open found nothing open
         assert state_of(observer, payment) == "SUCCESS" and outcomes(observer, payment) == ["APPLIED"]
@@ -527,8 +533,8 @@ def test_race_12_a_webhook_behind_a_held_target_answers_503_and_the_receipt_wait
     assert outcomes(observer, payment) == ["RECEIVED"]
     monkeypatch.setattr(held, "acquire", original)
     monkeypatch.setattr(jobs, "REPROCESS_AFTER", __import__("datetime").timedelta(0))
-    # the close committed (EXPIRED); the reprocessing job now decides the waiting receipt: a late capture
+    # the close committed (CANCELLED); the reprocessing job now decides the waiting receipt: a late capture
     report = committed(jobs.reprocess_received)
     assert (report.errors, report.done) == (0, 1), report
-    assert state_of(observer, payment) == "EXPIRED" and outcomes(observer, payment) == ["LATE_CAPTURE"]
+    assert state_of(observer, payment) == "CANCELLED" and outcomes(observer, payment) == ["LATE_CAPTURE"]
     all_clean()

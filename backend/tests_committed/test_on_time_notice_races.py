@@ -5,11 +5,13 @@ job runs, and the job holding the payment while the notice arrives."""
 from __future__ import annotations
 
 import time
+import uuid
 
 import pytest
+from django.db import transaction
 
-from apps.payments import jobs, locking, processing, registry, webhook
-from apps.payments.payables import PayableNotReady
+from apps.payments import api, jobs, locking, processing, registry, webhook
+from apps.payments.payables import PayableNotReady, PaymentBusy, Purpose
 from tests.payments import stub
 from tests_committed.race import Pause, _run, blocked_by, committed, pause_race
 from tests_committed.test_payment_races import (  # noqa: F401
@@ -116,4 +118,49 @@ def test_a_notice_that_arrives_while_the_job_holds_the_payment_is_late_and_is_ne
     assert results["second"] == ("ok", 200)
     assert state_of(observer, payment) == "EXPIRED" and outcomes(observer, payment) == ["LATE_CAPTURE"]
     assert callbacks(observer, payment, "success") == 0 and callbacks(observer, payment, "expired") == 1
+    all_clean()
+
+
+def test_a_deadline_close_that_holds_the_payment_when_an_in_time_notice_arrives_leaves_it_to_the_notice(
+    monkeypatch, observer
+):
+    """The target's own expiry (`close_open` to EXPIRED) against a capture received before the deadline."""
+    payer = new_payer()
+    target = new_target(payer)
+    payment = start(payer, target)
+    body = capture_body(payment)
+    pause = Pause()
+    original = locking.lock_payment
+
+    def paused(payment_id, *, skip_locked):
+        row = original(payment_id, skip_locked=skip_locked)
+        pause.stop()
+        return row
+
+    def close():
+        with transaction.atomic():
+            lock = registry.get(stub.TARGET_TYPE).acquire(
+                target_id=target, purpose=Purpose.CLOSE, actor_id=None, skip_locked=True
+            )
+            try:
+                api.close_open(
+                    lock=lock,
+                    to_state="EXPIRED",
+                    reason="TARGET_EXPIRED",
+                    actor_id=None,
+                    correlation_id=uuid.uuid4(),
+                    skip_locked=True,
+                )
+            except PaymentBusy:
+                return "busy"
+            return "closed"
+
+    monkeypatch.setattr(locking, "lock_payment", paused)
+    results = _run(
+        pause, close, deliver(body), second_waits=lambda: blocked_by(observer, pause.pid), what="lock_payment"
+    )
+    monkeypatch.setattr(locking, "lock_payment", original)
+    assert (results["first"], results["second"]) == (("ok", "busy"), ("ok", 200))
+    assert state_of(observer, payment) == "SUCCESS" and outcomes(observer, payment) == ["APPLIED"]
+    assert callbacks(observer, payment, "success") == 1 and callbacks(observer, payment, "expired") == 0
     all_clean()
