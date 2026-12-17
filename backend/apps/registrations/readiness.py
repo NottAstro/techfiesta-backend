@@ -22,7 +22,7 @@ from apps.accounts.models import Account, AccountState
 from apps.events.models import RegisterableEvent
 
 from .models import Registration, Team, TeamMembership
-from .types import CONFIRMED_STATES, HeldReason, RegistrationState, SlotState
+from .types import CONFIRMED_STATES, ExpireReason, HeldReason, RegistrationState, SlotState
 
 PENDING = RegistrationState.PENDING_TEAM_CONFIRMATION.value
 PRECEDENCE = (
@@ -76,10 +76,19 @@ def _item(slot: TeamMembership, reason: HeldReason) -> dict[str, Any]:
 
 def cheap_reason(team: Team, event: RegisterableEvent) -> HeldReason | None:
     """The first applicable cheap reason, or None when none applies."""
-    slots = list(TeamMembership.objects.filter(team_id=team.pk).values_list("state", "account_id"))
-    if any(state == SlotState.INVITED.value for state, _ in slots):
+    slots = list(
+        TeamMembership.objects.filter(team_id=team.pk).values_list(
+            "state", "account_id", "expire_reason", "responded_at"
+        )
+    )
+    if any(
+        state == SlotState.INVITED.value
+        # an invitation the roster lock expired unanswered was outstanding at lock (owner decisions 7, 8)
+        or (expired == ExpireReason.ROSTER_LOCK.value and responded is None)
+        for state, _, expired, responded in slots
+    ):
         return HeldReason.OUTSTANDING_INVITATIONS
-    accepted = [account for state, account in slots if state == SlotState.ACCEPTED.value]
+    accepted = [account for state, account, _, _ in slots if state == SlotState.ACCEPTED.value]
     if not event.min_team_size <= len(accepted) <= event.max_team_size:
         return HeldReason.TEAM_SIZE
     if Account.objects.filter(pk__in=accepted).exclude(state=AccountState.ACTIVE).exists():

@@ -345,6 +345,17 @@ def _team_line(
     reason = readiness.evaluate(
         team=team, event=event, order=fresh, instant=instant, session_accounts=session.participants
     )
+    if reason == HeldReason.ROSTER_LOCKED:  # owner decision 8 (ED-C20b): complete at lock still confirms
+        reason = readiness.evaluate(
+            team=team,
+            event=event,
+            order=fresh,
+            instant=instant,
+            session_accounts=session.participants,
+            bypass_roster_lock=True,
+        )
+        if reason not in (None, HeldReason.LOCK_SET_STALE):  # incomplete (LOCK_SET_STALE: the lock job does)
+            reason = HeldReason.ROSTER_LOCKED
     if reason is None:
         done = confirm_team_locked(
             team=team,
@@ -357,7 +368,7 @@ def _team_line(
             base=base,
         )
         return done, 0
-    if reason == HeldReason.ROSTER_LOCKED:  # 4.6d2 (B-2 / H-b): post-lock first capture voids immediately
+    if reason == HeldReason.ROSTER_LOCKED:  # 4.6d2 (B-2 / H-b): incomplete at lock voids immediately
         roster_lock.void_team_locked(
             team=team,
             event=event,

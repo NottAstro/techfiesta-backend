@@ -52,16 +52,12 @@ def candidates(limit: int = BATCH) -> list[tuple[int, str]]:
         return [(row[0], row[1]) for row in cursor.fetchall()]
 
 
-def run(limit: int = BATCH, *, at_lock_events: set[int] | None = None) -> dict[str, int]:
+def run(limit: int = BATCH) -> dict[str, int]:
     swept = binding.sweep(limit)
     confirmed = still_held = skipped = errors = 0
     for registration_id, ref in candidates(limit):
         try:
-            outcome = retry_on_conflict(
-                lambda registration_id=registration_id, at_lock_events=at_lock_events: _one(
-                    registration_id, at_lock_events=at_lock_events
-                )
-            )
+            outcome = retry_on_conflict(lambda registration_id=registration_id: _one(registration_id))
         except Exception:
             logger.exception("Re-evaluating %s failed; the next run tries again.", ref)
             errors += 1
@@ -92,7 +88,7 @@ def _recipients(row: Registration) -> set[int]:
     return ids | locks.accepted_member_ids(row.order_id)
 
 
-def _one(registration_id: int, *, at_lock_events: set[int] | None = None) -> str:
+def _one(registration_id: int) -> str:
     """'confirmed', 'held' or 'skipped' for one candidate, in its own transaction."""
     with transaction.atomic():
         plain = Registration.objects.filter(pk=registration_id).first()
@@ -154,7 +150,7 @@ def _one(registration_id: int, *, at_lock_events: set[int] | None = None) -> str
                 instant=instant,
                 session_accounts=session.participants,
                 skip_locked=True,
-                bypass_roster_lock=at_lock_events is not None and event.pk in at_lock_events,
+                bypass_roster_lock=True,  # owner decision 7: complete at lock confirms after it too
             )
         except readiness.Busy:
             return "skipped"

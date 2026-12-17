@@ -6,7 +6,9 @@ re-sweeps any team left pending after its first pass). Each unit runs in its own
 `SKIP LOCKED` at every lock (G1/G3 -> G8 -> G12):
 
 * every INVITED slot -> EXPIRED `ROSTER_LOCK`, held SAP key purged (ED-07);
-* if any live row is PENDING_TEAM_CONFIRMATION (ED-C19 (c) literal VOID):
+* a team with waiting rows that is complete (every readiness rule but the lock holds on the frozen roster) is
+  CONFIRMED with its QR tokens and ED-C26 coins (owner decision 7, ED-C20);
+* otherwise, if any live row is PENDING_TEAM_CONFIRMATION (ED-C19 (c) VOID):
   - reverse any kept reward (`B-7` / `ED-37`) via `corrections.reverse_linked(authority=Authority.system())`,
     failing closed (`ReversalPending` rolls back the team unit and records it blocked);
   - transition waiting rows to VOID `ROSTER_LOCK`, clear `held_reason`/`held_at`, stamp
@@ -40,9 +42,17 @@ from apps.ledger.types import RequestState
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 
-from . import capacity, clock, locks, reevaluation, reversals, team_end
+from . import capacity, clock, locks, readiness, reversals, team_end
 from .models import CapacityReservation, Registration, RegistrationOrder, Team, TeamMembership
-from .types import ExpireReason, HeldReason, RegistrationState, ReservationState, SlotState, VoidReason
+from .types import (
+    ExpireReason,
+    HeldReason,
+    OrderState,
+    RegistrationState,
+    ReservationState,
+    SlotState,
+    VoidReason,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -308,7 +318,14 @@ def _lock_team_unit(team_id: int, correlation_id: uuid.UUID) -> dict[str, Any]:
             return {"status": "skipped"}
 
         held_reason: str | None = None
-        if has_pending:
+        confirmed_rows = 0
+        if has_pending and order.state == OrderState.PAID.value:
+            try:
+                confirmed_rows = _confirm_if_complete(team, event, order, session, instant, correlation_id)
+            except readiness.Busy:
+                transaction.set_rollback(True)
+                return {"status": "skipped"}
+        if has_pending and not confirmed_rows:
             try:
                 counts = void_team_locked(
                     team=team,
@@ -359,11 +376,44 @@ def _lock_team_unit(team_id: int, correlation_id: uuid.UUID) -> dict[str, Any]:
         )
         return {
             "status": "locked",
+            "confirmed_teams": 1 if confirmed_rows else 0,
             "voided_teams": voided_teams,
             "voided_rows": voided_rows,
             "expired_slots": expired_slots,
             "purged_keys": purged_keys,
         }
+
+
+def _confirm_if_complete(team, event, order, session, instant, correlation_id) -> int:
+    """Owner decision 7 (ED-C20): the roster is frozen at lock, so a team that passes every other readiness
+    rule was complete then and the system had only not finished. Returns the rows confirmed, 0 when it is not
+    complete (the caller voids). Raises `readiness.Busy`."""
+    from . import confirmation  # deferred: `confirmation` imports this module
+
+    reason = readiness.evaluate(
+        team=team,
+        event=event,
+        order=order,
+        instant=instant,
+        session_accounts=session.participants,
+        skip_locked=True,
+        bypass_roster_lock=True,
+    )
+    if reason is not None:
+        return 0
+    confirmed = confirmation.confirm_team_locked(
+        team=team,
+        event=event,
+        session=session,
+        instant=instant,
+        cause="ROSTER_LOCK",
+        audit_actor=audit.SYSTEM,
+        correlation_id=correlation_id,
+        base={"order": order.ref, "payment": None},
+    )
+    if team.locked_at is None:
+        Team.objects.filter(pk=team.pk, locked_at__isnull=True).update(locked_at=instant)
+    return confirmed
 
 
 def candidate_event_ids(limit: int = EVENTS_PER_RUN) -> list[int]:
@@ -395,17 +445,11 @@ def candidate_team_ids(event_ids: list[int], limit: int = LIMIT) -> list[int]:
 
 
 def run(limit: int = LIMIT) -> dict[str, int]:
-    """One roster-lock sweep (ED-C19 literal VOID; B-7 kept-reward reversal; ED-C20 pre-pass)."""
+    """One roster-lock sweep (ED-C19 VOID; ED-C20 confirm when complete; B-7 kept-reward reversal)."""
     event_ids = candidate_event_ids()
-    if event_ids:
-        # ED-C20 interim mitigation: confirm any reinstated/stale-ready team before the lock pass voids it.
-        try:
-            reevaluation.run(limit, at_lock_events=set(event_ids))
-        except Exception:
-            logger.exception("Roster-lock pre-pass reevaluation failed; proceeding with lock pass.")
-
     tally = {
         "locked": 0,
+        "confirmed_teams": 0,
         "voided_teams": 0,
         "voided_rows": 0,
         "expired_slots": 0,
@@ -425,6 +469,7 @@ def run(limit: int = LIMIT) -> dict[str, int]:
         status = outcome["status"]
         if status == "locked":
             tally["locked"] += 1
+            tally["confirmed_teams"] += outcome["confirmed_teams"]
             tally["voided_teams"] += outcome["voided_teams"]
             tally["voided_rows"] += outcome["voided_rows"]
             tally["expired_slots"] += outcome["expired_slots"]

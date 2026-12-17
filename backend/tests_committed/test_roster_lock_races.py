@@ -22,11 +22,19 @@ from apps.ledger.sources import Source
 from apps.ledger.types import EntryType
 from apps.payments.adapters import fake_simulator as sim
 from apps.payments.models import Payment
-from apps.registrations import event_cancellation, intervention, invitations, locks, roster, roster_lock
+from apps.registrations import (
+    event_cancellation,
+    intervention,
+    invitations,
+    locks,
+    reevaluation,
+    roster,
+    roster_lock,
+)
 from apps.registrations.models import RegistrationOrder, Team
 from tests_committed.race import committed, pause_race
 from tests_committed.test_registration_races import scalar
-from tests_committed.test_team_confirmation_races import capture, clean, pay, team_order
+from tests_committed.test_team_confirmation_races import capture, clean, pay, rewards, team_order
 from tests_committed.test_team_races import (  # noqa: F401
     _BASELINE,
     _baseline,
@@ -391,3 +399,80 @@ def test_r15_live_transition_and_roster_lock_edit_serialize_under_event_lock(mon
     assert results["first"] == ("ok", EventState.LIVE.value)
     assert results["second"] == ("refused", 409, "VALIDATION_FAILED")
     clean()
+
+
+# --- Owner decisions 7 and 8: a team complete at lock confirms, once, whichever side holds the locks ---------
+
+
+def _complete_team_after_lock():
+    event_pk, leader, (m0,), order_ref = team_order(1, accepted=1, reward=21, min_team_size=2)
+    payment = pay(leader, order_ref)
+    _pass_lock(event_pk)
+    return event_pk, payment, order_ref
+
+
+def _assert_confirmed_once(observer, event_pk: int, order_ref: str) -> None:
+    states = observer.execute(
+        "SELECT g.state FROM registrations_registration g JOIN registrations_registrationorder o "
+        "ON o.id = g.order_id WHERE o.ref = %s",
+        [order_ref],
+    ).fetchall()
+    assert states == [("CONFIRMED",), ("CONFIRMED",)]
+    assert sorted(amount for _, amount in rewards(observer, order_ref)) == [10, 11]
+    assert (
+        scalar(observer, "SELECT places_taken FROM events_registerableevent WHERE id = %s", [event_pk]) == 1
+    )
+    clean()
+
+
+def test_the_lock_job_skips_while_a_post_lock_capture_confirms_a_complete_team(monkeypatch, observer):
+    event_pk, payment, order_ref = _complete_team_after_lock()
+    results = pause_race(
+        monkeypatch,
+        observer,
+        capture(payment),
+        roster_lock.run,
+        owner=locks,
+        name="after_order_locked",
+        second_blocks=False,
+    )
+    assert results["first"][1] == 200 and results["second"][1]["voided_teams"] == 0
+    committed(roster_lock.run)
+    _assert_confirmed_once(observer, event_pk, order_ref)
+
+
+def test_a_post_lock_capture_waits_for_the_lock_job_and_then_confirms_the_complete_team(
+    monkeypatch, observer
+):
+    event_pk, payment, order_ref = _complete_team_after_lock()
+    results = pause_race(
+        monkeypatch,
+        observer,
+        roster_lock.run,
+        capture(payment),
+        owner=roster_lock,
+        name="after_team_locked",
+    )
+    assert results["first"][1]["voided_teams"] == 0 and results["second"][1] == 200
+    _assert_confirmed_once(observer, event_pk, order_ref)
+
+
+def test_the_lock_job_and_the_reevaluation_job_confirm_a_waiting_complete_team_only_once(
+    monkeypatch, observer
+):
+    event_pk, leader, (m0,), order_ref = team_order(1, accepted=1, reward=21, min_team_size=2)
+    committed(lambda: Account.objects.filter(pk=m0).update(state="SUSPENDED"))
+    _real_pay(leader, order_ref)
+    committed(lambda: Account.objects.filter(pk=m0).update(state="ACTIVE"))
+    _pass_lock(event_pk)
+    results = pause_race(
+        monkeypatch,
+        observer,
+        roster_lock.run,
+        reevaluation.run,
+        owner=roster_lock,
+        name="after_team_locked",
+        second_blocks=False,
+    )
+    assert results["first"][1]["confirmed_teams"] >= 1 and results["second"][1]["errors"] == 0
+    _assert_confirmed_once(observer, event_pk, order_ref)
