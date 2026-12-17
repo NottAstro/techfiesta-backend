@@ -26,6 +26,7 @@ urlpatterns = [
     path("api/", include("apps.accommodation.urls")),  # hostel accommodation requests
     path("api/", include("apps.accommodation.booking_urls")),  # the paid booking (4.13a)
     path("api/", include("apps.analytics.urls")),  # the Admin analytics dashboard and reports (4.14a1)
+    path("api/", include("apps.staffdash.urls")),  # the scoped staff dashboard (4.14d)
     path("api/", include("apps.sidequest.urls")),  # SideQuest lab operations (4.8a)
     path("api/", include("apps.challenges.urls")),  # Challenge pools (4.9a)
     path("api/", include("apps.reconciliation.urls")),  # reconciliation, close-out and exports (4.14b1)

@@ -37,7 +37,7 @@ COLUMNS_VERSION = 1
 TOKEN_SECONDS = 600
 MAX_TOKEN_LENGTH = 512
 SALT = "apps.reconciliation.event-roster"
-BAD_TOKEN = "Prepare the export again."
+BAD_TOKEN = "Prepare the export again."  # noqa: S105  (a message, not a credential)
 
 
 def _require_assignment(actor_id: int, event_ref: str) -> tuple[Account, RegisterableEvent]:

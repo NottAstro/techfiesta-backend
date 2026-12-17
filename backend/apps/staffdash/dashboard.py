@@ -13,17 +13,18 @@ from typing import Any
 from django.db.models import Count, Q
 
 from apps.accounts.models import Account, Role
+from apps.analytics.reports import dashboard as analytics_dashboard
+from apps.analytics.reports import operations
+from apps.analytics.reports.common import UNIT_COINS, Snapshot, figure
 from apps.attendance.models import AttendanceRecord
 from apps.events import scope
 from apps.events.models import RegisterableEvent
 from apps.ledger.models import AdjustmentRequest, ReversalRequest
 from apps.ledger.types import RequestState
-from apps.redemption.services import flow, settlement
+from apps.redemption import selectors as redemption_selectors
+from apps.redemption.services import settlement
 from apps.registrations.models import Registration
 from apps.registrations.types import CONFIRMED_STATES, RegistrationState
-
-from .reports import dashboard, operations
-from .reports.common import UNIT_COINS, Snapshot, figure
 
 Report = dict[str, Any]
 NOT_LIVE_STATES = (RegistrationState.CANCELLED.value, RegistrationState.VOID.value)
@@ -34,11 +35,11 @@ def _report(figures: list, events: list | None = None) -> Report:
 
 
 def coin_manager(actor: Account, snap: Snapshot) -> Report:
-    stock = dashboard._stock_summary()
-    pending = RequestState.PENDING.value
+    stock = analytics_dashboard._stock_summary()
+    pending = RequestState.PENDING_APPROVAL.value
     return _report(
         [
-            *dashboard.coins(snap).figures,
+            *analytics_dashboard.coins(snap).figures,
             figure(
                 "coin_requests.adjustments_pending",
                 "Adjustment requests waiting for approval",
@@ -106,7 +107,10 @@ def event_coordinator(actor: Account, snap: Snapshot) -> Report:
 
 def vendor(actor: Account, snap: Snapshot) -> Report:
     """The stall's own settlement figures (FR-RDM-26), as `/api/vendor/settlement` serves them."""
-    own = settlement.vendor_settlement(flow.stall_for(actor))  # 403 for an account with no stall
+    stall = redemption_selectors.stall_of(actor.pk)
+    if stall is None:  # no stall yet: nothing of anyone's to show
+        return _report([])
+    own = settlement.vendor_settlement(stall)
     figures = [
         figure("stall.redemptions", "Redemptions completed", own["redemptions_completed"]),
         figure("stall.coins", "Coins redeemed", own["coins_redeemed"], unit=UNIT_COINS),
@@ -118,7 +122,9 @@ def vendor(actor: Account, snap: Snapshot) -> Report:
         for row in own["items_dispensed"]["by_item"]
     ]
     figures += [
-        figure(f"stall.stock.{row['item']['ref']}", f"In stock: {row['item']['name']}", row["stock_remaining"])
+        figure(
+            f"stall.stock.{row['item']['ref']}", f"In stock: {row['item']['name']}", row["stock_remaining"]
+        )
         for row in own["stock"]
     ]
     return _report(figures)

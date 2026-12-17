@@ -126,8 +126,12 @@ def test_a_coordinator_sees_only_assigned_events():
         }
     ]
     figures = values(body)
-    assert figures == {"events.assigned": 1, "events.registered": 2, "events.confirmed": 2,
-                       "events.checked_in": 1}
+    assert figures == {
+        "events.assigned": 1,
+        "events.registered": 2,
+        "events.confirmed": 2,
+        "events.checked_in": 1,
+    }
     assert theirs.ref not in json.dumps(body)
     assert_no_personal_data(body, *people)
 
@@ -159,8 +163,10 @@ def test_a_vendor_sees_only_its_own_stall():
 
 
 @pytest.mark.srs("FR-ANL-1")
-def test_a_vendor_account_with_no_stall_is_refused():
-    assert read(make_account(Role.VENDOR), status=403)["code"] == "FORBIDDEN"
+def test_a_vendor_account_with_no_stall_sees_nothing():
+    make_scene()
+    body = read(make_account(Role.VENDOR))
+    assert body["figures"] == [] and body["events"] == []
 
 
 @pytest.mark.srs("FR-ANL-1")

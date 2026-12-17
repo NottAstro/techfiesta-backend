@@ -1099,7 +1099,7 @@ A registration or payment condition needs no request: the challenge updates a li
 
 | Route | Who | Meaning |
 |---|---|---|
-| `GET /api/admin/staff-dashboard` | Coin Manager, SideQuest Manager, Event Coordinator, Vendor | `{role, computed_at, figures[], events[]}`. The scope is the account's own; there is no parameter. `figures` has the shape of 9w. `events` (Coordinator only, else empty): `{ref, title, state, registered, confirmed, checked_in}` of assigned events. A Vendor with no stall: 403. |
+| `GET /api/admin/staff-dashboard` | Coin Manager, SideQuest Manager, Event Coordinator, Vendor | `{role, computed_at, figures[], events[]}`. The scope is the account's own; there is no parameter. `figures` has the shape of 9w. `events` (Coordinator only, else empty): `{ref, title, state, registered, confirmed, checked_in}` of assigned events. A Vendor with no stall: empty `figures`. |
 | `POST /api/admin/event-exports/{ref}` | Event Coordinator of that event | Empty body. 201 `{export: {token, expires_in, row_count}}`. 403 not assigned, 404 unknown event, 400 `TOO_MANY_ROWS`. |
 | `POST /api/admin/event-exports/{ref}/download` | the same account | `{token}`. CSV: `Unique User ID, Name, Registration state, Checked in`. The assignment is checked again; 403 if it has ended, 400 `token` if expired (600 s), altered, or another account's or event's. |
 
