@@ -414,7 +414,7 @@ export interface BulkApproveOutcome {
 
 export interface ReversalDueItem {
   ref: string
-  status: 'OPEN' | 'FILED' | 'WAIVED'
+  status: 'OPEN' | 'FILED' | 'REJECTED' | 'WAIVED'
   attempt_ref: string
   attempt_state: string
   flag_ref: string | null

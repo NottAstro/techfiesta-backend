@@ -342,6 +342,11 @@ def _closeout_rows(filters, limit):
             ("outstanding", item["subject_key"], name, "" if item.get(name) is None else item[name])
             for name in ("class", "disposition", "acknowledged_at")
         )
+    for item in report.get("reversal_waivers", []):
+        rows.extend(
+            ("reversal_waiver", item["reversal_due"], name, item[name])
+            for name in ("reversal_request_ref", "transaction_id", "coins", "waived_at")
+        )
     for section in ("counts", "circulation", "holds", "markets", "shortfalls", "vendors", "events"):
         rows.extend((section, "", name, v) for name, v in _flatten("", report.get(section) or {}))
     return rows[:limit]

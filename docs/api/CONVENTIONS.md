@@ -1055,6 +1055,7 @@ Same rules as 9w (`VIEW_ANALYTICS`, Admin only, GET, `no-store`, `computed_at`).
 - **Vendor subject keys** (this amends RC-3): `VENDOR:<VN-ref>:<IT-ref>:<fp>` and `VENDOR:UNATTRIBUTED:<TX-ref>`, accepted by the acknowledgement route of 9u. `fp` covers the row's figures and flags, so **any** later movement on the same stall and item gives a new key that needs a new note.
 - **Checks.** E-1: every event `SETTLED`, or cancelled with its cascade finished, or archived with no registration. S-1: no unresolved proctor flag. V-1: every row above is explained. X-1: no expiry set, or the time has passed, the global sweep for it is `DONE` and no expiry run is `RUNNING`. L-4 now also fails for a SideQuest reversal that is neither filed nor waived. I-1 now also runs the attendance, sidequest and results verifiers.
 - **Report.** It gains a `vendors` section (counts); the vendor keys appear in `outstanding` and in the drift.
+- **Rejected SideQuest reversals (4.14c, owner decision 13 of 17 December 2026).** `POST /api/staff/sidequest/reversals-due/{ref}/waive` (Admin, `reason` required) also accepts a row whose filed reversal request ended `REJECTED` (row status `REJECTED`, listed by default); 403 for that request's requester, 409 when it is not rejected, already waived, already reversed or another reversal is waiting. Until waived or reversed the row blocks close-out (I-1). The close-out report lists the waivers in `reversal_waivers` (refs, coins, time).
 - **Still to come:** the `challenges` export (slice 4.9).
 
 ## 14. Change policy

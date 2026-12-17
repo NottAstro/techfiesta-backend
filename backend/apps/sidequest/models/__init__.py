@@ -31,6 +31,7 @@ from .review import (
     RecommendedOutcome,
     ResolutionKind,
     ReversalDue,
+    ReversalRejectionWaiver,
     ReviewDecision,
 )
 
@@ -62,6 +63,7 @@ __all__ = [
     "ResultFile",
     "ResultRow",
     "ReversalDue",
+    "ReversalRejectionWaiver",
     "ReviewDecision",
     "ReviewDecisionKind",
     "RowOutcome",

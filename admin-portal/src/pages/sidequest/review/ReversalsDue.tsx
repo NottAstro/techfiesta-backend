@@ -12,7 +12,8 @@ import { useLoad } from '../../../hooks/useLoad'
 import { useAction } from '../shared'
 
 // Slice 4.8c (plan C.8): reversals due from post-reward disqualifications. Coin Manager or Admin files via 4.4b;
-// Admin may waive with a reason. Shows SD-116 notice ("The participant sees this reason.").
+// Admin may waive with a reason, also
+// when the filed reversal was rejected (4.14c). Shows SD-116 notice ("The participant sees this reason.").
 
 export function ReversalsDue() {
   return (
@@ -103,6 +104,19 @@ function DueView({ canWaive }: { canWaive: boolean }) {
                       </>
                     )}
                   </>
+                ) : r.status === 'REJECTED' && canWaive ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTarget(r)
+                      setActionMode('WAIVE')
+                      setReason('')
+                    }}
+                  >
+                    Waive
+                  </button>
+                ) : r.status === 'REJECTED' ? (
+                  `${r.reversal_request_ref} was rejected: an Admin can waive it`
                 ) : (
                   r.reversal_request_ref ?? r.waive_reason ?? 'Closed'
                 ),

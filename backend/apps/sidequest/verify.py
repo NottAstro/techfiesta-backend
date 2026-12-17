@@ -34,6 +34,7 @@ from .models import (
     FirstCompletion,
     ResultFile,
     ReversalDue,
+    ReversalRejectionWaiver,
 )
 
 
@@ -119,6 +120,8 @@ def _review_problems(hash_files: bool) -> list[str]:
         ).values_list("reverses_id", flat=True)
     )
     due_by_entry = {due.entry_id: due for due in ReversalDue.objects.all()}
+    # 4.14c: an Admin's waiver of a filed and rejected reversal (the database ties it to a rejected one)
+    waived_due_ids = set(ReversalRejectionWaiver.objects.values_list("due_id", flat=True))
     disqualified = list(
         Attempt.objects.filter(state=AttemptState.DISQUALIFIED).only(
             "id", "ref", "reward_entry_id", "first_completion_entry_id", "reviewed_at"
@@ -145,7 +148,7 @@ def _review_problems(hash_files: bool) -> list[str]:
                 continue
             seen_eids.add(entry_id)
             due = due_by_entry.get(entry_id)
-            if due is not None and due.waived_at is not None:
+            if due is not None and (due.waived_at is not None or due.pk in waived_due_ids):
                 continue
             since = (due.raised_at if due is not None else attempt.reviewed_at) or now
             age_s = max(0, int((now - since).total_seconds()))
