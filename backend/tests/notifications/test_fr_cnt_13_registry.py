@@ -92,6 +92,8 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_tho
         "profile_otp",
         "email_changed",
         "accommodation_export_notice",
+        "accommodation_sheet_notice",  # a security notice to the other Admin
+        "accommodation_added",  # to a person named on a booking: not an FR-CNT-13 row
         "reconciliation_closeout_notice",  # 4.14b1 RC-8: a security notice to the other Admin
         "privacy_purge_notice",  # 4.15b PG-20: a security notice to the other Admin
         "temporary_password_notice",  # N-7: a security notice to the affected Admin

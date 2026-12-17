@@ -2,8 +2,9 @@
 export must stay free of welfare data.
 
 `POST /api/admin/accommodation/emergency-sheet {reason}`: its own capability (Admin only), a written reason,
-CSRF, 5 downloads per Admin per hour, and the audit row committed before a byte is returned. The response IS
-the .xlsx; it is never cached and never stored on the server.
+CSRF, 5 downloads per Admin per hour, and the audit row (with the notice to every other active Admin)
+committed before a byte is returned. The response IS the .xlsx; it is never cached and never stored on the
+server.
 """
 
 from __future__ import annotations

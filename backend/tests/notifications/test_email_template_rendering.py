@@ -94,6 +94,24 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             f"Export Person on {when}.\n\n"
             "If you were not expecting it, contact the other Admin straight away.\n"
         )
+    if key == "accommodation_sheet_notice":  # `ready_row` names "Export Person"
+        when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
+        return "Techfiesta: the accommodation emergency sheet was downloaded", (
+            f"{greeting}\n\n"
+            "The accommodation emergency sheet, with emergency contacts and health declarations for 12 "
+            f"people, was downloaded by Export Person on {when}.\n\n"
+            "If you were not expecting it, contact the other Admin straight away.\n"
+        )
+    if key == "accommodation_added":
+        return "Techfiesta: you were added to an accommodation booking", (
+            f"{greeting}\n\n"
+            f"You were added to the Techfiesta accommodation booking {row.purpose}.\n\n"
+            "The person who made the booking entered details for you, including an emergency contact, "
+            "health information (medical and accessibility) and the city you travel from.\n\n"
+            "To see your own declaration, sign in to your Techfiesta account and open your accommodation "
+            "booking. You can correct it there until your stay ends.\n\n"
+            "If you did not agree to be added, or to these details being entered, contact the organisers.\n"
+        )
     if key == "privacy_purge_notice":  # 4.15b PG-20: `ready_row` names "Export Person" and no run
         when = timezone.localtime(row.created_at).strftime("%d %b %Y, %H:%M %Z")
         return "Techfiesta: personal-data purge notice", (

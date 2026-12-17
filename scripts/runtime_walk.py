@@ -646,14 +646,14 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the twenty-nine templates (N-7 temporary password notice, 4.15b the purge notice, ED-C10 topup_not_credited, OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled, 4.6f event_winner, 4.6d2 registration_voided & team_changed_by_admin, 4.6c2 three team emails, 4.9b two challenge emails), password_changed is the SECURITY kind (FR-CNT-15)",
+        "GET /api/admin/email-templates: 200, the thirty-one templates (the emergency sheet notice and the added-to-a-booking notice, N-7 temporary password notice, 4.15b the purge notice, ED-C10 topup_not_credited, OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled, 4.6f event_winner, 4.6d2 registration_voided & team_changed_by_admin, 4.6c2 three team emails, 4.9b two challenge emails), password_changed is the SECURITY kind (FR-CNT-15)",
         status == 200
-        and len(kinds) == 29
+        and len(kinds) == 31
         and kinds.get("password_changed") == "SECURITY"
         and kinds.get("signup_otp") == "CREDENTIAL",
         status,
         listing,
-        "200, 27 templates, password_changed SECURITY",
+        "200, 31 templates, password_changed SECURITY",
     )
     status, detail = admin.call("GET", "/admin/email-templates/password_changed")
     # Letters only: the security template refuses runs of four or more digits (4.7a review), and a hex run tag
@@ -3692,7 +3692,7 @@ def main() -> int:
             "opens_at": "2026-01-01T00:00:00+05:30",
             "closes_at": "2099-01-01T00:00:00+05:30",
             "privacy_approval_ref": "WALK-APPROVAL",
-            "welfare_retention_days": 30,
+            "welfare_retention_days": 180,
             "nmims_eligible": False,
             "eligible_campus_ids": campus_ids,
             "review_required": True,

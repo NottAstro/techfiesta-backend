@@ -4,6 +4,8 @@ Two Admins hold the portal, so each export tells the other one: who generated it
 people, and when. The notice carries no participant value at all (no name, no contact, no gender, no
 college). The email row's `purpose` holds `SCOPE:PEOPLE:ADMIN_ID` (at most 24 characters); the text is read
 from it at send time. It is a SECURITY email (the link and digit rules apply), not an FR-CNT-13 trigger.
+
+The emergency sheet download sends the same kind of notice (`PEOPLE:ADMIN_ID`), with no value from the file.
 """
 
 from __future__ import annotations
@@ -82,5 +84,58 @@ EXPORT_NOTICE = register(
         subject="Techfiesta: an accommodation export was generated",
         body=BODY,
         providers=PROVIDERS,
+    )
+)
+
+SHEET_BODY = (
+    "{{ greeting }}\n\n"
+    "The accommodation emergency sheet, with emergency contacts and health declarations for {{ people }} "
+    "people, was downloaded by {{ admin_name }} on {{ generated_at }}.\n\n"
+    "If you were not expecting it, contact the other Admin straight away.\n"
+)
+
+
+def _sheet_parts(ctx: RenderContext) -> tuple[int, int]:
+    try:
+        people, actor = str(ctx.row.purpose).split(":")
+        return int(people), int(actor)
+    except ValueError:
+        raise CredentialNotCurrent from None
+
+
+def _sheet_admin_name(ctx: RenderContext) -> str:
+    name = Account.objects.filter(pk=_sheet_parts(ctx)[1]).values_list("full_name", flat=True).first()
+    return rendering.safe_name(name or "") or "an Admin"
+
+
+SHEET_PROVIDERS: dict[str, Provider] = {
+    **COMMON,
+    "people": lambda ctx: str(_sheet_parts(ctx)[0]),
+    "admin_name": _sheet_admin_name,
+    "generated_at": lambda ctx: _local(ctx.row.created_at),
+}
+
+SHEET_NOTICE = register(
+    TemplateSpec(
+        key=str(Template.ACCOMMODATION_SHEET_NOTICE),
+        label="Emergency sheet downloaded",
+        trigger="The emergency sheet was downloaded: notice to the other Admin (not an FR-CNT-13 row)",
+        kind=Kind.SECURITY,
+        placeholders=(
+            GREETING,
+            NAME,
+            Placeholder("people", "How many people the sheet lists.", "12", numeric=True),
+            Placeholder("admin_name", "The Admin who downloaded it.", "Sample Admin"),
+            Placeholder(
+                "generated_at",
+                "When it was downloaded (Asia/Kolkata).",
+                "01 Jan 2027, 10:00 IST",
+                required=True,
+                numeric=True,
+            ),
+        ),
+        subject="Techfiesta: the accommodation emergency sheet was downloaded",
+        body=SHEET_BODY,
+        providers=SHEET_PROVIDERS,
     )
 )
