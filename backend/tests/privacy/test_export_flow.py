@@ -65,14 +65,15 @@ def create(api, key="create-key-0001", reason=REASON):
 
 
 def state_for(run, actor) -> None:
-    """Both statements, naming the run (H-1)."""
+    """Both statements, naming the run (H-1). The approval is another Admin's (owner decision 35)."""
+    other = Account.objects.filter(role=Role.ADMIN).exclude(pk=actor.pk).order_by("pk").first()
     for kind, reference in (
         ("SD92_NO_INSTITUTIONAL_HOLD", ""),
         ("INSTITUTIONAL_PURGE_APPROVAL", "TEST-REFERENCE"),
     ):
         Attestation.objects.create(
             kind=kind,
-            actor=actor,
+            actor=other if reference else actor,
             reason=REASON,
             approval_reference=reference,
             run_ref=run.ref if run else "",
@@ -310,4 +311,4 @@ def test_an_attestation_records_the_admin_and_tells_the_other_one(settings):
     assert [row.account_id for row in told] == [second.pk]
     listed = api.get(f"{BASE}/attestations").json()
     assert listed["purge_enabled"] is False
-    assert {h["item"] for h in listed["held"]} == {"C-8", "C-9", "C-10", "C-11", "ED-C22"}
+    assert {h["item"] for h in listed["held"]} == {"C-9", "ED-C22"}

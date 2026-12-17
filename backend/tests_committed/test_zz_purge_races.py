@@ -1,7 +1,8 @@
 # ruff: noqa: S101, S105
 """The purge under concurrency, on real worker connections that commit (4.15b plan R-1 to R-18, the subset
-listed in the slice record). Named `zz` so it runs LAST: a purge is irreversible, so the purged rows and the
-completed runs it leaves would refuse the reconciliation reopen that other race files need.
+listed in the slice record). It must run LAST, and `conftest.py` puts it there whatever the file order: a
+purge is irreversible, so the purged rows and the completed runs it leaves would refuse the reconciliation
+reopen that other race files need.
 
 Synthetic data only. Each test limits the purge to the accounts it made (`service.in_scope` is narrowed)."""
 
@@ -76,7 +77,7 @@ def _people(count: int = 1) -> list[int]:
     return ids
 
 
-def _attest(admin_pk: int, run_ref: str = "") -> None:
+def _attest(admin_pk: int, run_ref: str = "", approver: int | None = None) -> None:
     def make():
         for kind, reference in (
             ("SD92_NO_INSTITUTIONAL_HOLD", ""),
@@ -84,7 +85,7 @@ def _attest(admin_pk: int, run_ref: str = "") -> None:
         ):
             Attestation.objects.create(
                 kind=kind,
-                actor_id=admin_pk,
+                actor_id=approver if reference and approver else admin_pk,
                 reason=REASON,
                 approval_reference=reference,
                 run_ref=run_ref,
@@ -126,8 +127,8 @@ def _run(state: str, **fields) -> tuple[PurgeRun, int, int]:
         "retention_days_at_start": 30,
         **fields,
     }
+    _attest(starter, values["ref"], approver=other)  # first: the database asks for it (decision 35)
     run = committed(lambda: PurgeRun.objects.create(**values))
-    _attest(starter, run.ref)
     return run, starter, other
 
 

@@ -10,7 +10,7 @@ System check `privacy.E001` fails when a model, or a field of a `PURGE` or `KEEP
 later slice must classify its tables before it can merge. A `planned` entry may name a model that does not
 exist yet.
 
-Field sets: `clear` (emptied, or the row deleted), `held` (kept only because an owner
+Field sets: `clear` (emptied, replaced, or the row deleted), `held` (kept only because an owner
 decision is open; counted and shown), `keep_text` (free text that survives the purge), `keep`.
 """
 
@@ -150,14 +150,15 @@ INVENTORY: dict[str, Entry] = {
     "files.StoredFile": purge(
         keep="id ref purpose storage_name detected_type size_bytes sha256 owner_account created_at "
         "deleted_at",
-        reason="the BYTES are deleted (deleted_at set once). SQ_RESULT bytes are HELD (C-8); "
-        "CHALLENGE_EVIDENCE bytes are deleted the same way",
+        reason="the BYTES are deleted (deleted_at set once); SQ_RESULT at FINALISE (owner decision 30), only "
+        "by the purge",
     ),
     "sidequest.ExternalHandle": delete_rows(
         "id participant handle set_by set_at version", "external platform handle (FR-SQ-35c)"
     ),
-    "sidequest.Attempt": kept(
-        "attempt record; identity columns immutable",
+    "sidequest.Attempt": purge(
+        reason="attempt record; only the copied external handle is cleared (owner decision 31)",
+        clear="external_handle",
         keep="id ref participant activity event session checkin tier terminal_assigned operator "
         "attempt_number_for_day festival_day state started_at completed_at config_version is_retrospective "
         "retro_recorded_at created_at result_file result_row terminal_reported score speed accuracy "
@@ -165,21 +166,20 @@ INVENTORY: dict[str, Entry] = {
         "reviewed_at review_decision reward_entry first_completion_entry is_first_completion escalated_at "
         "mystery_config mystery_config_version activity_kind verification_method answer_submitted "
         "mystery_photo",
-        held={"external_handle": "C-10"},
         keep_text="retro_reason review_notes review_reason",
     ),
-    "sidequest.ResultRow": kept(
-        "immutable imported row",
+    "sidequest.ResultRow": purge(
+        reason="imported row; only the participant ids are cleared (owner decision 30)",
+        clear="unique_user_id sap_id handle",
         keep="id result_file row_number outcome check_failed attempt event_ref festival_day attempt_number "
         "tier_code accuracy time_taken_ms score speed error_count external_result_id terminal_code bound_by "
         "bound_at",
-        held={"unique_user_id": "C-8", "sap_id": "C-8", "handle": "C-8"},
         keep_text="message bind_reason",
     ),
-    "sidequest.ResultFile": kept(
-        "append-only (FR-SQ-33)",
+    "sidequest.ResultFile": purge(
+        reason="append-only; the purge clears the file name and records the raw file as gone (decision 30)",
+        clear="original_filename_display",
         keep="id ref stored_file sha256 session source_kind uploaded_by uploaded_at row_count raw_retained",
-        held={"original_filename_display": "C-8"},
     ),
     "sidequest.ProctorFlag": kept(
         "staff text",
@@ -236,15 +236,16 @@ INVENTORY: dict[str, Entry] = {
         "staff_session_id device_label correlation_id",
         keep_text="reason",
     ),
-    "registrations.TeamMembership": kept(
-        "held_sap_id is NULL at every terminal state (re-checked at FINALISE)",
-        keep="id ref team event order role state account held_sap_id registration invited_by invited_at "
+    "registrations.TeamMembership": purge(
+        reason="a live held SAP ID is cleared by expiring the slot (L-2); NULL at every terminal state",
+        clear="held_sap_id",
+        keep="id ref team event order role state account registration invited_by invited_at "
         "responded_at bound_at removed_by removed_at expired_at expire_reason",
     ),
-    "registrations.Team": kept(
-        "immutable participant-chosen name",
+    "registrations.Team": purge(
+        reason="the participant-chosen name is replaced by a neutral one (owner decision 32)",
+        clear="name",
         keep="id ref event order leader participant_type locked_at leader_changed_at created_at",
-        held={"name": "C-11"},
     ),
     "registrations.RegistrationReviewFlag": kept(
         "field names and staff text",
@@ -419,15 +420,15 @@ INVENTORY: dict[str, Entry] = {
         keep="id participant festival_day seq attempt state skip_reason created_at processed_at "
         "next_try_at tries errors",
     ),
-    "challenges.ChallengeAssignment": kept(
-        "challenge record: ids, frozen configuration, times and ledger links",
+    "challenges.ChallengeAssignment": purge(
+        reason="challenge record; only the reviewer's free text is cleared (owner decision 33)",
+        clear="verification_reason",
         keep="id ref participant definition pool_version definition_version trigger festival_day state "
         "terms_snapshot candidate_ids assigned_at acceptance_deadline completion_deadline accepted_at "
         "closed_at rejected_after_accept failure_reason acceptance_fee_entry assigned_email "
         "reminder_email reminded_at sweep_deferred_at registration payment payment_confirmed_at "
         "evidence_submitted_at completed_at verified_by reward_entry reward_blocked_reason "
         "registration_confirmed_at evidence_ref",
-        keep_text="verification_reason",
     ),
     "challenges.ChallengeConditionSignal": kept(
         "condition outbox: ids, times and codes",
@@ -445,7 +446,7 @@ FILE_STORES = {
     "id-documents": "FILE per account",
     "MYSTERY_PHOTO": "FILE per account (MQ-C2 open for any earlier period)",
     "SQ_EVIDENCE": "FILE per account, through AttemptNote.attempt.participant, never by owner",
-    "SQ_RESULT": "HELD (C-8)",
+    "SQ_RESULT": "deleted at FINALISE once no row names an unpurged participant; only by the purge",
     "CHALLENGE_EVIDENCE": "FILE per account, through ChallengeEvidence.assignment.participant or the "
     "uploader, who is the participant",
     "privacy-exports": "deleted 30 days after creation",

@@ -22,11 +22,17 @@ from django.db import connection
 from tests.db_guard import assert_throwaway_database, connect_guarded
 
 HERE = Path(__file__).resolve().parent
+PURGE_RACES = "test_zz_purge_races.py"
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
     """Refuse `--reuse-db` and any session that collects tests outside `tests_committed/` (run in this
-    process after collection; no database has been touched yet)."""
+    process after collection; no database has been touched yet).
+
+    Also put the purge races last, whatever order the files were named or shuffled in (4.15b L-3): a purge
+    cannot be undone, and the purged accounts and runs it commits would make the reconciliation races' reopen
+    be refused."""
     outside = [item.nodeid for item in items if HERE not in Path(str(item.path)).resolve().parents]
     if outside:
         raise pytest.UsageError(
@@ -37,6 +43,7 @@ def pytest_collection_modifyitems(config, items):
         raise pytest.UsageError(
             "tests_committed/ must never run with --reuse-db: it commits rows and needs a fresh database."
         )
+    items.sort(key=lambda item: Path(str(item.path)).name == PURGE_RACES)
 
 
 @pytest.fixture(autouse=True)

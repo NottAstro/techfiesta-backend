@@ -20,7 +20,7 @@ from apps.privacy.models import Attestation, PurgeRun
 from apps.registrations import keys
 from apps.sidequest import configuration, eligibility
 from tests.access.helpers import signed_in
-from tests.privacy.helpers import admin, person, pseudonymise, refused_by_database
+from tests.privacy.helpers import admin, approve_as_another_admin, person, pseudonymise, refused_by_database
 
 pytestmark = pytest.mark.django_db
 
@@ -31,7 +31,7 @@ PURGE_BEGUN = ("COOLING_OFF", "PURGING", "HALTED", "COMPLETED", "CLOSED_INCOMPLE
 def test_every_model_is_classified_and_the_system_check_is_clean():
     assert inventory.problems() == []
     assert checks.personal_data_inventory(None) == []
-    assert set(inventory.held_fields()) == {"C-8", "C-9", "C-10", "C-11", "ED-C22"}
+    assert set(inventory.held_fields()) == {"C-9", "ED-C22"}
 
 
 @isolate_apps("apps.privacy")
@@ -128,6 +128,8 @@ def _run_row(state: str, actor_id: int) -> None:
 @pytest.mark.srs("NFR-PRIV-3", scope="infrastructure")
 @pytest.mark.parametrize("state", [*PURGE_BEGUN, "EXPORTED", "CANCELLED"])
 def test_reconciliation_reads_exactly_the_five_purge_begun_states(state):
+    if state in ("COOLING_OFF", "PURGING"):
+        approve_as_another_admin("PG-AAAAAAAA")
     _run_row(state, admin().pk)
     with connection.cursor() as cursor:
         cursor.execute("SELECT reconciliation_purge_begun()")

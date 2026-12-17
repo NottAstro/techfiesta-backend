@@ -88,10 +88,28 @@ def run_values(state: str, admin_id: int) -> dict:
     return values
 
 
+def approve_as_another_admin(ref: str) -> None:
+    """The database admits a waiting or running purge only with another Admin's approval (decision 35)."""
+    import uuid
+
+    from apps.privacy.models import Attestation
+
+    Attestation.objects.create(
+        kind="INSTITUTIONAL_PURGE_APPROVAL",
+        actor=admin(),
+        reason="Synthetic approval for a test",
+        approval_reference="TEST-REFERENCE",
+        run_ref=ref,
+        correlation_id=uuid.uuid4(),
+    )
+
+
 def purge_run(state: str, admin_id: int):
     import uuid
 
     from apps.privacy.models import PurgeRun
 
     ref = "PG-" + uuid.uuid4().hex[:8].upper().translate(str.maketrans("ILOU", "0000"))
+    if state in ("COOLING_OFF", "PURGING"):
+        approve_as_another_admin(ref)
     return PurgeRun.objects.create(ref=ref, **run_values(state, admin_id))

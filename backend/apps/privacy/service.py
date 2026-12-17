@@ -30,6 +30,7 @@ from apps.challenges import purge_hooks as challenge_hooks
 from apps.core.db.snapshot import read_snapshot
 from apps.core.db.timeouts import local_timeouts
 from apps.files import purge_hooks as file_hooks
+from apps.files.models import FilePurpose, StoredFile
 from apps.idempotency import purge_hooks as idempotency_hooks
 from apps.idempotency import records
 from apps.ledger.models import AdjustmentRequest, Hold, ReversalRequest
@@ -37,6 +38,7 @@ from apps.notifications import purge_hooks as notification_hooks
 from apps.payments import purge_hooks as payment_hooks
 from apps.predictions.models import Stake
 from apps.redemption.models import Redemption
+from apps.registrations import purge_hooks as registration_hooks
 from apps.registrations.models import RegistrationOrder
 from apps.sidequest import purge_hooks as sidequest_hooks
 
@@ -153,28 +155,20 @@ def in_scope(run: PurgeRun):
 
 def held_residue() -> list[dict]:
     """What stays for purged accounts because an owner item is open: counts only."""
-    counts = sidequest_hooks.held_counts()
     return [
-        {"item": item, "columns": columns, "count": _held_count(item, counts)}
+        {"item": item, "columns": columns, "count": _held_count(item)}
         for item, columns in sorted(inventory.held_fields().items())
     ]
 
 
-def _held_count(item: str, sidequest_counts: dict) -> int:
+def _held_count(item: str) -> int:
     from apps.accommodation.models import Application
-    from apps.registrations.models import Team
 
     purged = Q(personal_data_purged_at__isnull=False)
     people = Account.objects.filter(purged).values("pk")
-    if item == "C-8":
-        return sidequest_counts["result_rows"] + sidequest_counts["result_files"]
     if item == "C-9":
         return payment_hooks.held_webhook_bodies(people)
-    if item == "C-10":
-        return sidequest_counts["attempt_external_handle"]
-    if item == "C-11":
-        return Team.objects.filter(leader_id__in=people).count()
-    return (
+    return (  # ED-C22
         Occupant.objects.filter(account_id__in=people).count()
         + Application.objects.filter(applicant_id__in=people).count()
     )
@@ -226,6 +220,8 @@ def preview(*, actor_id: int, correlation_id: uuid.UUID) -> dict:
         for stored in [
             *sidequest_hooks.participant_files(ids),
             *challenge_hooks.participant_files(ids),
+            # the raw result files: deleted at FINALISE, once every participant they name is purged
+            *StoredFile.objects.filter(purpose=FilePurpose.SQ_RESULT, deleted_at__isnull=True),
         ]:
             row = files.setdefault(stored.purpose, {"files": 0, "bytes": 0, "missing": 0})
             row["files"] += 1
@@ -244,6 +240,8 @@ def preview(*, actor_id: int, correlation_id: uuid.UUID) -> dict:
                 **notification_hooks.count(ids),
                 **accommodation_hooks.count(ids),
                 **sidequest_hooks.count(ids),
+                **registration_hooks.count(ids),
+                **challenge_hooks.count(ids),
             },
             "files": {"id_documents": {"files": len(documents), "missing": missing}, **files},
             "held": held_residue(),

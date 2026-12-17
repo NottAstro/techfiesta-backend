@@ -24,7 +24,7 @@ from apps.files import purge_hooks as file_hooks
 from apps.files.models import StoredFile
 from apps.idempotency import purge_hooks as idempotency_hooks
 from apps.notifications import purge_hooks as notification_hooks
-from apps.registrations.models import TeamMembership
+from apps.registrations import purge_hooks as registration_hooks
 from apps.sidequest import purge_hooks as sidequest_hooks
 
 from . import emails, gates, service
@@ -143,6 +143,7 @@ def run_batch(run_id: int, *, now: datetime | None = None) -> str:
             return STOP
         now = now or timezone.now()
         _require_storage()
+        _mark_purge_transaction(run)
         run.error_count = 0
         if run.phase == Phase.FINALISE:
             return _finalise(run, now)
@@ -153,6 +154,13 @@ def run_batch(run_id: int, *, now: datetime | None = None) -> str:
                 return STOP
             exported = {}
         return _batch(run, now, exported)
+
+
+def _mark_purge_transaction(run: PurgeRun) -> None:
+    """The database's purge-only guards (privacy.0003) admit a clearing only when the transaction names a
+    PURGING run. Local to the transaction."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT set_config('techfiesta.purge_run', %s, true)", [run.ref])
 
 
 def _blockers(run: PurgeRun, ids, exported: dict[int, str]) -> dict[str, set[int]]:
@@ -217,6 +225,7 @@ def _batch(run: PurgeRun, now: datetime, exported: dict[int, str]) -> str:
 def _purge_one(account: Account, now: datetime) -> tuple[dict[str, int], list[str]]:
     """G2 order. Returns the counts and the stored-file names whose rows are now marked deleted."""
     pk = account.pk
+    unique_user_id, sap_id = account.unique_user_id, account.sap_id  # before the pseudonym
     addresses = account_hooks.known_addresses(account)  # before the pending changes go
     counts = account_hooks.delete_derived_rows(pk)
     counts |= notification_hooks.purge_account(pk, addresses)
@@ -227,6 +236,26 @@ def _purge_one(account: Account, now: datetime) -> tuple[dict[str, int], list[st
     files += challenge_hooks.participant_files([pk]).select_for_update()
     file_hooks.mark_deleted(files, now=now)
     account_hooks.pseudonymise(pk, now=now)
+    # From here on: changes the database admits only for an account already marked purged.
+    counts |= sidequest_hooks.clear_identifiers(pk, unique_user_id=unique_user_id, sap_id=sap_id)
+    counts["team_names"] = registration_hooks.replace_names(pk)
+    counts["held_slots"] = registration_hooks.expire_held(sap_id, now=now)
+    counts["challenge_reasons"] = challenge_hooks.clear_reasons(pk)
+    return counts, [f.storage_name for f in files]
+
+
+def _sweep(now: datetime) -> tuple[dict[str, int], list[str]]:
+    """FINALISE, everyone purged: what no single account reaches. Returns the counts and the raw result files
+    whose bytes are to be deleted."""
+    counts = {
+        "held_slots": registration_hooks.expire_all_held(now=now),
+        "team_names": registration_hooks.replace_remaining_names(),
+        "result_rows": sidequest_hooks.clear_unclaimed_rows(),
+    }
+    files = list(sidequest_hooks.result_files().select_for_update())
+    file_hooks.mark_deleted(files, now=now)
+    sidequest_hooks.clear_file_names([f.pk for f in files])
+    counts["result_files"] = len(files)
     return counts, [f.storage_name for f in files]
 
 
@@ -268,15 +297,8 @@ def _finalise(run: PurgeRun, now: datetime) -> str:
     run.heartbeat_at = now
     unpurged = len(_remaining(run))
     purged = Account.objects.filter(role=Role.PARTICIPANT, personal_data_purged_at__isnull=False)
-    held_keys = TeamMembership.objects.filter(
-        account_id__in=purged.values("pk"), held_sap_id__isnull=False
-    ).count()
-    if unpurged or held_keys:
-        service.halt_locked(
-            run,
-            cause=HaltCause.INCOMPLETE_SCOPE,
-            detail={"unpurged": unpurged, "held_keys": held_keys},
-        )
+    if unpurged:
+        service.halt_locked(run, cause=HaltCause.INCOMPLETE_SCOPE, detail={"unpurged": unpurged})
         return STOP
 
     # PG-25: rows created for a purged account after its batch
@@ -289,6 +311,8 @@ def _finalise(run: PurgeRun, now: datetime) -> str:
     for account in locked:
         _, files = _purge_one(account, now)
         stored.extend(files)
+    swept, result_names = _sweep(now)
+    stored.extend(result_names)
 
     older_than = now - timedelta(hours=ORPHAN_MIN_AGE_HOURS)
     documents = account_hooks.id_document_orphans(older_than=older_than)
@@ -307,6 +331,7 @@ def _finalise(run: PurgeRun, now: datetime) -> str:
         orphan_files=len(documents) + len(orphans) + len(left_behind),
         idempotency=idempotency,
         access_notes=notes,
+        swept=swept,
         held_residue=[{"item": h["item"], "count": h["count"]} for h in service.held_residue()],
     )
     emails.notify("DONE", actor_id=None, run_id=run.pk, correlation_id=run.correlation_id)
@@ -324,5 +349,6 @@ def _has_residue(account_id: int) -> bool:
         or accommodation_hooks.has_residue(account_id)
         or sidequest_hooks.has_residue(account_id)
         or challenge_hooks.has_residue(account_id)
+        or registration_hooks.has_residue(account_id)
         or idempotency_hooks.has_residue(account_id)
     )
