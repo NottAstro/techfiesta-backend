@@ -9,6 +9,7 @@ from django.db import DatabaseError, connection, transaction
 from psycopg import sql
 
 from apps.festival.models import (
+    CHALLENGE_SETTING_FIELDS,
     COIN_SETTING_FIELDS,
     FESTIVAL_SETTING_FIELDS,
     SETTING_FIELDS,
@@ -39,6 +40,7 @@ def test_the_stamp_returns_the_version_and_the_values_from_one_read(django_asser
         | set(FESTIVAL_SETTING_FIELDS)
         | set(COIN_SETTING_FIELDS)
         | set(SIDEQUEST_SETTING_FIELDS)
+        | set(CHALLENGE_SETTING_FIELDS)
     )
     assert stamp.values["signups_per_ip"] == 40
     assert stamp.values["festival_start_date"] == "2027-02-18"  # JSON-native (S-2)

@@ -21,7 +21,7 @@ from apps.ledger import engine
 from apps.sidequest import clock
 from apps.sidequest.errors import coded, conflict, invalid, not_found
 
-from . import judge, lifecycle, refs, rewards
+from . import cancellation, judge, lifecycle, refs, rewards
 from .models import AssignmentState as S
 from .models import ChallengeAssignment, VerificationMethod
 
@@ -31,6 +31,7 @@ DIRECT_ROLES = (Role.ADMIN, Role.SIDEQUEST_MANAGER)
 VERIFIER_ROLES = (*DIRECT_ROLES, Role.EVENT_COORDINATOR)
 PERMISSION = "SIDEQUEST_REVIEW"
 NOT_FOUND = "There is no such challenge assignment."
+EVENT_CANCELLED_MESSAGE = "The event this challenge needs was cancelled."
 
 
 def may_review(account: Account, terms: dict, *, now: datetime | None = None) -> bool:
@@ -119,6 +120,8 @@ def _decide(
         raise conflict("state", "This challenge completes automatically.", reason="AUTOMATIC")
     if assignment.state not in (S.PAYMENT_PENDING, S.COMPLETION_PENDING, S.UNDER_REVIEW):
         raise coded(ErrorCode.CHALLENGE_ALREADY_RESOLVED, "This challenge is not waiting for a review.")
+    if cancellation.ends_challenge(assignment):
+        raise conflict("state", EVENT_CANCELLED_MESSAGE, reason=cancellation.EVENT_CANCELLED)
     before = assignment.state
 
     def audit_decision(action, **metadata):

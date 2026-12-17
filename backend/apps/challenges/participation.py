@@ -3,7 +3,8 @@ ED-13; plan CL-06).
 
 Lock order, the ledger first: a plain read of the owner, then G1 and G3 (`engine.lock`), then G12 the
 assignment `FOR UPDATE`. Time is the database's, read once after the locks. A refusal for a passed acceptance
-deadline is raised AFTER the EXPIRED mark has committed (AT-CHL-11). Nothing here ever credits a fee back."""
+deadline is raised AFTER the EXPIRED mark has committed (AT-CHL-11). Nothing here credits a fee back
+(only `cancellation` does, ED-C34)."""
 
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from apps.sidequest import clock
 from apps.sidequest.errors import coded, conflict, not_found
 
 from . import assignment as assignments
-from . import conditions, lifecycle, refs
+from . import cancellation, conditions, lifecycle, refs
 from .models import ACCEPTED_OPEN_STATES, ChallengeAssignment
 from .models import AssignmentState as S
 
@@ -150,6 +151,12 @@ def reject(*, account: Account, ref: str, correlation_id: uuid.UUID, source_addr
             raise _resolved()
         elif now >= assignment.completion_deadline:
             raise _deadline_passed()  # the sweep will fail it
+        if cancellation.ends_challenge(assignment):  # ED-C34: it ends with the fee returned, not withdrawn
+            raise conflict(
+                "state",
+                "The event this challenge needs was cancelled. Any fee is returned.",
+                reason=cancellation.EVENT_CANCELLED,
+            )
         previous = lifecycle.move(assignment, S.REJECTED, closed_at=now, rejected_after_accept=accepted)
         lifecycle.record(
             AuditAction.CHALLENGE_REJECTED,

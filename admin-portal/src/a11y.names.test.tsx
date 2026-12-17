@@ -189,7 +189,8 @@ describe('signed-in pages', () => {
     // Slice 4.9b: + the three challenge settings, 45 -> 48.
     // Slice 4.15b: + the personal-data retention field, 48 -> 49.
     // Slice 4.11b2: + the stock guard margin (FR-TOP-6b), 49 -> 50.
-    expect(document.querySelectorAll(CONTROLS).length).toBe(50)
+    // ED-C32: + the go-live date-time and its "Not set" checkbox, 50 -> 52.
+    expect(document.querySelectorAll(CONTROLS).length).toBe(52)
   })
 
   it('the scan-or-enter demo', async () => {

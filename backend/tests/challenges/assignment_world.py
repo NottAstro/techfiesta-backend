@@ -6,12 +6,13 @@ offsets are fixtures, never festival values."""
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from apps.accounts.models import Account
 from apps.challenges import assignment, participation, service
 from apps.challenges.models import ChallengeAssignment, ChallengePool, ChallengeTrigger, PoolState
 from apps.events.models import RegisterableEvent
+from apps.festival.models import PlatformSettings
 from apps.ledger.models import LedgerEntry
 from apps.sidequest import clock
 from apps.sidequest.models import Attempt, ExternalHandle, QuestActivity
@@ -42,10 +43,19 @@ def definition(**over) -> dict:
     return data
 
 
+LONG_AGO = datetime(2000, 1, 1, tzinfo=UTC)
+
+
+def go_live(at: datetime | None = LONG_AGO) -> None:
+    """ED-C32: the go-live marker, written directly (the service refuses a past value)."""
+    PlatformSettings.objects.filter(pk=1).update(challenges_live_since=at)
+
+
 class ChallengeWorld(World):
     def __init__(self, tag: str = "") -> None:
         super().__init__(tag)
         allow_attempts(10)
+        go_live()
 
     def event_row(self, *, paid: bool = False) -> RegisterableEvent:
         """A published SOLO event that takes registrations for the whole festival."""

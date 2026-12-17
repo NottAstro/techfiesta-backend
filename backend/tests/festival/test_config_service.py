@@ -122,6 +122,7 @@ DEFAULT_FESTIVAL_SNAPSHOT = {
     # Deliberate change (4.11b2, FR-TOP-6b): the stock guard margin, unset by default (the guard is off).
     "topup_stock_guard_margin_coins": None,
     "leaderboard_name_display": "NONE",
+    "challenges_live_since": None,
     "day_labels": [],
 }
 # The range of the PostgreSQL `integer` columns: a storage limit, not a business rule.

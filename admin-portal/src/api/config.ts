@@ -89,7 +89,14 @@ export interface CoinSettings {
 export interface PrivacySettings {
   personal_data_retention_days: number | null
 }
-export type ConfigValues = Settings & CoinSettings & PrivacySettings
+/** ED-C32 (backend CHALLENGE_SETTING_FIELDS). ISO 8601 with an offset, or null: challenges are not live. */
+export const CHALLENGE_SETTING_KEYS = ['challenges_live_since'] as const
+export interface ChallengeSettings {
+  /** No challenge is issued while null, or for an approval before it. The server refuses a new value more
+   *  than 5 minutes in the past. */
+  challenges_live_since: string | null
+}
+export type ConfigValues = Settings & CoinSettings & PrivacySettings & ChallengeSettings
 
 export interface ConfigResponse {
   ok: true

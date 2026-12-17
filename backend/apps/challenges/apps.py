@@ -21,7 +21,16 @@ class ChallengesConfig(AppConfig):
         from apps.registrations import confirm_hooks
         from apps.sidequest import hooks as sidequest_hooks
 
-        from . import assignment, conditions, emails, judge, lifecycle, references, signals
+        from . import (
+            assignment,
+            cancellation,
+            conditions,
+            emails,
+            judge,
+            lifecycle,
+            references,
+            signals,
+        )
 
         # FR-CHL-4: the terms Admin approved are never changed or removed.
         register_append_only("challenges_challengepoolversion")
@@ -32,6 +41,8 @@ class ChallengesConfig(AppConfig):
         # CL-14: the sweep waits for what was met in time; accepting judges what is already met.
         conditions.register_failure_deferral(judge.waiting_on_us)
         conditions.register_on_accepted(_on_accepted)
+        # ED-C34: a cancelled event's challenge is ended with its fee returned, not failed by the sweep.
+        conditions.register_failure_deferral(cancellation.ends_challenge)
         # 4.9b: the daily challenge follows a human-approved attempt (FR-CHL-11a; IC-3); the fee and, in
         # 4.9c, the reward are keyed on the assignment (FR-CHL-26).
         sidequest_hooks.register(sidequest_hooks.ATTEMPT_APPROVED, assignment.on_attempt_approved)

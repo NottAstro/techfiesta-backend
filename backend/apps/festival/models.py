@@ -112,6 +112,9 @@ SIDEQUEST_SETTING_FIELDS: tuple[str, ...] = ("leaderboard_name_display",)
 # ever writes) means unset, and every purge action refuses. The institution supplies it (ED-C14).
 PRIVACY_SETTING_FIELDS: tuple[str, ...] = ("personal_data_retention_days",)
 MIN_RETENTION_DAYS, MAX_RETENTION_DAYS = 1, 3650  # a typing-error bound, not a policy
+# ED-C32 (owner, 17 December): the daily challenge's go-live marker. Null means not live: an approval before
+# the marker gives no challenge, so it is not a > 0 integer and stays outside SETTING_FIELDS.
+CHALLENGE_SETTING_FIELDS: tuple[str, ...] = ("challenges_live_since",)
 
 
 class LeaderboardNameDisplay(models.TextChoices):
@@ -252,6 +255,7 @@ class PlatformSettings(models.Model):
     # by this many coins or more; null = the guard is off (the default). Nothing is seeded.
     topup_stock_guard_margin_coins = models.BigIntegerField(null=True, blank=True)
     # 4.8d LB-C1: whether participant-facing SideQuest leaderboards show names.
+    challenges_live_since = models.DateTimeField(null=True, blank=True)
     leaderboard_name_display = models.CharField(
         max_length=24,
         choices=LeaderboardNameDisplay.choices,
@@ -351,6 +355,14 @@ class PlatformSettings(models.Model):
                     personal_data_retention_days__lte=MAX_RETENTION_DAYS,
                 ),
                 name="festival_ps_retention_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(challenges_live_since__isnull=True)
+                | Q(
+                    challenges_live_since__gte=datetime(2000, 1, 1, tzinfo=UTC),
+                    challenges_live_since__lt=datetime(2100, 1, 1, tzinfo=UTC),
+                ),
+                name="festival_ps_challenges_live_range",
             ),
             models.CheckConstraint(
                 condition=Q(manual_adjustment_approval_threshold__isnull=True)

@@ -20,7 +20,7 @@ from apps.challenges.models import (
 from apps.ledger.models import LedgerEntry
 from apps.sidequest import clock
 from apps.sidequest.models import QuestActivity, SideQuestSettings
-from tests.challenges.assignment_world import ChallengeWorld, definition
+from tests.challenges.assignment_world import ChallengeWorld, definition, go_live
 from tests.sidequest.world import ist
 from tests_committed.race import committed, pause_race
 from tests_committed.test_sidequest_review_races import _submitted
@@ -72,6 +72,7 @@ def world():
     def restore():  # this database outlives the test: later suites count coins
         ChallengePool.objects.filter(state=PoolState.ACTIVE).update(state=PoolState.RETIRED)
         SideQuestSettings.objects.filter(pk=1).update(**before)
+        go_live(None)  # as this database started: later suites issue nothing by accident
 
     committed(restore)
 
@@ -172,6 +173,9 @@ def test_two_workers_on_one_trigger_give_one_assignment(world, monkeypatch, obse
 
 def test_c5_two_approval_hooks_for_one_day_leave_one_trigger(world, monkeypatch, observer):
     pid, _, attempt = _submitted(world)
+    committed(lambda: go_live(None))  # approve without the hook leaving a trigger (ED-C32)
+    committed(lambda: world.review(attempt))
+    committed(go_live)
 
     def hook():
         with transaction.atomic():

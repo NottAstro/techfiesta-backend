@@ -18,6 +18,7 @@ from apps.core.fields import StrictIntegerField
 
 from . import days, registry
 from .models import (
+    CHALLENGE_SETTING_FIELDS,
     COIN_SETTING_FIELDS,
     FESTIVAL_SETTING_FIELDS,
     PRIVACY_SETTING_FIELDS,
@@ -42,6 +43,7 @@ class ConfigUpdateSerializer(serializers.Serializer):
             *COIN_SETTING_FIELDS,
             *SIDEQUEST_SETTING_FIELDS,
             *PRIVACY_SETTING_FIELDS,
+            *CHALLENGE_SETTING_FIELDS,
             registry.DAY_LABELS,
         ):
             fields[name] = serializers.JSONField(required=False, allow_null=True)  # typed by the registry

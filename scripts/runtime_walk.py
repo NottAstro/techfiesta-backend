@@ -5786,6 +5786,55 @@ def main() -> int:
         "FORBIDDEN",
     )
 
+    # ED-C32: no challenge is issued until the go-live marker is set, and only for approvals at or after it,
+    # so it is set through the real Admin API before the first human approval below.
+    print("== challenge go-live marker (ED-C32)")
+    status, config = admin.call("GET", "/admin/config")
+    check(
+        "W-go1: challenges are not live by default: challenges_live_since null",
+        status == 200
+        and "challenges_live_since" in config.get("config", {})
+        and config["config"]["challenges_live_since"] is None,
+        status,
+        config,
+        "200 null",
+    )
+    status, refusal = admin.call(
+        "PATCH",
+        "/admin/config",
+        {
+            "version": config.get("version"),
+            "reason": "Runtime walk: backdated go-live",
+            "challenges_live_since": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
+        },
+    )
+    check(
+        "W-go2: a go-live marker in the past is refused: 400 on challenges_live_since",
+        status == 400 and "challenges_live_since" in (refusal.get("errors") or {}),
+        status,
+        refusal,
+        "400",
+    )
+    # A minute back, inside the server's 5 minute tolerance, so that a small clock difference between this
+    # host and the database cannot put the approvals below before the marker.
+    status, made = admin.call(
+        "PATCH",
+        "/admin/config",
+        {
+            "version": config.get("version"),
+            "reason": "Runtime walk: challenges go live",
+            "challenges_live_since": (datetime.now(UTC) - timedelta(minutes=1)).isoformat(),
+        },
+    )
+    check(
+        "W-go3: the Admin sets the go-live marker, returned in IST: 200",
+        status == 200
+        and str(made.get("config", {}).get("challenges_live_since", "")).endswith("+05:30"),
+        status,
+        made,
+        "200 +05:30",
+    )
+
     print("== SideQuest flags, review, evidence and rewards (4.8c)")
     _, cur_sq_settings = admin.call("GET", "/admin/sidequest/settings")
     expect(
