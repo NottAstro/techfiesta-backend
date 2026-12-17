@@ -9,6 +9,8 @@ calls the gateway (a list, then up to 200 re-fetches with 10 s timeouts) and can
 * `execute` claims the run (QUEUED to RUNNING, taking the flow's watermark first), calls `compare()` UNCHANGED
   outside any transaction, then stores the items and the counts in one transaction (DONE). A gateway failure
   gives FAILED with a code, never a message from the gateway.
+* After DONE, each capture found for an ended payment is reported to its payable (`report_late_capture`), so
+  the payer is told although no webhook came. Idempotent, one transaction each; a later run tries again.
 * The watermark (RC-4) is the latest change of any payment or receipt of the flow when the run starts. A run is
   CURRENT while nothing in the flow has changed since. Applying a missed capture changes it, so the earlier run
   is stale and a new run must show the item gone.
@@ -30,7 +32,7 @@ from apps.accounts.models import Account, Role
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.core.errors import ApiError
-from apps.payments import reconcile
+from apps.payments import processing, reconcile
 from apps.payments.adapters.base import GatewayUnavailable
 from apps.payments.adapters.registry import AdapterUnavailable
 
@@ -182,7 +184,25 @@ def execute(run_id: int) -> str:
     found = comparison.items
     if len(found) > MAX_ITEMS_PER_RUN:
         return _fail(run_id, RunError.TOO_MANY_ITEMS)
-    return _finish(run_id, found, capped=comparison.refetch_capped)
+    final = _finish(run_id, found, capped=comparison.refetch_capped)
+    if final == RunState.DONE.value:
+        _report_late_captures(claimed, found)
+    return final
+
+
+def _report_late_captures(run: Run, found: list[reconcile.Item]) -> None:
+    for item in found:
+        # GATEWAY_ONLY with our amount: captured at the gateway, never applied here.
+        if item.klass != reconcile.GATEWAY_ONLY or item.payment_ref is None:
+            continue
+        if item.gateway_amount_paise != item.system_amount_paise:
+            continue
+        try:
+            processing.report_late_capture(payment_ref=item.payment_ref, correlation_id=run.correlation_id)
+        except Exception as exc:  # noqa: BLE001  (per-payment isolation; the next run tries again)
+            logger.error(
+                "Run %s: reporting payment %s failed (%s).", run.ref, item.payment_ref, type(exc).__name__
+            )
 
 
 def _claim(run_id: int) -> Run | None:

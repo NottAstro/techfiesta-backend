@@ -11,8 +11,9 @@ Every disclosure statement has its own placeholder: `rendering.clean_value` turn
 statement cannot carry the line break between two of them. The expiry statement is rendered from the
 setting at SEND time, as the plan says (TU-17); the API terms show the expiry the participant saw.
 
-Second, "top-up not credited" (ED-C10): a payment captured in time whose coins the coin cut-off no longer
-allows. It is queued with the top-up's own `correlation_id`, which is how its provider finds the record. The
+Second, "top-up not credited" (ED-C10): a paid top-up that ends uncredited, because coin spending closed or
+because the capture came after the top-up had closed (`payable.tell_not_credited`, once per top-up). It is
+queued with the top-up's own `correlation_id`, which is how its provider finds the record. The
 refund it announces is made outside this system; nothing here refunds.
 """
 
@@ -32,7 +33,7 @@ NOT_CREDITED_KEY = "topup_not_credited"
 NOT_CREDITED_BODY = (
     "{{ greeting }}\n\n"
     "We received your payment of {{ amount_paid }} for top-up {{ topup_id }}, but the coins could not be "
-    "credited because coin spending has closed.\n\n"
+    "credited because coin spending has closed or the top-up had already closed.\n\n"
     "The organisers will arrange a refund outside this system. You do not need to pay again.\n"
 )
 
@@ -127,7 +128,7 @@ def _register_not_credited() -> None:
         TemplateSpec(
             key=NOT_CREDITED_KEY,
             label="Top-up not credited",
-            trigger="Top-up paid in time but not creditable after the coin cut-off (ED-C10; FR-TOP-12)",
+            trigger="Top-up paid but not credited (ED-C10; FR-TOP-12)",
             kind=Kind.NOTICE,
             placeholders=(
                 GREETING,

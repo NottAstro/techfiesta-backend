@@ -155,7 +155,10 @@ class Payable(Protocol):
 
     Optional, so not declared here: `recheck_new_order(*, lock)`. The core calls it under the target lock
     before a resumed request opens the FIRST gateway order of an INITIATED payment; `PayableRefusal` cancels
-    that payment and answers 409. A handler without it resumes as before."""
+    that payment and answers 409. A handler without it resumes as before.
+
+    Also optional: `on_late_capture(*, lock, payment)`, under a CONFIRM lock, when money was captured for a
+    payment that already ended and so is never applied. It may run more than once for one payment."""
 
     target_type: ClassVar[str]
 

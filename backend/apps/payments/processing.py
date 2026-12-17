@@ -14,6 +14,8 @@ Admin's `apply_missed` all converge on one end state (FR-PAY-7):
 * a capture after `statement_timestamp() >= expires_at` first moves the payment to EXPIRED and runs the
   payable's `on_expired`, then records LATE_CAPTURE, whichever of the job and the webhook ran first
   (H-2, C-5);
+* a late capture of the right order and amount is reported to the payable (`on_late_capture`, optional), so
+  that the payer can be told; it can run more than once per payment, so the payable keeps it idempotent;
 * DUPLICATE_CAPTURE, ORDER_MISMATCH and AMOUNT_MISMATCH are classified before any UPDATE and never applied;
 * `on_success` runs at most once per payment, after the state change and its history row (H-5); a business
   refusal is `NotApplied`, never an exception; an exception rolls everything back, the receipt stays RECEIVED
@@ -244,6 +246,52 @@ def _mismatched_order(ctx: _Context) -> bool:
     return False
 
 
+def _amount_matches(ctx: _Context) -> bool:
+    payment, receipt = ctx.payment, ctx.receipt
+    return receipt.amount_paise == payment.amount_paise and receipt.currency == payment.currency
+
+
+def _captured_as_charged(ctx: _Context) -> bool:
+    return not _mismatched_order(ctx) and _amount_matches(ctx)
+
+
+def _report_late_capture(
+    handler: Payable, lock: TargetLock, payment: Payment, correlation_id: uuid.UUID
+) -> None:
+    notify = getattr(handler, "on_late_capture", None)  # optional on the seam
+    if notify is not None:
+        notify(lock=lock, payment=state.payment_view(payment, correlation_id=correlation_id))
+
+
+def report_late_capture(*, payment_ref: str, correlation_id: uuid.UUID) -> None:
+    """For a capture that only reconciliation saw (no webhook, and an ended payment is never applied): tell
+    the payable, under the usual locks, in its own transaction. No payment or receipt is written."""
+
+    def once() -> None:
+        with transaction.atomic(), local_timeouts(lock=LOCK_TIMEOUT_SECONDS):
+            plain = Payment.objects.filter(ref=payment_ref).first()
+            if plain is None or not _ended_unpaid(plain):
+                return
+            handler = registry.get(plain.target_type)
+            if getattr(handler, "on_late_capture", None) is None:
+                return
+            lock = handler.acquire(
+                target_id=plain.target_id, purpose=Purpose.CONFIRM, actor_id=None, skip_locked=False
+            )
+            if lock is None:
+                raise PayableMisuse("The payment's target does not exist.")
+            locking.require_live(lock, target_type=plain.target_type, target_id=plain.target_id)
+            payment = locking.lock_payment(plain.pk, skip_locked=False)
+            if payment is not None and _ended_unpaid(payment):
+                _report_late_capture(handler, lock, payment, correlation_id)
+
+    retry_on_conflict(once)
+
+
+def _ended_unpaid(payment: Payment) -> bool:
+    return _terminal(payment) and payment.state != State.SUCCESS
+
+
 def _on_capture(ctx: _Context) -> ReceiptOutcome:
     payment, receipt = ctx.payment, ctx.receipt
     if payment.state == State.SUCCESS:  # classified before any UPDATE (review H-2)
@@ -254,10 +302,12 @@ def _on_capture(ctx: _Context) -> ReceiptOutcome:
     ):  # FR-DATA-4: one gateway payment, one payment
         return ReceiptOutcome.DUPLICATE_CAPTURE
     if _terminal(payment):
+        if _captured_as_charged(ctx):
+            _report_late_capture(ctx.handler, ctx.lock, payment, ctx.correlation_id)
         return ReceiptOutcome.LATE_CAPTURE  # OQ-P2 (a): the payment stays terminal, never applied
     if _mismatched_order(ctx):
         return ReceiptOutcome.ORDER_MISMATCH  # review H-3: listed, never applied
-    if receipt.amount_paise != payment.amount_paise or receipt.currency != payment.currency:
+    if not _amount_matches(ctx):
         return ReceiptOutcome.AMOUNT_MISMATCH  # PY-8
     # The deadline is judged on the database clock at this statement. For an Admin-applied missed capture
     # (OQ-P1 (a)) it is judged on the gateway's own capture time, so a capture made in time but never
@@ -265,6 +315,8 @@ def _on_capture(ctx: _Context) -> ReceiptOutcome:
     moment = receipt.signed_at if ctx.source is Source.RECONCILIATION and receipt.signed_at else ctx.now
     if moment >= payment.expires_at:
         _expire_first(ctx)
+        expired = Payment.objects.get(pk=payment.pk)
+        _report_late_capture(ctx.handler, ctx.lock, expired, ctx.correlation_id)
         return ReceiptOutcome.LATE_CAPTURE
     _apply_success(ctx)
     return ReceiptOutcome.APPLIED

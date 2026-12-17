@@ -22,6 +22,7 @@ from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.festival import sales_gate
 from apps.ledger import engine as ledger
+from apps.notifications.models import EmailLog
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 from apps.payments import payables
@@ -146,6 +147,7 @@ class TopupPayable:
         topup = TopUp.objects.get(pk=lock.target_id)  # re-read under G12, in a new statement
         if topup.state != State.AWAITING_PAYMENT:
             logger.error("Top-up %s is %s but payment %s was captured.", topup.ref, topup.state, payment.ref)
+            tell_not_credited(session=session, topup=topup)
             return NotApplied(NOT_AWAITING)
         if (
             payment.target_id != topup.pk
@@ -163,12 +165,7 @@ class TopupPayable:
                 payment_ref=payment.ref,
                 correlation_id=payment.correlation_id,
             )
-            queue_email(
-                Template.TOPUP_NOT_CREDITED,
-                account=session.accounts[topup.payer_id],
-                trigger="topup_not_credited",
-                correlation_id=topup.correlation_id,  # the email's provider finds the top-up by it
-            )
+            tell_not_credited(session=session, topup=topup)
             return NotApplied(SPENDING_CLOSED)
         entry = crediting.post_credit(session=session, topup=topup, correlation_id=payment.correlation_id)
         payer = session.accounts[topup.payer_id]
@@ -225,12 +222,37 @@ class TopupPayable:
             correlation_id=payment.correlation_id,
         )
 
+    # The core's optional hook: captured after the payment ended, so never applied or credited.
+    def on_late_capture(self, *, lock: TargetLock, payment: PaymentView) -> None:
+        require_purpose(lock, {Purpose.CONFIRM})
+        topup = TopUp.objects.get(pk=lock.target_id)
+        tell_not_credited(session=locking.session_for(lock), topup=topup)
+
     # S-9
     def public_ref(self, *, target_id: int) -> str:
         ref = TopUp.objects.filter(pk=target_id).values_list("ref", flat=True).first()
         if ref is None:
             raise PayableMisuse("There is no such top-up.")
         return ref
+
+
+def tell_not_credited(*, session, topup: TopUp) -> None:
+    """Queue "top-up not credited" once per top-up, in the caller's transaction. The caller holds the top-up's
+    lock, which serialises every path here. A CREDITED top-up sends nothing: a further capture against it is a
+    second charge, which reconciliation lists, not an uncredited top-up."""
+    if topup.state == State.CREDITED:
+        return
+    payer = session.accounts[topup.payer_id]
+    if EmailLog.objects.filter(
+        account_id=payer.pk, template=Template.TOPUP_NOT_CREDITED, correlation_id=topup.correlation_id
+    ).exists():
+        return
+    queue_email(
+        Template.TOPUP_NOT_CREDITED,
+        account=payer,
+        trigger="topup_not_credited",
+        correlation_id=topup.correlation_id,  # the email's provider finds the top-up by it
+    )
 
 
 def require_purpose(lock: TargetLock, allowed: set[Purpose]) -> None:
