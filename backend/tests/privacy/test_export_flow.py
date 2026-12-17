@@ -26,7 +26,7 @@ from apps.privacy import gates, service
 from apps.privacy.models import Attestation, PurgeRun
 from tests.access.helpers import signed_in
 from tests.accounts.auth_api import account
-from tests.privacy.helpers import PAST, admin, person, pseudonymise
+from tests.privacy.helpers import PAST, admin, person, pseudonymise, purge_run
 
 pytestmark = pytest.mark.django_db
 
@@ -312,3 +312,21 @@ def test_an_attestation_records_the_admin_and_tells_the_other_one(settings):
     listed = api.get(f"{BASE}/attestations").json()
     assert listed["purge_enabled"] is False
     assert {h["item"] for h in listed["held"]} == {"C-9", "ED-C22"}
+
+
+def test_a_run_created_while_the_gates_are_read_is_reported_as_the_active_run(ready, monkeypatch):
+    """Two Admins at once: the run appears between two gate reads. The refusal names the run, not the
+    statement that the new run has used up."""
+    first, second = ready
+    made = []
+
+    def another_admin_creates_now() -> bool:
+        if not made:
+            made.append(purge_run("EXPORTED", first.pk))
+        return False
+
+    monkeypatch.setattr(gates.holds, "active", another_admin_creates_now)
+
+    failed = gates.failures("create", actor_id=second.pk)
+
+    assert made and failed[0].code == "RUN_ACTIVE", failed

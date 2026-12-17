@@ -181,12 +181,15 @@ def evaluate(
         "G-10": lambda: ("STARTER_INACTIVE", active_admins().filter(pk=starter).exists()),
         "G-11": approval,
     }
-    found = []
-    for ident, check in checks.items():
-        if stage in STAGES[ident]:
-            code, ok = check()
-            found.append(Gate(ident, code, ok))
-    return found
+    # G-5 is read last. Each check is its own statement, and a run another Admin creates in between also
+    # makes the statements (G-8, G-11) read as missing: reading "active run" afterwards reports RUN_ACTIVE,
+    # which comes first in the list, and not the misleading second reason.
+    results = {
+        ident: checks[ident]()
+        for ident in sorted(checks, key=lambda ident: ident == "G-5")
+        if stage in STAGES[ident]
+    }
+    return [Gate(ident, *results[ident]) for ident in checks if ident in results]
 
 
 def failures(stage: str, **kwargs) -> list[Gate]:
