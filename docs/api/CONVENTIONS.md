@@ -807,13 +807,14 @@ Admin only (`MANAGE_COIN_EXPIRY`; Coin Manager, every other role and every parti
 - **Reason and audit.** The apply `reason` is mandatory (staff text, not shown to participants) and audited with the dry-run figures (`coins.expiry_run_started`, `coins.expiry_cohort_created`, `coins.expiry_run_completed`).
 
 ## 9w. Analytics: the Admin dashboard and reports (slice 4.14a1) — LIVE-PENDING (plan `docs/phase-4/4.14-ANALYTICS-CLOSEOUT-CP0-PLAN.md` section 4.14a; ED-35, ED-C16). Admin Portal only, not Team A
-Nine read-only routes (seven reports and the two record listings below), **Admin only** (`VIEW_ANALYTICS`; no other role, no named permission). GET only; every answer carries `Cache-Control: no-store`, `ok`, and `computed_at` (the database instant of one REPEATABLE READ, READ ONLY snapshot, so every figure of a response is from the same moment). Nothing is cached: "refresh" asks again. A non-Admin gets `403 FORBIDDEN` before anything is looked up.
+Read-only routes (the reports below and the record listings), **Admin only** (`VIEW_ANALYTICS`; no other role, no named permission). GET only; every answer carries `Cache-Control: no-store`, `ok`, and `computed_at` (the database instant of one REPEATABLE READ, READ ONLY snapshot, so every figure of a response is from the same moment). Nothing is cached: "refresh" asks again. A non-Admin gets `403 FORBIDDEN` before anything is looked up.
 
 | Route | Query | Answer |
 |---|---|---|
 | `GET /api/admin/analytics/dashboard/<group>` | — | `{group, computed_at, figures[], available}`; `group` is `registrations`, `orders`, `revenue`, `coins` (adds `balanced`), `predictions`, `vendors`, `accommodation`, `accounts`, `health`, `teams`, `attendance` or `sidequest` (9ad). Any other name is `404`, `challenges` included (4.9 is not built) |
 | `GET /api/admin/analytics/redemptions` | `vendor` (`VN-`), `item` (`IT-`), `from`, `to`, `page`, `page_size` | The records behind "Total redemptions" (see **Record listings** below). Also needs `MANAGE_INVENTORY` |
 | `GET /api/admin/analytics/issued-coins` | `line` (an issued circulation line), `from`, `to`, `page`, `page_size` | The records behind "Total coins issued". Also needs `VIEW_COIN_LEDGER` |
+| `GET /api/admin/analytics/records/<dataset>` | the dataset's own filters, `page`, `page_size` | The records behind every other figure (see **Record lists** below). Also needs the dataset's capability |
 | `GET /api/admin/analytics/funnel` | `event=EV-…` optional | Per event: `stages` (registered, paid, confirmed, checked_in, each with `count` and `available`) and `drop_off` (`count`, `percent`, null when the earlier stage is 0). `404` for an unknown event |
 | `GET /api/admin/analytics/circulation` | — | The lines (issued, removed, zero), `issued_total`, `removed_total`, `in_circulation`, `held`, `spendable`, `purchased`, `earned`, `balanced`, the three `checks`, `differences`, `unmapped`, `inventory_value`, `circulation_exceeds_inventory`, `rounding_surplus` |
 | `GET /api/admin/analytics/holds` | `kind`, `older_than_minutes`, `after` | Active holds oldest first, 100 per page (`next_after` is the cursor), with `totals` by kind and age bucket and `unresolved_markets` |
@@ -821,14 +822,46 @@ Nine read-only routes (seven reports and the two record listings below), **Admin
 | `GET /api/admin/analytics/coin-managers` | `from`, `to` | Per Coin Manager (and Admin, separately): manual credits and debits applied (count, value), approvals requested, granted, refused; and the decisions each Admin made |
 | `GET /api/admin/analytics/indicators` | `kind`, `threshold` (needs `kind`), `from`, `to` | FR-SEC-2 indicators (the other three: 9ad); each result has `status` (`OK` or `NOT_AVAILABLE`), the applied and default thresholds, and rows |
 
-- **A figure** is `{key, label, value, unit, available, drill}`. `unit` is `count`, `coins`, `paise`, `ratio` or `percent`. `available: false` means the source module is not built (no data yet): the value is 0 and is not a measurement. `drill` is `{route, params}` naming an existing portal page and the filters that narrow it, or `null`.
+- **A figure** is `{key, label, value, unit, available, drill}`. `unit` is `count`, `coins`, `paise`, `ratio` or `percent`. `available: false` means the source module is not built (no data yet): the value is 0 and is not a measurement. `drill` is `{route, params}` naming the portal record page and the filters that narrow it; it is `null` only for the accommodation gender cells, for `accommodation.housed` when that split is suppressed, and for a figure that is not `available`.
 - **Record listings (FR-ANL-3, AT-ANL-06).** The list envelope of FR-API-7 (`count`, `next`, `previous`, `results`; 50 per page, at most 200) with `computed_at` and `total_coins`, the coins of **every** matching record, not of the page. Unfiltered, `redemptions` has `count` = `vendors.redemptions` and `total_coins` = `vendors.coins`; `issued-coins` has `total_coins` = `coins.issued`, and with `line=<key>` = `coins.issued.<key>`. Newest first.
   - `redemptions` rows (`CONFIRMED` only): `{ref, unique_user_id, stall: {ref, name}, item: {ref, name}, coins, confirm_method, confirmed_at, transaction_id}` (`transaction_id` is the debit entry).
   - `issued-coins` rows: `{transaction_id, unique_user_id, type, line, line_label, coins, source_type, created_at}`. The entries are those the circulation report puts on an issued line (manual, adjustment and reversal **credits** included). No reason, actor or name: `GET /api/admin/coins/entries/<transaction_id>` shows one entry in full.
   - `from` and `to` are optional inclusive Asia/Kolkata dates (by confirmation time, or entry time) with **no default and no 31-day limit**, so an unfiltered list matches its all-time figure. A bad reference, line or date is `400 VALIDATION_FAILED` keyed by the parameter; a page past the end is `404`. There is no participant filter: no personal data goes in a URL.
-  - **Drill links** that open these: `coins.issued`, `coins.issued.<line>` (`/reports/issued-coins`), `vendors.redemptions`, `vendors.coins`, `vendors.stall.<ref>.*`, `vendors.item.<ref>` (`/reports/redemptions`).
+  - **Drill links** that open these: `coins.issued`, `coins.issued.<line>` (`/reports/issued-coins`), `vendors.redemptions`, `vendors.coins`, `vendors.stall.<ref>.*`, `vendors.item.<ref>` (`/reports/redemptions`), and `predictions.payouts` (`/reports/issued-coins`).
+- **Record lists (`records/<dataset>`).** Every other drill is `/reports/records/<dataset>` with the list's filters. The answer is the list envelope with `dataset`, `title`, `computed_at`, `columns` (`{key, label, unit}`; `unit` is `text`, `count`, `coins`, `paise`, `time` or `flag`), `total` with `total_column`, and `matched` with `matched_column` (null where unused). `results` rows are keyed by the columns. A list reconciles with its figure by the figure's unit: `count` = the list's `count`; `coins` and `paise` = `total`; `percent` = `matched / count`; `ratio` = `total / count`. A live platform can move between the dashboard and the list; `computed_at` states each instant. An unknown dataset is `404`; an unknown, misspelt or missing required filter is `400 VALIDATION_FAILED` keyed by its name.
+
+| Dataset | Also needs | Filters | Drilled from |
+|---|---|---|---|
+| `registrations` | `VIEW_EVENTS` | `state`, `set=confirmed`, `mode`, `event` | `registrations.*`, `attendance.confirmed`, attendance rates (`matched` = checked in) |
+| `orders` | `VIEW_EVENTS` | `state`, `set=paid\|with_events` | `orders.created`, `.awaiting_payment`, `.paid`, `.expired`, `.failed`, `.average_events` |
+| `blocked-checkouts` | `VIEW_FULL_AUDIT` | `event`, `code` | `orders.blocked_*` |
+| `reservations` | `VIEW_EVENTS` | `bucket` with `as_of` | `orders.reservations.*` |
+| `payments` | `MANAGE_RECONCILIATION` | `flow`, `status=success\|pending\|failed` | `revenue.total`, `revenue.<flow>`, `payments.*`, `accommodation.revenue` |
+| `event-fees` | `MANAGE_RECONCILIATION` | `event` | `revenue.event.*` |
+| `ledger` | `VIEW_COIN_LEDGER` | `line` or `set=removed\|purchased\|earned` | `coins.removed`, `.redeemed`, `.purchased`, `.earned` |
+| `balances` | `VIEW_COIN_LEDGER` | `measure=balance\|held\|spendable` (required) | `coins.in_circulation`, `.held`, `.spendable` |
+| `holds` | `VIEW_COIN_LEDGER` | `kind`, `bucket` with `as_of` | `predictions.active_holds`, `.held_coins`, `health.holds.*` |
+| `requests` | `ADJUST_COINS` | `kind=adjustment\|reversal` (required) | `health.pending_*` |
+| `stock` | `MANAGE_INVENTORY` | `set=low\|out` | `coins.inventory_value`, `vendors.low_stock`, `.out_of_stock` |
+| `markets` | `MANAGE_PREDICTIONS` | `set=open\|unresolved\|settled` | `predictions.open`, `.unresolved`, `.settled` |
+| `stakes` | `MANAGE_PREDICTIONS` | none | `predictions.staked` |
+| `applications` | `MANAGE_ACCOMMODATION` | `state` | `accommodation.<state>` |
+| `housed` | `MANAGE_ACCOMMODATION` | none | `accommodation.housed` |
+| `accounts` | `CREATE_STAFF_ACCOUNT` | `group`, `role`, `state`, `type`, `security=set` | `accounts.*` |
+| `failed-emails` | `VIEW_FULL_AUDIT` | none (no recipient address is listed) | `health.failed_emails` |
+| `webhooks` | `MANAGE_RECONCILIATION` | `as_of` (required) | `health.unprocessed_webhooks` |
+| `indicator` | `VIEW_ANALYTICS` | `kind`, `from`, `to` (required) | `health.indicator.*` (every row, not the report's first 100) |
+| `teams` | `VIEW_TEAM_ROSTERS` | `set=live\|confirmed\|at_risk` (`at_risk` with `as_of`) | `teams.*` |
+| `invitations` | `VIEW_TEAM_ROSTERS` | none | `teams.invitations_outstanding` |
+| `check-ins` | `VIEW_ATTENDANCE` | `event`, `method` | `attendance.checked_in`, `.method.*`, `.event.<ref>` |
+| `attempts` | `VIEW_ATTEMPTS` | `tier`, `measure=approved\|flagged\|disqualified` | `sidequest.attempts`, `.tier.*`, the three shares (`matched`) |
+| `participant-days` | `VIEW_ATTEMPTS` | `day` | `sidequest.active.*`, `.attempts_per_participant_day` |
+| `unresolved-flags` | `VIEW_ATTEMPTS` | none | `sidequest.unresolved_flags` |
+| `first-completions` | `VIEW_ATTEMPTS` | none | `sidequest.first_completions` |
+
+  Participants are named by Unique User ID only, staff by name. No contact detail, SAP ID, gender, free-text reason or evidence is listed, and filters are states, references, flags and dates only.
 - **Windows** (`from`, `to`) are inclusive Asia/Kolkata dates, at most 31 days; the default is the last 7 days. A bad date or a longer period is `400 VALIDATION_FAILED` keyed by the parameter.
-- **Privacy.** The reports are aggregates only. The holds report, the two record listings and the indicators name a participant by Unique User ID (and a stall by `VN-` ref); the staff reports name staff. The accommodation gender split shows `"<5"` for a count of 1 to 4 and for its complement; those cells carry no drill. No welfare data is read.
+- **Privacy.** The reports are aggregates only. The holds report, the record listings and the indicators name a participant by Unique User ID (and a stall by `VN-` ref); the staff reports name staff. The accommodation gender split shows `"<5"` for a count of 1 to 4 and for its complement; those cells carry no drill. No welfare data is read.
 - **Blocked checkouts** are counted from the new audit action `registration.checkout_blocked` (event refs and blocking codes only), de-duplicated per participant per 10 minutes and capped at 20 per participant per hour, so the figure is "blocked checkouts, de-duplicated".
 
 ## 9v. SideQuest lab operations (slice 4.8a) — LIVE-PENDING (plan `docs/phase-4/4.8a-c-SIDEQUEST-CP0-PLAN.md` A.3; FR-SQ-2 to 27, FR-SYS-9 to 11; ED-15 to ED-18, ED-C16, ED-C17). Admin Portal only

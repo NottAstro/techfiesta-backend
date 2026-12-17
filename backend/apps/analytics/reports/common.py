@@ -88,6 +88,11 @@ def drill(route: str, **params: str) -> dict[str, Any]:
     return {"route": route, "params": {k: str(v) for k, v in params.items()}}
 
 
+def records(dataset: str, **params) -> dict[str, Any]:
+    """The drill to a record listing (`datasets.DATASETS`)."""
+    return drill(f"/reports/records/{dataset}", **params)
+
+
 def percent(part: int, whole: int) -> float | None:
     """A percentage to one decimal place; a zero denominator gives None, never a division error (FR-ANL-6)."""
     return None if whole == 0 else round(100.0 * part / whole, 1)

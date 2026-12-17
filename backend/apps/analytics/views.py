@@ -18,8 +18,19 @@ from apps.core.pagination import EnvelopePageNumberPagination
 from apps.core.responses import ok
 
 from .limits import AnalyticsLimiter
-from .permissions import CanManageInventory, CanViewAnalytics, CanViewCoinLedger
-from .reports import circulation, common, dashboard, funnel, holds, indicators, oversight, records, staff
+from .permissions import CanManageInventory, CanViewAnalytics, CanViewCoinLedger, covering
+from .reports import (
+    circulation,
+    common,
+    dashboard,
+    datasets,
+    funnel,
+    holds,
+    indicators,
+    oversight,
+    records,
+    staff,
+)
 
 EVENT_REF = re.compile(r"^EV-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII)
 VENDOR_REF = re.compile(r"^VN-[0-9A-HJKMNP-TV-Z]{8}$", re.ASCII)
@@ -111,6 +122,58 @@ class IssuedCoinRecordsView(_RecordsView):
             records.issued_row,
             "balance_effect",
         )
+
+
+class DatasetRecordsView(AnalyticsView):
+    """`GET records/<dataset>`: the records behind a figure, under the capability that covers them too."""
+
+    def get_permissions(self):
+        found = datasets.DATASETS.get(self.kwargs["dataset"])
+        extra = [] if found is None else [covering(found.capability)()]
+        return [*super().get_permissions(), *extra]
+
+    def get(self, request, dataset: str):
+        found = datasets.DATASETS.get(dataset)
+        if found is None:
+            raise ApiError(ErrorCode.NOT_FOUND, "There is no such record list.", status=404)
+        paginator = EnvelopePageNumberPagination()
+        try:
+            params = self._filters(request.query_params, found)
+            with common.snapshot() as snap:
+                listing = found.build(params)
+                total, matched = listing.total_value(), listing.matched_value()
+                page = paginator.paginate_queryset(listing.rows, request, view=self)
+                rows = [listing.row(item) for item in page]
+        except datasets.BadFilter as bad:
+            raise _invalid(bad.field, str(bad)) from None
+        response = paginator.get_paginated_response(rows)
+        response.data["dataset"] = dataset
+        response.data["title"] = found.title
+        response.data["computed_at"] = snap.iso()
+        response.data["columns"] = [{"key": k, "label": label, "unit": u} for k, label, u in listing.columns]
+        response.data["total"] = total
+        response.data["total_column"] = listing.total
+        response.data["matched_column"] = listing.matched
+        response.data["matched"] = matched
+        return response
+
+    @staticmethod
+    def _filters(query, found) -> dict:
+        """Only the dataset's own filters: a misspelt one is refused, never silently ignored."""
+        params = {}
+        for name, value in query.items():
+            if name in ("page", "page_size"):
+                continue
+            if name not in found.filters:
+                raise _invalid(name, "Not a filter of this list.")
+            try:
+                params[name] = found.filters[name](value)
+            except datasets.BadFilter as bad:
+                raise _invalid(name, str(bad)) from None
+        for name in found.required:
+            if name not in params:
+                raise _invalid(name, "This filter is needed.")
+        return params
 
 
 class DashboardGroupView(AnalyticsView):

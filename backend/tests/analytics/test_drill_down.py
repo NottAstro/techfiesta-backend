@@ -1,9 +1,9 @@
 """AT-ANL-06 / FR-ANL-3: "every dashboard figure must be drillable to the underlying records".
 
 A drill is a portal route plus filters. Each test seeds records, reads the figure, then calls the API the
-portal screen at that route reads, with the drill's own filters, and finds those records there. Some figures
-still carry no drill at all, so nothing here claims the whole of AT-ANL-06: every citation is infrastructure
-scope.
+portal screen at that route reads, with the drill's own filters, and finds those records there. The walk over
+every figure is `test_every_figure_drills.py`. The per-gender accommodation cells carry no drill (AN-8a), so
+every citation here is infrastructure scope.
 """
 
 from __future__ import annotations
@@ -40,12 +40,16 @@ def drilled(api, figure: dict, route: str, path: str) -> dict:
     return response.json()
 
 
+def listing(api, figure: dict, name: str) -> dict:
+    return drilled(api, figure, f"/reports/records/{name}", f"/api/admin/analytics/records/{name}")
+
+
 def holding(body, text: str) -> bool:
     return text in json.dumps(body)
 
 
 @PARTIAL
-def test_blocked_checkouts_drill_to_the_audit_rows(db):
+def test_blocked_checkouts_drill_to_the_blocked_attempts(db):
     from apps.registrations import blocked_audit  # noqa: F401  (the writer under test)
     from tests.registrations.helpers import (
         all_immediate,
@@ -61,11 +65,10 @@ def test_blocked_checkouts_drill_to_the_audit_rows(db):
     api = admin_api()
     figure = by_key(group(api, "orders"))["orders.blocked_checkouts"]
     assert figure["value"] == 1
-    body = drilled(api, figure, "/audit", "/api/admin/audit")
-    # the filter is applied: the list is exactly the figure's own records, not the whole audit log
+    body = listing(api, figure, "blocked-checkouts")
+    # exactly the figure's own records, not the whole audit log
     assert body["count"] == figure["value"] == 1
-    assert [row["action"] for row in body["results"]] == ["registration.checkout_blocked"]
-    assert holding(body, event.ref)
+    assert body["results"][0]["events"] == event.ref
 
 
 @PARTIAL
@@ -77,9 +80,7 @@ def test_open_and_unresolved_markets_drill_to_the_market_list(db):
     figures = by_key(group(api, "predictions"))
     for key in ("predictions.open", "predictions.unresolved"):
         assert figures[key]["value"] == 1
-        assert holding(
-            drilled(api, figures[key], "/predictions", "/api/admin/predictions/markets"), market.ref
-        )
+        assert holding(listing(api, figures[key], "markets"), market.ref)
 
 
 @PARTIAL
@@ -91,7 +92,7 @@ def test_low_and_out_of_stock_drill_to_the_stock_rows(db):
     figures = by_key(group(api, "vendors"))
     for key in ("vendors.low_stock", "vendors.out_of_stock"):
         assert figures[key]["value"] == 1
-        assert holding(drilled(api, figures[key], "/inventory", "/api/admin/inventory/stock"), scene.item.ref)
+        assert holding(listing(api, figures[key], "stock"), scene.item.ref)
 
 
 @PARTIAL
@@ -105,7 +106,7 @@ def test_each_accommodation_state_drills_to_exactly_its_applications(db):
     figures = by_key(group(api, "accommodation"))
     for state, application in made.items():
         figure = figures[f"accommodation.{state.lower()}"]
-        body = drilled(api, figure, "/accommodation/applications", "/api/admin/accommodation/applications")
+        body = listing(api, figure, "applications")
         assert body["count"] == figure["value"] == 1, state
         assert holding(body, application.ref), state
 
@@ -119,11 +120,14 @@ def test_waiting_approvals_and_staff_figures_drill_to_the_accounts(db):
     staff = account(role=Role.VOLUNTEER)
     api = admin_api()
     figures = by_key(group(api, "accounts"))
-    queue = drilled(api, figures["accounts.pending_approval"], "/approvals", "/api/admin/accounts/external")
-    assert figures["accounts.pending_approval"]["value"] == 1 and holding(queue, waiting.email)
-    listed = drilled(api, figures["accounts.staff"], "/accounts", "/api/admin/accounts")
-    assert holding(listed, staff.email)
+    queue = listing(api, figures["accounts.pending_approval"], "accounts")
+    waiting.refresh_from_db()
+    assert queue["count"] == figures["accounts.pending_approval"]["value"] == 1
+    assert [row["unique_user_id"] for row in queue["results"]] == [waiting.unique_user_id]
+    listed = listing(api, figures["accounts.staff"], "accounts")
+    assert staff.pk in {row["account"] for row in listed["results"]}
     assert figures["accounts.staff"]["value"] == Account.objects.exclude(role=Role.PARTICIPANT).count()
+    assert not holding(queue, waiting.email) and not holding(listed, staff.email)
 
 
 @PARTIAL
@@ -139,12 +143,9 @@ def test_pending_adjustments_and_reversals_drill_to_the_requests(db):
     undo = reverse(manager(), entry.ref).request
     api = admin_api()
     figures = by_key(group(api, "health"))
-    for key, path, ref in (
-        ("health.pending_adjustments", "/api/admin/coins/adjustments", pending.ref),
-        ("health.pending_reversals", "/api/admin/coins/reversals", undo.ref),
-    ):
+    for key, ref in (("health.pending_adjustments", pending.ref), ("health.pending_reversals", undo.ref)):
         assert figures[key]["value"] == 1, key
-        assert holding(drilled(api, figures[key], "/coins/requests", path), ref), key
+        assert [row["ref"] for row in listing(api, figures[key], "requests")["results"]] == [ref], key
 
 
 @PARTIAL
@@ -162,8 +163,9 @@ def test_failed_emails_drill_to_the_delivery_log(db):
     )
     figure = by_key(group(api, "health"))["health.failed_emails"]
     assert figure["value"] == 1
-    body = drilled(api, figure, "/audit/emails", "/api/admin/email-log")
-    assert holding(body, "drill-failed@example.test") and holding(body, "FAILED")
+    body = listing(api, figure, "failed-emails")
+    assert [row["template"] for row in body["results"]] == ["password_changed"]
+    assert not holding(body, "drill-failed@example.test")  # the address stays in the email log
 
 
 @PARTIAL
@@ -177,7 +179,7 @@ def test_an_events_check_ins_drill_to_the_attendance_list(db):
     api = admin_api()
     figure = by_key(group(api, "attendance"))[f"attendance.event.{event.ref}"]
     assert figure["value"] == 1
-    body = drilled(api, figure, f"/events/{event.pk}/attendance", f"/api/admin/events/{event.pk}/attendance")
+    body = listing(api, figure, "check-ins")
     participant.refresh_from_db()
     assert [row["unique_user_id"] for row in body["results"]] == [participant.unique_user_id]
 
@@ -199,7 +201,7 @@ def test_unresolved_flags_drill_to_the_flag_queue(db, settings, tmp_path, monkey
     api = admin_api()
     figure = by_key(group(api, "sidequest"))["sidequest.unresolved_flags"]
     assert figure["value"] == 1
-    body = drilled(api, figure, "/sidequest/flags/unresolved", "/api/staff/sidequest/flags/unresolved")
+    body = listing(api, figure, "unresolved-flags")
     assert holding(body, flag.ref)
 
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import itertools
 
 from apps.accounts.models import Account, Role
+from apps.analytics.reports import datasets
 from apps.ledger import releasers, sources
 from tests.access.helpers import signed_in
 from tests.accounts.auth_api import Api, account
@@ -31,6 +32,15 @@ GROUPS = (
     "attendance",
     "sidequest",
 )
+# every record list (`/records/<name>`), with the filter it cannot do without (FR-ANL-3)
+NEEDED = {
+    "ledger": "?set=earned",
+    "balances": "?measure=balance",
+    "requests": "?kind=adjustment",
+    "webhooks": "?as_of=2027-01-01T00:00:00Z",
+    "indicator": "?kind=topup_velocity&from=2026-01-01&to=2026-01-02",
+}
+RECORD_LISTS = [f"records/{name}{NEEDED.get(name, '')}" for name in datasets.DATASETS]
 _n = itertools.count(1)
 
 

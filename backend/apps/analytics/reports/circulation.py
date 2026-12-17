@@ -99,7 +99,11 @@ ISSUED_LINES = tuple(key for key, (_label, side) in LINES.items() if side == ISS
 def issued_filter(line: str | None = None) -> Q:
     """The ledger entries behind `issued_total` (or behind one issued line of it): the same `LINE_OF` mapping
     the report sums by, so a listing of them cannot drift from the figure (FR-ANL-3)."""
-    wanted = ISSUED_LINES if line is None else (line,)
+    return lines_filter(ISSUED_LINES if line is None else (line,))
+
+
+def lines_filter(wanted: tuple[str, ...]) -> Q:
+    """The entries of the given report lines."""
     condition = Q(pk__in=[])  # matches nothing until a type is added
     for entry_type, target in LINE_OF.items():
         if isinstance(target, dict):
