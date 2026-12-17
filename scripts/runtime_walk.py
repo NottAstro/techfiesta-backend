@@ -5336,6 +5336,65 @@ def main() -> int:
     sq_manager = staff_client("SIDEQUEST_MANAGER", "sqm")
     sq_volunteer = staff_client("VOLUNTEER", "proctor")
     sq_coordinator = staff_client("EVENT_COORDINATOR", "sqcoord")
+
+    # Slice 4.14d (C-1, C-2): the scoped staff dashboard and the Coordinator's export of an assigned event.
+    print("-- 4.14d scoped staff --")
+    roster = staff_client("EVENT_COORDINATOR", "roster")
+    export_path = f"/admin/event-exports/{sq_event.get('ref')}"
+    expect(
+        "an unassigned Coordinator cannot prepare the export: 403",
+        roster.call("POST", export_path, {}),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "Admin assigns the Coordinator to the event: 201",
+        admin.call(
+            "POST",
+            f"/admin/events/{sq_event.get('id')}/staff",
+            {"account_id": roster.account_id},
+        ),
+        201,
+    )
+    status, scoped = roster.call("GET", "/admin/staff-dashboard")
+    check(
+        "the Coordinator's dashboard lists only the assigned event",
+        status == 200
+        and [e.get("ref") for e in scoped.get("events", [])] == [sq_event.get("ref")],
+        status,
+        scoped,
+        "one event",
+    )
+    token = expect(
+        "the Coordinator prepares the export: 201",
+        roster.call("POST", export_path, {}),
+        201,
+    ).get("export", {}).get("token")
+    status, content, headers = roster.call_bytes(
+        "POST", f"{export_path}/download", {"token": token}
+    )
+    check(
+        "the download is a CSV with the four columns only",
+        status == 200
+        and content.decode("utf-8-sig").splitlines()[0]
+        == '"Unique User ID","Name","Registration state","Checked in"'
+        and headers.get("cache-control") == "no-store",
+        status,
+        {},
+        "CSV header",
+    )
+    expect(
+        "an Admin has no scoped dashboard: 403",
+        admin.call("GET", "/admin/staff-dashboard"),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "an Admin does not use the Coordinator's export: 403",
+        admin.call("POST", export_path, {}),
+        403,
+        "FORBIDDEN",
+    )
     for terminal_code in ("LAB-A-01", "LAB-A-02"):
         expect(
             f"W-a2: SideQuest Manager adds terminal {terminal_code}: 201",

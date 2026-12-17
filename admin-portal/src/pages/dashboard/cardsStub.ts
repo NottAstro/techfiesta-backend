@@ -10,4 +10,5 @@ export const stubCards = {
   ActivityCard: none,
   ModulesCard: none,
   AnalyticsGroups: none,
+  ScopedCard: none,
 }

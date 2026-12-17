@@ -2,7 +2,7 @@ import { PageHeading } from '../components/PageHeading'
 import { ROLE_LABELS } from '../auth/roleLabels'
 import { useAuth } from '../auth/AuthProvider'
 import { can } from '../auth/capabilities'
-import { ActivityCard, AnalyticsGroups, CoinsCard, ContentCard, EventsCard, FestivalCard, ModulesCard, PeopleCard } from './dashboard/Cards'
+import { ActivityCard, AnalyticsGroups, CoinsCard, ContentCard, EventsCard, FestivalCard, ModulesCard, PeopleCard, ScopedCard } from './dashboard/Cards'
 import styles from './dashboard/Dashboard.module.css'
 import { Link } from 'react-router'
 import { NavIcon } from '../components/navIcons'
@@ -53,6 +53,8 @@ export function Home() {
         <FestivalCard isAdmin={can(role, 'CONFIGURE_PLATFORM')} />
         {/* Slice 4.14a1 (plan A.8): the Admin sees the analytics groups instead of the demonstration count cards. */}
         {analytics && <AnalyticsGroups />}
+        {/* Slice 4.14d (C-1): each scoped staff role's own module, assigned events or stall. */}
+        {can(role, 'VIEW_SCOPED_DASHBOARD') && <ScopedCard />}
         {!analytics && can(role, 'VIEW_EVENTS') && <EventsCard />}
         {!analytics && can(role, 'MANAGE_CONTENT') && <ContentCard />}
         {!analytics && (wantStaff || wantApprovals) && <PeopleCard wantStaff={wantStaff} wantApprovals={wantApprovals} allAccounts={can(role, 'CREATE_STAFF_ACCOUNT')} />}

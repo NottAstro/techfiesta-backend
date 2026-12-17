@@ -19,6 +19,8 @@ import type { CardState } from './useCard'
 
 // Slice 4.14a1: the Admin's analytics group cards; re-exported here so the shell tests' one stub covers them.
 export { AnalyticsGroups } from '../analytics/GroupCards'
+// Slice 4.14d (C-1): the scoped staff roles' card, re-exported for the same reason.
+export { ScopedCard } from './ScopedCard'
 
 const ICONS: Record<string, string> = {
   'dash-festival': '/settings',

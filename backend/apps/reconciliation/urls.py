@@ -3,7 +3,7 @@
 
 from django.urls import path
 
-from . import views
+from . import roster_views, views
 
 urlpatterns = [
     path("admin/reconciliation/summary", views.SummaryView.as_view(), name="admin-reconciliation-summary"),
@@ -45,4 +45,11 @@ urlpatterns = [
     ),
     path("admin/reconciliation/closeout", views.CloseoutView.as_view(), name="admin-reconciliation-closeout"),
     path("admin/exports/<str:kind>", views.ExportView.as_view(), name="admin-exports"),
+    # 4.14d (C-2, FR-ANL-23): the Event Coordinator's export of an assigned event.
+    path("admin/event-exports/<str:ref>", roster_views.PrepareView.as_view(), name="admin-event-export"),
+    path(
+        "admin/event-exports/<str:ref>/download",
+        roster_views.DownloadView.as_view(),
+        name="admin-event-export-download",
+    ),
 ]

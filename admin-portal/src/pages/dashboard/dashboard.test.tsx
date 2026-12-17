@@ -52,14 +52,19 @@ const FEST: Record<string, Handler> = {
   'GET /api/fest': { json: { ok: true, fest: { days: [{ day: 1, label: null, date: '2027-02-18' }, { day: 2, label: null, date: '2027-02-19' }] } } },
 }
 
+// Slice 4.14d (C-1): the scoped roles of SRS section 2.4 read their own figures from one route.
+const SCOPED: Record<string, Handler> = {
+  'GET /api/admin/staff-dashboard': { json: { ok: true, role: 'COIN_MANAGER', computed_at: '2027-02-18T10:00:00+05:30', figures: [], events: [] } },
+}
+
 const ROUTES: Record<Role, Record<string, Handler>> = {
   ADMIN: { ...FESTIVAL, ...ANALYTICS, ...AUDIT },
-  COIN_MANAGER: { ...FEST, ...COINS, ...MINE },
-  SIDEQUEST_MANAGER: { ...FEST, ...MINE },
+  COIN_MANAGER: { ...FEST, ...SCOPED, ...COINS, ...MINE },
+  SIDEQUEST_MANAGER: { ...FEST, ...SCOPED, ...MINE },
   // Deliberate change, ED-C16 (SD-122): a Coordinator no longer reads accounts, so no People card or request.
-  EVENT_COORDINATOR: { ...FEST, ...EVENTS, ...MINE },
+  EVENT_COORDINATOR: { ...FEST, ...SCOPED, ...EVENTS, ...MINE },
   VOLUNTEER: { ...FEST, ...MINE },
-  VENDOR: { ...FEST, ...MINE },
+  VENDOR: { ...FEST, ...SCOPED, ...MINE },
   PARTICIPANT: {},
 }
 
@@ -67,11 +72,11 @@ const GROUP_TITLES = ['Registrations', 'Orders', 'Revenue', 'Coin economy', 'Pre
 const CARDS = ['Festival', ...GROUP_TITLES, 'Recent activity', 'Modules under development']
 const EXPECTED: Record<string, string[]> = {
   ADMIN: CARDS,
-  COIN_MANAGER: ['Festival', 'Coins', 'Recent activity', 'Modules under development'],
-  SIDEQUEST_MANAGER: ['Festival', 'Recent activity', 'Modules under development'],
-  EVENT_COORDINATOR: ['Festival', 'Events', 'Recent activity', 'Modules under development'],
+  COIN_MANAGER: ['Festival', 'Your figures', 'Coins', 'Recent activity', 'Modules under development'],
+  SIDEQUEST_MANAGER: ['Festival', 'Your figures', 'Recent activity', 'Modules under development'],
+  EVENT_COORDINATOR: ['Festival', 'Your figures', 'Events', 'Recent activity', 'Modules under development'],
   VOLUNTEER: ['Festival', 'Recent activity', 'Modules under development'],
-  VENDOR: ['Festival', 'Recent activity', 'Modules under development'],
+  VENDOR: ['Festival', 'Your figures', 'Recent activity', 'Modules under development'],
 }
 
 async function open(role: Role, extra: Record<string, Handler> = {}) {
