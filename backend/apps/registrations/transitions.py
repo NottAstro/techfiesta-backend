@@ -11,10 +11,11 @@ from __future__ import annotations
 import logging
 
 from apps.audit.service import SYSTEM
+from apps.events.models import RegisterableEvent
 from apps.ledger.engine import STAFF
 from apps.payments.payables import Applied, NotApplied, PayableMisuse, PaymentView, Purpose, TargetLock
 
-from . import clock, confirmation, expiry, failure, locks
+from . import capacity, clock, confirmation, expiry, failure, locks
 from .models import CapacityReservation, OrderLineItem, Registration, RegistrationOrder
 from .types import ActorType, HistoryCause, OrderState, RegistrationState, ReservationState
 
@@ -54,6 +55,7 @@ def success(*, lock: TargetLock, payment: PaymentView) -> Applied | NotApplied:
     order = _order(lock)
     instant = clock.checkout_instant()  # once, after the order lock (A-M4, CF-4)
     reason = None
+    paid_instant = instant
     if order.state != OrderState.AWAITING_PAYMENT.value:
         reason = f"ORDER_{order.state}"
     elif payment.payer_id != order.payer_id:
@@ -63,10 +65,12 @@ def success(*, lock: TargetLock, payment: PaymentView) -> Applied | NotApplied:
     elif _inconsistent(order):
         reason = "ORDER_INCONSISTENT"
     elif instant >= order.reservation_expires_at:
-        reason = "RESERVATION_LAPSED"
+        reason = _lapsed_reason(order, payment, instant)
+        if reason is None:  # paid in time (owner decision 16): the order is paid as of the notice
+            paid_instant = payment.notice_received_at
     if reason is not None:
         logger.error("Payment %s was not applied to order %s: %s.", payment.ref, order.ref, reason)
-        if reason == "RESERVATION_LAPSED":  # 4.6b review H-1: the order expires in this same Tx-P
+        if reason.startswith("RESERVATION_LAPSED"):  # 4.6b review H-1: the order expires in this same Tx-P
             expiry.expire_locked(
                 order, correlation_id=payment.correlation_id, payment_closed=0, require_lapsed=True
             )
@@ -75,7 +79,8 @@ def success(*, lock: TargetLock, payment: PaymentView) -> Applied | NotApplied:
     confirmation.confirm_locked(
         order=order,
         session=session,
-        instant=instant,
+        instant=paid_instant,
+        counted_at=instant,
         cause=HistoryCause.PAYMENT_SUCCEEDED,
         history_actor=ActorType.STAFF if staff else ActorType.SYSTEM,
         audit_actor=session.actor_account if staff else SYSTEM,
@@ -83,6 +88,23 @@ def success(*, lock: TargetLock, payment: PaymentView) -> Applied | NotApplied:
         payment_ref=payment.ref,
     )
     return Applied()
+
+
+def _lapsed_reason(order: RegistrationOrder, payment: PaymentView, instant) -> str | None:
+    """The hold has passed. None when the capture still confirms the order: its signed notice was received
+    before the hold ended (owner decision 16) and every line still fits its event. A lapsed reservation is not
+    counted, so someone else may hold the place by now; then nothing is oversold and the payment is listed for
+    Admin follow-up. The caller holds every event of the order (G8)."""
+    noticed = payment.notice_received_at
+    if noticed is None or noticed >= order.reservation_expires_at:  # CHECK: paid_at < the hold
+        return "RESERVATION_LAPSED"
+    events = RegisterableEvent.objects.filter(
+        pk__in=OrderLineItem.objects.filter(order_id=order.pk).values("event_id"), cancelled_at__isnull=True
+    )
+    for event in events:
+        if not capacity.has_room(event, capacity.live_count(event.pk, instant)):
+            return "RESERVATION_LAPSED_EVENT_FULL"
+    return None
 
 
 def _fail(order: RegistrationOrder, payment: PaymentView, cause: HistoryCause) -> None:

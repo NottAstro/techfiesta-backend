@@ -112,8 +112,11 @@ def confirm_locked(
     audit_actor: Any,
     correlation_id: uuid.UUID,
     payment_ref: str | None,
+    counted_at: datetime | None = None,
 ) -> dict[str, int]:
-    """Advance a locked AWAITING_PAYMENT order. Returns `{"confirmed": n, "held": m, "cancelled": c}`."""
+    """Advance a locked AWAITING_PAYMENT order. Returns `{"confirmed": n, "held": m, "cancelled": c}`.
+    `instant` is when the order counts as paid; `counted_at` (default `instant`) is when live reservations are
+    recounted, for a payment received in time and processed after the hold (owner decision 16)."""
     items = list(OrderLineItem.objects.filter(order_id=order.pk).order_by("position"))
     event_ids = sorted(item.event_id for item in items)
     paid = RegistrationOrder.objects.filter(pk=order.pk, state=OrderState.AWAITING_PAYMENT.value).update(
@@ -150,7 +153,7 @@ def confirm_locked(
         if event_id in cancelled_events:
             capacity.recount(event_id)  # the released reservation no longer counts as reserved
         else:
-            capacity.convert(event_id=event_id, instant=instant)
+            capacity.convert(event_id=event_id, instant=counted_at or instant)
     # 4.6c1: a team's accepted members hold their own PENDING_PAYMENT rows on this order (TM-15), paid
     # with it.
     members = (

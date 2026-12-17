@@ -16,7 +16,7 @@ from django.db.models import Count, Min
 
 from apps.accounts.models import Account
 
-from . import locking, registry, state
+from . import locking, notices, registry, state
 from .models import Payment, WebhookReceipt
 from .payables import (
     ClosedPayments,
@@ -88,6 +88,9 @@ def close_open(
                 raise PaymentBusy(f"payment {payment_id} is held by another transaction")
             continue
         if row.state in {s.value for s in OPEN_STATES}:  # re-read under the lock
+            # Owner decision 16: a deadline does not close a payment whose on-time notice is still waiting.
+            if to_state == "EXPIRED" and notices.capture_waiting(row):
+                raise PaymentBusy(f"payment {payment_id} has an on-time capture notice still to be processed")
             held.append(row)
     closed: list[PaymentView] = []
     target_state = PayState(to_state)

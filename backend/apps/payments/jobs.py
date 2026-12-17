@@ -16,7 +16,7 @@ from django.db import transaction
 
 from apps.core.db.retry import retry_on_conflict
 
-from . import clock, locking, processing, registry, state
+from . import clock, locking, notices, processing, registry, state
 from .models import Payment, WebhookReceipt
 from .payables import PayableNotReady, Purpose
 from .types import OPEN_STATES, DeadlineSource, Reason, ReceiptOutcome, Source, State
@@ -97,6 +97,8 @@ def _expire_once(payment_id: int) -> str:
         # Re-checked under the locks: a webhook, Tx2 or close_open may have moved it since the plain read.
         if payment.state not in {s.value for s in OPEN_STATES} or payment.expires_at > clock.now():
             return "gone"
+        if notices.capture_waiting(payment):  # owner decision 16: the on-time notice decides it
+            return "busy"
         reason = (
             Reason.TARGET_DEADLINE if payment.deadline_source == DeadlineSource.TARGET else Reason.TIMEOUT
         )

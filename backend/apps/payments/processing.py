@@ -11,7 +11,9 @@ Lock order, in one transaction (the core locks nothing before `acquire()`, P-1):
 Everything is decided under those locks, so a retried webhook, the reprocessing job, the expiry job and an
 Admin's `apply_missed` all converge on one end state (FR-PAY-7):
 
-* a capture after `statement_timestamp() >= expires_at` first moves the payment to EXPIRED and runs the
+* a capture whose signed notice was RECEIVED on or before `expires_at` is on time however late it is processed
+  (owner decision 16; `notices`);
+* any other capture at or after `expires_at` first moves the payment to EXPIRED and runs the
   payable's `on_expired`, then records LATE_CAPTURE, whichever of the job and the webhook ran first
   (H-2, C-5);
 * DUPLICATE_CAPTURE, ORDER_MISMATCH and AMOUNT_MISMATCH are classified before any UPDATE and never applied;
@@ -24,7 +26,8 @@ from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
 
 from django.db import transaction
 from django.db.models.functions import Now
@@ -35,7 +38,7 @@ from apps.audit.actions import AuditAction
 from apps.core.db.retry import retry_on_conflict
 from apps.core.db.timeouts import local_timeouts
 
-from . import clock, locking, registry, state
+from . import clock, locking, notices, registry, state
 from .models import Payment, WebhookReceipt
 from .payables import (
     Applied,
@@ -259,14 +262,19 @@ def _on_capture(ctx: _Context) -> ReceiptOutcome:
         return ReceiptOutcome.ORDER_MISMATCH  # review H-3: listed, never applied
     if receipt.amount_paise != payment.amount_paise or receipt.currency != payment.currency:
         return ReceiptOutcome.AMOUNT_MISMATCH  # PY-8
-    # The deadline is judged on the database clock at this statement. For an Admin-applied missed capture
-    # (OQ-P1 (a)) it is judged on the gateway's own capture time, so a capture made in time but never
-    # delivered can still be applied while the payment is open.
-    moment = receipt.signed_at if ctx.source is Source.RECONCILIATION and receipt.signed_at else ctx.now
-    if moment >= payment.expires_at:
-        _expire_first(ctx)
+    # A webhook capture is judged on when its signed notice was received (owner decision 16), not on when it
+    # is processed. An Admin-applied missed capture (OQ-P1 (a)) is judged on the gateway's own capture time,
+    # so a capture made in time but never delivered can still be applied while the payment is open.
+    noticed = notices.received_at(payment, receipt)
+    if noticed is not None:
+        late = noticed > payment.expires_at
+    else:
+        late = (receipt.signed_at or ctx.now) >= payment.expires_at
+    if late:
+        if not notices.capture_waiting(payment):  # an on-time notice still waits: leave the payment to it
+            _expire_first(ctx)
         return ReceiptOutcome.LATE_CAPTURE
-    _apply_success(ctx)
+    _apply_success(ctx, noticed)
     return ReceiptOutcome.APPLIED
 
 
@@ -280,7 +288,8 @@ def _on_fail(ctx: _Context, kind: EventKind) -> ReceiptOutcome:
     if _mismatched_order(ctx):
         return ReceiptOutcome.ORDER_MISMATCH
     if ctx.now >= payment.expires_at:
-        _expire_first(ctx)
+        if not notices.capture_waiting(payment):
+            _expire_first(ctx)
         return ReceiptOutcome.IGNORED
     if payment.state == State.INITIATED and not receipt.gateway_order_id:
         return ReceiptOutcome.IGNORED  # nothing ties the event to a recorded order
@@ -344,7 +353,7 @@ def _record_order_if_needed(ctx: _Context) -> Payment:
     return moved
 
 
-def _apply_success(ctx: _Context) -> None:
+def _apply_success(ctx: _Context, noticed: datetime | None) -> None:
     """PENDING to SUCCESS, history, then the payable's `on_success` (at most once, H-5)."""
     payment = _record_order_if_needed(ctx)
     receipt = ctx.receipt
@@ -364,9 +373,8 @@ def _apply_success(ctx: _Context) -> None:
             "applied_outcome": "APPLIED",
         },
     )
-    result = ctx.handler.on_success(
-        lock=ctx.lock, payment=state.payment_view(moved, correlation_id=ctx.correlation_id)
-    )
+    view = state.payment_view(moved, correlation_id=ctx.correlation_id)
+    result = ctx.handler.on_success(lock=ctx.lock, payment=replace(view, notice_received_at=noticed))
     if isinstance(result, NotApplied):
         Payment.objects.filter(pk=moved.pk).update(
             applied_outcome="NOT_APPLIED", applied_reason=result.reason

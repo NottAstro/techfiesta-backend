@@ -25,10 +25,12 @@ from apps.payments.models import Payment
 from apps.registrations import qr
 from apps.registrations.models import CapacityReservation, OrderStateChange, Registration, RegistrationOrder
 from tests.payments.helpers import capture_event, deliver, new_key, post, refresh, webhook
+from tests.payments.helpers import receipts as payment_receipts
 from tests.registrations.helpers import (
     all_immediate,
     checkout,
     client_for,
+    lapse,
     make_event,
     make_participant,
 )
@@ -371,8 +373,13 @@ def test_a_fault_while_posting_rolls_the_whole_confirmation_back_and_the_next_de
 
 @pytest.mark.srs("FR-REG-5c", "FR-PAY-7", scope="infrastructure")
 def test_a_capture_recorded_after_the_hold_expires_the_order_in_the_same_transaction(shopper, monkeypatch):
-    """4.6b review H-1 / N-8: the callback's own instant check; the order expires, the money is NOT_APPLIED."""
+    """4.6b review H-1 / N-8: the callback's own instant check; the order expires, the money is NOT_APPLIED.
+    Deliberate change (owner decision 16): a webhook notice received before the hold now confirms the order, so
+    this is an Admin-applied missed capture, which has no notice."""
+    from apps.accounts.models import Role
+    from apps.payments import reconcile
     from apps.registrations import transitions
+    from tests.festival.fest_helpers import make_account
 
     account, client = shopper
     event = make_event(fee=10000, base_coin_reward=50)
@@ -382,7 +389,11 @@ def test_a_capture_recorded_after_the_hold_expires_the_order_in_the_same_transac
     monkeypatch.setattr(
         transitions.clock, "checkout_instant", lambda: max(real(), expires + timedelta(seconds=1))
     )
-    assert deliver(payment).status_code == 200
+    sim.capture(gateway_order_id=payment.gateway_order_id)
+    admin = make_account(Role.ADMIN)
+    reconcile.apply_missed(
+        payment_ref=payment.ref, actor_id=admin.pk, correlation_id=uuid.uuid4(), reason="missed"
+    )
     payment = refresh(payment)
     assert (payment.state, payment.applied_outcome, payment.applied_reason) == (
         "SUCCESS",
@@ -549,3 +560,68 @@ def test_only_a_qr_key_collision_is_retried(monkeypatch):
     with pytest.raises(IntegrityError):
         confirmation._confirm_with_token(1, instant=timezone.now(), reward=0)
     assert calls["n"] == 1  # re-raised at once, never retried
+
+
+# --- Owner decision 16: a notice received before the deadline, processed after it --------------------------
+
+
+def _notice_stored_then_the_hold_lapses(payment, ref, monkeypatch):
+    """Store the signed notice while the order's callback cannot run, then back-date the hold so that it ended
+    just after the notice was received and before now."""
+    from apps.payments.models import WebhookReceipt
+    from apps.registrations import payable
+
+    with monkeypatch.context() as patch:
+        patch.delitem(payable.TRANSITIONS, "success")
+        assert deliver(payment).status_code == 503
+    received = WebhookReceipt.objects.get(payment=payment).received_at
+    order = order_of(ref)
+    back = order.reservation_expires_at - received - timedelta(microseconds=500)
+    lapse(order, by=f"{back.total_seconds():.6f} seconds")
+
+
+@pytest.mark.srs("FR-REG-5c", "FR-PAY-11", scope="infrastructure")
+def test_a_notice_received_in_time_confirms_the_order_after_the_hold_lapsed(shopper, monkeypatch):
+    from apps.payments import jobs, processing
+    from apps.registrations import expiry, verify
+
+    account, client = shopper
+    event = make_event(fee=10000, capacity=1, base_coin_reward=30)
+    payment, ref = start(client, [event], 10000)
+    _notice_stored_then_the_hold_lapses(payment, ref, monkeypatch)
+    order = order_of(ref)
+    assert expiry.expire_order(order_id=order.pk, correlation_id=uuid.uuid4()) is False
+    assert refresh(payment).state == "PENDING"
+    [receipt] = payment_receipts(payment)
+    assert processing.process(receipt_id=receipt.pk, source="WEBHOOK").outcome == "APPLIED"
+    order = order_of(ref)
+    assert order.state == "PAID" and order.paid_at == receipt.received_at
+    assert Registration.objects.get(order=order).state == "CONFIRMED"
+    assert refresh(payment).applied_outcome == "APPLIED" and jobs.expire_due().done == 0
+    event.refresh_from_db()
+    assert (event.places_taken, event.places_reserved, len(rewards(account))) == (1, 0, 1)
+    assert verify.problems() == []
+
+
+@pytest.mark.srs("FR-REG-5c", "FR-REG-10", scope="infrastructure")
+def test_a_notice_received_in_time_never_oversells_a_place_taken_after_the_hold_lapsed(shopper, monkeypatch):
+    from apps.payments import processing
+
+    account, client = shopper
+    event = make_event(fee=10000, capacity=1, base_coin_reward=30)
+    payment, ref = start(client, [event], 10000)
+    _notice_stored_then_the_hold_lapses(payment, ref, monkeypatch)
+    # another participant takes the only place while the first notice waits (the lapsed hold is not counted)
+    other = checkout(make_participant_client(), [event], 10000)
+    assert other.status_code == 201, other.content
+    [receipt] = payment_receipts(payment)
+    assert processing.process(receipt_id=receipt.pk, source="WEBHOOK").outcome == "APPLIED"
+    payment = refresh(payment)
+    assert (payment.state, payment.applied_outcome, payment.applied_reason) == (
+        "SUCCESS",
+        "NOT_APPLIED",
+        "RESERVATION_LAPSED_EVENT_FULL",
+    )
+    assert order_of(ref).state == "EXPIRED" and rewards(account) == []
+    event.refresh_from_db()
+    assert (event.places_taken, event.places_reserved) == (0, 1)

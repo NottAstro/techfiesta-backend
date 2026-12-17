@@ -32,7 +32,7 @@ from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.core.public_content import address_key
 
-from . import clock, processing
+from . import clock, notices, processing
 from .adapters import base as adapter_base
 from .adapters.base import GatewayEvent, Rejection, Verified
 from .adapters.registry import AdapterUnavailable, get_adapter
@@ -143,12 +143,17 @@ _INSERT = """
 INSERT INTO payments_webhookreceipt
     (provider, event_key, event_kind, gateway_order_id, gateway_payment_id, payment_ref, amount_paise,
      currency,
-     payment_id, raw_body, body_sha256, body_bytes, signature, signed_at, source, outcome, processed_at)
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+     payment_id, raw_body, body_sha256, body_bytes, signature, signed_at, source, outcome, received_at,
+     processed_at)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
         CASE WHEN %s = 'RECEIVED' THEN NULL ELSE statement_timestamp() END)
 ON CONFLICT (provider, event_key) DO NOTHING
 RETURNING id
 """
+
+
+def after_notice_stored() -> None:
+    """After the receipt's insert, before Tx-R commits. A no-op; race tests replace it to pause a delivery."""
 
 
 def _store_receipt(
@@ -165,6 +170,9 @@ def _store_receipt(
             outcome = ReceiptOutcome.RECEIVED
         keep_body = outcome is ReceiptOutcome.RECEIVED
         body = verified.body
+        if keep_body and event.kind is EventKind.CAPTURED:
+            notices.hold_off_expiry(matched[0])
+        received_at = clock.now()  # after the hold, so no expiry can have run between it and the insert
         with connection.cursor() as cursor:
             cursor.execute(
                 _INSERT,
@@ -185,10 +193,12 @@ def _store_receipt(
                     verified.signed_at,
                     ReceiptSource.WEBHOOK.value,
                     outcome.value,
+                    received_at,
                     outcome.value,
                 ],
             )
             inserted = cursor.fetchone()
+        after_notice_stored()
         if inserted is None:  # a delivery we already hold: no audit row (review M-1)
             existing = WebhookReceipt.objects.get(provider=provider, event_key=event.event_key)
             return existing.pk, existing.outcome != ReceiptOutcome.RECEIVED
