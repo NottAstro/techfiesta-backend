@@ -10,7 +10,7 @@ import { RetryAfter } from '../../components/RetryAfter'
 import { Toast } from '../../components/Toast'
 import { useApiForm } from '../../hooks/useApiForm'
 import { toIstIso } from '../permissions/Grants'
-import { istLocal, rupees, toPaise } from '../events/eventShared'
+import { istLocal } from '../events/eventShared'
 import { ConflictNotice } from '../settings/festivalShared'
 import { AccommodationShell, errorMessage, LoadView, useAccommodationLoad } from './shared'
 import { useDelayedToast } from '../../hooks/useDelayedToast'
@@ -23,10 +23,9 @@ export const READINESS: ReadonlyArray<{ code: BookingBlocker; ready: string; mis
   { code: 'NO_GENDER_OPTIONS', ready: 'Gender options are set.', missing: 'Add at least one gender option: the values come from the hostel office.' },
   { code: 'PRIVACY_APPROVAL_UNSET', ready: 'The privacy approval reference is recorded.', missing: 'Record the institution’s privacy approval reference.' },
   { code: 'RETENTION_UNSET', ready: 'The welfare retention period is set.', missing: 'Set how many days welfare information is kept.' },
-  { code: 'CHARGE_UNSET', ready: 'The charge per person is set.', missing: 'Set the charge per person.' },
   { code: 'NIGHTS_UNSET', ready: 'The covered nights are set.', missing: 'Set the first and last covered night.' },
   { code: 'WINDOW_UNSET', ready: 'The application window is set.', missing: 'Set when applications open and close.' },
-  { code: 'CAPACITY_UNSET', ready: 'The capacity is set.', missing: 'Set the number of places.' },
+  { code: 'CAPACITY_UNSET', ready: 'Every offered gender has a capacity.', missing: 'Set the number of people for each gender on the Gender options page.' },
 ]
 
 /** REQUESTS mode needs only the welfare gate (CADO-06): the privacy approval and the retention period. */
@@ -35,23 +34,22 @@ const REQUESTS_READINESS = READINESS.filter((r) => r.code === 'PRIVACY_APPROVAL_
 const INTAKE_OPTIONS: ReadonlyArray<{ value: IntakeMode; label: string }> = [
   { value: 'CLOSED', label: 'Closed: participants cannot apply' },
   { value: 'REQUESTS', label: 'Hostel requests: the free request flow' },
-  { value: 'BOOKING', label: 'Booking: paid accommodation' },
+  { value: 'BOOKING', label: 'Booking: accommodation applications' },
 ]
 
 const WHOLE = /^\d+$/
-const INPUTS = ['intake_mode', 'privacy_approval_ref', 'welfare_retention_days', 'charge_per_person_paise', 'first_night', 'last_night', 'opens_at', 'closes_at', 'capacity', 'nmims_eligible', 'instructions', 'review_required', 'reason', 'version']
+const INPUTS = ['intake_mode', 'privacy_approval_ref', 'welfare_retention_days', 'first_night', 'last_night', 'opens_at', 'closes_at', 'nmims_eligible', 'eligible_campus_ids', 'instructions', 'review_required', 'reason', 'version']
 
 interface Draft {
   intake: IntakeMode
   privacy: string
   retention: string
-  charge: string
   firstNight: string
   lastNight: string
   opensAt: string
   closesAt: string
-  capacity: string
   eligibility: 'external' | 'everyone'
+  campuses: number[]
   review: boolean
   instructions: string
 }
@@ -60,13 +58,12 @@ const draftOf = (s: Settings): Draft => ({
   intake: s.intake_mode,
   privacy: s.privacy_approval_ref,
   retention: s.welfare_retention_days === null ? '' : String(s.welfare_retention_days),
-  charge: s.charge_per_person_paise === null ? '' : rupees(s.charge_per_person_paise),
   firstNight: s.first_night ?? '',
   lastNight: s.last_night ?? '',
   opensAt: istLocal(s.opens_at),
   closesAt: istLocal(s.closes_at),
-  capacity: s.capacity === null ? '' : String(s.capacity),
   eligibility: s.nmims_eligible ? 'everyone' : 'external',
+  campuses: [...s.eligible_campus_ids].sort((a, b) => a - b),
   review: s.review_required,
   instructions: s.instructions,
 })
@@ -109,13 +106,6 @@ function SettingsForm({ initial }: { initial: Settings }) {
       if (base.welfare_retention_days !== null) c.welfare_retention_days = null
     } else if (!WHOLE.test(d.retention.trim()) || Number(d.retention.trim()) < 1) errors.welfare_retention_days = 'Enter a whole number of days, at least 1.'
     else if (Number(d.retention.trim()) !== base.welfare_retention_days) c.welfare_retention_days = Number(d.retention.trim())
-    if (d.charge.trim() === '') {
-      if (base.charge_per_person_paise !== null) errors.charge_per_person_paise = 'Enter the charge per person in whole rupees.'
-    } else {
-      const paise = toPaise(d.charge)
-      if (paise === null || paise % 100 !== 0 || paise < 100) errors.charge_per_person_paise = 'Enter a whole number of rupees, at least 1.'
-      else if (paise !== base.charge_per_person_paise) c.charge_per_person_paise = paise
-    }
     if (d.firstNight !== (base.first_night ?? '')) c.first_night = d.firstNight === '' ? null : d.firstNight
     if (d.lastNight !== (base.last_night ?? '')) c.last_night = d.lastNight === '' ? null : d.lastNight
     if ((d.firstNight === '') !== (d.lastNight === '')) errors.first_night = 'Set both the first and the last night, or neither.'
@@ -128,11 +118,8 @@ function SettingsForm({ initial }: { initial: Settings }) {
         else c[key] = iso
       }
     }
-    if (d.capacity.trim() === '') {
-      if (base.capacity !== null) c.capacity = null
-    } else if (!WHOLE.test(d.capacity.trim())) errors.capacity = 'Enter a whole number of places.'
-    else if (Number(d.capacity.trim()) !== base.capacity) c.capacity = Number(d.capacity.trim())
     if ((d.eligibility === 'everyone') !== base.nmims_eligible) c.nmims_eligible = d.eligibility === 'everyone'
+    if (d.campuses.join() !== draftOf(base).campuses.join()) c.eligible_campus_ids = d.campuses
     if (d.review !== base.review_required) c.review_required = d.review
     if (d.instructions !== base.instructions) c.instructions = d.instructions
     return c
@@ -230,11 +217,10 @@ function SettingsForm({ initial }: { initial: Settings }) {
           <Field id="acm-closes-at" label="Applications close at" type="datetime-local" value={d.closesAt} onChange={(v) => set('closesAt', v)} error={errorOf('closes_at')} hint="Indian Standard Time (UTC+05:30). Leave empty for no end time." />
         </fieldset>
         <fieldset>
-          <legend>Charge and stay</legend>
-          <Field id="acm-charge" label="Charge per person (rupees)" value={d.charge} onChange={(v) => set('charge', v)} error={errorOf('charge_per_person_paise')} autoComplete="off" inputMode="numeric" hint="A flat charge in whole rupees for the covered nights, per person." />
+          <legend>Stay</legend>
+          <p className="hint">The portal takes no accommodation payment and computes no amount. External participants pay the warden in cash, and the warden decides the fee.</p>
           <Field id="acm-first-night" label="First covered night" type="date" value={d.firstNight} onChange={(v) => set('firstNight', v)} error={errorOf('first_night')} />
           <Field id="acm-last-night" label="Last covered night" type="date" value={d.lastNight} onChange={(v) => set('lastNight', v)} error={errorOf('last_night')} hint="At most 31 nights, set against the festival dates." />
-          <Field id="acm-capacity" label="Capacity (places)" value={d.capacity} onChange={(v) => set('capacity', v)} error={errorOf('capacity')} autoComplete="off" inputMode="numeric" hint={`Required before booking can open. It cannot be set below the ${base.places_held} places held.`} />
         </fieldset>
         <fieldset>
           <legend>Welfare information</legend>
@@ -251,14 +237,36 @@ function SettingsForm({ initial }: { initial: Settings }) {
             error={errorOf('nmims_eligible')}
             options={[
               { value: 'external', label: 'External participants only' },
-              { value: 'everyone', label: 'Everyone (NMIMS students too)' },
+              { value: 'everyone', label: 'External participants and students of the chosen campuses' },
             ]}
           />
+          <fieldset aria-describedby="acm-campuses-hint">
+            <legend>Eligible university campuses</legend>
+            {base.campuses.length === 0 && <p>No campus is set up.</p>}
+            {base.campuses.map((campus) => (
+              <div className="field" key={campus.id}>
+                <label htmlFor={`acm-campus-${campus.id}`}>
+                  <input
+                    id={`acm-campus-${campus.id}`}
+                    type="checkbox"
+                    checked={d.campuses.includes(campus.id)}
+                    onChange={(e) => set('campuses', (e.target.checked ? [...d.campuses, campus.id] : d.campuses.filter((id) => id !== campus.id)).sort((a, b) => a - b))}
+                  />{' '}
+                  {campus.name}
+                  {campus.is_active ? '' : ' (not in use)'}
+                </label>
+              </div>
+            ))}
+            <p id="acm-campuses-hint" className="hint">
+              Students of these campuses may apply and stay free. Choose the other campuses, not the host campus.
+            </p>
+            {errorOf('eligible_campus_ids') && <p className="field-error">{errorOf('eligible_campus_ids')}</p>}
+          </fieldset>
           <div className="field">
             <label htmlFor="acm-review">
               <input id="acm-review" type="checkbox" checked={d.review} onChange={(e) => set('review', e.target.checked)} /> Admin review required before an application is confirmed
             </label>
-            <p className="hint">Off: a verified payment confirms the application at once.</p>
+            <p className="hint">Off: an application is confirmed as soon as it is sent.</p>
           </div>
           <Field id="acm-instructions" label="Form instructions" multiline rows={5} value={d.instructions} onChange={(v) => set('instructions', v)} error={errorOf('instructions')} hint="Shown to participants on the application form. Up to 4000 characters." />
         </fieldset>

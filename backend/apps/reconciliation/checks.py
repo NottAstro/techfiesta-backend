@@ -352,7 +352,8 @@ def _accommodation() -> CheckResult:
     from apps.accommodation.models import Application
 
     rows = list(
-        Application.objects.filter(state__in=["SUBMITTED", "PAID"])
+        # 4.13d: an application with no amount holds no money, so only historic charged rows can be open
+        Application.objects.filter(state__in=["SUBMITTED", "PAID"], total_paise__isnull=False)
         .order_by("id")
         .values_list("ref", flat=True)
     )

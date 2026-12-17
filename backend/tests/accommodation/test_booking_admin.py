@@ -53,7 +53,7 @@ def test_the_list_filters_searches_and_reports_the_capacity():
     one = make_application(a)
     move(make_application(b), "PAID")
     body = admin.get(BASE).json()
-    assert body["count"] == 2 and body["capacity"] == {"capacity": 10, "booked": 1, "held": 1, "free": 8}
+    assert body["count"] == 2 and body["capacity"] == {"capacity": 20, "booked": 1, "held": 1, "free": 18}
     assert {r["ref"] for r in body["results"]} == {one.ref, Application.objects.exclude(pk=one.pk).get().ref}
     row = body["results"][0]
     assert set(row) >= {
@@ -206,7 +206,8 @@ def test_the_confirmation_email_lists_the_nights_the_amount_and_every_member():
     for email in EmailLog.objects.filter(template="accommodation_confirmed"):
         assert service.deliver(email.pk) == "SENT"
     body = mail.outbox[-1].body
-    assert "10 Feb 2027 to 12 Feb 2027" in body and "3 nights" in body and "Rs 2,000" in body
+    assert "10 Feb 2027 to 12 Feb 2027" in body and "3 nights" in body
+    assert "Rs " not in body and "cash" in body and "warden" in body  # 4.13d: no amount; who is paid
     assert "Ananya Rao" in body and "Bhavna Iyer" in body and row.ref in body
 
 

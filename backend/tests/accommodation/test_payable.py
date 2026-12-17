@@ -20,7 +20,15 @@ from apps.accommodation.payable import AccommodationPayable
 from apps.audit.models import AuditLog
 from apps.notifications.models import EmailLog
 from apps.payments import jobs, registry
-from tests.accommodation.world import external, make_application, move, open_booking, set_settings, sqlstate
+from tests.accommodation.world import (
+    external,
+    historic_payments,
+    make_application,
+    move,
+    open_booking,
+    set_settings,
+    sqlstate,
+)
 from tests.payments.helpers import deliver, payer, refresh, signed_in
 from tests.payments.payable_contract import PayableContract, initiate_ref, started_ref
 from tests.payments.schema_helpers import insert_payment
@@ -97,8 +105,9 @@ def _state(statement: str, params: list | None = None) -> str | None:
 
 
 @pytest.fixture(autouse=True)
-def booking():
+def booking(monkeypatch):
     open_booking()
+    historic_payments(monkeypatch)  # 4.13d: the callbacks serve historic charged rows only
 
 
 class TestAccommodationPayable(PayableContract):

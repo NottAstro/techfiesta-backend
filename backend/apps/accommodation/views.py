@@ -180,7 +180,16 @@ def own_payload(row: HostelRequest | None) -> dict | None:
 
 # Hardening of Jay Naik's PR #4 hostel list (owner audit requirement, CADO-05): the Admin list and a decision
 # answer carry none of the sensitive fields; only the per-record, audited `StaffWelfareView` serves them.
-SENSITIVE = ("gender", "medical", "accessibility", "emergency_name", "emergency_relation", "emergency_phone")
+# The travel city is served and purged with them (security review I-1).
+SENSITIVE = (
+    "gender",
+    "medical",
+    "accessibility",
+    "emergency_name",
+    "emergency_relation",
+    "emergency_phone",
+    "travelling_from",
+)
 
 
 def sensitive_payload(row: HostelRequest) -> dict:
@@ -292,7 +301,6 @@ def _filtered(params):
             | Q(account__email__icontains=q)
             | Q(account__sap_id__icontains=q)
             | Q(account__unique_user_id__icontains=q)
-            | Q(travelling_from__icontains=q)
         )
     return rows.order_by("created_at", "id")
 
@@ -308,7 +316,8 @@ class StaffListView(APIView):
 
 class StaffWelfareView(APIView):
     """`POST /api/admin/accommodation/requests/<id>/welfare {purpose, note}`: one request's gender, medical,
-    accessibility and emergency-contact text. A POST so the reason stays out of access logs; the purpose is
+    accessibility, emergency-contact and travel-city text. A POST so the reason stays out of access logs;
+    the purpose is
     required; `Cache-Control: no-store`; audited with ids, the purpose and the note, never a value."""
 
     permission_classes = [IsAuthenticated, CanManage]

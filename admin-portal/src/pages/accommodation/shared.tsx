@@ -21,7 +21,7 @@ export const ACCOMMODATION_LINKS = [
 ] as const
 
 export const STATE_LABELS: Record<string, string> = {
-  SUBMITTED: 'Submitted, not paid',
+  SUBMITTED: 'Submitted, awaiting review',
   PAID: 'Paid, awaiting review',
   CONFIRMED: 'Confirmed',
   REJECTED: 'Rejected',

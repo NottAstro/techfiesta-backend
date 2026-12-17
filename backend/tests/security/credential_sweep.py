@@ -452,7 +452,12 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "status": FIXED,
         "decision_note": FREE,
     },
-    "accommodation.Settings": {"intake_mode": FIXED, "instructions": FREE, "privacy_approval_ref": FREE},
+    "accommodation.Settings": {
+        "intake_mode": FIXED,
+        "instructions": FREE,
+        "privacy_approval_ref": FREE,
+        "eligible_campus_ids": JSON,  # 4.13d: campus ids
+    },
     "accommodation.GenderOption": {"code": FIXED, "label": FREE},
     "accommodation.ParticipantGender": {"source": FIXED},
     "accommodation.AccommodationPreference": {"answer": FIXED},
@@ -468,6 +473,7 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "contact_name": FREE,
         "contact_relationship": FREE,
         "contact_phone": FREE,
+        "travelling_from": FREE,
     },
     # 4.11a (deliberate addition, plan section 13.3, TD-38 pattern): the top-up tables. Every text column is a
     # format-checked reference or a fixed vocabulary (CHECK constraints): none is free text.

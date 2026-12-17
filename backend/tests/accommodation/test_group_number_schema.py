@@ -10,7 +10,16 @@ from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
 from apps.accommodation.models import Application
-from tests.accommodation.world import constraint_of, external, make_application, move, open_booking, sqlstate
+from tests.accommodation.world import (
+    constraint_of,
+    external,
+    make_application,
+    move,
+    open_booking,
+    set_capacity,
+    set_settings,
+    sqlstate,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -116,6 +125,11 @@ def test_the_migration_backfills_in_confirmation_order_and_reverses_and_reapplie
     make_application(external())  # SUBMITTED: no number
     before = [Application.objects.get(pk=r.pk).group_no for r in rows]
     _immediate()
+    # 4.13d refuses to reverse while gender limits exist (it would lose them): clear the test's own first
+    _sql("ALTER TABLE accommodation_genderoption DISABLE TRIGGER accommodation_option_limit_guard")
+    _sql("UPDATE accommodation_genderoption SET capacity = NULL")
+    _sql("ALTER TABLE accommodation_genderoption ENABLE TRIGGER accommodation_option_limit_guard")
+    set_settings(intake_mode="CLOSED", eligible_campus_ids=[])
     executor = MigrationExecutor(connection)
     executor.migrate([("accommodation", "0006_welfare_access_note")])
     try:
@@ -129,12 +143,13 @@ def test_the_migration_backfills_in_confirmation_order_and_reverses_and_reapplie
             assert cursor.fetchone()[0] == 0
     finally:
         executor.loader.build_graph()
-        executor.migrate([("accommodation", "0007_group_number")])
+        executor.migrate(executor.loader.graph.leaf_nodes("accommodation"))
     after = list(
         Application.objects.filter(pk__in=[r.pk for r in rows])
         .order_by("confirmed_at", "id")
         .values_list("group_no", flat=True)
     )
     assert after == [1, 2, 3] and sorted(before) == before
+    set_capacity(10)  # the re-added limit column starts empty, which accepts nobody
     fresh = make_application(external(), state="CONFIRMED")
     assert Application.objects.get(pk=fresh.pk).group_no == 4  # the sequence continues after the backfill

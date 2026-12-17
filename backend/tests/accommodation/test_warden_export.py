@@ -7,7 +7,7 @@ import ast
 import hashlib
 import json
 import logging
-from datetime import timedelta
+from datetime import time, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -39,14 +39,15 @@ HEADERS = [
     "Participant name",
     "Unique User ID",
     "Gender",
+    "Category",
     "College / institution",
     "Mobile number",
     "Email",
     "Arrival date",
+    "Arrival time",
     "Departure date",
+    "Departure time",
     "Nights",
-    "Amount paid",
-    "Payment Transaction ID",
     "Applicant / group leader",
 ]
 
@@ -89,7 +90,7 @@ def test_the_workbook_has_the_14_columns_one_row_per_person_sorted_and_filterabl
     a2, a2b = named(institution_name="Beta College", full_name="Bela Two"), named(full_name="Bina Two")
     a4 = [named(full_name=f"Chand {i}") for i in range(4)]
     g2 = confirmed(a2, (a2b,), gender_id="TEST_G2")
-    g1_single = confirmed(a1)
+    g1_single = confirmed(a1, arrival_time=time(9, 30), departure_time=time(18, 0))
     g1_four = confirmed(a4[0], tuple(a4[1:]))
     response = export(admin)
     assert response.status_code == 200
@@ -104,32 +105,26 @@ def test_the_workbook_has_the_14_columns_one_row_per_person_sorted_and_filterabl
     assert [r[4] for r in body] == ["Test group one"] * 5 + ["Test group two"] * 2
     single = body[0]
     assert single[1] == float(g1_single.group_no)
-    assert single[2:4] == ["Aarav One", a1.unique_user_id] and single[5] == "Alpha College"
-    assert single[6] == "9000000001" and single[7] == a1.email
-    assert single[8] == float(serial(g1_single.arrival_date)) and single[9] == float(
+    assert single[2:4] == ["Aarav One", a1.unique_user_id] and single[5:7] == ["External", "Alpha College"]
+    assert single[7] == "9000000001" and single[8] == a1.email
+    assert single[9] == float(serial(g1_single.arrival_date)) and single[11] == float(
         serial(g1_single.departure_date)
     )
-    assert single[10] == 3.0 and single[11] == 1000.0 and single[13] == "Yes"
-    payment_ids = {r[12] for r in body if r[12]}
-    assert len(payment_ids) == 3 and all(p.startswith("pay_") for p in payment_ids)
-    # the amount and payment id only on each applicant's row; the flag says who
-    for row in body:
-        leader = row[13] == "Yes"
-        assert (row[11] is not None) == leader and (row[12] is not None) == leader
-    assert sum(r[13] == "Yes" for r in body) == 3
-    assert [r[13] for r in body[1:5]] == ["Yes", "No", "No", "No"]
-    assert body[1][11] == 4000.0 and body[5][11] == 2000.0
-    # dates are numeric cells carrying the date style; money carries the money style
+    assert (single[10], single[12], single[13], single[14]) == ("09:30", "18:00", 3.0, "Yes")
+    assert sum(r[14] == "Yes" for r in body) == 3
+    assert [r[14] for r in body[1:5]] == ["Yes", "No", "No", "No"]
+    # dates are numeric cells carrying the date style
     raw = workbook(response.content)[warden_export.SHEET_ROWS][1]
-    assert raw[8][1] == 2 and raw[9][1] == 2 and raw[11][1] == 3
+    assert raw[9][1] == 2 and raw[11][1] == 2
     files = parts(response.content)
     sheet = files["xl/worksheets/sheet1.xml"].decode()
-    assert '<autoFilter ref="A1:N8"/>' in sheet and 'state="frozen"' in sheet
+    assert '<autoFilter ref="A1:O8"/>' in sheet and 'state="frozen"' in sheet
 
 
 @pytest.mark.srs("FR-ACM-21")
 def test_columns_are_exactly_the_documented_fourteen_and_no_welfare_header_exists():
-    assert list(warden_export.HEADERS) == HEADERS
+    assert list(warden_export.HEADERS) == HEADERS  # 4.13d: fifteen, none of them about money
+    assert not [h for h in HEADERS if any(w in h.lower() for w in ("amount", "payment", "fee"))]
     banned = ("medical", "accessib", "emergency", "welfare", "contact", "sap", "code", "health")
     assert not [h for h in HEADERS if any(b in h.lower() for b in banned)]
 
@@ -262,33 +257,22 @@ def test_college_rules_and_the_payment_id_fallback(admin):
     listed.campus = campus
     listed.save(update_fields=["campus"])
     other = nmims()
+    other.campus = None
     other.campus_other = "SECRET-CAMPUS-TEXT"
-    other.save(update_fields=["campus_other"])
+    other.save(update_fields=["campus", "campus_other"])
     assert warden_export.college(listed) == "NMIMS, Test Campus"
     assert warden_export.college(other) == "NMIMS, other campus"
     assert warden_export.college(external(institution_name="Gamma")) == "Gamma"
-    row = confirmed(external())
-    from apps.payments.models import Payment
-
-    Payment.objects.filter(target_type="ACCOMMODATION_APPLICATION", target_id=row.pk)  # gateway id kept
-    with mock.patch(
-        "apps.accommodation.warden_export.selectors.paid_payment",
-        side_effect=lambda a: type(
-            "P", (), {"amount_paise": a.total_paise, "gateway_payment_id": None, "ref": "PY-ABC"}
-        )(),
-    ):
-        grid = rows_of(export(admin))
-    assert grid[1][12] == "PY-ABC"
+    assert warden_export.category(listed) == "University campus"
+    assert warden_export.category(external()) == "External"
 
 
 @pytest.mark.srs("FR-ACM-24")
 def test_a_missing_or_mismatched_payment_is_a_409_and_no_file_or_audit(admin):
+    # 4.13d supersedes the payment check: an application takes no payment, so none can be missing.
     row = confirmed(external())
-    with mock.patch("apps.accommodation.warden_export.selectors.paid_payment", return_value=None):
-        response = export(admin)
-    assert response.status_code == 409 and "export" in response.json()["errors"]
-    assert row.ref in response.json()["errors"]["export"]
-    assert not AuditLog.objects.filter(action="accommodation.warden_exported").exists()
+    assert row.total_paise is None
+    assert [r[0] for r in rows_of(export(admin))[1:]] == [row.ref]
 
 
 def test_an_empty_export_is_a_valid_workbook_with_only_the_header(admin):
@@ -317,8 +301,8 @@ def test_the_response_headers_and_the_filename_carry_no_personal_data(admin):
 @pytest.mark.srs("FR-ACM-9", "ED-33", "ED-35", scope="infrastructure")
 def test_no_welfare_field_name_or_value_can_appear_in_the_workbook_audit_log_or_notice(admin, caplog):
     sap_person = nmims()
-    sap_person.campus_other = "CAMPUSMARK-9"
-    sap_person.save(update_fields=["campus_other"])
+    sap_person.campus, sap_person.campus_other = None, "CAMPUSMARK-9"
+    sap_person.save(update_fields=["campus", "campus_other"])
     friend = external(full_name="Friend Planted")
     row = confirmed(external(full_name="Applicant Planted", mobile="9111111111"), (friend, sap_person))
     OccupantWelfare.objects.filter(occupant__application=row).update(

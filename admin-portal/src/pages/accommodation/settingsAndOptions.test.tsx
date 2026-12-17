@@ -11,12 +11,14 @@ describe('settings', () => {
   const wrap = (s = fakeSettings()): Reply => ({ json: { ok: true, settings: s } })
   const HEAD = 'Accommodation settings'
 
-  it('loads the values, converting paise to rupees', async () => {
+  it('loads the values, with no charge and no total capacity field', async () => {
     await open(PATH, { [SETTINGS]: wrap() }, HEAD)
-    expect(await screen.findByLabelText('Charge per person (rupees)')).toHaveValue('1500')
-    expect(screen.getByLabelText('First covered night')).toHaveValue('2027-02-05')
-    expect(screen.getByLabelText('Capacity (places)')).toHaveValue('100')
+    expect(await screen.findByLabelText('First covered night')).toHaveValue('2027-02-05')
+    expect(screen.queryByLabelText(/charge/i)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/capacity/i)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Eligibility')).toHaveValue('external')
+    expect(screen.getByLabelText('Other campus')).toBeChecked()
+    expect(screen.getByLabelText('Host campus')).not.toBeChecked()
     expect(screen.getByText('12 places are held right now.')).toBeInTheDocument()
   })
 
@@ -30,54 +32,40 @@ describe('settings', () => {
     expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
   })
 
-  it('sends only the changed keys with version, reason, paise and an IST instant', async () => {
+  it('sends only the changed keys with version, reason, campuses and an IST instant', async () => {
     const { user, calls } = await open(PATH, { [SETTINGS]: wrap(), [PATCH]: wrap(fakeSettings({ version: 4 })) }, HEAD)
-    const charge = await screen.findByLabelText('Charge per person (rupees)')
-    await user.clear(charge)
-    await user.type(charge, '2000')
-    await user.selectOptions(screen.getByLabelText('Eligibility'), 'everyone')
-    await user.clear(screen.getByLabelText('Capacity (places)'))
+    await user.selectOptions(await screen.findByLabelText('Eligibility'), 'everyone')
+    await user.click(screen.getByLabelText('Host campus'))
+    await user.click(screen.getByLabelText('Other campus'))
     await user.type(screen.getByLabelText('Applications open at'), '2027-01-10T09:30')
-    await user.type(screen.getByLabelText('Reason'), 'Prices set by the hostel office')
+    await user.type(screen.getByLabelText('Reason'), 'Campuses set by the hostel office')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     expect(await screen.findByText('Accommodation settings saved.')).toBeInTheDocument()
     const patch = calls.find((c) => c.method === 'PATCH')
     expect(patch?.body).toEqual({
       version: 3,
-      reason: 'Prices set by the hostel office',
-      charge_per_person_paise: 200000,
+      reason: 'Campuses set by the hostel office',
       nmims_eligible: true,
-      capacity: null,
+      eligible_campus_ids: [1],
       opens_at: '2027-01-10T09:30:00+05:30',
     })
     expect(patch?.headers.get('X-CSRFToken')).toBe('tok')
     expect(patch?.credentials).toBe('same-origin')
   })
 
-  it('hints on a charge that is not whole rupees', async () => {
-    const { user, calls } = await open(PATH, { [SETTINGS]: wrap() }, HEAD)
-    const charge = await screen.findByLabelText('Charge per person (rupees)')
-    await user.clear(charge)
-    await user.type(charge, '12.50')
-    await user.type(screen.getByLabelText('Reason'), 'r')
-    await user.click(screen.getByRole('button', { name: 'Save settings' }))
-    expect(charge).toHaveAccessibleDescription(/whole number of rupees/)
-    expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
-  })
-
   it('maps a server field error onto its input and focuses it', async () => {
     const { user } = await open(
       PATH,
-      { [SETTINGS]: wrap(), [PATCH]: { status: 409, json: envelope('VALIDATION_FAILED', 'Invalid.', { capacity: 'Capacity cannot be lower than the 12 places held.' }) } },
+      { [SETTINGS]: wrap(), [PATCH]: { status: 409, json: envelope('VALIDATION_FAILED', 'Invalid.', { welfare_retention_days: 'Keep it for at least one day.' }) } },
       HEAD,
     )
-    const capacity = await screen.findByLabelText('Capacity (places)')
-    await user.clear(capacity)
-    await user.type(capacity, '5')
+    const retention = await screen.findByLabelText('Welfare retention (days)')
+    await user.clear(retention)
+    await user.type(retention, '5')
     await user.type(screen.getByLabelText('Reason'), 'r')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
-    await waitFor(() => expect(capacity).toHaveAccessibleDescription(/lower than the 12 places held/))
-    await waitFor(() => expect(capacity).toHaveFocus())
+    await waitFor(() => expect(retention).toHaveAccessibleDescription(/at least one day/))
+    await waitFor(() => expect(retention).toHaveFocus())
   })
 
   it('on a version conflict reloads the current values, keeps the edits and uses the new version next', async () => {
@@ -87,19 +75,19 @@ describe('settings', () => {
       {
         [SETTINGS]: (): Reply => {
           reads += 1
-          return wrap(reads === 1 ? fakeSettings() : fakeSettings({ version: 9, capacity: 45 }))
+          return wrap(reads === 1 ? fakeSettings() : fakeSettings({ version: 9, welfare_retention_days: 45 }))
         },
         [PATCH]: { status: 409, json: envelope('VALIDATION_FAILED', 'Invalid.', { version: 'Someone else changed these settings.' }) },
       },
       HEAD,
     )
-    const hold = await screen.findByLabelText('Capacity (places)')
+    const hold = await screen.findByLabelText('Welfare retention (days)')
     await user.clear(hold)
-    await user.type(hold, '30')
+    await user.type(hold, '31')
     await user.type(screen.getByLabelText('Reason'), 'r')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     expect(await screen.findByText(/Changed by someone else/)).toBeInTheDocument()
-    expect(hold).toHaveValue('30')
+    expect(hold).toHaveValue('31')
     expect(screen.queryByText('Someone else changed these settings.')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(2))
@@ -119,20 +107,20 @@ describe('settings', () => {
       },
       HEAD,
     )
-    const capacity = await screen.findByLabelText('Capacity (places)')
-    await user.clear(capacity)
-    await user.type(capacity, '90')
+    const retention = await screen.findByLabelText('Welfare retention (days)')
+    await user.clear(retention)
+    await user.type(retention, '90')
     await user.type(screen.getByLabelText('Reason'), 'r')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     const alert = await screen.findByText(/Changed by someone else\. Your edits are kept, but the current values could not be loaded/)
     expect(alert).toHaveTextContent('Could not reach the server')
-    expect(capacity).toHaveValue('90')
+    expect(retention).toHaveValue('90')
   })
 
-  it('words the capacity requirement consistently', async () => {
-    await open(PATH, { [SETTINGS]: wrap() }, HEAD)
-    expect(await screen.findByLabelText('Capacity (places)')).toHaveAccessibleDescription(/Required before booking can open/)
-    expect(document.body.textContent).not.toMatch(/leave empty for no limit/i)
+  it('says who pays whom, and points the capacity requirement at the gender options', async () => {
+    await open(PATH, { [SETTINGS]: wrap(fakeSettings({ booking_blockers: ['CAPACITY_UNSET'] })) }, HEAD)
+    expect(await screen.findByText(/takes no accommodation payment/)).toBeInTheDocument()
+    expect(screen.getByText(/for each gender on the Gender options page/)).toBeInTheDocument()
   })
 
   it('shows the intake mode, the privacy approval and the retention days', async () => {
@@ -146,7 +134,7 @@ describe('settings', () => {
     await open(PATH, { [SETTINGS]: wrap(fakeSettings({ privacy_approval_ref: '', welfare_retention_days: null, booking_blockers: ['NO_GENDER_OPTIONS', 'PRIVACY_APPROVAL_UNSET', 'RETENTION_UNSET'] })) }, HEAD)
     const section = await screen.findByRole('region', { name: 'Launch readiness for booking' })
     const items = within(section).getAllByRole('listitem').map((li) => li.textContent)
-    expect(items).toHaveLength(7)
+    expect(items).toHaveLength(6)
     expect(items[0]).toBe('Not ready: Add at least one gender option: the values come from the hostel office.')
     expect(items[1]).toMatch(/^Not ready: Record the institution/)
     expect(items[2]).toBe('Not ready: Set how many days welfare information is kept.')
@@ -200,7 +188,7 @@ describe('settings', () => {
 
   it('has no hold-time field (the registration hold applies)', async () => {
     await open(PATH, { [SETTINGS]: wrap() }, HEAD)
-    await screen.findByLabelText('Capacity (places)')
+    await screen.findByLabelText('Participant intake')
     expect(screen.queryByLabelText(/hold time/i)).not.toBeInTheDocument()
   })
 })
@@ -286,12 +274,31 @@ describe('gender options', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit Test one' }))
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Change the label or the order.')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Change the label, the order or the capacity.')
     await user.clear(within(dialog).getByLabelText('Label'))
     await user.type(within(dialog).getByLabelText('Label'), 'Renamed')
     await user.click(within(dialog).getByRole('button', { name: 'Save' }))
     await screen.findByText('Saved Renamed.')
     expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 1, label: 'Renamed' })
+  })
+
+  it('shows each gender limit and changes it only with a reason', async () => {
+    const { user, calls } = await open(PATH, { [URL]: list(options), 'PATCH /api/admin/accommodation/gender-options/TEST_G1': { json: { ok: true, option: options[1] } } }, HEAD)
+    const table = await screen.findByRole('table', { name: 'Gender options' })
+    expect(within(table).getByRole('columnheader', { name: 'Capacity (people)' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Edit Test one' }))
+    const dialog = await screen.findByRole('dialog')
+    const capacity = within(dialog).getByLabelText('Capacity (people)')
+    expect(capacity).toHaveValue('50')
+    await user.clear(capacity)
+    await user.type(capacity, '60')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(within(dialog).getByLabelText('Reason')).toHaveAccessibleDescription(/reason is required to change the capacity/)
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+    await user.type(within(dialog).getByLabelText('Reason'), 'Rooms added')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await screen.findByText('Saved Test one.')
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 1, capacity: 60, reason: 'Rooms added' })
   })
 
   it('deactivates (never deletes) and shows the last-active-option conflict inline', async () => {

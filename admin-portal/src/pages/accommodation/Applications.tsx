@@ -8,22 +8,11 @@ import { DataTable } from '../../components/DataTable'
 import { Field, SelectField } from '../../components/Field'
 import { Pagination } from '../../components/Pagination'
 import { Empty, ErrorState, Loading } from '../../components/states/States'
-import { AccommodationShell, errorMessage, money, stateLabel } from './shared'
+import { AccommodationShell, errorMessage, stateLabel } from './shared'
 
 // FR-ACM-9, 15, 16: the Admin list. A person's gender is not a column here: it is shown on the detail page only.
 
 const PAGE_SIZE = 25
-
-export const PAYMENT_STATES = [
-  { value: '', label: 'Any payment state' },
-  { value: 'NONE', label: 'No payment started' },
-  { value: 'INITIATED', label: 'Payment started' },
-  { value: 'PENDING', label: 'Payment pending' },
-  { value: 'SUCCESS', label: 'Payment received' },
-  { value: 'FAILED', label: 'Payment failed' },
-  { value: 'EXPIRED', label: 'Payment expired' },
-  { value: 'CANCELLED', label: 'Payment cancelled' },
-] as const
 
 type Load = { kind: 'loading' } | { kind: 'error'; message: string; noAccess: boolean } | { kind: 'ready'; data: ApplicationPage }
 
@@ -36,8 +25,8 @@ export function Applications() {
 }
 
 function ApplicationList() {
-  const [draft, setDraft] = useState({ q: '', state: '', payment_state: '' })
-  const [applied, setApplied] = useState({ q: '', state: '', payment_state: '' })
+  const [draft, setDraft] = useState({ q: '', state: '' })
+  const [applied, setApplied] = useState({ q: '', state: '' })
   const [page, setPage] = useState(1)
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [pending, setPending] = useState(false)
@@ -48,7 +37,7 @@ function ApplicationList() {
     let cancelled = false
     if (!quiet) setLoad({ kind: 'loading' })
     setPending(true)
-    const query: ApplicationQuery = { page, page_size: PAGE_SIZE, q: applied.q, state: applied.state, payment_state: applied.payment_state }
+    const query: ApplicationQuery = { page, page_size: PAGE_SIZE, q: applied.q, state: applied.state }
     listApplications(query)
       .then((data) => {
         if (cancelled) return
@@ -71,7 +60,7 @@ function ApplicationList() {
     event.preventDefault()
     setQuiet(false)
     setPage(1)
-    setApplied({ q: draft.q.trim(), state: draft.state, payment_state: draft.payment_state })
+    setApplied({ q: draft.q.trim(), state: draft.state })
   }
 
   return (
@@ -86,7 +75,6 @@ function ApplicationList() {
           onChange={(v) => setDraft((s) => ({ ...s, state: v }))}
           options={[{ value: '', label: 'Any state' }, ...APPLICATION_STATES.map((s) => ({ value: s, label: stateLabel(s) }))]}
         />
-        <SelectField id="acm-payment-state" label="Payment state" value={draft.payment_state} onChange={(v) => setDraft((s) => ({ ...s, payment_state: v }))} options={PAYMENT_STATES} />
         <p>
           <button type="submit">Search</button>
         </p>
@@ -109,7 +97,6 @@ function ApplicationList() {
                 { header: 'State', cell: (r) => stateLabel(r.state) },
                 { header: 'People', cell: (r) => String(r.occupant_count) },
                 { header: 'Dates', cell: (r) => `${r.arrival_date} to ${r.departure_date}` },
-                { header: 'Amount', cell: (r) => money(r.total_paise) },
                 { header: 'Submitted', cell: (r) => formatInstant(r.created_at) },
               ]}
             />
@@ -121,8 +108,8 @@ function ApplicationList() {
   )
 }
 
-/** Booked (paid or confirmed), held (unpaid, inside the hold) and free places. The list may carry the summary;
- *  otherwise the settings route supplies the held places and the capacity (the plan names no booked figure there). */
+/** Booked, waiting and free places over both genders (each limit is on the Gender options page). The list may
+ *  carry the summary; otherwise the settings route supplies it. */
 function Capacity({ summary, listed }: { summary: CapacitySummary | undefined; listed: boolean }) {
   const [fallback, setFallback] = useState<CapacitySummary | null>(null)
   const [failed, setFailed] = useState(false)
@@ -131,7 +118,7 @@ function Capacity({ summary, listed }: { summary: CapacitySummary | undefined; l
     if (!listed || summary !== undefined || asked.current) return
     asked.current = true
     getAccommodationSettings()
-      .then((s) => setFallback({ capacity: s.capacity, booked: -1, held: s.places_held, free: null }))
+      .then((s) => setFallback(s.capacity_summary))
       .catch(() => setFailed(true))
   }, [summary, listed])
   const c = summary ?? fallback
@@ -141,13 +128,13 @@ function Capacity({ summary, listed }: { summary: CapacitySummary | undefined; l
       <h2 id="acm-capacity-title">Capacity</h2>
       <dl className="summary">
         <dt>Places in total</dt>
-        <dd>{c.capacity === null ? 'No limit' : c.capacity}</dd>
+        <dd>{c.capacity === null ? 'Not set' : c.capacity}</dd>
         <dt>Booked</dt>
-        <dd>{c.booked < 0 ? 'Not reported' : c.booked}</dd>
-        <dt>{c.booked < 0 ? 'Held or booked' : 'Held'}</dt>
+        <dd>{c.booked}</dd>
+        <dt>Waiting</dt>
         <dd>{c.held}</dd>
         <dt>Free</dt>
-        <dd>{c.booked < 0 ? '\u2014' : c.free === null ? 'No limit' : c.free}</dd>
+        <dd>{c.free === null ? 'Not set' : c.free}</dd>
       </dl>
     </section>
   )

@@ -10,7 +10,8 @@ import { Field, SelectField } from '../../components/Field'
 import { ReasonDialog } from '../../components/ReasonDialog'
 
 // Slice 4.13b: "Export for warden". Admin only (the page is behind MANAGE_ACCOMMODATION, and the server checks it
-// again). The file holds the 14 columns of FR-ACM-21 and never any medical, accessibility or emergency data. It is
+// again). The file holds what the warden needs to allot rooms (4.13d: no money) and never any medical, accessibility or
+// emergency data. It is
 // handed to the warden outside the system (ED-35): there is no sharing, link or email here.
 
 const SCOPES = [
@@ -128,14 +129,14 @@ export function WardenExport() {
           const outcome = await completeFestivalAccommodation(r)
           if (mounted.current) {
             setMessage(
-              `Festival accommodation marked complete: ${outcome.completed} completed, ${outcome.left_paid} awaiting review left as paid.`,
+              `Festival accommodation marked complete: ${outcome.completed} completed, ${outcome.left_paid} awaiting review left unchanged.`,
             )
             setCompleteOpen(false)
           }
         }}
       >
         <p>
-          Every CONFIRMED application will move to COMPLETED after the festival ends. PAID applications awaiting review are kept untouched and counted in the summary.
+          Every CONFIRMED application will move to COMPLETED after the festival ends. Applications awaiting review are kept untouched and counted in the summary.
         </p>
       </ReasonDialog>
       {recent.length > 0 && (

@@ -24,7 +24,7 @@ describe('no refund wording', () => {
 
   it('the settings page', async () => {
     await open('/accommodation/settings', { 'GET /api/admin/accommodation/settings': { json: { ok: true, settings: fakeSettings({ booking_blockers: ['NO_GENDER_OPTIONS', 'RETENTION_UNSET'] }) } } }, 'Accommodation settings')
-    await screen.findByLabelText('Capacity (places)')
+    await screen.findByLabelText('Participant intake')
     expect(document.body.textContent).not.toMatch(FORBIDDEN)
   })
 

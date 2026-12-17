@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from apps.analytics.reports import common
-from tests.accommodation.world import ensure_options, make_application, nmims
+from tests.accommodation.world import ensure_options, make_application, nmims, set_capacity
 from tests.analytics.world import BASE, GROUPS, RECORD_LISTS, admin_api, by_key, fetch, group, seed_world
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
@@ -81,6 +81,8 @@ def test_no_personal_value_or_key_appears_in_any_analytics_response():
 
 def housed(counts: dict[str, int]):
     ensure_options()
+    for code in counts:  # 4.13d: a limit per gender; these counts are larger than the builder's default
+        set_capacity(1000, code)
     for code, n in counts.items():
         while n > 0:  # an application holds at most four people
             size = min(4, n)

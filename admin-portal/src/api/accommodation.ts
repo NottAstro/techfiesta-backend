@@ -16,7 +16,6 @@ export interface HostelRequest {
   nights: number
   arrival: string
   travel_mode: string
-  travelling_from: string
   food: 'VEG' | 'JAIN'
   roommates: string
   status: StayStatus
@@ -81,6 +80,7 @@ export interface HostelWelfare {
   emergency_name: string
   emergency_relation: string
   emergency_phone: string
+  travelling_from: string
 }
 
 /** The decision needs a non-empty note (the reason). */
@@ -104,7 +104,7 @@ export const ARRIVAL_LABEL: Record<string, string> = {
   NIGHT: 'Late night (after 9 PM)',
 }
 
-// ---- Slice 4.13a: the paid booking (applications, settings, gender options), appended to PR #4's module ----
+// ---- Slice 4.13a: the booking (free since 4.13d) (applications, settings, gender options), appended to PR #4's module ----
 // Slice 4.13a Admin routes: docs/phase-4/4.13-ACCOMMODATION-CP0-PLAN.md section 8 (capability MANAGE_ACCOMMODATION).
 // Applications are addressed by their public AC- ref, gender options by their immutable code.
 // Where the plan is silent the shapes below are assumptions, listed in the slice report.
@@ -122,7 +122,6 @@ export type BookingBlocker =
   | 'NO_GENDER_OPTIONS'
   | 'PRIVACY_APPROVAL_UNSET'
   | 'RETENTION_UNSET'
-  | 'CHARGE_UNSET'
   | 'NIGHTS_UNSET'
   | 'WINDOW_UNSET'
   | 'CAPACITY_UNSET'
@@ -133,13 +132,16 @@ export interface AccommodationSettings {
   privacy_approval_ref: string
   /** ED-33: days after the covered period's end before welfare data is purged; null until set. */
   welfare_retention_days: number | null
-  charge_per_person_paise: number | null
   first_night: string | null
   last_night: string | null
   opens_at: string | null
   closes_at: string | null
-  capacity: number | null
+  /** 4.13d: university students (eligible only when on) and the campuses an Admin chose for them. */
   nmims_eligible: boolean
+  eligible_campus_ids: number[]
+  campuses: Array<{ id: number; name: string; is_active: boolean }>
+  /** 4.13d: the totals over the offered genders; each limit is set on the gender option. */
+  capacity_summary: CapacitySummary
   instructions: string
   review_required: boolean
   version: number
@@ -157,13 +159,12 @@ export type SettingsChanges = Partial<
     | 'intake_mode'
     | 'privacy_approval_ref'
     | 'welfare_retention_days'
-    | 'charge_per_person_paise'
     | 'first_night'
     | 'last_night'
     | 'opens_at'
     | 'closes_at'
-    | 'capacity'
     | 'nmims_eligible'
+    | 'eligible_campus_ids'
     | 'instructions'
     | 'review_required'
   >
@@ -175,6 +176,10 @@ export interface GenderOption {
   display_order: number
   active: boolean
   version: number
+  /** 4.13d: the most people of this gender who can be accepted; null accepts nobody. */
+  capacity: number | null
+  held: number
+  free: number | null
 }
 
 export interface PersonRef {
@@ -188,7 +193,8 @@ export interface ApplicationRow {
   state: ApplicationState
   applicant: PersonRef
   occupant_count: number
-  total_paise: number
+  /** Null on every application made since 4.13d: the portal computes no amount. */
+  total_paise: number | null
   arrival_date: string
   departure_date: string
   created_at: string
@@ -242,13 +248,19 @@ export interface WelfareDeclaration {
   medical: { status: 'NONE' | 'DECLARED'; description: string | null }
   accessibility: { status: 'NONE' | 'DECLARED'; description: string | null }
   emergency_contact: { name: string; relationship: string; phone: string }
+  /** 4.13c A3: the city the person travels from; null on declarations made before it was asked. */
+  travelling_from?: string | null
 }
 
 export interface ApplicationDetail extends ApplicationRow {
   gender: { code: string; label: string }
   people: ApplicationPerson[]
-  charge_per_person_paise: number
+  charge_per_person_paise: number | null
   nights: number
+  /** 4.13c A1 and A2: "HH:MM" (null on applications made before times were asked) and the server's day count. */
+  arrival_time?: string | null
+  departure_time?: string | null
+  days?: number
   covered: { first_night: string; last_night: string; nights?: number }
   settings_version: number
   consent: { notice_version: number; consented_at: string }
@@ -273,10 +285,20 @@ export const patchAccommodationSettings = async (body: { version: number; reason
 export const listGenderOptions = async (): Promise<GenderOption[]> =>
   (await api.get<{ ok: true; results: GenderOption[] }>(`${BASE}/gender-options`)).results
 
-export const createGenderOption = async (body: { code: string; label: string; display_order: number }): Promise<GenderOption> =>
+export const createGenderOption = async (body: { code: string; label: string; display_order: number; capacity?: number }): Promise<GenderOption> =>
   (await api.post<{ ok: true; option: GenderOption }>(`${BASE}/gender-options`, body)).option
 
-export const patchGenderOption = async (code: string, body: { version: number; label?: string; display_order?: number; active?: boolean }): Promise<GenderOption> =>
+export interface GenderOptionChanges {
+  version: number
+  label?: string
+  display_order?: number
+  active?: boolean
+  capacity?: number
+  /** Required when the capacity changes. */
+  reason?: string
+}
+
+export const patchGenderOption = async (code: string, body: GenderOptionChanges): Promise<GenderOption> =>
   (await api.patch<{ ok: true; option: GenderOption }>(`${BASE}/gender-options/${seg(code)}`, body)).option
 
 export interface ApplicationQuery {
@@ -391,6 +413,14 @@ export function withOffset(local: string): string | null {
   const when = new Date(local)
   if (Number.isNaN(when.getTime())) return null
   return when.toISOString()
+}
+
+/** 4.13d (owner decision D5): the offline emergency sheet. It carries welfare data; Admin only, a reason, audited. */
+export const downloadEmergencySheet = (reason: string): Promise<Download> => downloadPost('/admin/accommodation/emergency-sheet', { reason })
+
+export const emergencySheetFilename = (now = new Date()) => {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `emergency-sheet-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.xlsx`
 }
 
 export const exportFilename = (scope: ExportScope, now = new Date()) => {

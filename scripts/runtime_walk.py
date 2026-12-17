@@ -3640,7 +3640,8 @@ def main() -> int:
         "Admin settings: CLOSED with every blocker",
         status == 200
         and acc["settings"]["intake_mode"] == "CLOSED"
-        and "NO_GENDER_OPTIONS" in acc["settings"]["booking_blockers"],
+        and "NO_GENDER_OPTIONS" not in acc["settings"]["booking_blockers"]  # Male and Female are seeded
+        and acc["settings"]["booking_blockers"] != [],
         status,
         acc,
         "CLOSED + blockers",
@@ -3668,21 +3669,33 @@ def main() -> int:
         ),
         201,
     )
+    status, options = admin.call("GET", "/admin/accommodation/gender-options")
+    for option in options.get("results", []):
+        expect(
+            f"Admin sets the number of places for gender {option['code']}: 200",
+            admin.call(
+                "PATCH",
+                f"/admin/accommodation/gender-options/{option['code']}",
+                {"version": option["version"], "capacity": 5, "reason": "Runtime walk: places"},
+            ),
+            200,
+        )
+    campus_ids = [c["id"] for c in acc["settings"]["campuses"] if c["name"] == args.campus]
     status, done = admin.call(
         "PATCH",
         "/admin/accommodation/settings",
         {
             "version": acc["settings"]["version"],
             "reason": "Runtime walk: test values",
-            "charge_per_person_paise": 100000,
             "first_night": "2027-02-18",
             "last_night": "2027-02-20",
             "opens_at": "2026-01-01T00:00:00+05:30",
             "closes_at": "2099-01-01T00:00:00+05:30",
-            "capacity": 5,
             "privacy_approval_ref": "WALK-APPROVAL",
             "welfare_retention_days": 30,
             "nmims_eligible": False,
+            "eligible_campus_ids": campus_ids,
+            "review_required": True,
         },
     )
     check(
@@ -3713,17 +3726,19 @@ def main() -> int:
             "relationship": "Parent",
             "phone": "9123456780",
         },
+        "travelling_from": "Walktown",
     }
     application = {
         "others": [],
         "applicant": {"welfare": welfare},
         "gender": "WALK_G1",
         "arrival_date": "2027-02-18",
+        "arrival_time": "10:00",
         "departure_date": "2027-02-21",
-        "expected_total_paise": 100000,
+        "departure_time": "10:00",
         "consent": True,
         "terms_accepted": True,
-        "notice_version": 1,
+        "notice_version": 3,
         "welfare_attestation": True,
     }
     expect(
@@ -3765,10 +3780,10 @@ def main() -> int:
     )
     ref = created.get("application", {}).get("ref", "")
     check(
-        "POST /accommodation/applications: 201 SUBMITTED, total 100000 computed by the server",
+        "POST /accommodation/applications: 201 SUBMITTED, no amount (4.13d)",
         status == 201
         and created["application"]["state"] == "SUBMITTED"
-        and created["application"]["total_paise"] == 100000,
+        and created["application"]["total_paise"] is None,
         status,
         created,
         "201 SUBMITTED",
@@ -3790,13 +3805,13 @@ def main() -> int:
     )
     status, mine = coin_user.call("GET", "/accommodation/me")
     check(
-        "GET /accommodation/me: AWAITING_PAYMENT, no gender in the body",
+        "GET /accommodation/me: UNDER_REVIEW, no gender in the body",
         status == 200
-        and mine["accommodation"]["state"] == "AWAITING_PAYMENT"
+        and mine["accommodation"]["state"] == "UNDER_REVIEW"
         and "WALK_G1" not in json.dumps(mine),
         status,
         mine,
-        "AWAITING_PAYMENT",
+        "UNDER_REVIEW",
     )
     status, detail = admin.call("GET", f"/admin/accommodation/applications/{ref}")
     check(
@@ -3828,20 +3843,9 @@ def main() -> int:
         "200 welfare",
     )
     expect(
-        "Admin rejecting an unpaid application: 409 (no payment, no decision)",
-        admin.call(
-            "POST",
-            f"/admin/accommodation/applications/{ref}/reject",
-            {"reason": "Runtime walk: not paid"},
-        ),
-        409,
-        "VALIDATION_FAILED",
-    )
-    expect(
-        "confirming an unpaid application: 409 (only a verified payment confirms)",
+        "Admin confirms the application awaiting review: 200",
         admin.call("POST", f"/admin/accommodation/applications/{ref}/confirm", {}),
-        409,
-        "VALIDATION_FAILED",
+        200,
     )
     expect(
         "the participant cannot cancel or refund: no such route (404)",
@@ -4676,7 +4680,7 @@ def main() -> int:
     )
 
     # Slice 4.13b (the warden export): Admin only, POST, the file is the response, audited before release. No
-    # application can be confirmed here (a captured payment needs the gateway), so the workbook is the empty one.
+    # application confirmed above is in it (4.13d: no payment is needed).
     print("== warden export (4.13b)")
     export = "/admin/accommodation/exports"
     expect(
@@ -4716,7 +4720,7 @@ def main() -> int:
     except (zipfile.BadZipFile, KeyError):
         sheet_text = ""
     check(
-        "Admin FULL export: 200, an .xlsx attachment, no-store, the 14 FR-ACM-21 headers and nothing about welfare",
+        "Admin FULL export: 200, an .xlsx attachment, no-store, the warden headers and nothing about welfare or money",
         status == 200
         and headers.get("content-type", "").startswith(
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -4726,9 +4730,10 @@ def main() -> int:
         and "Warden export" in sheet_names
         and "Application ID" in sheet_text
         and "Applicant / group leader" in sheet_text
+        and ref in sheet_text
         and not any(
             word in sheet_text.lower()
-            for word in ("medical", "accessib", "emergency", "welfare")
+            for word in ("medical", "accessib", "emergency", "welfare", "walk contact", "amount", "payment")
         ),
         status,
         {"bytes": len(content), "headers": headers},
@@ -4759,6 +4764,36 @@ def main() -> int:
         status,
         audit_page,
         "two audited exports",
+    )
+    expect(
+        "a participant on the emergency sheet: 403",
+        coin_user.call("POST", "/admin/accommodation/emergency-sheet", {"reason": "Runtime walk"}),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "the emergency sheet without a reason: 400",
+        admin.call("POST", "/admin/accommodation/emergency-sheet", {}),
+        400,
+        "VALIDATION_FAILED",
+    )
+    status, content, headers = admin.call_bytes(
+        "POST", "/admin/accommodation/emergency-sheet", {"reason": "Runtime walk: offline copy"}
+    )
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            sheet_text = archive.read("xl/worksheets/sheet1.xml").decode()
+    except (zipfile.BadZipFile, KeyError):
+        sheet_text = ""
+    check(
+        "Admin emergency sheet: 200, no-store, the contact and the confidentiality line",
+        status == 200
+        and headers.get("cache-control") == "no-store"
+        and "delete after 180 days" in sheet_text
+        and "Walk Contact" in sheet_text,
+        status,
+        {"bytes": len(content), "headers": headers},
+        "200 xlsx",
     )
     expect(
         "a participant on accommodation complete: 403",

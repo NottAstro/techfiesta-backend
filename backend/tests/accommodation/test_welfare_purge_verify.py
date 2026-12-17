@@ -91,9 +91,13 @@ def test_check_4_held_places_never_exceed_the_capacity():
     make_application(external(), (external(), external()))
     with connection.cursor() as cursor:
         cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
-        cursor.execute("ALTER TABLE accommodation_settings DISABLE TRIGGER accommodation_settings_guard")
-        cursor.execute("UPDATE accommodation_settings SET capacity = 1")
-        cursor.execute("ALTER TABLE accommodation_settings ENABLE TRIGGER accommodation_settings_guard")
+        cursor.execute(
+            "ALTER TABLE accommodation_genderoption DISABLE TRIGGER accommodation_option_limit_guard"
+        )
+        cursor.execute("UPDATE accommodation_genderoption SET capacity = 1 WHERE code = 'TEST_G1'")
+        cursor.execute(
+            "ALTER TABLE accommodation_genderoption ENABLE TRIGGER accommodation_option_limit_guard"
+        )
     assert any("exceed the capacity" in p for p in run_verify())
 
 

@@ -1,16 +1,18 @@
 """`accommodation_verify`: recompute what the database cannot prove alone (plan section 7; AC-23).
 
-The database proves the charge formula, the date window, one active application per person, one gender per
-group and no overbooking. This checks the rest, from the stored rows, and reports application references and
+The database proves a historic row's charge formula, the date window, one active application per person, one
+gender per group and no overbooking. This checks the rest, from the stored rows, and reports application
+references and
 counts only (never a personal value):
 
 1. occupant rows equal `occupant_count`, with one applicant at position 1 equal to `applicant_id`;
 2. `released_at` is empty exactly while the application holds its places;
 3. a held application's people have a profile gender equal to the group's, where they have one (ED-32);
-4. held places never exceed the capacity;
+4. the held places of each gender never exceed that gender's limit;
 5. payments against states (S-11): PAID, CONFIRMED, COMPLETED and REJECTED have exactly one APPLIED SUCCESS
    payment of the applicant for the total; SUBMITTED and EXPIRED have none (an EXPIRED one may carry a
-   NOT_APPLIED success, which reconciliation lists, adoption M-2);
+   NOT_APPLIED success, which reconciliation lists, adoption M-2); an application with no amount (4.13d)
+   has no payment at all;
 6. every CONFIRMED application has one confirmation email per occupant, every REJECTED one a rejection email;
 7. a held application has a welfare row per occupant until its retention period has passed (ED-33);
 8. job health: no unpaid hold more than 10 minutes past its end.
@@ -28,7 +30,7 @@ from apps.audit.models import AuditLog
 from apps.notifications.models import EmailLog
 
 from . import clock, selectors
-from .models import Application, Occupant, OccupantWelfare, ParticipantGender, Settings
+from .models import Application, GenderOption, Occupant, OccupantWelfare, ParticipantGender, Settings
 from .types import HOLDING_STATES
 
 PAID_STATES = ("PAID", "CONFIRMED", "COMPLETED", "REJECTED")
@@ -86,7 +88,10 @@ def problems() -> list[str]:
                 found.append(f"{ref}: {have} welfare rows for {expected_rows} occupants")
         payments = selectors.payments_of(application)
         applied = [p for p in payments if p.state == "SUCCESS" and p.applied_outcome == "APPLIED"]
-        if application.state in PAID_STATES:
+        if application.total_paise is None:
+            if payments:
+                found.append(f"{ref}: a payment on an application that takes none")
+        elif application.state in PAID_STATES:
             if len(applied) != 1:
                 found.append(f"{ref}: {len(applied)} applied success payments in state {application.state}")
             elif (
@@ -110,15 +115,21 @@ def problems() -> list[str]:
             and not EmailLog.objects.filter(template="accommodation_rejected", purpose=ref).exists()
         ):
             found.append(f"{ref}: no rejection email")
-        if application.state == "SUBMITTED" and application.hold_expires_at < now - timedelta(minutes=10):
+        if (
+            application.state == "SUBMITTED"
+            and application.hold_expires_at is not None
+            and application.hold_expires_at < now - timedelta(minutes=10)
+        ):
             found.append(f"{ref}: the hold lapsed more than 10 minutes ago and was not swept")
-    if settings.capacity is not None:
+    for option in GenderOption.objects.order_by("code"):
         held = (
-            Application.objects.filter(state__in=held_states).aggregate(total=Sum("occupant_count"))["total"]
+            Application.objects.filter(state__in=held_states, gender_id=option.code).aggregate(
+                total=Sum("occupant_count")
+            )["total"]
             or 0
         )
-        if held > settings.capacity:
-            found.append(f"held places {held} exceed the capacity {settings.capacity}")
+        if held > (option.capacity or 0):
+            found.append(f"gender option {option.code}: held places {held} exceed the capacity")
     return found
 
 

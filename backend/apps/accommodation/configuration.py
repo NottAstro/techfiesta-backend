@@ -6,9 +6,8 @@ it
 nothing
 here is invented (ED-C5 and the institutional values of the product design section 4).
 
-The hold length is not a setting of this app: it reuses 4.6a's `registration_hold_minutes` (FR-ACM-12d "same
-basis as FR-REG-13", adoption L-6). Until 4.6a is integrated the column does not exist and the 4.6a default of
-20 minutes is used (`hold_minutes`).
+4.13d (owner, 17 December 2026): no payment and no amount, so no charge and no hold. Places are limited per
+gender option (persons), and the Admin chooses which university campuses are eligible.
 """
 
 from __future__ import annotations
@@ -29,87 +28,82 @@ from apps.audit.actions import AuditAction
 from apps.core.db.retry import retry_on_conflict
 from apps.core.errors import ApiError
 from apps.events import validation as ev
-from apps.festival.models import PlatformSettings
+from apps.festival.models import Campus, PlatformSettings
 from apps.festival.registry import ValueProblems
-from apps.festival.service import current_settings
 
 from . import clock, locks
 from .errors import conflict, invalid_many
 from .models import Application, GenderOption, Settings
 from .types import (
     HOLDING_STATES,
-    MAX_CHARGE_PAISE,
     MAX_INSTRUCTIONS,
     MAX_NIGHTS,
-    MIN_CHARGE_PAISE,
     ClosedReason,
 )
 from .validation import day
 
-DEFAULT_HOLD_MINUTES = 20  # 4.6a's `registration_hold_minutes` default (FR-REG-13)
+MAX_CAMPUSES = 100
 INTAKE_MODES = ("CLOSED", "REQUESTS", "BOOKING")  # ED-34; the default is CLOSED
 EDITABLE = (
     "intake_mode",
     "privacy_approval_ref",
     "welfare_retention_days",
-    "charge_per_person_paise",
     "first_night",
     "last_night",
     "opens_at",
     "closes_at",
-    "capacity",
     "nmims_eligible",
+    "eligible_campus_ids",
     "instructions",
     "review_required",
 )
 AUDIT_TARGET = ("accommodation_settings", "1")
 
 
-def hold_minutes() -> int:
-    """The hold of an unpaid application: 4.6a's `registration_hold_minutes` once integrated."""
-    return int(getattr(current_settings(), "registration_hold_minutes", DEFAULT_HOLD_MINUTES))
-
-
 def read() -> Settings:
     return Settings.objects.get(pk=1)
 
 
-def held_places() -> int:
-    total = Application.objects.filter(state__in=[s.value for s in HOLDING_STATES]).aggregate(
-        total=Sum("occupant_count")
-    )["total"]
-    return int(total or 0)
+def _people(states: tuple[str, ...], gender: str | None = None) -> int:
+    rows = Application.objects.filter(state__in=states)
+    if gender is not None:
+        rows = rows.filter(gender_id=gender)
+    return int(rows.aggregate(total=Sum("occupant_count"))["total"] or 0)
+
+
+def held_places(gender: str | None = None) -> int:
+    return _people(tuple(s.value for s in HOLDING_STATES), gender)
 
 
 def booked_places() -> int:
-    """Places of applications that are paid for (PAID, CONFIRMED, COMPLETED)."""
-    total = Application.objects.filter(state__in=["PAID", "CONFIRMED", "COMPLETED"]).aggregate(
-        total=Sum("occupant_count")
-    )["total"]
-    return int(total or 0)
+    """People on applications decided in their favour (PAID is a historic state)."""
+    return _people(("PAID", "CONFIRMED", "COMPLETED"))
+
+
+def free_places(options: list[GenderOption]) -> dict[str, int]:
+    """Places left per option, in persons; an option without a limit has none."""
+    return {o.code: max((o.capacity or 0) - held_places(o.code), 0) for o in options}
 
 
 def active_options() -> list[GenderOption]:
     return list(GenderOption.objects.filter(active=True).order_by("display_order", "code"))
 
 
-def booking_blockers(row: Settings, *, active_option_count: int) -> list[str]:
+def booking_blockers(row: Settings, *, options: list[GenderOption]) -> list[str]:
     """What still stops BOOKING from opening (ED-34, ED-33 launch gate, ED-C5, FR-ACM-10). Fail-closed: the
     institutional values are never invented, so each one is a blocker until an Admin sets it."""
     blockers = []
-    if active_option_count == 0:
+    if not options:
         blockers.append("NO_GENDER_OPTIONS")
     if not (row.privacy_approval_ref or "").strip():
         blockers.append("PRIVACY_APPROVAL_UNSET")
     if row.welfare_retention_days is None:
         blockers.append("RETENTION_UNSET")
-    if row.charge_per_person_paise is None:
-        blockers.append("CHARGE_UNSET")
     if row.first_night is None:
         blockers.append("NIGHTS_UNSET")
     if row.opens_at is None or row.closes_at is None:
         blockers.append("WINDOW_UNSET")
-    if row.capacity is None:
+    if any(o.capacity is None for o in options):
         blockers.append("CAPACITY_UNSET")
     return blockers
 
@@ -125,27 +119,29 @@ def requests_blockers(row: Settings) -> list[str]:
     return blockers
 
 
-def closed_reason(
-    row: Settings, *, now: datetime, active_option_count: int, held: int | None = None
-) -> str | None:
+def closed_reason(row: Settings, *, now: datetime, options: list[GenderOption]) -> str | None:
     """Why applications are not accepted right now, or None when they are (FR-ACM-10)."""
-    if row.intake_mode != "BOOKING" or booking_blockers(row, active_option_count=active_option_count):
+    if row.intake_mode != "BOOKING" or booking_blockers(row, options=options):
         return ClosedReason.NOT_OPEN
     if row.opens_at is not None and now < row.opens_at:
         return ClosedReason.NOT_YET_OPEN
     if row.closes_at is not None and now >= row.closes_at:
         return ClosedReason.CLOSED
-    if row.capacity is not None and (held if held is not None else held_places()) >= row.capacity:
+    if not any(free_places(options).values()):
         return ClosedReason.FULL
     return None
 
 
 def is_eligible(account: Account, row: Settings) -> bool:
-    """FR-ACM-11: external participants always; NMIMS participants only when the Admin allows it. A student
-    who typed a campus under "Other" (SD-119) is an NMIMS participant like any other."""
+    """FR-ACM-11 and 4.13d: external participants always; a university student only when the Admin allows it
+    and has chosen the student's campus. A campus typed under "Other" is on no list, so it is not eligible."""
     if account.participant_type == ParticipantType.EXTERNAL:
         return True
-    return account.participant_type == ParticipantType.NMIMS and row.nmims_eligible
+    return (
+        account.participant_type == ParticipantType.NMIMS
+        and row.nmims_eligible
+        and account.campus_id in row.eligible_campus_ids
+    )
 
 
 def covered(row: Settings) -> dict[str, Any] | None:
@@ -188,18 +184,16 @@ def _parse(data: Mapping[str, Any]) -> dict[str, Any]:
             run(name, lambda name=name, raw=raw: ev.integer(name, raw, low=1, high=3650, nullable=True))
         elif name in ("nmims_eligible", "review_required"):
             run(name, lambda name=name, raw=raw: ev.boolean(name, raw))
-        elif name == "charge_per_person_paise":
-            if raw is None:
-                values[name] = None
+        elif name == "eligible_campus_ids":
+            if (
+                not isinstance(raw, list)
+                or len(raw) > MAX_CAMPUSES
+                or any(type(item) is not int or not 0 < item < 2**63 for item in raw)
+                or Campus.objects.filter(pk__in=raw).count() != len(set(raw))
+            ):
+                errors[name] = "Choose campuses from the campus list."
             else:
-                run(
-                    name,
-                    lambda name=name, raw=raw: ev.integer(
-                        name, raw, low=MIN_CHARGE_PAISE, high=MAX_CHARGE_PAISE
-                    ),
-                )
-                if name in values and values[name] % 100:
-                    errors[name] = "Must be a whole number of rupees (a multiple of 100 paise)."
+                values[name] = sorted(set(raw))
         elif name in ("first_night", "last_night"):
             if raw is None:
                 values[name] = None
@@ -210,8 +204,6 @@ def _parse(data: Mapping[str, Any]) -> dict[str, Any]:
                     errors.update(exc.errors)
         elif name in ("opens_at", "closes_at"):
             run(name, lambda name=name, raw=raw: ev.instant(name, raw))
-        elif name == "capacity":
-            run(name, lambda name=name, raw=raw: ev.integer(name, raw, low=1, high=100_000, nullable=True))
         elif name == "instructions":
             run(name, lambda name=name, raw=raw: ev.markdown(name, raw, max_length=MAX_INSTRUCTIONS))
     if errors:
@@ -266,17 +258,15 @@ def update_settings(
             actual = {n: v for n, v in parsed.items() if getattr(row, n) != v}
             if not actual:
                 raise invalid_many({"changes": ev.NO_CHANGE_MESSAGE})
-            options = GenderOption.objects.filter(active=True).count()
+            options = active_options()
             if merged["intake_mode"] == "REQUESTS":
                 blockers = requests_blockers(Settings(**merged))
                 if blockers:
                     raise conflict("intake_mode", "REQUESTS cannot open yet: " + ", ".join(blockers) + ".")
             if merged["intake_mode"] == "BOOKING":
-                blockers = booking_blockers(Settings(**merged), active_option_count=options)
+                blockers = booking_blockers(Settings(**merged), options=options)
                 if blockers:
                     raise conflict("intake_mode", "BOOKING cannot open yet: " + ", ".join(blockers) + ".")
-            if merged["capacity"] is not None and merged["capacity"] < held_places():
-                raise conflict("capacity", "The capacity may not be lower than the places already held.")
             before = {n: _jsonable(getattr(row, n)) for n in actual}
             try:
                 with transaction.atomic():
@@ -284,10 +274,7 @@ def update_settings(
                         **actual, version=row.version + 1, updated_at=Now(), updated_by=actor
                     )
             except IntegrityError as exc:
-                name = _constraint(exc)
-                if name == "accommodation_capacity":
-                    raise conflict("capacity", "The capacity may not be lower than the places held.") from exc
-                if name in (
+                if _constraint(exc) in (
                     "accommodation_open_needs_gender",
                     "accommodation_settings_booking_complete",
                     "accommodation_settings_requests_complete",
@@ -317,33 +304,38 @@ def _constraint(exc: BaseException) -> str:
     return getattr(diag, "constraint_name", None) or ""
 
 
-def settings_payload(row: Settings, *, options_active: int) -> dict[str, Any]:
-    held = held_places()
+def capacity_summary(options: list[GenderOption]) -> dict[str, int | None]:
+    """The totals over the active options (the per-gender figures are on the gender-option list)."""
+    unset = not options or any(o.capacity is None for o in options)
     booked = booked_places()
+    return {
+        "capacity": None if unset else sum(o.capacity for o in options),
+        "booked": booked,
+        "held": held_places() - booked,
+        "free": None if unset else sum(free_places(options).values()),
+    }
+
+
+def settings_payload(row: Settings) -> dict[str, Any]:
+    options = active_options()
     return {
         "version": row.version,
         "intake_mode": row.intake_mode,
         "privacy_approval_ref": row.privacy_approval_ref,
         "welfare_retention_days": row.welfare_retention_days,
-        "charge_per_person_paise": row.charge_per_person_paise,
-        "currency": "INR",
         "first_night": row.first_night.isoformat() if row.first_night else None,
         "last_night": row.last_night.isoformat() if row.last_night else None,
         "opens_at": row.opens_at.isoformat() if row.opens_at else None,
         "closes_at": row.closes_at.isoformat() if row.closes_at else None,
-        "capacity": row.capacity,
         "nmims_eligible": row.nmims_eligible,
+        "eligible_campus_ids": row.eligible_campus_ids,
+        "campuses": list(Campus.objects.order_by("display_order", "name").values("id", "name", "is_active")),
         "instructions": row.instructions,
         "review_required": row.review_required,
-        "places_held": held,
-        "capacity_summary": {
-            "capacity": row.capacity,
-            "booked": booked,
-            "held": held - booked,
-            "free": None if row.capacity is None else max(row.capacity - held, 0),
-        },
-        "active_gender_options": options_active,
-        "booking_blockers": booking_blockers(row, active_option_count=options_active),
+        "places_held": held_places(),
+        "capacity_summary": capacity_summary(options),
+        "active_gender_options": len(options),
+        "booking_blockers": booking_blockers(row, options=options),
         "requests_blockers": requests_blockers(row),
         "updated_at": row.updated_at.isoformat(),
     }

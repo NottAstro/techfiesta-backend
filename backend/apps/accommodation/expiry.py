@@ -53,8 +53,8 @@ def expire_locked(
     """SUBMITTED -> EXPIRED, release the people, drop the welfare rows. False (a no-op) in any other state.
     The caller holds the application row lock (`payable.acquire`)."""
     fresh = Application.objects.get(pk=application.pk)
-    if fresh.state != ApplicationState.SUBMITTED:
-        return False
+    if fresh.state != ApplicationState.SUBMITTED or fresh.total_paise is None:
+        return False  # 4.13d: an application with no amount has nothing to lapse
     released = release_occupants(fresh.pk)
     Application.objects.filter(pk=fresh.pk, state=ApplicationState.SUBMITTED).update(
         state=ApplicationState.EXPIRED, expired_at=Now()
@@ -76,7 +76,8 @@ class _Skip(Exception):
 
 
 def expire_due(*, limit: int = BATCH) -> int:
-    """The hold sweep: expire every unpaid application whose hold has lapsed; returns how many. Per-item
+    """The hold sweep (historic charged rows only: a row with no amount has no hold): expire every unpaid
+    application whose hold has lapsed; returns how many. Per-item
     transactions; an error on one is logged by its `AC-` ref and the run goes on (the 4.15a pattern)."""
     from .payable import AccommodationPayable
 

@@ -1,10 +1,12 @@
 """The warden Excel export (4.13b; FR-ACM-20 to FR-ACM-25, FR-ACM-9 export half; ED-33, ED-35, CADO-13).
 
 What leaves the system, and how:
-* Exactly the 14 columns of FR-ACM-21, in its order. NEVER a welfare value: medical, accessibility or
+* The columns of FR-ACM-21 without "Amount paid" and "Payment Transaction ID", plus the category and the
+  check-in and check-out times (4.13d: the portal records nothing about money, and the warden needs the times
+  to decide the fee). NEVER a welfare value: medical, accessibility or
   emergency-contact data (CADO-13). This module reads no welfare table and imports nothing from `welfare`
   (a test walks the syntax tree to prove it). No SAP ID, no gender code (the label only), no internal id.
-* One REPEATABLE READ snapshot reads the applications, the people, the payments and the Admin's labels, so a
+* One REPEATABLE READ snapshot reads the applications, the people and the Admin's labels, so a
   concurrent confirmation or rejection is wholly in the file or wholly out (WX-10).
 * The workbook is built in memory. The audit row (and the notices to the other Admin) is committed by the
   caller BEFORE the bytes are released (WX-11); nothing is written to disk, a cache or a log.
@@ -19,8 +21,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime
-from decimal import Decimal
+from datetime import date, datetime, time
 
 from django.db import transaction
 from django.utils import timezone
@@ -33,8 +34,7 @@ from apps.core.db.timeouts import local_timeouts
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 
-from . import clock, selectors, xlsx
-from .errors import conflict
+from . import clock, xlsx
 from .models import Application, Occupant
 from .types import ApplicationState
 
@@ -44,21 +44,23 @@ FULL = "FULL"
 DELTA = "DELTA"
 SCOPES = (FULL, DELTA)
 
-# FR-ACM-21's columns, in its order, with its text (the SRS abridges the two long ones; WX-4).
+# FR-ACM-21's columns, in its order, with its text (the SRS abridges the two long ones; WX-4), as 4.13d
+# changed them: no money column; category and times added.
 HEADERS = (
     "Application ID",
     "Group number",
     "Participant name",
     "Unique User ID",
     "Gender",
+    "Category",
     "College / institution",
     "Mobile number",
     "Email",
     "Arrival date",
+    "Arrival time",
     "Departure date",
+    "Departure time",
     "Nights",
-    "Amount paid",
-    "Payment Transaction ID",
     "Applicant / group leader",
 )
 SHEET_ROWS = "Warden export"
@@ -101,24 +103,17 @@ def college(account: Account) -> str:
     return account.institution_name or ""
 
 
-def _amount(paise: int) -> Decimal:
-    return (Decimal(paise) / 100).quantize(Decimal("0.01"))
+def category(account: Account) -> str:
+    """Campus or external: a university student stays free; an external participant pays the warden."""
+    return "University campus" if account.participant_type == "NMIMS" else "External"
+
+
+def _clock_text(value: time | None) -> str | None:
+    return value.strftime("%H:%M") if value is not None else None
 
 
 def _local_day(value: datetime) -> date:
     return timezone.localtime(value).date()
-
-
-def _payment_for(application: Application):
-    """The application's SUCCESS payment, or the data defect that stops the export (WX-10): a bad file never
-    leaves."""
-    payment = selectors.paid_payment(application)
-    if payment is None or payment.amount_paise != application.total_paise:
-        raise conflict(
-            "export",
-            f"Application {application.ref} has no matching payment. Run accommodation_verify, then retry.",
-        )
-    return payment
 
 
 def _rows(applications: list[Application]) -> list[list]:
@@ -129,27 +124,25 @@ def _rows(applications: list[Application]) -> list[list]:
         .select_related("account", "account__campus")
         .order_by("application_id", "position")
     )
-    payments = {a.pk: _payment_for(a) for a in applications}
     keyed: list[tuple[tuple, list]] = []
     for occupant in occupants:
         application, account = by_id[occupant.application_id], occupant.account
-        payment = payments[application.pk]
-        leader = occupant.is_applicant
         row = [
             application.ref,
             application.group_no,
             account.full_name,
             account.unique_user_id,
             application.gender.label,
+            category(account),
             college(account),
             account.mobile or None,
             account.email,
             application.arrival_date,
+            _clock_text(application.arrival_time),
             application.departure_date,
+            _clock_text(application.departure_time),
             application.nights,
-            _amount(payment.amount_paise) if leader else None,
-            (payment.gateway_payment_id or payment.ref) if leader else None,
-            "Yes" if leader else "No",
+            "Yes" if occupant.is_applicant else "No",
         ]
         keyed.append(((application.gender.label, application.group_no, occupant.position), row))
     keyed.sort(key=lambda item: item[0])
@@ -191,8 +184,7 @@ def _details(
 
 
 def build(*, scope: str, since: datetime | None) -> Built:
-    """Read one snapshot and build the workbook (WX-8 to WX-12). Raises the 409 `errors.export` on a payment
-    defect. Writes nothing."""
+    """Read one snapshot and build the workbook (WX-8 to WX-12). Writes nothing."""
     with read_snapshot(), local_timeouts(statement=STATEMENT_SECONDS):
         snapshot_at = clock.instant()  # the first statement: the snapshot's own time
         chosen = Application.objects.filter(state__in=EXPORTED_STATES).select_related("gender")
@@ -206,7 +198,7 @@ def build(*, scope: str, since: datetime | None) -> Built:
         xlsx.Sheet(
             SHEET_ROWS,
             [list(HEADERS), *rows],
-            widths=(14, 8, 28, 16, 18, 30, 14, 32, 12, 12, 8, 12, 24, 12),
+            widths=(14, 8, 28, 16, 18, 18, 30, 14, 32, 12, 10, 12, 10, 8, 12),
         ),
         xlsx.Sheet(
             SHEET_DETAILS,

@@ -1,4 +1,4 @@
-"""Submitting an application (plan section 5.3; FR-ACM-2 to 8, 11, 12, 12a to 12d; FR-DATA-14, FR-DATA-15).
+"""Submitting an application (plan section 5.3; FR-ACM-2 to 8, 11, 12b, 12d; FR-DATA-14, FR-DATA-15).
 
 One transaction, in the lock order of `locks.py`: G1 every account named (ascending pk, `FOR KEY SHARE`), G11a
 the settings row (the capacity mutex and the decision snapshot), then the inserts. Every check that depends on
@@ -12,8 +12,8 @@ ED-32: the group has one gender, declared by the applicant (or the applicant's o
 recorded profile gender must equal it where one exists; a gender declared for someone else is never written to
 their profile. The refusal never names the person (FR-ACM-9).
 
-The server computes the price: charge per person x people. The body carries `expected_total_paise` only to
-detect that the price changed since it was shown (409); it is never the amount.
+4.13d (owner, 17 December 2026): no payment and no amount. An application is complete at submission: it waits
+as SUBMITTED for staff when `review_required` is on, and is CONFIRMED in the same transaction otherwise.
 
 Idempotency-Key replay arrives with the payment seam (4.13a2, `apps.idempotency` is 4.5's): until then a
 repeated submission answers `ALREADY_ACCOMMODATED`, because the first one holds the applicant.
@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -35,11 +35,14 @@ from apps.audit.actions import AuditAction
 from apps.core.db.retry import retry_on_conflict
 from apps.core.errors import ApiError, ErrorCode
 from apps.idempotency import records
+from apps.notifications.service import queue_email
+from apps.notifications.templates import Template
 
 from . import clock, configuration, genders, locks, preference, refs, welfare
 from .configuration import _constraint
 from .errors import InvariantBreach, coded, conflict, invalid
 from .models import Application, GenderOption, Occupant, ParticipantGender, Settings
+from .payable import confirm_locked
 from .texts import NOTICE_VERSION
 from .types import MAX_OTHERS, ApplicationState, GenderSource, IdentityKind
 
@@ -105,8 +108,7 @@ def _resolve(others: list[tuple[str, str]]) -> list[tuple[Account, str]]:
 
 
 def _check_open(row: Settings, now) -> None:
-    options = GenderOption.objects.filter(active=True).count()
-    reason = configuration.closed_reason(row, now=now, active_option_count=options, held=None)
+    reason = configuration.closed_reason(row, now=now, options=configuration.active_options())
     if reason == "FULL":
         return  # reported as the capacity refusal of `_check_capacity` (AT-ACM-18)
     if reason is not None:
@@ -153,12 +155,16 @@ def _check_eligibility(row: Settings, people: list[Person]) -> None:
             )
 
 
-def _check_dates(row: Settings, arrival: date, departure: date) -> None:
+def _check_dates(
+    row: Settings, arrival: date, departure: date, arrival_time: time, departure_time: time
+) -> None:
     first, last = row.first_night, row.last_night
     if arrival < first or arrival > last:
         raise invalid("arrival_date", "Arrival must fall within the covered nights.")
-    if departure <= arrival:
+    if departure < arrival:
         raise invalid("departure_date", "Departure must be after arrival.")
+    if departure == arrival and departure_time <= arrival_time:
+        raise invalid("departure_time", "On the same day, departure must be later than arrival.")
     if departure > last + timedelta(days=1):
         raise invalid("departure_date", "Departure must fall within the covered nights.")
 
@@ -196,8 +202,9 @@ def _check_people(people: list[Person], group_gender: str) -> None:
         )
 
 
-def _check_capacity(row: Settings, count: int) -> None:
-    if row.capacity is not None and configuration.held_places() + count > row.capacity:
+def _check_capacity(gender: str, count: int) -> None:
+    limit = GenderOption.objects.values_list("capacity", flat=True).get(pk=gender)
+    if limit is None or configuration.held_places(gender) + count > limit:
         raise conflict("capacity", "There are not enough places left for this application.")
 
 
@@ -249,7 +256,8 @@ def submit(
     gender: str | None,
     arrival: date,
     departure: date,
-    expected_total_paise: int,
+    arrival_time: time,
+    departure_time: time,
     notice_version: int,
     welfare_raw: object,
     welfare_attested: bool,
@@ -301,26 +309,22 @@ def submit(
             check_own_gender(me, gender)  # again under the locks: the profile may have changed meanwhile
             group_gender = _group_gender(me, gender)
             _check_eligibility(row, people)
-            _check_dates(row, arrival, departure)
-            total = row.charge_per_person_paise * len(people)
-            if expected_total_paise != total:
-                raise conflict("expected_total_paise", "The price changed. Review the total and try again.")
+            _check_dates(row, arrival, departure, arrival_time, departure_time)
             _check_people(people, group_gender)
-            _check_capacity(row, len(people))
+            _check_capacity(group_gender, len(people))
             application = _insert(
                 applicant=me,
                 state=ApplicationState.SUBMITTED,
                 occupant_count=len(people),
                 gender_id=group_gender,
-                charge_per_person_paise=row.charge_per_person_paise,
-                total_paise=total,
                 arrival_date=arrival,
                 departure_date=departure,
+                arrival_time=arrival_time,
+                departure_time=departure_time,
                 nights=(departure - arrival).days,
                 covered_first_night=row.first_night,
                 covered_last_night=row.last_night,
                 settings_version=row.version,
-                hold_expires_at=now + timedelta(minutes=configuration.hold_minutes()),
                 consent_notice_version=notice_version,
                 consented_at=timezone.now(),
                 correlation_id=correlation_id,
@@ -350,9 +354,7 @@ def submit(
                 target=("accommodation_application", application.ref),
                 metadata={
                     "occupant_count": len(people),
-                    "charge_per_person_paise": row.charge_per_person_paise,
-                    "total_paise": total,
-                    "hold_expires_at": application.hold_expires_at.isoformat(),
+                    "review": row.review_required,
                     "settings_version": row.version,
                     "notice_version": notice_version,
                 },
@@ -366,6 +368,16 @@ def submit(
                     target=("accommodation_application", application.ref),
                     metadata={"source": GenderSource.SELF.value},
                 )
+            if row.review_required:
+                queue_email(
+                    Template.ACCOMMODATION_PAID,  # "application received" since 4.13d
+                    account=me,
+                    trigger="accommodation_received",
+                    correlation_id=correlation_id,
+                    purpose=application.ref,
+                )
+            else:
+                confirm_locked(application, actor=None, correlation_id=correlation_id, payment_ref=None)
             return Submitted(ref=application.ref, application_id=application.pk)
 
     try:

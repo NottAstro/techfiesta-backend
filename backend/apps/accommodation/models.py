@@ -91,7 +91,7 @@ class HostelRequest(models.Model):
 
 # --- The paid booking (SRS section 12; 4.13a plan section 3 and 4.13a-CP0-ADOPTION.md) ----------------------
 # Every CHECK, trigger and the append-only REVOKE is migration SQL (`0002_booking`, `0003_composite_keys`), so
-# the database proves what the services promise: the charge formula (FR-ACM-12), the date window
+# the database proves what the services promise: a historic row's charge formula (FR-ACM-12), the date window
 # (FR-ACM-12b), one active application per person (FR-DATA-14), one gender per group (FR-DATA-15, composite
 # key in `0003`), no overbooking (FR-ACM-12d) and no opening without a gender option. Services are the only
 # writers: `configuration.py` (settings), `genders.py` (options and recorded genders), `submission.py`
@@ -112,6 +112,8 @@ class Settings(models.Model):
     closes_at = models.DateTimeField(null=True)
     capacity = models.IntegerField(null=True)
     nmims_eligible = models.BooleanField()
+    # 4.13d: the university campuses whose students may apply (with `nmims_eligible` on).
+    eligible_campus_ids = models.JSONField(default=list, db_default=models.Value([], models.JSONField()))
     instructions = models.TextField()
     review_required = models.BooleanField()
     # ED-33 launch gate: BOOKING cannot open while either is empty (ED-C14: the institution's approval).
@@ -130,13 +132,14 @@ class Settings(models.Model):
 
 
 class GenderOption(models.Model):
-    """The Admin-maintained gender option list (AC-3). Nothing is seeded: the owner's values (ED-C5)."""
+    """The Admin-maintained gender option list (AC-3); each option has its own limit of persons (4.13d)."""
 
     code = models.CharField(max_length=24, primary_key=True)
     label = models.CharField(max_length=60)
     display_order = models.IntegerField()
     active = models.BooleanField()
     version = models.IntegerField()
+    capacity = models.IntegerField(null=True)  # persons; NULL accepts nobody (4.13d)
     created_at = models.DateTimeField(db_default=Now())
     updated_at = models.DateTimeField(db_default=Now())
 
@@ -192,15 +195,20 @@ class Application(models.Model):
     gender = models.ForeignKey(
         GenderOption, to_field="code", db_column="gender_code", on_delete=models.PROTECT, related_name="+"
     )
-    charge_per_person_paise = models.BigIntegerField()
-    total_paise = models.BigIntegerField()
+    # 4.13d: NULL on every application since 17 December 2026 (no payment, no amount); historic rows keep
+    # them.
+    charge_per_person_paise = models.BigIntegerField(null=True)
+    total_paise = models.BigIntegerField(null=True)
     arrival_date = models.DateField()
     departure_date = models.DateField()
+    # 4.13c A1: NULL only for applications made before 0008.
+    arrival_time = models.TimeField(null=True)
+    departure_time = models.TimeField(null=True)
     nights = models.SmallIntegerField()
     covered_first_night = models.DateField()
     covered_last_night = models.DateField()
     settings_version = models.IntegerField()
-    hold_expires_at = models.DateTimeField()
+    hold_expires_at = models.DateTimeField(null=True)  # NULL with the amounts: nothing to lapse
     consent_notice_version = models.SmallIntegerField()
     consented_at = models.DateTimeField()
     paid_at = models.DateTimeField(null=True)
@@ -332,6 +340,8 @@ class OccupantWelfare(models.Model):
     contact_name = models.CharField(max_length=100)
     contact_relationship = models.CharField(max_length=50)
     contact_phone = models.CharField(max_length=10)
+    # 4.13c A3: the city, here so the welfare purge deletes it. NULL only for rows made before 0008.
+    travelling_from = models.CharField(max_length=100, null=True)  # noqa: DJ001
     notice_version = models.SmallIntegerField()  # the purpose disclosure the applicant accepted
     attested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     attested_at = models.DateTimeField()

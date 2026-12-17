@@ -8,13 +8,14 @@ endpoint, never here.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, time
 from typing import Any
 
 from apps.payments.payables import PaymentView
 
 from . import selectors
 from .models import Application, Occupant
+from .texts import fee_notice
 from .types import MyState
 
 CURRENCY = "INR"
@@ -22,6 +23,25 @@ CURRENCY = "INR"
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
+
+
+def stay_days(arrival: date, departure: date) -> int:
+    """4.13c A2: the calendar days of a stay, both ends counted (a same-day stay is 1). Never priced."""
+    return (departure - arrival).days + 1
+
+
+def _clock(value: time | None) -> str | None:
+    return value.strftime("%H:%M") if value is not None else None
+
+
+def stay_of(application: Application) -> dict[str, Any]:
+    return {
+        "arrival_date": application.arrival_date.isoformat(),
+        "arrival_time": _clock(application.arrival_time),
+        "departure_date": application.departure_date.isoformat(),
+        "departure_time": _clock(application.departure_time),
+        "days": stay_days(application.arrival_date, application.departure_date),
+    }
 
 
 def covered_of(application: Application) -> dict[str, Any]:
@@ -44,12 +64,14 @@ def lifecycle(
     PENDING_PAYMENT is not stored (adoption M-1): while the hold lives, "awaiting payment" is SUBMITTED, and a
     payment the gateway has an order for (PENDING) is "payment verification pending", never "confirmed"."""
     state = application.state
+    if state == "SUBMITTED" and application.total_paise is None:  # 4.13d: waiting for staff
+        return MyState.UNDER_REVIEW, "UNDER_REVIEW"
     if state == "SUBMITTED":
         if now >= application.hold_expires_at:
             return MyState.PAYMENT_NOT_COMPLETED, None
         if open_payment is not None and open_payment.state == "PENDING":
             return MyState.PAYMENT_VERIFICATION_PENDING, "PAYMENT_IN_PROGRESS"
-        return MyState.AWAITING_PAYMENT, "PAY"
+        return MyState.AWAITING_PAYMENT, None  # historic: no payment can be started (4.13d)
     if state == "PAID":
         return MyState.UNDER_REVIEW, "UNDER_REVIEW"
     if state in ("CONFIRMED", "COMPLETED"):
@@ -68,22 +90,27 @@ def participant_application(application: Application, *, viewer_id: int, now: da
         if application.state in ("PAID", "CONFIRMED", "COMPLETED")
         else None
     )
-    holding_unpaid = application.state == "SUBMITTED" and now < application.hold_expires_at
+    holding_unpaid = (
+        application.state == "SUBMITTED"
+        and application.hold_expires_at is not None
+        and now < application.hold_expires_at
+    )
+    people = selectors.people(application)
+    viewer = next((o.account for o in people if o.account_id == viewer_id), None)
     body: dict[str, Any] = {
         "ref": application.ref,
         "state": application.state,
         "my_state": my_state,
         "role": "APPLICANT" if is_applicant else "OCCUPANT",
         "people": [
-            {"name": occupant.account.full_name, "is_applicant": occupant.is_applicant}
-            for occupant in selectors.people(application)
+            {"name": occupant.account.full_name, "is_applicant": occupant.is_applicant} for occupant in people
         ],
+        "fee_notice": fee_notice(viewer.participant_type if viewer else None),
         "occupant_count": application.occupant_count,
         "charge_per_person_paise": application.charge_per_person_paise,
         "total_paise": application.total_paise,
         "currency": CURRENCY,
-        "arrival_date": application.arrival_date.isoformat(),
-        "departure_date": application.departure_date.isoformat(),
+        **stay_of(application),
         "nights": application.nights,
         "covered": covered_of(application),
         "hold_expires_at": _iso(application.hold_expires_at) if holding_unpaid else None,
@@ -112,8 +139,7 @@ def receipt(application: Application, *, viewer_id: int) -> dict[str, Any] | Non
         "paid_at": _iso(application.paid_at),
         "people": [o.account.full_name for o in selectors.people(application)],
         "covered": covered_of(application),
-        "arrival_date": application.arrival_date.isoformat(),
-        "departure_date": application.departure_date.isoformat(),
+        **stay_of(application),
     }
 
 
@@ -132,8 +158,7 @@ def admin_row(application: Application, *, payment_state: str) -> dict[str, Any]
         "applicant": _person_ref(application.applicant),
         "occupant_count": application.occupant_count,
         "total_paise": application.total_paise,
-        "arrival_date": application.arrival_date.isoformat(),
-        "departure_date": application.departure_date.isoformat(),
+        **stay_of(application),
         "created_at": _iso(application.created_at),
         "paid_at": _iso(application.paid_at),
         "confirmed_at": _iso(application.confirmed_at),

@@ -31,6 +31,7 @@ from tests.accommodation.world import (
     open_booking,
     post,
     record_gender,
+    set_capacity,
     set_settings,
     sqlstate,
     submit,
@@ -78,16 +79,16 @@ def test_at_acm_01_a_solo_application_is_accepted_and_holds_a_place():
     assert response.status_code == 201, response.content
     application = response.json()["application"]
     assert (application["state"], application["role"], application["total_paise"]) == (
-        "SUBMITTED",
+        "CONFIRMED",  # 4.13d: no payment step; review is off
         "APPLICANT",
-        CHARGE,
+        None,
     )
-    assert application["next_step"] == "PAY" and application["my_state"] == "AWAITING_PAYMENT"
+    assert application["next_step"] is None and application["my_state"] == "CONFIRMED"
     row = Application.objects.get(ref=application["ref"])
     occupants = list(row.occupants.all())
     assert [(o.position, o.is_applicant, o.identity_kind) for o in occupants] == [(1, True, "SELF")]
-    assert row.hold_expires_at - row.created_at < timedelta(minutes=21)
-    assert (row.charge_per_person_paise, row.nights, row.settings_version) == (CHARGE, 3, 2)
+    assert row.hold_expires_at is None
+    assert (row.charge_per_person_paise, row.nights, row.settings_version) == (None, 3, 2)
     # FR-ACM-8 / ED-32: the applicant's own gender is stored on their profile, SELF
     assert ParticipantGender.objects.get(account=person).source == "SELF"
     assert OccupantWelfare.objects.filter(occupant__application=row).count() == 1
@@ -105,7 +106,7 @@ def test_at_acm_02_five_people_are_refused_and_four_are_accepted():
     nothing_written(before)
     four = post(api, URL, submit_body([identity_of(o) for o in others[:3]]), key=new_key())
     assert four.status_code == 201, four.content
-    assert four.json()["application"]["total_paise"] == 4 * CHARGE
+    assert four.json()["application"]["total_paise"] is None
 
 
 @pytest.mark.srs("FR-ACM-7", "FR-DATA-15", "AT-ACM-03")
@@ -230,18 +231,12 @@ def test_at_acm_05_the_settings_lock_precedes_the_pre_check():
 def test_at_acm_06_the_server_computes_the_total_and_a_wrong_expectation_is_refused():
     person = external()
     api = signed_in(person)
-    quote = api.get("/api/accommodation/quote?people=3").json()["quote"]
-    assert quote == {
-        "people": 3,
-        "charge_per_person_paise": CHARGE,
-        "total_paise": 3 * CHARGE,
-        "currency": "INR",
-    }
-    assert api.get("/api/accommodation/quote?people=5").status_code == 400
+    # 4.13d supersedes FR-ACM-12: the server computes no total, so there is no quote and nothing to expect
+    assert api.get("/api/accommodation/quote?people=3").status_code == 404
     before = counts()
     refused(
-        post(api, URL, submit_body(total=CHARGE - 100), key=new_key()),
-        409,
+        post(api, URL, submit_body(expected_total_paise=CHARGE), key=new_key()),
+        400,
         "VALIDATION_FAILED",
         "expected_total_paise",
     )
@@ -271,8 +266,8 @@ def test_at_acm_16_the_charge_is_flat_and_no_subset_of_nights_can_be_priced():
     one_night = {**body, "departure_date": (FIRST_NIGHT + timedelta(days=1)).isoformat()}
     created = post(api, URL, one_night, key=new_key())
     assert (
-        created.status_code == 201 and created.json()["application"]["total_paise"] == CHARGE
-    )  # same as 3 nights
+        created.status_code == 201 and created.json()["application"]["total_paise"] is None
+    )  # no charge at all (4.13d)
     assert created.json()["application"]["nights"] == 1
 
 
@@ -285,7 +280,7 @@ def test_at_acm_17_the_dates_must_fall_inside_the_covered_nights():
     late = {**submit_body(), "departure_date": (LAST_NIGHT + timedelta(days=2)).isoformat()}
     refused(post(api, URL, late, key=new_key()), 400, "VALIDATION_FAILED", "departure_date")
     back = {**submit_body(), "departure_date": FIRST_NIGHT.isoformat()}
-    refused(post(api, URL, back, key=new_key()), 400, "VALIDATION_FAILED", "departure_date")
+    refused(post(api, URL, back, key=new_key()), 400, "VALIDATION_FAILED", "departure_time")
     refused(
         post(api, URL, {**submit_body(), "arrival_date": "2027-13-01"}, key=new_key()),
         400,
@@ -301,7 +296,7 @@ def test_at_acm_17_the_dates_must_fall_inside_the_covered_nights():
 
 @pytest.mark.srs("FR-ACM-12d", "AT-ACM-18")
 def test_at_acm_18_capacity_is_enforced_at_submission_and_by_the_database(monkeypatch):
-    set_settings(capacity=3)
+    set_capacity(3, "TEST_G1")
     make_application(external(), (external(),))  # two places held
     api = signed_in(external())
     before = counts()
@@ -309,7 +304,7 @@ def test_at_acm_18_capacity_is_enforced_at_submission_and_by_the_database(monkey
     refused(full, 409, "VALIDATION_FAILED", "capacity")
     nothing_written(before)
     # the service check bypassed: the trigger still refuses, and the answer is the same mapped 409
-    monkeypatch.setattr(submission, "_check_capacity", lambda row, count: None)
+    monkeypatch.setattr(submission, "_check_capacity", lambda gender, count: None)
     api2 = signed_in(external())
     refused(
         post(api2, URL, submit_body([identity_of(external())]), key=new_key()),
@@ -324,14 +319,14 @@ def test_at_acm_18_capacity_is_enforced_at_submission_and_by_the_database(monkey
 
 @pytest.mark.srs("FR-ACM-12d", "AT-ACM-18")
 def test_at_acm_18_the_capacity_trigger_is_a_check_violation_named_accommodation_capacity():
-    set_settings(capacity=1)
+    set_capacity(1, "TEST_G1")
     make_application(external())
     assert constraint_of(lambda: make_application(external())) == "accommodation_capacity"
 
 
 def test_the_settings_refuse_a_capacity_below_the_held_places_in_the_database():
     make_application(external(), (external(), external()))
-    assert constraint_of(lambda: set_settings(capacity=2)) == "accommodation_capacity"
+    assert constraint_of(lambda: set_capacity(2, "TEST_G1")) == "accommodation_capacity"
 
 
 @pytest.mark.srs("FR-ACM-10", "FR-ACM-12d")
@@ -407,7 +402,7 @@ def test_consent_and_the_notice_version_are_required():
     for flag in ("consent", "terms_accepted", "welfare_attestation"):
         refused(post(api, URL, submit_body(**{flag: False}), key=new_key()), 400, "VALIDATION_FAILED", flag)
     refused(
-        post(api, URL, submit_body(notice_version=2), key=new_key()),
+        post(api, URL, submit_body(notice_version=1), key=new_key()),
         409,
         "VALIDATION_FAILED",
         "notice_version",
@@ -450,7 +445,7 @@ def test_the_submission_limit_fails_closed_with_retry_after():
     person = external()
     api = signed_in(person)
     for _ in range(2):
-        post(api, URL, submit_body(total=CHARGE - 100), key=new_key())  # a refused attempt still counts
+        post(api, URL, submit_body(["99999999999"]), key=new_key())  # a refused attempt still counts
     limited = post(api, URL, submit_body(), key=new_key())
     assert limited.status_code == 429 and "Retry-After" in limited
 

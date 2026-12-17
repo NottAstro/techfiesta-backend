@@ -131,6 +131,15 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
         member = name if name else "A named person"
         ref = row.purpose
         nl = chr(10)
+        # 4.13d: the recipient here is external; the owner's words on fee and campus entry
+        fee = (
+            "The portal takes no accommodation payment. Pay the fee in cash to the hostel warden, who "
+            "decides the amount. Food (breakfast, lunch and dinner) is included."
+        )
+        entry = (
+            "Please bring your student ID card and your Aadhaar card (or another government photo ID such as "
+            "a driving licence) when you visit. You need them to enter the campus."
+        )
         if key == "accommodation_confirmed":
             return "Techfiesta: your accommodation is confirmed", nl.join(
                 [
@@ -140,8 +149,11 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
                     "",
                     "Covered nights: 10 Feb 2027 to 12 Feb 2027 (3 nights).",
                     "Your stay: arrival 10 Feb 2027, departure 13 Feb 2027.",
-                    "Amount paid: Rs 1,000.",
                     f"Group: {member}.",
+                    "",
+                    fee,
+                    "",
+                    entry,
                     "",
                 ]
             )
@@ -156,12 +168,16 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
                     "",
                 ]
             )
-        return "Techfiesta: accommodation payment received", nl.join(
+        return "Techfiesta: accommodation application received", nl.join(
             [
                 greeting,
                 "",
-                f"Your payment for accommodation application {ref} has been received. "
+                f"We have received your accommodation application {ref}. "
                 "The organisers will review it, and you will be emailed when it is decided.",
+                "",
+                fee,
+                "",
+                entry,
                 "",
             ]
         )

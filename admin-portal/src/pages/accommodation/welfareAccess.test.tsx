@@ -12,6 +12,7 @@ const WELFARE_ITEM = {
   medical: { status: 'DECLARED', description: 'Asthma, carries an inhaler' },
   accessibility: { status: 'NONE', description: null },
   emergency_contact: { name: 'Meera Rao', relationship: 'Mother', phone: '9000000002' },
+  travelling_from: 'Nashik',
 }
 
 describe('emergency lookup', () => {
@@ -36,6 +37,7 @@ describe('emergency lookup', () => {
     await user.click(screen.getByRole('button', { name: 'Look up' }))
     expect(await screen.findByText('Asthma, carries an inhaler')).toBeInTheDocument()
     expect(screen.getByText('Meera Rao (Mother), 9000000002')).toBeInTheDocument()
+    expect(screen.getByText('Nashik')).toBeInTheDocument()
     const post = calls.find((c) => c.path.endsWith('/welfare/lookup'))
     expect(post?.body).toEqual({ uid: 'TF26-ASHA-0001', purpose: 'EMERGENCY', note: 'Taken ill at the venue' })
     expect(post?.headers.get('X-CSRFToken')).toBe('tok')
@@ -147,12 +149,12 @@ describe('gender correction on the application detail', () => {
 })
 
 describe('list filters and settings readiness', () => {
-  it('offers the stored application states only, and the INITIATED payment state', async () => {
+  it('offers the stored application states only, and no payment filter', async () => {
     await open('/accommodation/applications', { [PAGE1]: list([fakeRow('AC-AAAAAAAA', { payment_state: 'SUCCESS' })], { capacity: CAPACITY }) }, 'Booking applications')
     const state = await screen.findByLabelText('Application state')
     const labels = within(state).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)
     expect(labels).toEqual(['', 'SUBMITTED', 'PAID', 'CONFIRMED', 'REJECTED', 'EXPIRED', 'COMPLETED'])
-    expect(within(screen.getByLabelText('Payment state')).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)).toContain('INITIATED')
+    expect(screen.queryByLabelText('Payment state')).not.toBeInTheDocument()
     expect(within(screen.getByRole('table')).queryByText('Test one')).not.toBeInTheDocument()
   })
 

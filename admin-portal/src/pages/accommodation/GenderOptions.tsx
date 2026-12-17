@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { createGenderOption, listGenderOptions, patchGenderOption } from '../../api/accommodation'
-import type { GenderOption } from '../../api/accommodation'
+import type { GenderOption, GenderOptionChanges } from '../../api/accommodation'
 import { DataTable } from '../../components/DataTable'
 import { Dialog } from '../../components/Dialog'
 import { Field } from '../../components/Field'
+import { ReasonField } from '../../components/ReasonField'
 import { FormError } from '../../components/FormError'
 import { RetryAfter } from '../../components/RetryAfter'
 import { Empty } from '../../components/states/States'
@@ -67,6 +68,9 @@ function OptionsBody() {
                     { header: 'Label', cell: (o) => o.label },
                     { header: 'Order', cell: (o) => String(o.display_order) },
                     { header: 'Offered', cell: (o) => (o.active ? 'Yes' : 'No (deactivated)') },
+                    { header: 'Capacity (people)', cell: (o) => (o.capacity === null ? 'Not set' : String(o.capacity)) },
+                    { header: 'Held or accepted', cell: (o) => String(o.held) },
+                    { header: 'Free', cell: (o) => (o.free === null ? 'Not set' : String(o.free)) },
                     {
                       header: 'Actions',
                       cell: (o) => (
@@ -114,11 +118,15 @@ function OptionsBody() {
 
 function OptionForm({ dialogue, onBusy, onCancel, onDone }: { dialogue: Dialogue; onBusy: (b: boolean) => void; onCancel: () => void; onDone: (message: string) => void }) {
   const option = dialogue.kind === 'add' ? null : dialogue.option
-  const form = useApiForm(['code', 'label', 'display_order', 'active', 'version'])
+  const form = useApiForm(['code', 'label', 'display_order', 'capacity', 'reason', 'active', 'version'])
   const [code, setCode] = useState('')
   const [label, setLabel] = useState(option?.label ?? '')
   const [order, setOrder] = useState(String(option?.display_order ?? 0))
+  const [capacity, setCapacity] = useState(option?.capacity == null ? '' : String(option.capacity))
+  const [reason, setReason] = useState('')
   const [local, setLocal] = useState<Record<string, string>>({})
+  const was = option?.capacity == null ? '' : String(option.capacity)
+  const capacityChanged = capacity.trim() !== was
 
   useEffect(() => {
     onBusy(form.busy)
@@ -133,6 +141,9 @@ function OptionForm({ dialogue, onBusy, onCancel, onDone }: { dialogue: Dialogue
     if (!toggle) {
       if (label.trim() === '' || label.trim().length > 60) errors.label = 'Enter a label of 1 to 60 characters.'
       if (!WHOLE.test(order.trim()) || Number(order.trim()) > 1000) errors.display_order = 'Enter a whole number from 0 to 1000.'
+      // A limit can be raised, lowered (never below the people held) or set, but not removed.
+      if (capacity.trim() === '' ? was !== '' : !WHOLE.test(capacity.trim()) || Number(capacity.trim()) > 100000) errors.capacity = 'Enter a whole number of people from 0 to 100000.'
+      else if (dialogue.kind === 'edit' && capacityChanged && reason.trim() === '') errors.reason = 'A reason is required to change the capacity.'
     }
     setLocal(errors)
     if (Object.keys(errors).length > 0) {
@@ -140,23 +151,27 @@ function OptionForm({ dialogue, onBusy, onCancel, onDone }: { dialogue: Dialogue
       window.setTimeout(() => form.formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0)
       return
     }
-    if (dialogue.kind === 'edit' && label.trim() === dialogue.option.label && Number(order.trim()) === dialogue.option.display_order) {
+    if (dialogue.kind === 'edit' && label.trim() === dialogue.option.label && Number(order.trim()) === dialogue.option.display_order && !capacityChanged) {
       form.clearErrors()
-      form.setFormError('Change the label or the order.')
+      form.setFormError('Change the label, the order or the capacity.')
       return
     }
     let message = ''
     const ok = await form.run(async () => {
       if (dialogue.kind === 'add') {
-        await createGenderOption({ code: code.trim(), label: label.trim(), display_order: Number(order.trim()) })
+        await createGenderOption({ code: code.trim(), label: label.trim(), display_order: Number(order.trim()), ...(capacity.trim() === '' ? {} : { capacity: Number(capacity.trim()) }) })
         message = `Added ${label.trim()}.`
       } else if (dialogue.kind === 'toggle') {
         await patchGenderOption(dialogue.option.code, { version: dialogue.option.version, active: !dialogue.option.active })
         message = `${dialogue.option.label} ${dialogue.option.active ? 'deactivated' : 'reactivated'}.`
       } else {
-        const body: { version: number; label?: string; display_order?: number } = { version: dialogue.option.version }
+        const body: GenderOptionChanges = { version: dialogue.option.version }
         if (label.trim() !== dialogue.option.label) body.label = label.trim()
         if (Number(order.trim()) !== dialogue.option.display_order) body.display_order = Number(order.trim())
+        if (capacityChanged) {
+          body.capacity = Number(capacity.trim())
+          body.reason = reason.trim()
+        }
         await patchGenderOption(dialogue.option.code, body)
         message = `Saved ${label.trim()}.`
       }
@@ -176,6 +191,17 @@ function OptionForm({ dialogue, onBusy, onCancel, onDone }: { dialogue: Dialogue
           )}
           <Field id="gender-label" label="Label" value={label} onChange={setLabel} error={errorOf('label')} autoComplete="off" hint="Shown on the application form. 1 to 60 characters." />
           <Field id="gender-order" label="Display order" value={order} onChange={setOrder} error={errorOf('display_order')} autoComplete="off" inputMode="numeric" hint="0 to 1000. Lower numbers come first." />
+          <Field
+            id="gender-capacity"
+            label="Capacity (people)"
+            value={capacity}
+            onChange={setCapacity}
+            error={errorOf('capacity')}
+            autoComplete="off"
+            inputMode="numeric"
+            hint={option === null ? 'The most people of this gender who can be accepted. Required before booking can open.' : `The most people of this gender who can be accepted. It cannot be set below the ${option.held} held.`}
+          />
+          {dialogue.kind === 'edit' && capacityChanged && <ReasonField id="gender-reason" value={reason} onChange={setReason} error={errorOf('reason')} lead="Required when the capacity changes. It is recorded in the audit log." />}
         </>
       )}
       <FormError message={form.formError ?? form.fieldErrors.active ?? form.fieldErrors.version ?? null} />

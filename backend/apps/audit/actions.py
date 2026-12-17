@@ -157,6 +157,7 @@ class AuditAction(StrEnum):
     ACCOMMODATION_GENDER_OPTION_CHANGED = "accommodation.gender_option_changed"
     # 4.13b (FR-ACM-23, FR-ANL-22): a warden export left the system. Ids, counts and the file's hash only.
     ACCOMMODATION_WARDEN_EXPORTED = "accommodation.warden_exported"
+    ACCOMMODATION_EMERGENCY_SHEET_DOWNLOADED = "accommodation.emergency_sheet_downloaded"  # 4.13d: counts
     ACCOMMODATION_COMPLETED = "accommodation.completed"
     # Redemption, inventory and vendors (FR-AUD-1 "Redemption"; 4.12a RD-19). Metadata holds references only,
     # never the QR token, the redemption code, or a personal value (SD-88).
@@ -366,6 +367,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.ACCOMMODATION_GENDER_CORRECTED,
         AuditAction.ACCOMMODATION_DECIDED,  # 4.13a: PR #4 robustness fix, a decision states its reason
         AuditAction.ACCOMMODATION_WARDEN_EXPORTED,  # 4.13b WX-11: personal data leaving the system
+        AuditAction.ACCOMMODATION_EMERGENCY_SHEET_DOWNLOADED,  # 4.13d: welfare data leaving the system
         AuditAction.ACCOMMODATION_COMPLETED,  # 4.13b WX-18: post-festival application completion
         # 4.4b (AJ-17): the requester's reason, and the reason of a rejection or a cancellation. An approval
         # note is optional.

@@ -62,7 +62,8 @@ describe('capabilities mirror', () => {
     // Slice 4.15b: + PURGE_PERSONAL_DATA (ADMIN), 72 -> 73.
     // Slice 4.14d (C-1, C-2): + VIEW_SCOPED_DASHBOARD, EXPORT_EVENT_ROSTER, 73 -> 75.
     // ED-C4 (deliberate change): + RECOVER_PARTICIPANT_ACCOUNT (Admin only), 75 -> 76.
-    expect(Object.keys(backend).length).toBe(76)
+    // Slice 4.13d (owner decision D5): + DOWNLOAD_ACCOMMODATION_EMERGENCY_SHEET (Admin only), 76 -> 77.
+    expect(Object.keys(backend).length).toBe(77)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )

@@ -13,7 +13,7 @@ from apps.payments import registry
 from apps.payments.models import Payment
 from apps.registrations.models import RegistrationOrder
 from apps.topups.models import TopUp
-from tests.accommodation.world import make_application, open_booking
+from tests.accommodation.world import historic_payments, make_application, open_booking
 from tests.payments.helpers import post, signed_in
 from tests.registrations.helpers import checkout, make_event, make_participant
 from tests.topups import world as tw
@@ -53,6 +53,8 @@ def _pay_topup(account, client):
 
 
 def _pay_accommodation(account, client):
+    # 4.13d: nothing can be paid for accommodation any more. A historic charged row keeps this case
+    # meaningful: the approval gate must still answer before the payable does.
     open_booking()
     return _pay(client, "ACCOMMODATION_APPLICATION", make_application(account).ref)
 
@@ -73,7 +75,8 @@ def test_every_payable_target_has_a_case():
 
 @pytest.mark.srs("AT-ACC-13", "FR-TEAM-15")
 @pytest.mark.parametrize("route", STARTS)
-def test_no_payment_can_be_started_before_approval(route):
+def test_no_payment_can_be_started_before_approval(route, monkeypatch):
+    historic_payments(monkeypatch)
     account = make_participant()
     client = signed_in(account)
     start = STARTS[route](account, client)

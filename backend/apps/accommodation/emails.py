@@ -13,6 +13,7 @@ sent. No gender, identity key, mobile or welfare value is ever a placeholder (FR
 
 from __future__ import annotations
 
+from apps.accounts.models import Account
 from apps.notifications import rendering
 from apps.notifications.service import CredentialNotCurrent
 from apps.notifications.templates import (
@@ -30,6 +31,7 @@ from apps.notifications.templates import (
 
 from . import wording
 from .models import Application, Occupant
+from .texts import CAMPUS_ENTRY_NOTICE, CAMPUS_FEE_NOTICE, fee_notice
 
 BOOKING_REF = Placeholder("booking_ref", "The booking reference.", "AC-SAMPLE01", required=True)
 
@@ -53,8 +55,15 @@ def _members(application: Application) -> str:
     return ", ".join(rendering.safe_name(o.account.full_name) or "A named person" for o in names)
 
 
-def _amount(application: Application) -> str:
-    return f"Rs {application.total_paise // 100:,}"
+def _fee_note(ctx: RenderContext) -> str:
+    """By recipient: an external participant pays the warden in cash; a university student pays nothing."""
+    kind = Account.objects.filter(pk=ctx.row.account_id).values_list("participant_type", flat=True).first()
+    return fee_notice(kind)
+
+
+FEE_NOTE = Placeholder(
+    "fee_note", "What the recipient is told about the fee: cash to the warden, or none.", CAMPUS_FEE_NOTICE
+)
 
 
 _CONFIRMED_STATES = ("CONFIRMED", "COMPLETED")
@@ -63,8 +72,9 @@ CONFIRMED_BODY = (
     "Your Techfiesta accommodation booking {{ booking_ref }} is confirmed.\n\n"
     "Covered nights: {{ first_night }} to {{ last_night }} ({{ nights }} nights).\n"
     "Your stay: arrival {{ arrival_date }}, departure {{ departure_date }}.\n"
-    "Amount paid: {{ amount }}.\n"
-    "Group: {{ members }}.\n"
+    "Group: {{ members }}.\n\n"
+    "{{ fee_note }}\n\n"
+    f"{CAMPUS_ENTRY_NOTICE}\n"
 )
 CONFIRMED_PROVIDERS: dict[str, Provider] = {
     **COMMON,
@@ -80,7 +90,7 @@ CONFIRMED_PROVIDERS: dict[str, Provider] = {
     ),
     "arrival_date": lambda ctx: _day(_application(ctx, *_CONFIRMED_STATES).arrival_date),
     "departure_date": lambda ctx: _day(_application(ctx, *_CONFIRMED_STATES).departure_date),
-    "amount": lambda ctx: _amount(_application(ctx, *_CONFIRMED_STATES)),
+    "fee_note": _fee_note,
     "members": lambda ctx: _members(_application(ctx, *_CONFIRMED_STATES)),
 }
 
@@ -97,12 +107,17 @@ REJECTED_PROVIDERS: dict[str, Provider] = {
 
 PAID_BODY = (
     "{{ greeting }}\n\n"
-    "Your payment for accommodation application {{ booking_ref }} has been received. The organisers will "
-    "review it, and you will be emailed when it is decided.\n"
+    "We have received your accommodation application {{ booking_ref }}. The organisers will review it, and "
+    "you will be emailed when it is decided.\n\n"
+    "{{ fee_note }}\n\n"
+    f"{CAMPUS_ENTRY_NOTICE}\n"
 )
 PAID_PROVIDERS: dict[str, Provider] = {
     **COMMON,
-    "booking_ref": lambda ctx: _application(ctx, "PAID", "CONFIRMED", "COMPLETED", "REJECTED").ref,
+    "booking_ref": lambda ctx: (
+        _application(ctx, "SUBMITTED", "PAID", "CONFIRMED", "COMPLETED", "REJECTED").ref
+    ),
+    "fee_note": _fee_note,
 }
 
 CONFIRMED = register(
@@ -117,11 +132,11 @@ CONFIRMED = register(
             BOOKING_REF,
             Placeholder("first_night", "The first covered night.", "10 Feb 2027", numeric=True),
             Placeholder("last_night", "The last covered night.", "12 Feb 2027", numeric=True),
-            Placeholder("nights", "How many nights the charge covers.", "3", numeric=True),
+            Placeholder("nights", "How many covered nights.", "3", numeric=True),
             Placeholder("arrival_date", "The arrival date.", "10 Feb 2027", numeric=True),
             Placeholder("departure_date", "The departure date.", "13 Feb 2027", numeric=True),
-            Placeholder("amount", "The amount paid for the whole group.", "Rs 3,000", numeric=True),
             Placeholder("members", "The names of everyone on the application.", "Sample Name, Other Name"),
+            FEE_NOTE,
         ),
         subject="Techfiesta: your accommodation is confirmed",
         body=CONFIRMED_BODY,
@@ -150,11 +165,11 @@ REJECTED = register(
 PAID = register(
     TemplateSpec(
         key=str(Template.ACCOMMODATION_PAID),
-        label="Accommodation payment received",
-        trigger="Accommodation payment verified, awaiting organiser review (applicant)",
+        label="Accommodation application received",
+        trigger="Accommodation application submitted, awaiting organiser review (applicant)",
         kind=Kind.NOTICE,
-        placeholders=(GREETING, NAME, BOOKING_REF),
-        subject="Techfiesta: accommodation payment received",
+        placeholders=(GREETING, NAME, BOOKING_REF, FEE_NOTE),
+        subject="Techfiesta: accommodation application received",
         body=PAID_BODY,
         providers=PAID_PROVIDERS,
         extra_checks=(wording.template_check,),
