@@ -143,7 +143,9 @@ def detail(account: Account, assignment: ChallengeAssignment, now: datetime) -> 
     )
     open_states = (*ACCEPTED_OPEN_STATES, AssignmentState.UNDER_REVIEW)
     method = terms["verification_method"]
-    wanted = (AssignmentState.UNDER_REVIEW,) if method == "EVIDENCE_REVIEWED" else open_states
+    # While the payment is open both decisions are refused.
+    decidable = (AssignmentState.COMPLETION_PENDING, AssignmentState.UNDER_REVIEW)
+    wanted = (AssignmentState.UNDER_REVIEW,) if method == "EVIDENCE_REVIEWED" else decidable
     reviewable = reviewer and method != "AUTOMATIC" and assignment.state in wanted
     verifier = None
     if assignment.completed_at or assignment.state == AssignmentState.FAILED:
