@@ -408,6 +408,15 @@ class RoleChangeSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=2000)
 
 
+class AccountRecoverySerializer(serializers.Serializer):
+    """`POST /api/admin/accounts/:id/recover` (ED-C4). The document *type* only, never its number or image.
+    The domain and uniqueness rules depend on the target and are judged by the service, under its lock."""
+
+    email = serializers.EmailField(max_length=254)
+    identity_document = serializers.ChoiceField(choices=["NMIMS_ID_CARD", "GOVERNMENT_PHOTO_ID"])
+    reason = serializers.CharField(max_length=2000)
+
+
 # --- Profile (Phase 2 Task 12; FR-TEAM-50, FR-TEAM-52; OD-28) --------------------------------------------
 
 NOT_ACCEPTED = "This field is not accepted."

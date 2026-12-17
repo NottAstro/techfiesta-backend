@@ -209,6 +209,7 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-account-suspend": {"POST": ADMIN_ONLY},
     "admin-account-reinstate": {"POST": ADMIN_ONLY},
     "admin-account-role": {"POST": ADMIN_ONLY},
+    "admin-account-recover": {"POST": ADMIN_ONLY},  # ED-C4
     "admin-external-queue": {"GET": ADMIN_ONLY},
     "admin-external-decision": {"POST": ADMIN_ONLY},
     "admin-credential-setup": {"POST": ADMIN_ONLY},
@@ -306,6 +307,7 @@ def test_no_role_but_the_admin_reaches_an_account_permission_or_audit_route():
         "admin-account-suspend",
         "admin-account-reinstate",
         "admin-account-role",
+        "admin-account-recover",
         "admin-credential-setup",
         "admin-force-password-reset",
         "admin-external-queue",

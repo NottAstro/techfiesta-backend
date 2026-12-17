@@ -23,6 +23,7 @@ class Capability(StrEnum):
     CREATE_STAFF_ACCOUNT = "CREATE_STAFF_ACCOUNT"  # §2.4 "Create staff accounts"
     MANAGE_VOLUNTEERS = "MANAGE_VOLUNTEERS"  # "Add / remove Volunteers" (OD-11)
     APPROVE_EXTERNAL = "APPROVE_EXTERNAL"  # "Approve external participants"
+    RECOVER_PARTICIPANT_ACCOUNT = "RECOVER_PARTICIPANT_ACCOUNT"  # ED-C4: not an SRS §2.4 row
     GRANT_PROCTOR = "GRANT_PROCTOR"  # "Grant / revoke Proctor permission"
     GRANT_ANY = "GRANT_ANY"  # every grantable permission (§15.4a)
     ISSUE_CREDENTIALS = "ISSUE_CREDENTIALS"  # setup link / temporary password (FR-RBAC-14e; SD-79)
@@ -158,6 +159,7 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.CREATE_STAFF_ACCOUNT: _ADMIN,
     Capability.MANAGE_VOLUNTEERS: _ADMIN,  # OD-11 superseded by ED-C16 (SD-122): Admin only
     Capability.APPROVE_EXTERNAL: _ADMIN,
+    Capability.RECOVER_PARTICIPANT_ACCOUNT: _ADMIN,  # ED-C4; no named permission confers it
     # ED-C17 (SD-123, 2026-12-11): only an Admin grants or revokes PROCTOR; supersedes the FR-RBAC-8
     # delegation to the SideQuest Manager and the Event Coordinator.
     Capability.GRANT_PROCTOR: _ADMIN,

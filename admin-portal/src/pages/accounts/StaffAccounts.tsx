@@ -19,6 +19,7 @@ import { Empty, ErrorState, Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
 import { Grants } from '../permissions/Grants'
 import { CreateForm, CredentialForm, ReasonForm, RoleForm } from './AccountForms'
+import { RestoreForm } from './RestoreForm'
 import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // SUBJECT TO CP-Z: the Admin accounts contract (Task 10, SD-70..SD-87) is not yet ratified by the owner.
@@ -28,7 +29,7 @@ const PAGE_SIZE = 25
 
 type Dialogue =
   | { kind: 'create' }
-  | { kind: 'suspend' | 'reinstate' | 'force-reset' | 'role'; target: AccountSummary }
+  | { kind: 'suspend' | 'reinstate' | 'force-reset' | 'role' | 'restore'; target: AccountSummary }
   | { kind: 'credential'; target: AccountSummary; mechanism: Mechanism }
   | { kind: 'grants'; target: AccountSummary }
 
@@ -51,6 +52,7 @@ const ACTION_LABELS: Record<AccountAction, string> = {
   credential: 'Credential setup',
   'force-reset': 'Force password reset',
   'reissue-link': 'Reissue setup link instead',
+  restore: 'Restore taken-over account',
 }
 
 export function StaffAccounts() {
@@ -160,6 +162,8 @@ function AccountsPage({ actor }: { actor: Role }) {
         return `Reinstate ${d.target.name}`
       case 'force-reset':
         return `Force password reset: ${d.target.name}`
+      case 'restore':
+        return `Restore account: ${d.target.name}`
     }
   }
 
@@ -194,6 +198,20 @@ function AccountsPage({ actor }: { actor: Role }) {
               else patchRow(result.security.id, { security_state: result.security.security_state })
               closeDialogue()
               notify(d.kind === 'suspend' ? 'Account suspended.' : d.kind === 'reinstate' ? 'Account reinstated.' : 'Password reset required.')
+              refetch()
+            }}
+          />
+        )
+      case 'restore':
+        return (
+          <RestoreForm
+            target={d.target}
+            onCancel={closeDialogue}
+            onBusy={onBusy}
+            onDone={(account) => {
+              patchRow(account.id, account)
+              closeDialogue()
+              notify('Account restored. A reset code has been emailed to the new address.')
               refetch()
             }}
           />

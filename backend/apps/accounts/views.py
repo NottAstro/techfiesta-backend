@@ -33,6 +33,7 @@ from .models import Account, AccountState, OtpPurpose, ParticipantType, Role
 from .serializers import (
     AccountListFilterSerializer,
     AccountLookupSerializer,
+    AccountRecoverySerializer,
     CredentialSetupSerializer,
     DecisionSerializer,
     ExternalSignupSerializer,
@@ -60,12 +61,14 @@ from .services import approval as approval_service
 from .services import login as login_service
 from .services import password as password_service
 from .services import profile as profile_service
+from .services import recovery as recovery_service
 from .services import signup as signup_service
 from .services import staff_accounts, staff_credentials
 
 # Capability swaps (Task 11, C-8): the same roles are admitted and the same refusal text is kept.
 _ADMIN_ONLY = "Only an Admin may do this."
 CanApproveExternal = requires(Capability.APPROVE_EXTERNAL, _ADMIN_ONLY)
+CanRecoverAccounts = requires(Capability.RECOVER_PARTICIPANT_ACCOUNT, _ADMIN_ONLY)  # ED-C4
 CanManageVolunteers = requires(Capability.MANAGE_VOLUNTEERS, _ADMIN_ONLY)  # ED-C16 (SD-122)
 CanIssueCredentials = requires(Capability.ISSUE_CREDENTIALS, _ADMIN_ONLY)  # ED-C16 (SD-122)
 CanGrantProctor = requires(Capability.GRANT_PROCTOR, "You may not grant this permission.")
@@ -491,6 +494,25 @@ class AccountRoleView(APIView):
         account = staff_accounts.change_role(
             account_id,
             role=data["role"],
+            reason=data["reason"],
+            actor=request.user,
+            source_address=client_address(request),
+        )
+        return ok({"account": account_summary(account, viewer=request.user)})
+
+
+class AccountRecoverView(APIView):
+    """`POST /api/admin/accounts/:id/recover` (ED-C4; Admin only; participants only)."""
+
+    permission_classes = [IsAuthenticated, CanRecoverAccounts]
+
+    def post(self, request, account_id: int):
+        recovery_service.consume_allowance(request.user)
+        data = _valid(AccountRecoverySerializer, request)
+        account = recovery_service.restore(
+            account_id,
+            email=data["email"],
+            identity_document=data["identity_document"],
             reason=data["reason"],
             actor=request.user,
             source_address=client_address(request),

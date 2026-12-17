@@ -34,6 +34,7 @@ class AuditAction(StrEnum):
     ACCOUNT_CREATED = "identity.account_created"
     ACCOUNT_SUSPENDED = "identity.account_suspended"
     ACCOUNT_REINSTATED = "identity.account_reinstated"
+    ACCOUNT_RECOVERED = "identity.account_recovered"  # ED-C4: an Admin restored a taken-over account
     # 4.15a retention (NFR-PRIV-3, SD-90, SD-92): written by the scheduled jobs, actor SYSTEM, no reason
     PENDING_CHANGES_DELETED = "identity.pending_changes_deleted"
     ID_DOCUMENTS_DELETED = "identity.id_documents_deleted"
@@ -325,6 +326,7 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.FORCED_RESET,
         AuditAction.ACCOUNT_SUSPENDED,
         AuditAction.ACCOUNT_REINSTATED,  # OD-29
+        AuditAction.ACCOUNT_RECOVERED,  # ED-C4: the Admin's written reason
         AuditAction.ROLE_ASSIGNED,
         AuditAction.PERMISSION_GRANTED,  # ED-C17 (SD-123): both carry a reason
         AuditAction.PERMISSION_REVOKED,
