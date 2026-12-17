@@ -745,13 +745,10 @@ def participant_days(params) -> Listing:
 def unresolved_flags(params) -> Listing:
     rows = ProctorFlag.objects.filter(~Exists(FlagResolution.objects.filter(flag_id=OuterRef("pk"))))
     return Listing(
-        rows.values("ref", "observation", "created_at", attempt_ref=F("attempt__ref")).order_by(
-            "created_at", "id"
-        ),
+        rows.values("ref", "created_at", attempt_ref=F("attempt__ref")).order_by("created_at", "id"),
         [
             ("ref", "Flag", TEXT),
             ("attempt", "Attempt", TEXT),
-            ("observation", "Observation", TEXT),
             ("created_at", "Raised", TIME),
         ],
         shape=lambda r: {**r, "attempt": r["attempt_ref"]},
