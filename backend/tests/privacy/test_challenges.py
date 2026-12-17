@@ -75,7 +75,8 @@ def spare_file(owner) -> StoredFile:
 def test_every_challenge_table_is_classified_and_none_is_still_planned():
     assert inventory.problems() == []
     for name in ("ChallengeTrigger", "ChallengeAssignment", "ChallengeConditionSignal", "ChallengeEvidence"):
-        assert inventory.INVENTORY[f"challenges.{name}"].kind == inventory.KEEP
+        expected = inventory.PURGE if name == "ChallengeAssignment" else inventory.KEEP  # decision 33
+        assert inventory.INVENTORY[f"challenges.{name}"].kind == expected
     assert not [k for k, v in inventory.INVENTORY.items() if k.startswith("challenges.") and v.planned]
     assert "PLANNED" not in inventory.FILE_STORES["CHALLENGE_EVIDENCE"]
 

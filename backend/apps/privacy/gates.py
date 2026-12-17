@@ -63,7 +63,12 @@ MESSAGES = {
     "NO_OTHER_ADMIN": "Another active Admin is needed.",
     "STARTER_INACTIVE": "The Admin who started the run is no longer an active Admin.",
     "INSTITUTIONAL_APPROVAL_MISSING": "The institution's approval is not recorded.",
+    "APPROVAL_BY_STARTER": (
+        "The institution's approval must be recorded by an Admin other than the one who starts the purge."
+    ),
 }
+# Where the approval must come from a different Admin (owner decision 35): every stage that leads to deleting.
+OTHER_ADMIN_APPROVAL_STAGES = frozenset({"start", "begin", "resume", "batch"})
 
 
 @dataclass(frozen=True)
@@ -100,12 +105,8 @@ def due_date(closed, days) -> date | None:
     return timezone.localtime(closed).date() + timedelta(days=days)
 
 
-def standing(kind, run: PurgeRun | None, closed: datetime | None = None) -> bool:
-    """Is the latest word on `kind` a statement? For a run, only a statement naming it counts. Before a run
-    exists (dry run, create) it is a statement naming no run, given since the last run was created and since
-    the current reconciliation close-out. A withdrawal naming no run counts in both cases."""
-    ref = run.ref if run is not None else ""
-    latest = (
+def _latest_word(kind, ref: str) -> Attestation | None:
+    return (
         Attestation.objects.filter(
             Q(kind=kind, run_ref=ref)
             | Q(kind=AttestationKind.REVOCATION, revokes=kind, run_ref__in={"", ref})
@@ -113,6 +114,13 @@ def standing(kind, run: PurgeRun | None, closed: datetime | None = None) -> bool
         .order_by("-id")
         .first()
     )
+
+
+def standing(kind, run: PurgeRun | None, closed: datetime | None = None) -> bool:
+    """Is the latest word on `kind` a statement? For a run, only a statement naming it counts. Before a run
+    exists (dry run, create) it is a statement naming no run, given since the last run was created and since
+    the current reconciliation close-out. A withdrawal naming no run counts in both cases."""
+    latest = _latest_word(kind, run.ref if run is not None else "")
     if latest is None or latest.kind != kind:
         return False
     if run is None:
@@ -150,6 +158,15 @@ def evaluate(
     def attested(kind) -> bool:
         return standing(kind, run, closed)
 
+    def approval() -> tuple[str, bool]:
+        kind = AttestationKind.INSTITUTIONAL_PURGE_APPROVAL
+        if not attested(kind):
+            return "INSTITUTIONAL_APPROVAL_MISSING", False
+        me = starter if starter is not None else actor_id
+        if stage in OTHER_ADMIN_APPROVAL_STAGES and _latest_word(kind, run.ref).actor_id == me:
+            return "APPROVAL_BY_STARTER", False
+        return "INSTITUTIONAL_APPROVAL_MISSING", True
+
     checks = {
         "G-0": lambda: ("PURGE_DISABLED", enabled()),
         "G-1": retention,
@@ -162,10 +179,7 @@ def evaluate(
         "G-8": lambda: ("ATTESTATION_MISSING", attested(AttestationKind.SD92_NO_INSTITUTIONAL_HOLD)),
         "G-9": lambda: ("NO_OTHER_ADMIN", other_admin()),
         "G-10": lambda: ("STARTER_INACTIVE", active_admins().filter(pk=starter).exists()),
-        "G-11": lambda: (
-            "INSTITUTIONAL_APPROVAL_MISSING",
-            attested(AttestationKind.INSTITUTIONAL_PURGE_APPROVAL),
-        ),
+        "G-11": approval,
     }
     found = []
     for ident, check in checks.items():

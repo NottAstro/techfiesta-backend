@@ -2,7 +2,8 @@
 challenges that are not finished yet.
 
 The bytes of a participant's evidence are deleted; every row stays (assignment, trigger, condition signal and
-the append-only evidence rows name internal ids, the reviewer and frozen terms). A file is reached through the
+the append-only evidence rows name internal ids, the reviewer and frozen terms). The reviewer's free-text
+reason is cleared. A file is reached through the
 assignment that names it, and through its uploader, who is the participant (a submission that crashed leaves
 no `ChallengeEvidence` row)."""
 
@@ -26,8 +27,23 @@ def participant_files(account_ids):
     ).order_by("pk")
 
 
+def _reasoned(account_ids):
+    mine = ChallengeAssignment.objects.filter(participant_id__in=account_ids)
+    return mine.exclude(verification_reason="")
+
+
+def clear_reasons(account_id: int) -> int:
+    """The reviewer's free text (owner decision 33), after the account is marked purged. The database permits
+    only this change, only inside a purge transaction (privacy.0003)."""
+    return _reasoned([account_id]).update(verification_reason="")
+
+
+def count(account_ids) -> dict[str, int]:
+    return {"challenge_reason": _reasoned(account_ids).count()}
+
+
 def has_residue(account_id: int) -> bool:
-    return participant_files([account_id]).exists()
+    return participant_files([account_id]).exists() or _reasoned([account_id]).exists()
 
 
 def unfinished(account_ids) -> set[int]:

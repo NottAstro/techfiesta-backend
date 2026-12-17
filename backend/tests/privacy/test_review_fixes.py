@@ -67,7 +67,9 @@ def test_h1_a_statement_given_before_the_run_does_not_start_it(ready):
     assert answer.status_code == 409 and code_of(answer) == "ATTESTATION_MISSING"
     assert code_of(api.post(f"{BASE}/purge-runs/{run.ref}/export", {})) == "INSTITUTIONAL_APPROVAL_MISSING"
     assert statement(api, run_ref=run.ref).status_code == 201
-    assert statement(api, kind=INSTITUTION, approval_reference="TEST-REF", run_ref=run.ref).status_code == 201
+    other = signed_in(ready[1])  # the approval is another Admin's (owner decision 35)
+    approved = statement(other, kind=INSTITUTION, approval_reference="TEST-REF", run_ref=run.ref)
+    assert approved.status_code == 201
     assert api.post(f"{BASE}/purge-runs/{run.ref}/start", start_body(run, 1)).status_code == 202
 
 
@@ -93,7 +95,7 @@ def test_h1_a_withdrawn_statement_halts_the_next_batch_and_the_latest_wins(ready
     again = {"kind": kind, "run_ref": run.ref}
     if kind == INSTITUTION:
         again["approval_reference"] = "TEST-REF"
-    assert statement(api, **again).status_code == 201
+    assert statement(signed_in(ready[1]), **again).status_code == 201  # not the starter (decision 35)
     resumed = act(signed_in(ready[1]), run, "resume", password=PASSWORD)
     assert resumed.status_code == 200, resumed.content
     assert drain(run).state == "COMPLETED"

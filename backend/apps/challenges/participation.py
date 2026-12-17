@@ -13,6 +13,7 @@ import uuid
 from django.db import transaction
 
 from apps.accounts.models import Account, AccountState
+from apps.accounts.purge_hooks import refuse_if_purged
 from apps.audit.actions import AuditAction
 from apps.core.errors import ApiError, ErrorCode
 from apps.ledger import engine
@@ -63,6 +64,7 @@ def _in_transaction(account: Account, ref: str, operation):
             session = engine.lock(participants=[account.pk], actor=engine.Actor.participant(account.pk))
             assignment = lifecycle.lock_for_update(assignment_id)
             me = session.accounts[account.pk]
+            refuse_if_purged(me)  # 4.15b L-1: read under the lock; a purge keeps the account state
             if me.state != AccountState.ACTIVE:
                 raise coded(ErrorCode.ACCOUNT_NOT_ACTIVE, "Your account is not active.", status=403)
             return operation(session, me, assignment, clock.instant())

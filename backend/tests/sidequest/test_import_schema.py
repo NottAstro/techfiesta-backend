@@ -6,6 +6,7 @@ test probes the database, not a service."""
 from __future__ import annotations
 
 import ast
+import io
 import os
 import re
 from pathlib import Path
@@ -14,6 +15,8 @@ import pytest
 from django.db import DatabaseError, connection, transaction
 
 from apps.core.db import privileges
+from apps.files import service as files
+from apps.files.models import FilePurpose
 from apps.sidequest.models import Attempt, ResultFile, ResultRow
 from tests.sidequest import xlsx_build as xb
 from tests.sidequest.import_world import attempt_for, row_for, upload
@@ -51,11 +54,16 @@ def test_stored_file_is_append_only_except_deleted_at_once(world):
     assert sqlstate("UPDATE files_storedfile SET storage_name = 'x' WHERE id = %s", [sf.pk]) == "23001"
     assert sqlstate("DELETE FROM files_storedfile WHERE id = %s", [sf.pk]) == "23001"
     assert sqlstate("TRUNCATE files_storedfile") in ("23001", "55006")
+    # a raw result file is deleted only by the purge (owner decision 30, privacy.0003)
+    assert sqlstate("UPDATE files_storedfile SET deleted_at = now() WHERE id = %s", [sf.pk]) == "23001"
+    other = files.store(
+        FilePurpose.SQ_EVIDENCE, io.BytesIO(b"%PDF-1.4 synthetic"), detected_type="pdf", owner=world.sqm
+    )
+    assert sqlstate("UPDATE files_storedfile SET deleted_at = now() WHERE id = %s", [other.pk]) == ""
     assert (
-        sqlstate("UPDATE files_storedfile SET deleted_at = now() WHERE id = %s", [sf.pk]) == ""
-    )  # a purge (4.15b)
-    assert (
-        sqlstate("UPDATE files_storedfile SET deleted_at = now() + interval '1 day' WHERE id = %s", [sf.pk])
+        sqlstate(
+            "UPDATE files_storedfile SET deleted_at = now() + interval '1 day' WHERE id = %s", [other.pk]
+        )
         == "23001"
     )
 

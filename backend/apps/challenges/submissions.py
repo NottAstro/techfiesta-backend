@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from django.db import transaction
 
 from apps.accounts.models import Account, AccountState, Role
+from apps.accounts.purge_hooks import refuse_if_purged
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.content.images import Checked
@@ -58,6 +59,7 @@ def submit(
         with transaction.atomic():
             account_locks.lock_accounts({account.pk: account_locks.SHARE}, skip_locked=False)
             me = Account.objects.get(pk=account.pk)
+            refuse_if_purged(me)  # 4.15b L-1: read under the lock; a purge keeps the account state
             if me.state != AccountState.ACTIVE:
                 raise coded(ErrorCode.ACCOUNT_NOT_ACTIVE, "Your account is not active.", status=403)
             assignment = lifecycle.lock_for_update(found)
