@@ -17,6 +17,7 @@ export const GROUP_KEYS = [
   'teams',
   'attendance',
   'sidequest',
+  'challenges',
 ] as const
 export type GroupKey = (typeof GROUP_KEYS)[number]
 
@@ -33,6 +34,7 @@ export const GROUP_TITLES: Record<GroupKey, string> = {
   teams: 'Teams',
   attendance: 'Attendance',
   sidequest: 'SideQuest',
+  challenges: 'Challenges',
 }
 
 export interface Drill {

@@ -94,8 +94,8 @@ ORDER_CHECKS = (
     "GATEWAY_AMOUNT_MISMATCH",  # row 6: the gateway amount differs from the order total
 )
 
-# The ten integrity modules of check I-1, a fixed list: an absent one blocks (NOT_BUILT). 4.14b2 added the last
-# three. There is no challenges module yet: 4.9's slice adds it with its app.
+# The eleven integrity modules of check I-1, a fixed list: an absent one blocks (NOT_BUILT). 4.14b2 added
+# attendance, sidequest and results; 4.14c added challenges.
 VERIFY_MODULES = (
     "apps.ledger.verify",
     "apps.payments.verify",
@@ -107,10 +107,14 @@ VERIFY_MODULES = (
     "apps.attendance.verify",
     "apps.sidequest.verify",
     "apps.results.verify",
+    "apps.challenges.verify",
 )
-# I-1 runs inside every dry run, close and drift view: database checks only. `manage.py sidequest_verify`
-# still re-reads and hashes every stored file.
-VERIFY_OPTIONS = {"apps.sidequest.verify": {"hash_files": False}}
+# I-1 runs inside every dry run, close and drift view: database checks only. `manage.py sidequest_verify` and
+# `challenges_verify` still re-read and hash every stored file.
+VERIFY_OPTIONS = {
+    "apps.sidequest.verify": {"hash_files": False},
+    "apps.challenges.verify": {"hash_files": False},
+}
 
 EXPORT_KINDS = (
     "registrations",
@@ -120,5 +124,6 @@ EXPORT_KINDS = (
     "predictions",
     "attendance",
     "attempts",
+    "challenges",
     "closeout_report",
 )

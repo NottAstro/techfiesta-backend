@@ -65,8 +65,6 @@ def test_the_routes_accept_get_only():
 def test_an_unknown_group_is_404_for_an_admin_and_403_for_anyone_else():
     assert admin_api().get(f"{BASE}/dashboard/nonsense").status_code == 404
     assert api_for(Role.COIN_MANAGER).get(f"{BASE}/dashboard/nonsense").status_code == 403
-    # challenges (4.9) is not built: it is not a group, never an invented zero
-    assert admin_api().get(f"{BASE}/dashboard/challenges").status_code == 404
 
 
 def test_an_admin_is_limited_per_minute_and_a_store_fault_fails_closed(monkeypatch):

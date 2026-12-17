@@ -28,8 +28,9 @@ const TITLE: Record<ExportKind, string> = {
   predictions: 'Prediction markets',
   attendance: 'Attendance of one event',
   attempts: 'SideQuest attempts',
+  challenges: 'Challenge assignments',
 }
-const NEEDS_WINDOW: ExportKind[] = ['payments', 'ledger', 'attempts']
+const NEEDS_WINDOW: ExportKind[] = ['payments', 'ledger', 'attempts', 'challenges']
 
 export function Exports() {
   return <NavGate path="/exports">{() => <ExportsPage />}</NavGate>

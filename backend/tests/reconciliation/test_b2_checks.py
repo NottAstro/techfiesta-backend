@@ -330,7 +330,7 @@ def test_a_finished_festival_passes_every_check_closes_and_lists_its_outstanding
     assert set(report["events"]["by_state"]) == {"SETTLED", "PUBLISHED"}  # PUBLISHED is the cancelled one
     [outstanding] = [d for d in report["outstanding"] if d["subject_key"].startswith("VENDOR:")]
     assert outstanding["disposition"] == "EXPLAINED" and report["vendors"]["divergent_rows"] == 1
-    assert all(lines == [] for lines in report["verify"].values()) and len(report["verify"]) == 10
+    assert all(lines == [] for lines in report["verify"].values()) and len(report["verify"]) == 11
     assert closeout.drift() == [] and closeout.closed_at() is not None
     assert settled.ref and results_verify.problems() == []
     assert scalar("SELECT state FROM reconciliation_closeoutstate") == "CLOSED"

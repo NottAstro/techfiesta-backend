@@ -822,9 +822,8 @@ HELD_PARTIAL: dict[str, str] = {
     # 4.14a1 (plan A.1): what the first analytics slice cannot yet prove.
     "FR-ANL-1": "4.14a1 plan A.1: the Admin dashboard; the scoped subsets of the other roles are the owner's (C-1).",
     "FR-ANL-12": "4.14a2: the report is built; its team rounding-surplus line waits on AT-ANL-03's wording (ED-C26).",
-    "FR-ANL-2": (
-        "4.14a2: every group but Challenges is built; the Challenges group needs slice 4.9, which is not built."
-    ),
+    # 4.14c: FR-ANL-2 is released from HELD_PARTIAL: the Challenges group is built, so every group of the SRS
+    # table is.
     "FR-PRD-21": (
         "4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a "
         "and 4.6b; until it exists every participant is eligible."
@@ -839,12 +838,9 @@ HELD_PARTIAL: dict[str, str] = {
         "states it is the participant website's (Team A)."
     ),
     # 4.14b1 (plan 4.14b B.1): the per-flow reconciliation report is built, so FR-LDG-18 and FR-ACM-14 are
-    # released. 4.14b2 released FR-ANL-16a, FR-ANL-17, FR-ANL-20, AT-ANL-09 and AT-PRD-17; the two below
-    # are still built in part (slice 4.9) or wait for the owner.
-    "FR-ANL-21": (
-        "4.14b2: registrations, participants, payments, the ledger, predictions, attendance and SideQuest "
-        "attempts are exported; the challenge assignments export waits for slice 4.9."
-    ),
+    # released. 4.14b2 released FR-ANL-16a, FR-ANL-17, FR-ANL-20, AT-ANL-09 and AT-PRD-17; the one below
+    # waits for the owner.
+    # 4.14c: FR-ANL-21 is released from HELD_PARTIAL: the challenge assignments export was the last kind.
     "FR-ANL-23": (
         "4.14b1 plan C-2 (and 4.6e TD-24): the Event Coordinator scoped export (including attendance via "
         "`attendance.selectors`) is the owner's question; every 4.14 export is Admin only."

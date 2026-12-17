@@ -153,13 +153,12 @@ def test_the_attendance_group_counts_by_event_and_method():
     assert client_for(make_participant()).get("/api/admin/analytics/dashboard/attendance").status_code == 403
 
 
-def test_empty_groups_answer_zero_counts_and_null_rates_and_challenges_is_not_a_route():
+def test_empty_groups_answer_zero_counts_and_null_rates():
     api = admin_api()
     body = group(api, "attendance")
     assert value(body, "attendance.rate") is None
     body = group(api, "sidequest")
     assert value(body, "sidequest.attempts") == 0 and value(body, "sidequest.flag_rate") is None
-    assert api.get("/api/admin/analytics/dashboard/challenges").status_code == 404
 
 
 @pytest.mark.srs("NFR-ANL-1")

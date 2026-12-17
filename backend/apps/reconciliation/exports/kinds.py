@@ -5,7 +5,7 @@ Each kind declares its exact columns, parses its own query parameters (an unknow
 builds one parameterised SELECT that returns at most `limit` rows (`closeout_report` instead flattens one
 stored report). No kind reads a welfare value (medical, accessibility, emergency contact), a mobile number, a
 SAP ID, a year, a gender, an ID document, a gateway signature or a raw body, and `attempts` never reads an
-answer, a photograph, a handle, evidence or a note. The challenges kind waits for slice 4.9.
+answer, a photograph, a handle, evidence or a note; `challenges` never reads evidence or a reviewer's reason.
 
 `COLUMNS_VERSION` is recorded in the audit row, so a later change of a kind's columns is visible there."""
 
@@ -282,6 +282,21 @@ def _attempts_query(filters, limit):
     )
 
 
+# --- challenge assignments ----------------------------------------------------------------------------------
+
+
+def _challenges_query(filters, limit):
+    return (
+        "SELECT c.ref, a.unique_user_id, c.terms_snapshot->>'ref', c.terms_snapshot->>'name', c.festival_day, "
+        "c.state, f.amount, r.amount, c.assigned_at, c.accepted_at, c.completed_at, c.closed_at "
+        "FROM challenges_challengeassignment c JOIN accounts_account a ON a.id = c.participant_id "
+        "LEFT JOIN ledger_ledgerentry f ON f.id = c.acceptance_fee_entry_id "
+        "LEFT JOIN ledger_ledgerentry r ON r.id = c.reward_entry_id "
+        "WHERE c.assigned_at >= %s AND c.assigned_at < %s ORDER BY c.assigned_at, c.id LIMIT %s",
+        [filters["_start"], filters["_end"], limit],
+    )
+
+
 # --- the close-out report (plan 4.14b B.5.4) ----------------------------------------------------------------
 
 
@@ -449,6 +464,27 @@ KINDS: dict[str, Kind] = {
         frozenset({"from", "to", "activity"}),
         _attempts_parse,
         _attempts_query,
+        window_required=True,
+    ),
+    "challenges": Kind(
+        "challenges",
+        (
+            "Assignment ref",
+            "Participant Unique User ID",
+            "Challenge ref",
+            "Challenge",
+            "Festival day",
+            "State",
+            "Fee charged (coins)",
+            "Reward paid (coins)",
+            "Assigned at",
+            "Accepted at",
+            "Completed at",
+            "Closed at",
+        ),  # fmt: skip
+        frozenset({"from", "to"}),
+        _window,
+        _challenges_query,
         window_required=True,
     ),
     "closeout_report": Kind(

@@ -238,7 +238,7 @@ describe('the close-out report (4.14b2)', () => {
 describe('exports', () => {
   it('needs the handling-rule tick, then downloads and audits through the route', async () => {
     const { user, calls } = await open('/exports', { ...pickers, 'GET /api/auth/me': meAs('ADMIN'), 'GET /api/admin/exports/participants': { text: 'a,b', headers: { 'Content-Type': 'text/csv' } } }, 'Exports')
-    for (const name of ['Registrations', 'Participants', 'Payments of one flow', 'Coin ledger', 'Prediction markets', 'Attendance of one event', 'SideQuest attempts']) expect(screen.getByRole('region', { name })).toBeInTheDocument()
+    for (const name of ['Registrations', 'Participants', 'Payments of one flow', 'Coin ledger', 'Prediction markets', 'Attendance of one event', 'SideQuest attempts', 'Challenge assignments']) expect(screen.getByRole('region', { name })).toBeInTheDocument()
     const button = screen.getByRole('button', { name: 'Download Participants' })
     expect(button).toBeDisabled()
     await user.click(screen.getByRole('checkbox', { name: /handling rule/ }))
