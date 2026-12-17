@@ -110,7 +110,24 @@ def reset_eligible(account) -> bool:
     return (
         account.state == AccountState.ACTIVE
         and account.security_state != SecurityState.PENDING_PASSWORD_SETUP
+        and not temporary_password_lapsed(account)
     )
+
+
+def temporary_password_lapsed(account, *, now=None) -> bool:
+    """N-3 (owner decision of 17 December 2026), FR-RBAC-14g: the account's password is still an issued
+    temporary one whose window has ended, so "the account must then require a fresh issuance": neither a
+    self-service reset nor a password change clears it. Judged on the newest temporary-password record,
+    superseded or not (a suspension revokes it but does not make it any younger)."""
+    record = (
+        CredentialSetupToken.objects.filter(account_id=account.pk, kind=CredentialKind.TEMPORARY_PASSWORD)
+        .order_by("-created_at", "-pk")
+        .first()
+    )
+    if record is None or record.consumed_at is not None or record.expires_at > _now(now):
+        return False
+    changed_at = account.password_changed_at
+    return changed_at is None or changed_at < record.created_at
 
 
 PROFILE_FIELD_OF_PURPOSE = {
