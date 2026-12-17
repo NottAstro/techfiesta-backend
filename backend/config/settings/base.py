@@ -216,6 +216,8 @@ CACHES = {
 CELERY_BROKER_URL = env("TF_REDIS_URL")
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_IGNORE_RESULT = True
+# N-5 (owner decision of 17 December 2026): a signup never verified is expired after this many days.
+PENDING_SIGNUP_EXPIRY_DAYS = 7
 # Scheduled jobs (TB-68: local Compose "beat" service; production scheduling is decided in Phase 7).
 CELERY_BEAT_SCHEDULE = {
     "retry-pending-emails": {"task": "notifications.retry_pending_emails", "schedule": 60.0},
@@ -224,6 +226,7 @@ CELERY_BEAT_SCHEDULE = {
     # 4.15a (NFR-PRIV-3): hourly; the jobs act one day before the 30 and 90 day maxima (RT-3)
     "retention-pending-changes": {"task": "accounts.delete_due_pending_changes", "schedule": 3600.0},
     "retention-id-documents": {"task": "accounts.delete_due_id_documents", "schedule": 3600.0},
+    "expire-unverified-signups": {"task": "accounts.expire_unverified_signups", "schedule": 3600.0},  # N-5
     # 4.4a LG-18 (FR-LDG-19): release the redemption holds whose expiry has passed; never waits (SKIP LOCKED)
     "accommodation-expire-holds": {"task": "accommodation.expire_holds", "schedule": 60.0},  # 4.13a
     "accommodation-purge-welfare": {"task": "accommodation.purge_welfare", "schedule": 3600.0},  # ED-33

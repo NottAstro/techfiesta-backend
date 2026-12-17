@@ -28,6 +28,7 @@ from .. import credentials, hooks, throttles
 from ..identifiers import issue_unique_user_id
 from ..integrity import violated_fields
 from ..models import Account, AccountState, EmailOtp, OtpPurpose, ParticipantType, Role
+from ..retention import EXPIRED_SIGNUP_DOMAIN
 from ..serializers import EMAIL_TAKEN, SAP_TAKEN
 from ..sessions import invalidate_account_sessions
 
@@ -165,7 +166,11 @@ def verify_signup_otp(email: str, code: str, *, source_address: str | None) -> A
 def resend_signup_otp(email: str, *, source_address: str | None) -> None:
     """FR-TEAM-6: a fresh OTP for a `PENDING_OTP` account; the same answer for any other email."""
     email = str(email).strip()
-    account = Account.objects.filter(email__iexact=email, state=AccountState.PENDING_OTP).first()
+    account = (
+        Account.objects.filter(email__iexact=email, state=AccountState.PENDING_OTP)
+        .exclude(email__endswith=EXPIRED_SIGNUP_DOMAIN)  # N-5: an expired signup is nobody's any more
+        .first()
+    )
     limiter = throttles.AttemptLimiter(throttles.OTP_REQUESTS_PER_ACCOUNT)
     # The visible limit is counted by normalised email for every caller, so the 429 arrives on the same
     # attempt whether or not the email has an account (no PENDING_OTP oracle).
