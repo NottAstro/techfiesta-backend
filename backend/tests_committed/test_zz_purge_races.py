@@ -24,6 +24,7 @@ from apps.accounts.storage import private_storage
 from apps.audit.models import AuditLog
 from apps.core.errors import ApiError
 from apps.festival.models import PlatformSettings
+from apps.files.models import FilePurpose
 from apps.privacy import engine, export, gates, service
 from apps.privacy.models import Attestation, PurgeRun
 from tests.ledger.helpers import make_participant
@@ -38,7 +39,10 @@ MINE: list[int] = []
 def _world(monkeypatch, settings, observer):  # `observer` first: the test database must be set up
     settings.PRIVACY_PURGE_ENABLED = True
     MINE.clear()
-    os.makedirs(private_storage().path("id-documents"), exist_ok=True)
+    # Race files run earlier leave committed StoredFile rows whose directories were in their own temporary
+    # media root; a purge refuses to run while the directory of any stored purpose is missing.
+    for folder in ("id-documents", *FilePurpose.values):
+        os.makedirs(private_storage().path(folder), exist_ok=True)
     closed = timezone.now() - timedelta(days=90)
     monkeypatch.setattr(gates, "closed_at", lambda lock=False: closed)
     monkeypatch.setattr(accommodation_hooks, "retention_pending", lambda today: 0)

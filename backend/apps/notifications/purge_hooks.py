@@ -11,7 +11,7 @@ from .models import EmailLog, EmailState, NotificationPreference
 REDACTED = "[purged]"
 
 
-def _rows(account_id: int, addresses: list[str]):
+def _mine(account_id: int, addresses: list[str]):
     mine = Q(account_id=account_id)
     if addresses:
         mine |= Q(account__isnull=True, address__in=addresses)
@@ -29,7 +29,7 @@ def has_residue(account_id: int) -> bool:
 
 
 def purge_account(account_id: int, addresses: list[str]) -> dict[str, int]:
-    ids = list(_rows(account_id, addresses).select_for_update(of=("self",)).values_list("pk", flat=True))
+    ids = list(_mine(account_id, addresses).select_for_update(of=("self",)).values_list("pk", flat=True))
     rows = EmailLog.objects.filter(pk__in=ids)
     cancelled = rows.filter(state=EmailState.PENDING).update(state=EmailState.FAILED, last_error="purged")
     rows.exclude(last_error="").update(last_error=REDACTED)
