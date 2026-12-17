@@ -2,9 +2,7 @@
 
 No notification, screen or email template may state or imply that money will be returned. The check reads
 text after NFKC folding and case folding, so a width or case variant is found too. It guards the three
-accommodation email templates (an Admin edit is refused, ET-17) and the rejection reason an Admin types. The
-non-refundable notice of the form (`texts.NON_REFUNDABLE_NOTICE`) is the one sentence that names the word, as
-the SRS requires; it is not an email, a reason or a rejection screen.
+accommodation email templates (an Admin edit is refused, ET-17) and the rejection reason an Admin types.
 """
 
 from __future__ import annotations

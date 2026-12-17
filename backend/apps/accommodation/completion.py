@@ -1,8 +1,9 @@
 """Post-festival accommodation completion (slice 4.13b WX-18; SRS §12.5).
 
 Moves every CONFIRMED application to COMPLETED (`completed_at = statement_timestamp()`) in batches of 200,
-ascending id order, `FOR NO KEY UPDATE`, one transaction per batch, leaving PAID applications awaiting review
-untouched and counting them in the response. Refused 409 `errors.festival` if `festival_end_date` is unset
+ascending id order, `FOR NO KEY UPDATE`, one transaction per batch, leaving applications awaiting review
+untouched and counting them in the response (`left_paid`, a name kept from 4.13b). Refused 409
+`errors.festival` if `festival_end_date` is unset
 or the current IST date is not after it.
 """
 
@@ -12,6 +13,7 @@ import uuid
 from dataclasses import dataclass
 
 from django.db import OperationalError, connection, transaction
+from django.db.models import Q
 from django.db.models.functions import Now
 
 from apps.accounts.models import Account
@@ -130,6 +132,8 @@ def complete_after_festival(
             break
         last_id = batch_end
 
-    paid_state = ApplicationState.PAID.value
-    left_paid = Application.objects.filter(state=paid_state).count()
+    awaiting = Q(state__in=[ApplicationState.PAID.value]) | Q(
+        state=ApplicationState.SUBMITTED.value, total_paise__isnull=True
+    )
+    left_paid = Application.objects.filter(awaiting).count()
     return CompletionOutcome(completed=completed_total, left_paid=left_paid)

@@ -76,15 +76,15 @@ describe('applications list', () => {
     expect(within(table).queryByRole('columnheader', { name: /gender/i })).not.toBeInTheDocument()
     const capacity = screen.getByRole('region', { name: 'Capacity' })
     expect(within(capacity).getByText('Booked').nextElementSibling).toHaveTextContent('30')
-    expect(within(capacity).getByText('Held').nextElementSibling).toHaveTextContent('12')
+    expect(within(capacity).getByText('Waiting').nextElementSibling).toHaveTextContent('12')
     expect(within(capacity).getByText('Free').nextElementSibling).toHaveTextContent('58')
   })
 
-  it('falls back to the settings route for held and free places when the list has no summary', async () => {
+  it('falls back to the settings route for the summary when the list has none', async () => {
     await open('/accommodation/applications', { [PAGE1]: list(rows), [SETTINGS]: { json: { ok: true, settings: fakeSettings() } } }, 'Booking applications')
     const capacity = await screen.findByRole('region', { name: 'Capacity' })
-    expect(await within(capacity).findByText('Held or booked')).toBeInTheDocument()
-    expect(within(capacity).getByText('Free').nextElementSibling).toHaveTextContent('\u2014')
+    expect(await within(capacity).findByText('Waiting')).toBeInTheDocument()
+    expect(within(capacity).getByText('Free').nextElementSibling).toHaveTextContent('88')
   })
 
   it('reads the settings fallback once, not on every page change', async () => {
@@ -106,12 +106,11 @@ describe('applications list', () => {
   })
 
   it('searches and filters with exact query parameters', async () => {
-    const url = `${PAGE1}&q=TF26-ASHA-0001&state=PAID&payment_state=SUCCESS`
+    const url = `${PAGE1}&q=TF26-ASHA-0001&state=PAID`
     const { user, calls } = await open('/accommodation/applications', { [PAGE1]: list(rows, { capacity: CAPACITY }), [url]: list([rows[0]], { capacity: CAPACITY }) }, 'Booking applications')
     await screen.findByRole('table')
     await user.type(screen.getByLabelText('Search'), '  TF26-ASHA-0001 ')
     await user.selectOptions(screen.getByLabelText('Application state'), 'PAID')
-    await user.selectOptions(screen.getByLabelText('Payment state'), 'SUCCESS')
     await user.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(calls.map((c) => c.path)).toContain(url.slice(4)))
     await waitFor(() => expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2))
@@ -253,6 +252,15 @@ describe('application detail', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Confirm application' }))
     await screen.findByText('Application confirmed.')
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({})
+  })
+
+  it('confirms or rejects an application with no amount while it awaits review, and shows no money', async () => {
+    await open(PATH, { [URL]: detail({ state: 'SUBMITTED', total_paise: null, charge_per_person_paise: null, payments: [], paid_at: null }) }, HEAD)
+    expect(await screen.findByRole('button', { name: 'Confirm application' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reject application' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Payments' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Total amount')).not.toBeInTheDocument()
+    expect(screen.queryByText(/\u20B9/)).not.toBeInTheDocument()
   })
 
   it('offers reject but not confirm for a CONFIRMED application', async () => {

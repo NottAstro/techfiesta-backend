@@ -38,6 +38,10 @@ EDGES = (
     ("PAID", "REJECTED"),
     ("CONFIRMED", "REJECTED"),
     ("CONFIRMED", "COMPLETED"),
+    # 4.13d: an application with no amount is decided without a payment (the database refuses these two for a
+    # charged row).
+    ("SUBMITTED", "CONFIRMED"),
+    ("SUBMITTED", "REJECTED"),
 )
 
 
@@ -90,7 +94,6 @@ MAX_OTHERS = MAX_PEOPLE - 1
 MAX_NIGHTS = 31
 MAX_OPTIONS = 20
 MAX_INSTRUCTIONS = 4000
-MIN_CHARGE_PAISE = 100
-MAX_CHARGE_PAISE = 250_000_000  # x 4 stays within the payment quote maximum (10^9)
+MAX_CAPACITY = 100_000
 MIN_HOLD_MINUTES = 5
 MAX_HOLD_MINUTES = 1440

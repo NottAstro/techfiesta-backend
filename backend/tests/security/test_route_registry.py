@@ -387,7 +387,6 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     # (participant routes need APPLY_ACCOMMODATION, Admin routes MANAGE_ACCOMMODATION).
     "accommodation-config": frozenset({"GET"}),
     "accommodation-preference": frozenset({"GET", "PUT"}),
-    "accommodation-quote": frozenset({"GET"}),
     "accommodation-me": frozenset({"GET"}),
     "accommodation-applications": frozenset({"GET", "POST"}),
     "accommodation-application": frozenset({"GET"}),
@@ -405,6 +404,7 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-accommodation-participant-gender": frozenset({"POST"}),
     # Deliberate change (4.13b WX-2, WX-18): the warden export & post-festival completion, Admin only.
     "admin-accommodation-exports": frozenset({"POST"}),
+    "admin-accommodation-emergency-sheet": frozenset({"POST"}),  # 4.13d, owner decision D5
     "admin-accommodation-complete": frozenset({"POST"}),
     CATCH_ALL: frozenset({"ANY"}),
 }

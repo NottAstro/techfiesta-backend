@@ -4,14 +4,13 @@ from django.urls import path
 
 from . import booking_admin_views as admin
 from . import booking_views as participant
-from . import export_views
+from . import emergency_views, export_views
 
 REF = "<str:ref>"
 
 urlpatterns = [
     path("accommodation/config", participant.ConfigView.as_view(), name="accommodation-config"),
     path("accommodation/preference", participant.PreferenceView.as_view(), name="accommodation-preference"),
-    path("accommodation/quote", participant.QuoteView.as_view(), name="accommodation-quote"),
     path("accommodation/me", participant.MyAccommodationView.as_view(), name="accommodation-me"),
     path(
         "accommodation/applications",
@@ -73,6 +72,11 @@ urlpatterns = [
         "admin/accommodation/welfare/disclosures",
         admin.WelfareDisclosureView.as_view(),
         name="admin-accommodation-welfare-disclosures",
+    ),
+    path(
+        "admin/accommodation/emergency-sheet",
+        emergency_views.EmergencySheetView.as_view(),
+        name="admin-accommodation-emergency-sheet",
     ),
     path(
         "admin/accommodation/exports",

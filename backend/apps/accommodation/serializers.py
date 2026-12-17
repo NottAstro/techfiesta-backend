@@ -15,6 +15,7 @@ from apps.payments.payables import PaymentView
 
 from . import selectors
 from .models import Application, Occupant
+from .texts import fee_notice
 from .types import MyState
 
 CURRENCY = "INR"
@@ -63,12 +64,14 @@ def lifecycle(
     PENDING_PAYMENT is not stored (adoption M-1): while the hold lives, "awaiting payment" is SUBMITTED, and a
     payment the gateway has an order for (PENDING) is "payment verification pending", never "confirmed"."""
     state = application.state
+    if state == "SUBMITTED" and application.total_paise is None:  # 4.13d: waiting for staff
+        return MyState.UNDER_REVIEW, "UNDER_REVIEW"
     if state == "SUBMITTED":
         if now >= application.hold_expires_at:
             return MyState.PAYMENT_NOT_COMPLETED, None
         if open_payment is not None and open_payment.state == "PENDING":
             return MyState.PAYMENT_VERIFICATION_PENDING, "PAYMENT_IN_PROGRESS"
-        return MyState.AWAITING_PAYMENT, "PAY"
+        return MyState.AWAITING_PAYMENT, None  # historic: no payment can be started (4.13d)
     if state == "PAID":
         return MyState.UNDER_REVIEW, "UNDER_REVIEW"
     if state in ("CONFIRMED", "COMPLETED"):
@@ -87,16 +90,22 @@ def participant_application(application: Application, *, viewer_id: int, now: da
         if application.state in ("PAID", "CONFIRMED", "COMPLETED")
         else None
     )
-    holding_unpaid = application.state == "SUBMITTED" and now < application.hold_expires_at
+    holding_unpaid = (
+        application.state == "SUBMITTED"
+        and application.hold_expires_at is not None
+        and now < application.hold_expires_at
+    )
+    people = selectors.people(application)
+    viewer = next((o.account for o in people if o.account_id == viewer_id), None)
     body: dict[str, Any] = {
         "ref": application.ref,
         "state": application.state,
         "my_state": my_state,
         "role": "APPLICANT" if is_applicant else "OCCUPANT",
         "people": [
-            {"name": occupant.account.full_name, "is_applicant": occupant.is_applicant}
-            for occupant in selectors.people(application)
+            {"name": occupant.account.full_name, "is_applicant": occupant.is_applicant} for occupant in people
         ],
+        "fee_notice": fee_notice(viewer.participant_type if viewer else None),
         "occupant_count": application.occupant_count,
         "charge_per_person_paise": application.charge_per_person_paise,
         "total_paise": application.total_paise,

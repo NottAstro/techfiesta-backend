@@ -8,10 +8,10 @@ import { NavGate } from '../../components/NavGate'
 
 const SECTIONS = [
   { to: '/accommodation/requests', label: 'Hostel requests', text: 'Free hostel requests sent from the festival site: approve, waitlist or decline each one.' },
-  { to: '/accommodation/applications', label: 'Booking applications', text: 'Paid accommodation applications: search, review, confirm or reject, and see capacity.' },
-  { to: '/accommodation/settings', label: 'Settings', text: 'The participant intake, the charge, the covered nights, the capacity and the welfare information rules.' },
-  { to: '/accommodation/gender-options', label: 'Gender options', text: 'The list of options offered on the booking form.' },
-  { to: '/accommodation/welfare', label: 'Emergency lookup', text: 'Look up one person\u2019s welfare information for an emergency, and record a disclosure made outside the system.' },
+  { to: '/accommodation/applications', label: 'Booking applications', text: 'Accommodation applications: search, review, confirm or reject, and see capacity.' },
+  { to: '/accommodation/settings', label: 'Settings', text: 'The participant intake, the covered nights, who may apply and the welfare information rules.' },
+  { to: '/accommodation/gender-options', label: 'Gender options', text: 'The options offered on the booking form, and the number of people each one can take.' },
+  { to: '/accommodation/welfare', label: 'Emergency lookup', text: 'Look up one person\u2019s welfare information, download the offline emergency sheet, and record a disclosure.' },
 ] as const
 
 export function AccommodationHome() {

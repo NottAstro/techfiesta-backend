@@ -62,6 +62,8 @@ class Capability(StrEnum):
     # Hostel accommodation: a participant requests a room; an Admin reviews the requests.
     REQUEST_ACCOMMODATION = "REQUEST_ACCOMMODATION"
     MANAGE_ACCOMMODATION = "MANAGE_ACCOMMODATION"
+    # Slice 4.13d (owner decision D5): the offline emergency sheet, the one download with welfare data.
+    DOWNLOAD_ACCOMMODATION_EMERGENCY_SHEET = "DOWNLOAD_ACCOMMODATION_EMERGENCY_SHEET"
     # Slice 4.5 (plan section 8): a participant pays for their own order (SRS 15.4.2 payments; FR-PAY-1).
     MAKE_PAYMENTS = "MAKE_PAYMENTS"
     # Slice 4.6d1 (RL-16; SRS §2.4 "Cancel a registration: Admin Y, everyone else -"; ED-35, ED-C16). No named
@@ -186,6 +188,7 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.MANAGE_VENDORS: _ADMIN,
     Capability.REQUEST_ACCOMMODATION: frozenset({Role.PARTICIPANT}),
     Capability.MANAGE_ACCOMMODATION: _ADMIN,
+    Capability.DOWNLOAD_ACCOMMODATION_EMERGENCY_SHEET: _ADMIN,
     Capability.MAKE_PAYMENTS: frozenset({Role.PARTICIPANT}),  # 4.5; staff are refused
     Capability.CANCEL_REGISTRATIONS: _ADMIN,  # 4.6d1
     Capability.MANAGE_TEAM_ROSTERS: _ADMIN,  # 4.6d2

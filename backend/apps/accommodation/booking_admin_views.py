@@ -21,7 +21,7 @@ from apps.core.responses import ok
 from . import configuration, genders, review, selectors, serializers, validation, welfare
 from .errors import invalid, invalid_many, not_found
 from .limits import LookupLimiter
-from .models import Application, GenderOption, Settings
+from .models import Application, Settings
 from .types import ApplicationState
 
 CanManage = requires(Capability.MANAGE_ACCOMMODATION, "Only an Admin manages accommodation.")
@@ -31,18 +31,12 @@ STATE_FILTERS = tuple(s.value for s in ApplicationState)
 MAX_PAGE_SIZE = 100
 
 
-def _settings_body(row: Settings) -> dict:
-    return configuration.settings_payload(
-        row, options_active=GenderOption.objects.filter(active=True).count()
-    )
-
-
 class SettingsView(APIView):
     permission_classes = [IsAuthenticated, CanManage]
 
     def get(self, request):
         with read_snapshot():
-            return ok({"settings": _settings_body(Settings.objects.get(pk=1))})
+            return ok({"settings": configuration.settings_payload(Settings.objects.get(pk=1))})
 
     def patch(self, request):
         data = validation.body_of(request, SETTINGS_KEYS)
@@ -56,7 +50,7 @@ class SettingsView(APIView):
             reason=reason,
             correlation_id=audit.new_correlation_id(),
         )
-        return ok({"settings": _settings_body(row)})
+        return ok({"settings": configuration.settings_payload(row)})
 
 
 class OptionsView(APIView):
@@ -66,7 +60,7 @@ class OptionsView(APIView):
         return ok({"results": [genders.option_payload(o) for o in genders.options()]})
 
     def post(self, request):
-        data = validation.body_of(request, frozenset({"code", "label", "display_order"}))
+        data = validation.body_of(request, frozenset({"code", "label", "display_order", "capacity"}))
         errors: dict[str, str] = {}
         code = label = order = None
         try:
@@ -81,6 +75,11 @@ class OptionsView(APIView):
             order = genders.parse_order(data.get("display_order", 0))
         except ApiError as exc:
             errors.update(getattr(exc, "errors", {"display_order": "Invalid."}))
+        capacity = None
+        try:
+            capacity = genders.parse_capacity(data.get("capacity"))
+        except ApiError as exc:
+            errors.update(getattr(exc, "errors", {"capacity": "Invalid."}))
         if errors:
             raise invalid_many(errors)
         option = genders.create_option(
@@ -88,6 +87,7 @@ class OptionsView(APIView):
             code=code,
             label=label,
             display_order=order,
+            capacity=capacity,
             correlation_id=audit.new_correlation_id(),
         )
         return ok({"option": genders.option_payload(option)}, status=201)
@@ -98,7 +98,9 @@ class OptionView(APIView):
 
     def patch(self, request, code: str):
         validation.code_or_404(code)
-        data = validation.body_of(request, frozenset({"version", "label", "display_order", "active"}))
+        data = validation.body_of(
+            request, frozenset({"version", "label", "display_order", "active", "capacity", "reason"})
+        )
         version = validation.whole("version", data.get("version"), low=1, high=2_147_483_647)
         changes: dict = {}
         if "label" in data:
@@ -109,11 +111,14 @@ class OptionView(APIView):
             if not isinstance(data["active"], bool):
                 raise invalid("active", "Must be true or false.")
             changes["active"] = data["active"]
+        if "capacity" in data:
+            changes["capacity"] = genders.parse_capacity(data["capacity"])
         option = genders.change_option(
             actor=request.user,
             code=code,
             changes=changes,
             version=version,
+            reason=validation.reason_text(data.get("reason"), required=False),
             correlation_id=audit.new_correlation_id(),
         )
         return ok({"option": genders.option_payload(option)})
@@ -151,15 +156,7 @@ class ApplicationsListView(APIView):
                         application, payment_state=payments[0].state if payments else "NONE"
                     )
                 )
-            row = Settings.objects.get(pk=1)
-            held_all = configuration.held_places()
-            booked = configuration.booked_places()
-            capacity = {
-                "capacity": row.capacity,
-                "booked": booked,
-                "held": held_all - booked,
-                "free": None if row.capacity is None else max(row.capacity - held_all, 0),
-            }
+            capacity = configuration.capacity_summary(configuration.active_options())
         response = paginator.get_paginated_response(rows)
         response.data["capacity"] = capacity
         return response

@@ -19,7 +19,7 @@ from apps.payments.adapters import fake_simulator as sim
 from apps.payments.models import Payment
 from apps.reconciliation import runs
 from apps.reconciliation.models import Run
-from tests.accommodation.world import external, make_application, open_booking
+from tests.accommodation.world import external, historic_payments, make_application, open_booking
 from tests.payments.helpers import post as pay_post
 from tests.payments.helpers import signed_in as participant_client
 from tests.reconciliation.helpers import BASE, REASON, admin, new_key, post, signed_in
@@ -28,9 +28,10 @@ pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls
 
 
 @pytest.fixture
-def missed():
+def missed(monkeypatch):
     """An accommodation application with a PENDING payment whose capture the gateway has, with no webhook."""
     open_booking()
+    historic_payments(monkeypatch)  # 4.13d: a payment admitted before payments stopped
     applicant = external()
     application = make_application(applicant)
     response = pay_post(

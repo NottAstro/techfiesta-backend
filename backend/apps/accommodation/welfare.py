@@ -5,9 +5,10 @@ emergency contact and the city each person travels from, REQUIRED for every occu
 * Entered by the applicant for every occupant at submission, with an attestation that each named person agreed
   (the applicant must tick it) and the accepted version of the purpose disclosure. Each occupant can read and
   correct their own declaration until the stay ends; a correction is audited.
-* Read by an Admin only through ONE endpoint (`read_for_admin`); every read is audited
-  (`accommodation.welfare_viewed`, ids only). It is in no list, no email, no log line and no audit metadata
-  (an AST test and a planted-value sweep prove it).
+* Read by an Admin only: one application (`read_for_admin`), one person (`lookup_one_person`) or, since
+  4.13d (owner decision D5), the offline emergency sheet (`emergency_rows`); every read is audited. It is
+  in no list, no email, no log line, no warden export and no audit metadata (an AST test and a
+  planted-value sweep prove it).
 * Purged by `purge_due` after `welfare_retention_days` past the covered period's end, one audit row per
   application (counts only).
 """
@@ -177,6 +178,19 @@ def _view(row: OccupantWelfare) -> dict[str, Any]:
         },
         "travelling_from": row.travelling_from,
     }
+
+
+def emergency_rows(states: tuple[str, ...]) -> list[OccupantWelfare]:
+    """Every unpurged declaration of an application in `states`, for the Admin's offline emergency sheet (the
+    only bulk read; the caller audits it before anything is released)."""
+    return list(
+        OccupantWelfare.objects.filter(occupant__application__state__in=states).select_related(
+            "occupant",
+            "occupant__account",
+            "occupant__application",
+            "occupant__application__gender",
+        )
+    )
 
 
 def keep_note(entry, note: str) -> None:
@@ -367,8 +381,17 @@ def purge_hostel_requests(*, today: date | None, limit: int, retention_days: int
 
     cutoff = (today or timezone.localdate()) - timedelta(days=retention_days)
     # Security review M-3 (ED-36): the request's gender is blanked with the rest. `decision_note` is kept:
-    # it is the staff reason the participant was shown, not welfare data.
-    fields = ("gender", "medical", "accessibility", "emergency_name", "emergency_relation", "emergency_phone")
+    # it is the staff reason the participant was shown, not welfare data. The travel city is personal data too
+    # (security review I-1).
+    fields = (
+        "gender",
+        "medical",
+        "accessibility",
+        "emergency_name",
+        "emergency_relation",
+        "emergency_phone",
+        "travelling_from",
+    )
     holding = ~(
         Q(gender="")
         & Q(medical="")
@@ -376,6 +399,7 @@ def purge_hostel_requests(*, today: date | None, limit: int, retention_days: int
         & Q(emergency_name="")
         & Q(emergency_relation="")
         & Q(emergency_phone="")
+        & Q(travelling_from="")
     )
     ids = list(
         HostelRequest.objects.filter(holding, check_out__lt=cutoff)

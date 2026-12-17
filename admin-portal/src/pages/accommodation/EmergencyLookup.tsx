@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { lookupWelfare, recordDisclosure, WELFARE_PURPOSES } from '../../api/accommodation'
+import { downloadEmergencySheet, emergencySheetFilename, lookupWelfare, recordDisclosure, WELFARE_PURPOSES } from '../../api/accommodation'
 import type { LookupWelfare, WelfarePurpose } from '../../api/accommodation'
+import { saveBlob } from '../../api/blobs'
 import { ApiError } from '../../api/errors'
 import { Field, SelectField } from '../../components/Field'
 import { FormError } from '../../components/FormError'
+import { ReasonDialog } from '../../components/ReasonDialog'
 import { RetryAfter } from '../../components/RetryAfter'
 import { Loading } from '../../components/states/States'
 import { Toast } from '../../components/Toast'
@@ -13,13 +15,15 @@ import { NoteField, WelfareAccessForm } from './WelfareAccessForm'
 import { AccommodationShell, errorMessage, stateLabel } from './shared'
 import { useDelayedToast } from '../../hooks/useDelayedToast'
 
-// ED-33: an emergency lookup of ONE person's welfare information (no list, no export), and a record that
-// information was shared outside the system. Both are logged; neither result is kept anywhere but in this page's state.
+// ED-33: an emergency lookup of ONE person's welfare information, and a record that information was shared outside
+// the system. 4.13d (owner decision D5): the offline emergency sheet, for use if the network fails. All are logged;
+// the portal keeps no result anywhere but in this page's state.
 
 export function EmergencyLookup() {
   return (
     <AccommodationShell title="Emergency lookup">
       <LookupSection />
+      <EmergencySheetSection />
       <DisclosureSection />
     </AccommodationShell>
   )
@@ -49,7 +53,7 @@ function LookupSection() {
   return (
     <section aria-labelledby="acm-lookup-title">
       <h2 id="acm-lookup-title">Look up one person</h2>
-      <p>Enter one Unique User ID. You see that person&rsquo;s current declaration on their active application only. There is no list and no export.</p>
+      <p>Enter one Unique User ID. You see that person&rsquo;s current declaration on their active application only. There is no list here.</p>
       <WelfareAccessForm
         idPrefix="acm-lookup"
         submitLabel="Look up"
@@ -104,6 +108,37 @@ function LookupSection() {
           </p>
         </>
       )}
+    </section>
+  )
+}
+
+function EmergencySheetSection() {
+  const [open, setOpen] = useState(false)
+  const [done, setDone] = useState(false)
+  return (
+    <section aria-labelledby="acm-sheet-title">
+      <h2 id="acm-sheet-title">Offline emergency sheet</h2>
+      <p>A file to keep or print for use if the network fails: every accepted stay, with the emergency contact and the health declarations. It is the most sensitive file in the portal.</p>
+      <p>
+        <button type="button" className="button-secondary" onClick={() => { setDone(false); setOpen(true) }}>
+          Download emergency sheet
+        </button>
+      </p>
+      {done && <p role="status">The file was downloaded and the download was recorded. Keep it secure and delete it after 180 days.</p>}
+      <ReasonDialog
+        open={open}
+        title="Download the emergency sheet?"
+        submitLabel="Download"
+        onClose={() => setOpen(false)}
+        onSubmit={async (reason) => {
+          const { blob } = await downloadEmergencySheet(reason)
+          saveBlob(blob, emergencySheetFilename())
+          setDone(true)
+          setOpen(false)
+        }}
+      >
+        <p>The file holds medical and accessibility declarations and emergency contacts. Keep it on a secured device or in a locked place, use it only in an emergency, and delete it after 180 days. Who downloaded it, when and why is recorded.</p>
+      </ReasonDialog>
     </section>
   )
 }

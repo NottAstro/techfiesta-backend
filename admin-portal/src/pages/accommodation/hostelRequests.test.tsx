@@ -14,7 +14,6 @@ const STAY = {
   nights: 3,
   arrival: 'MORNING',
   travel_mode: 'TRAIN',
-  travelling_from: 'Pune',
   food: 'VEG',
   roommates: '',
   status: 'PENDING',
@@ -42,6 +41,7 @@ describe('hostel requests (hardened)', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByText('Medical')).not.toBeInTheDocument()
     expect(within(dialog).queryByText('Emergency contact')).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/Nashik|Travelling from/)).not.toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Show welfare information' })).toBeInTheDocument()
   })
 
@@ -68,7 +68,7 @@ describe('hostel requests (hardened)', () => {
     const WELFARE = 'POST /api/admin/accommodation/requests/5/welfare'
     const { user, calls, fetchStub } = await open(
       '/accommodation/requests',
-      { ...ROUTES, [WELFARE]: { json: { ok: true, request: { id: 5, gender: 'FEMALE', medical: 'Asthma', accessibility: 'None given', emergency_name: 'Meera Rao', emergency_relation: 'Mother', emergency_phone: '9000000002' } } } },
+      { ...ROUTES, [WELFARE]: { json: { ok: true, request: { id: 5, gender: 'FEMALE', medical: 'Asthma', accessibility: 'None given', emergency_name: 'Meera Rao', emergency_relation: 'Mother', emergency_phone: '9000000002', travelling_from: 'Nashik' } } } },
       HEAD,
     )
     await user.click(await screen.findByRole('button', { name: 'Review: Asha Rao' }))
@@ -82,6 +82,7 @@ describe('hostel requests (hardened)', () => {
     await user.type(within(dialog).getByLabelText('Note (optional)'), 'Called by the warden')
     await user.click(within(dialog).getByRole('button', { name: 'Show' }))
     expect(await within(dialog).findByText('Asthma')).toBeInTheDocument()
+    expect(within(dialog).getByText('Nashik')).toBeInTheDocument()
     expect(within(dialog).getByText('Meera Rao (Mother) · 9000000002')).toBeInTheDocument()
     const post = calls.find((c) => c.path.endsWith('/welfare'))
     expect(post?.body).toEqual({ purpose: 'EMERGENCY', note: 'Called by the warden' })

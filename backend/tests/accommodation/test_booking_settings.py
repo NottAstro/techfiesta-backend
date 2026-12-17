@@ -28,12 +28,10 @@ pytestmark = pytest.mark.django_db
 SETTINGS = "/api/admin/accommodation/settings"
 OPTIONS = "/api/admin/accommodation/gender-options"
 FULL = {
-    "charge_per_person_paise": 100_000,
     "first_night": "2027-02-10",
     "last_night": "2027-02-12",
     "opens_at": "2027-01-01T00:00:00+05:30",
     "closes_at": "2027-02-01T00:00:00+05:30",
-    "capacity": 10,
     "privacy_approval_ref": "TEST-APPROVAL",
     "welfare_retention_days": 30,
 }
@@ -41,7 +39,6 @@ ALL_BLOCKERS = [
     "NO_GENDER_OPTIONS",
     "PRIVACY_APPROVAL_UNSET",
     "RETENTION_UNSET",
-    "CHARGE_UNSET",
     "NIGHTS_UNSET",
     "WINDOW_UNSET",
     "CAPACITY_UNSET",
@@ -58,19 +55,16 @@ def refused(response, status: int, code: str, field: str) -> dict:
 def test_the_default_is_closed_with_every_blocker_but_the_seeded_gender_options():
     admin = signed_in(staff())
     body = admin.get(SETTINGS).json()["settings"]
-    assert (body["intake_mode"], body["version"], body["capacity"], body["charge_per_person_paise"]) == (
-        "CLOSED",
-        1,
-        None,
-        None,
-    )
+    assert (body["intake_mode"], body["version"], body["eligible_campus_ids"]) == ("CLOSED", 1, [])
+    assert body["capacity_summary"]["capacity"] is None and "charge_per_person_paise" not in body
     seeded = [b for b in ALL_BLOCKERS if b != "NO_GENDER_OPTIONS"]  # Male and Female exist (4.13c A4)
     assert body["booking_blockers"] == seeded and body["active_gender_options"] == 2
     assert body["nmims_eligible"] is False and body["review_required"] is False  # the recommended defaults
     assert "open" not in body and "hold_minutes" not in body
     deactivate_seeded_options()  # the gender gate itself is unchanged
     body = admin.get(SETTINGS).json()["settings"]
-    assert body["booking_blockers"] == ALL_BLOCKERS and body["active_gender_options"] == 0
+    # with no option there is no limit to miss: NO_GENDER_OPTIONS already says it
+    assert body["booking_blockers"] == ALL_BLOCKERS[:-1] and body["active_gender_options"] == 0
 
 
 @pytest.mark.srs("FR-ACM-10", "FR-ACM-11", "ED-C5")
@@ -83,7 +77,10 @@ def test_booking_opens_only_when_every_blocker_is_cleared():
         "intake_mode",
     )
     assert Settings.objects.get(pk=1).intake_mode == "CLOSED"
-    created = post(admin, OPTIONS, {"code": "TEST_G1", "label": "Test one", "display_order": 1})
+    deactivate_seeded_options()
+    created = post(
+        admin, OPTIONS, {"code": "TEST_G1", "label": "Test one", "display_order": 1, "capacity": 5}
+    )
     assert created.status_code == 201 and created.json()["option"]["version"] == 1
     done = patch(admin, SETTINGS, {"version": 1, "reason": "Set the test values", **FULL})
     assert done.status_code == 200, done.content
@@ -100,10 +97,8 @@ def test_each_blocker_alone_keeps_booking_closed():
     ensure_options()
     version = 1
     for missing in (
-        "charge_per_person_paise",
         "first_night",
         "opens_at",
-        "capacity",
         "privacy_approval_ref",
         "welfare_retention_days",
     ):
@@ -248,13 +243,11 @@ def test_capacity_cannot_drop_below_the_places_held():
 
     make_application(external(), (external(), external()))
     admin = signed_in(staff())
+    url = OPTIONS + "/TEST_G1"
     refused(
-        patch(admin, SETTINGS, {"version": 1, "reason": "r", "capacity": 2}),
-        409,
-        "VALIDATION_FAILED",
-        "capacity",
+        patch(admin, url, {"version": 1, "reason": "r", "capacity": 2}), 409, "VALIDATION_FAILED", "capacity"
     )
-    assert patch(admin, SETTINGS, {"version": 1, "reason": "r", "capacity": 3}).status_code == 200
+    assert patch(admin, url, {"version": 1, "reason": "r", "capacity": 3}).status_code == 200
 
 
 def test_gender_options_are_created_edited_and_never_deleted():
@@ -275,6 +268,9 @@ def test_gender_options_are_created_edited_and_never_deleted():
         "display_order": 2,
         "active": False,
         "version": 2,
+        "capacity": None,
+        "held": 0,
+        "free": None,
     }
     refused(
         patch(admin, OPTIONS + "/TEST_G1", {"version": 1, "label": "Stale"}),

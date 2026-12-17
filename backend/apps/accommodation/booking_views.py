@@ -4,9 +4,8 @@ its capability BEFORE any lookup, parses the body into named keyword arguments (
 one
 service and wraps the result.
 
-Payment itself is 4.5's `POST /api/payments/initiate` with `target_type` ACCOMMODATION_APPLICATION; no route
-here moves money, cancels or refunds (FR-ACM-18, FR-ACM-19a). A client "success" changes nothing: only a
-verified webhook confirms (FR-ACM-15).
+4.13d (owner, 17 December 2026): the portal takes no accommodation payment and computes no amount. No route
+here moves money, cancels or refunds (FR-ACM-19a), and no payment can be started for an application.
 
 Intake mode (ED-34): the WRITES answer only while `intake_mode` is BOOKING. Reads of the caller's own data
 always answer, so a confirmed booking and its receipt stay visible after the intake closes.
@@ -23,18 +22,20 @@ from apps.audit import service as audit
 from apps.core.db.snapshot import read_snapshot
 from apps.core.errors import ApiError, ErrorCode
 from apps.core.responses import ok
+from apps.festival.models import Campus
 from apps.idempotency import records
 
 from . import clock, configuration, preference, selectors, serializers, submission, validation, welfare
-from .errors import conflict, invalid, not_found
+from .errors import invalid, not_found
 from .models import Settings
 from .texts import (
-    FLAT_CHARGE_NOTICE,
-    NON_REFUNDABLE_NOTICE,
+    CAMPUS_ENTRY_NOTICE,
     NOTICE_VERSION,
     PRIVACY_NOTICE,
+    TERMS_TEXT,
     WELFARE_ATTESTATION,
     WELFARE_PURPOSE_NOTICE,
+    fee_notice,
 )
 from .types import MAX_OTHERS, MAX_PEOPLE, Preference
 
@@ -50,7 +51,6 @@ SUBMIT_KEYS = frozenset(
         "departure_date",
         "departure_time",
         "days",
-        "expected_total_paise",
         "consent",
         "terms_accepted",
         "notice_version",
@@ -87,8 +87,8 @@ class ConfigView(APIView):
             row = Settings.objects.get(pk=1)
             options = configuration.active_options()
             now = clock.instant()
-            held = configuration.held_places()
-            reason = configuration.closed_reason(row, now=now, active_option_count=len(options), held=held)
+            free = configuration.free_places(options)
+            reason = configuration.closed_reason(row, now=now, options=options)
             cov = (
                 {
                     "first_night": row.first_night.isoformat(),
@@ -105,9 +105,15 @@ class ConfigView(APIView):
                 "open": reason is None,
                 "closed_reason": reason,
                 "eligible": configuration.is_eligible(request.user, row),
-                "eligibility": {"external": True, "nmims": row.nmims_eligible},
-                "charge_per_person_paise": row.charge_per_person_paise,
-                "currency": "INR",
+                "eligibility": {
+                    "external": True,
+                    "nmims": row.nmims_eligible,
+                    "campuses": list(
+                        Campus.objects.filter(pk__in=row.eligible_campus_ids)
+                        .order_by("display_order", "name")
+                        .values_list("name", flat=True)
+                    ),
+                },
                 "covered": cov,
                 "arrival": {
                     "earliest": row.first_night.isoformat() if row.first_night else None,
@@ -119,13 +125,15 @@ class ConfigView(APIView):
                 },
                 "opens_at": row.opens_at.isoformat() if row.opens_at else None,
                 "closes_at": row.closes_at.isoformat() if row.closes_at else None,
-                "places_left": None if row.capacity is None else max(row.capacity - held, 0),
+                "places_left": sum(free.values()),
                 "max_people": MAX_PEOPLE,
-                "hold_minutes": configuration.hold_minutes(),
-                "flat_charge_notice": FLAT_CHARGE_NOTICE,
-                "non_refundable_notice": NON_REFUNDABLE_NOTICE,
+                "fee_notice": fee_notice(request.user.participant_type),
+                "terms_text": TERMS_TEXT,
+                "campus_entry_notice": CAMPUS_ENTRY_NOTICE,
                 "instructions": row.instructions,
-                "gender_options": [{"code": o.code, "label": o.label} for o in options],
+                "gender_options": [
+                    {"code": o.code, "label": o.label, "full": free[o.code] == 0} for o in options
+                ],
                 "privacy_notice": {"version": NOTICE_VERSION, "text": PRIVACY_NOTICE},
                 "welfare_notice": {
                     "version": NOTICE_VERSION,
@@ -151,32 +159,6 @@ class PreferenceView(APIView):
         if answer not in (Preference.YES, Preference.NO):
             raise invalid("preference", "Choose YES or NO.")
         return ok({"preference": preference.set_preference(account=request.user, answer=answer)})
-
-
-class QuoteView(APIView):
-    """`GET /api/accommodation/quote?people=N`: the price the server will charge (FR-ACM-12). Informational:
-    the amount is always recomputed at submission."""
-
-    permission_classes = [IsAuthenticated, CanApply]
-
-    def get(self, request):
-        raw = request.query_params.get("people", "1")
-        if not raw.isascii() or not raw.isdigit() or not 1 <= int(raw) <= MAX_PEOPLE:
-            raise invalid("people", f"Choose 1 to {MAX_PEOPLE} people.")
-        people = int(raw)
-        row = Settings.objects.get(pk=1)
-        if row.charge_per_person_paise is None:
-            raise conflict("accommodation", "The charge has not been set yet.")
-        return ok(
-            {
-                "quote": {
-                    "people": people,
-                    "charge_per_person_paise": row.charge_per_person_paise,
-                    "total_paise": row.charge_per_person_paise * people,
-                    "currency": "INR",
-                }
-            }
-        )
 
 
 def _welfare_list(data: dict) -> list:
@@ -240,9 +222,6 @@ class ApplicationsView(APIView):
             days = serializers.stay_days(arrival, departure)
             if type(data["days"]) is not int or data["days"] != days:
                 raise invalid("days", "Does not match the dates. Leave it out, or send the calendar days.")
-        expected = validation.whole(
-            "expected_total_paise", data.get("expected_total_paise"), low=100, high=10**9
-        )
         notice = validation.whole("notice_version", data.get("notice_version"), low=1, high=32767)
         declarations = _welfare_list(data)
         hash_body = {k: v for k, v in data.items()}
@@ -254,7 +233,6 @@ class ApplicationsView(APIView):
             departure=departure,
             arrival_time=arrival_time,
             departure_time=departure_time,
-            expected_total_paise=expected,
             notice_version=notice,
             welfare_raw=declarations,
             welfare_attested=True,
@@ -302,7 +280,7 @@ class MyAccommodationView(APIView):
             options = configuration.active_options()
             answer = preference.get(request.user.pk)
             current = selectors.current_application(request.user.pk)
-            reason = configuration.closed_reason(row, now=now, active_option_count=len(options))
+            reason = configuration.closed_reason(row, now=now, options=options)
             eligible = configuration.is_eligible(request.user, row)
             if current is not None:
                 application = serializers.participant_application(current, viewer_id=request.user.pk, now=now)

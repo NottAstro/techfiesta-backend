@@ -22,7 +22,7 @@ import { useDelayedToast } from '../../hooks/useDelayedToast'
 // FR-ACM-9 (gender is shown here, to the Admin, and nowhere else), FR-ACM-15, 16, 19: confirm and reject.
 // A rejection keeps the payment record and states no promise about it: the wording below says nothing about money.
 
-/** Reject is offered for these states (plan 5.6). */
+/** Reject is offered for these states (plan 5.6), and for an application with no amount that awaits review. */
 export const REJECTABLE = ['PAID', 'CONFIRMED'] as const
 
 /** A hint only: the server refuses a reason that talks about returning payments. This is the one place the source
@@ -70,8 +70,11 @@ function DetailBody({ application: a, reload }: { application: Detail; reload: (
     ['Expired', a.expired_at ?? null],
     ['Completed', a.completed_at ?? null],
   ].filter((e): e is [string, string] => e[1] !== null && e[1] !== undefined)
-  const canReject = (REJECTABLE as readonly string[]).includes(a.state)
-  const canConfirm = a.state === 'PAID'
+  // 4.13d: an application with no amount waits for review in SUBMITTED; a historic charged one waits in PAID.
+  const free = a.total_paise === null
+  const awaiting = a.state === 'PAID' || (free && a.state === 'SUBMITTED')
+  const canReject = awaiting || (REJECTABLE as readonly string[]).includes(a.state)
+  const canConfirm = awaiting
 
   return (
     <>
@@ -91,8 +94,8 @@ function DetailBody({ application: a, reload }: { application: Detail; reload: (
         <Row label="Covered nights">
           {a.covered.first_night} to {a.covered.last_night}
         </Row>
-        <Row label="Charge per person">{money(a.charge_per_person_paise)}</Row>
-        <Row label="Total amount">{money(a.total_paise)}</Row>
+        {a.charge_per_person_paise !== null && <Row label="Charge per person">{money(a.charge_per_person_paise)}</Row>}
+        {a.total_paise !== null && <Row label="Total amount">{money(a.total_paise)}</Row>}
         {a.hold_expires_at && <Row label="Hold expires">{formatInstant(a.hold_expires_at)}</Row>}
         <Row label="Consent">
           Notice version {a.consent.notice_version}, given {formatInstant(a.consent.consented_at)}
@@ -146,19 +149,23 @@ function DetailBody({ application: a, reload }: { application: Detail; reload: (
 
       <WelfareSection key={a.ref} application={a} />
 
-      <h2>Payments</h2>
-      {a.payments.length === 0 ? (
-        <p>No payment has been started.</p>
-      ) : (
-        <ul className="plain-list">
-          {a.payments.map((p) => (
-            <li key={p.ref}>
-              {p.ref}: {p.state}, {money(p.amount_paise)}, started {formatInstant(p.created_at)}
-              {p.terminal_reason ? `, reason ${p.terminal_reason}` : ''}
-              {p.applied_outcome ? `, applied as ${p.applied_outcome}` : ''}
-            </li>
-          ))}
-        </ul>
+      {(!free || a.payments.length > 0) && (
+        <>
+          <h2>Payments</h2>
+          {a.payments.length === 0 ? (
+            <p>No payment has been started.</p>
+          ) : (
+            <ul className="plain-list">
+              {a.payments.map((p) => (
+                <li key={p.ref}>
+                  {p.ref}: {p.state}, {money(p.amount_paise)}, started {formatInstant(p.created_at)}
+                  {p.terminal_reason ? `, reason ${p.terminal_reason}` : ''}
+                  {p.applied_outcome ? `, applied as ${p.applied_outcome}` : ''}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
 
       <h2>State history</h2>

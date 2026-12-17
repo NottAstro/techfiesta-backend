@@ -14,7 +14,6 @@ from apps.accounts.models import Role
 from apps.audit.models import AuditLog
 from tests.access.helpers import signed_in
 from tests.accommodation.world import (
-    CHARGE,
     FIRST_NIGHT,
     LAST_NIGHT,
     constraint_of,
@@ -95,7 +94,7 @@ def test_a_same_day_stay_with_a_later_time_is_accepted_at_the_full_charge():
     response = send(arrival_date=day, departure_date=day, arrival_time="10:00", departure_time="10:01")[1]
     assert response.status_code == 201, response.content
     body = response.json()["application"]
-    assert (body["nights"], body["days"], body["total_paise"]) == (0, 1, CHARGE)
+    assert (body["nights"], body["days"], body["total_paise"]) == (0, 1, None)
 
 
 def test_departure_before_arrival_is_refused_whatever_the_times():
@@ -164,7 +163,7 @@ def test_the_number_of_days_never_changes_the_charge():
     api = signed_in(external())
     short = submit_body(departure_date=(FIRST_NIGHT + timedelta(days=1)).isoformat(), days=2)
     response = post(api, URL, short, key=new_key())
-    assert response.json()["application"]["total_paise"] == CHARGE
+    assert response.json()["application"]["total_paise"] is None
 
 
 # --- A3 ------------------------------------------------------------------------------------------------

@@ -149,12 +149,12 @@ describe('gender correction on the application detail', () => {
 })
 
 describe('list filters and settings readiness', () => {
-  it('offers the stored application states only, and the INITIATED payment state', async () => {
+  it('offers the stored application states only, and no payment filter', async () => {
     await open('/accommodation/applications', { [PAGE1]: list([fakeRow('AC-AAAAAAAA', { payment_state: 'SUCCESS' })], { capacity: CAPACITY }) }, 'Booking applications')
     const state = await screen.findByLabelText('Application state')
     const labels = within(state).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)
     expect(labels).toEqual(['', 'SUBMITTED', 'PAID', 'CONFIRMED', 'REJECTED', 'EXPIRED', 'COMPLETED'])
-    expect(within(screen.getByLabelText('Payment state')).getAllByRole('option').map((o) => (o as HTMLOptionElement).value)).toContain('INITIATED')
+    expect(screen.queryByLabelText('Payment state')).not.toBeInTheDocument()
     expect(within(screen.getByRole('table')).queryByText('Test one')).not.toBeInTheDocument()
   })
 

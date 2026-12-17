@@ -30,14 +30,13 @@ pytestmark = [
 def _booking_closed_afterwards(observer):
     yield
     observer.execute(
-        "UPDATE accommodation_settings SET version = version + 1, intake_mode = 'CLOSED', capacity = NULL "
-        "WHERE id = 1"
+        "UPDATE accommodation_settings SET version = version + 1, intake_mode = 'CLOSED' WHERE id = 1"
     )
 
 
 def _paid_applications(n: int) -> tuple[int, list[str]]:
     def make():
-        open_booking(capacity=100)
+        open_booking(capacity=100_000)
         admin = staff()
         rows = [make_application(external(), state="SUBMITTED") for _ in range(n)]
         for row in rows:

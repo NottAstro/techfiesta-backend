@@ -59,7 +59,8 @@ describe('capabilities mirror', () => {
     // Slice 4.9a (SRS §2.4): + MANAGE_CHALLENGE_POOLS, APPROVE_CHALLENGE_POOLS, ACTIVATE_CHALLENGE_POOLS, 66 -> 69.
     // Slice 4.9b (FR-CHL-05): + TAKE_CHALLENGES (PARTICIPANT), 69 -> 70.
     // Slice 4.9c: + VIEW_CHALLENGE_ASSIGNMENTS, VERIFY_CHALLENGES, 70 -> 72.
-    expect(Object.keys(backend).length).toBe(72)
+    // Slice 4.13d (owner decision D5): + DOWNLOAD_ACCOMMODATION_EMERGENCY_SHEET (Admin only), 72 -> 73.
+    expect(Object.keys(backend).length).toBe(73)
     const mirror = Object.fromEntries(
       Object.entries(data.CAPABILITY_ROLES).map(([k, v]) => [k, [...v].sort()]),
     )

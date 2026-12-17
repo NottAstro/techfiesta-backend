@@ -12,7 +12,7 @@ from apps.accommodation.models import GenderOption, OccupantWelfare, Settings
 from apps.audit.models import AuditLog
 from tests.access.helpers import signed_in
 from tests.accommodation.world import (
-    CHARGE,
+    OTHER_CAMPUS,
     declaration,
     external,
     identity_of,
@@ -45,27 +45,23 @@ def test_the_config_carries_the_price_the_notices_and_the_mode():
         None,
         True,
     )
-    assert (
-        body["charge_per_person_paise"] == CHARGE
-        and body["places_left"] == 10
-        and body["welfare_retention_days"] == 30
-    )
+    # 4.13d: no charge or amount anywhere; places are 10 per offered gender
+    assert not {"charge_per_person_paise", "currency", "hold_minutes", "non_refundable_notice"} & set(body)
+    assert body["places_left"] == 20 and body["welfare_retention_days"] == 30
+    assert body["eligibility"]["campuses"] == [OTHER_CAMPUS]
+    assert "cash" in body["fee_notice"] and "breakfast" in body["fee_notice"]
     assert body["covered"] == {"first_night": "2027-02-10", "last_night": "2027-02-12", "nights": 3}
     assert body["arrival"] == {"earliest": "2027-02-10", "latest": "2027-02-12"}
     assert body["departure"] == {"earliest": "2027-02-10", "latest": "2027-02-13"}  # same-day (4.13c A1)
-    assert (
-        "not pro-rated" in body["flat_charge_notice"]
-        and body["non_refundable_notice"] == "Accommodation payments are non-refundable."
-    )
-    assert body["privacy_notice"]["version"] == 2 and body["welfare_notice"]["attestation"]
+    assert body["privacy_notice"]["version"] == 3 and body["welfare_notice"]["attestation"]
     assert [o["code"] for o in body["gender_options"]] == ["TEST_G1", "TEST_G2"]
-    assert set(body["gender_options"][0]) == {"code", "label"}
+    assert set(body["gender_options"][0]) == {"code", "label", "full"}
 
 
 def test_the_default_config_is_closed_and_offers_nothing_invented():
     body = signed_in(external()).get(CONFIG).json()["accommodation"]
     assert (body["intake_mode"], body["open"], body["closed_reason"]) == ("CLOSED", False, "NOT_OPEN")
-    assert body["charge_per_person_paise"] is None and body["covered"] is None
+    assert "charge_per_person_paise" not in body and body["covered"] is None
     assert [o["code"] for o in body["gender_options"]] == ["MALE", "FEMALE"]  # seeded (4.13c A4)
 
 
@@ -133,11 +129,8 @@ def test_my_accommodation_walks_the_design_states():
     assert state() == "INTERESTED"
     row = make_application(person)
     body = api.get(ME).json()["accommodation"]
-    assert (
-        body["state"] == "AWAITING_PAYMENT"
-        and body["application"]["next_step"] == "PAY"
-        and body["application"]["hold_expires_at"]
-    )
+    # a historic charged row: still readable, and nothing tells the applicant to pay (4.13d)
+    assert body["state"] == "AWAITING_PAYMENT" and body["application"]["next_step"] is None
     move(row, "PAID")
     assert state() == "UNDER_REVIEW"
     from apps.accommodation.models import Application
@@ -292,7 +285,7 @@ def test_writes_answer_only_in_booking_mode_but_reads_stay_available():
 def test_a_staff_account_has_no_participant_booking_routes():
     open_booking()
     admin = signed_in(staff())
-    for url in (CONFIG, PREF, ME, "/api/accommodation/applications", "/api/accommodation/quote"):
+    for url in (CONFIG, PREF, ME, "/api/accommodation/applications"):
         assert admin.get(url).status_code == 403, url
     assert post(admin, "/api/accommodation/applications", {}).status_code == 403
 

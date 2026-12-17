@@ -452,7 +452,12 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "status": FIXED,
         "decision_note": FREE,
     },
-    "accommodation.Settings": {"intake_mode": FIXED, "instructions": FREE, "privacy_approval_ref": FREE},
+    "accommodation.Settings": {
+        "intake_mode": FIXED,
+        "instructions": FREE,
+        "privacy_approval_ref": FREE,
+        "eligible_campus_ids": JSON,  # 4.13d: campus ids
+    },
     "accommodation.GenderOption": {"code": FIXED, "label": FREE},
     "accommodation.ParticipantGender": {"source": FIXED},
     "accommodation.AccommodationPreference": {"answer": FIXED},

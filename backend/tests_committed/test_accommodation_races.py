@@ -19,19 +19,19 @@ from datetime import time, timedelta
 import pytest
 from django.utils import timezone
 
-from apps.accommodation import expiry, locks, submission, verify
-from apps.accommodation.models import Application, Occupant, Settings
+from apps.accommodation import configuration, expiry, genders, locks, submission, verify
+from apps.accommodation.models import Application, GenderOption, Occupant, Settings
 from apps.accommodation.texts import NOTICE_VERSION
 from apps.accounts.models import Account
 from apps.core.errors import ApiError
 from apps.idempotency import records
 from tests.accommodation.world import (
-    CHARGE,
     FIRST_NIGHT,
     LAST_NIGHT,
     declaration,
     external,
     open_booking,
+    set_capacity,
 )
 from tests_committed.race import committed, pause_race
 
@@ -46,8 +46,7 @@ def _booking_closed_afterwards(observer):
     yield
     # the settings row is a committed singleton: close it again (the guard wants one version at a time)
     observer.execute(
-        "UPDATE accommodation_settings SET version = version + 1, intake_mode = 'CLOSED', capacity = NULL "
-        "WHERE id = 1"
+        "UPDATE accommodation_settings SET version = version + 1, intake_mode = 'CLOSED' WHERE id = 1"
     )
 
 
@@ -66,30 +65,28 @@ def held_places() -> int:
 
 
 def open_with_capacity_for(places: int) -> None:
+    """Open with exactly `places` left in each gender."""
+
     def make():
-        held = sum(
-            Application.objects.filter(state__in=["SUBMITTED", "PAID", "CONFIRMED", "COMPLETED"]).values_list(
-                "occupant_count", flat=True
-            )
-        )
-        open_booking(capacity=held + places)
+        open_booking(capacity=100_000)  # first, so the options exist whatever is already held
+        for code in ("TEST_G1", "TEST_G2"):
+            set_capacity(configuration.held_places(code) + places, code)
 
     committed(make)
 
 
-def submit_as(applicant_pk: int, other_pks=()):
+def submit_as(applicant_pk: int, other_pks=(), gender: str = "TEST_G1"):
     def run():
         applicant = Account.objects.get(pk=applicant_pk)
         others = [("UUID", Account.objects.get(pk=pk).unique_user_id) for pk in other_pks]
         outcome = submission.submit(
             applicant=applicant,
             others=others,
-            gender="TEST_G1",
+            gender=gender,
             arrival=FIRST_NIGHT,
             departure=LAST_NIGHT + timedelta(days=1),
             arrival_time=time(10, 0),
             departure_time=time(10, 0),
-            expected_total_paise=CHARGE * (1 + len(others)),
             notice_version=NOTICE_VERSION,
             welfare_raw=[declaration() for _ in range(1 + len(others))],
             welfare_attested=True,
@@ -127,6 +124,53 @@ def test_r1_two_applicants_two_places_left_exactly_one_is_accepted(monkeypatch, 
     clean()
 
 
+def test_r7_a_limit_cannot_be_lowered_under_a_submission_that_takes_the_places(monkeypatch, observer):
+    """R7 (4.13d). One place is left. The submission pauses holding the settings lock; an Admin lowers that
+    gender's limit below what will then be held. The change waits, then is refused 409 `errors.capacity`."""
+    (a,) = make_people(1)
+    open_with_capacity_for(1)
+    admin = committed(lambda: __import__("tests.accommodation.world", fromlist=["staff"]).staff().pk)
+    version, held = committed(
+        lambda: (GenderOption.objects.get(pk="TEST_G1").version, configuration.held_places("TEST_G1"))
+    )
+
+    def lower():
+        genders.change_option(
+            actor=Account.objects.get(pk=admin),
+            code="TEST_G1",
+            changes={"capacity": held},
+            version=version,
+            correlation_id=uuid.uuid4(),
+            reason="Lower for the race",
+        )
+
+    results = pause_race(monkeypatch, observer, submit_as(a), lower, owner=locks, name="lock_settings")
+    assert results["first"][0] == "ok", results
+    assert results["second"][:2] == ("refused", 409), results
+    assert committed(lambda: GenderOption.objects.get(pk="TEST_G1").capacity) == held + 1
+    clean()
+
+
+def test_r8_the_last_place_of_each_gender_is_taken_once(monkeypatch, observer):
+    """R8 (4.13d). One place is left for each gender. Two applicants of different genders both succeed, and a
+    third of either gender is then refused: the limits are counted apart."""
+    a, b, c = make_people(3)
+    open_with_capacity_for(1)
+    results = pause_race(
+        monkeypatch,
+        observer,
+        submit_as(a),
+        submit_as(b, gender="TEST_G2"),
+        owner=locks,
+        name="lock_settings",
+    )
+    assert results["first"][0] == "ok" and results["second"][0] == "ok", results
+    with pytest.raises(ApiError) as refused:
+        committed(submit_as(c, gender="TEST_G2"))
+    assert refused.value.status == 409 and "capacity" in refused.value.errors
+    clean()
+
+
 @pytest.mark.srs("AT-ACM-05", "FR-DATA-14")
 def test_r3_one_person_named_by_two_concurrent_applications_is_accepted_once(monkeypatch, observer):
     """R3 (AT-ACM-05). Two applicants name the same person together. One 201, one generic 409 on `others[0]`
@@ -158,8 +202,6 @@ def test_r3_one_person_named_by_two_concurrent_applications_is_accepted_once(mon
 def test_r6_closing_the_intake_serialises_with_a_submission(monkeypatch, observer):
     """R6. The Admin closes BOOKING while a submission holds the settings lock: the submission commits first
     (201), the close follows; a submission started after the close is refused 409 `errors.accommodation`."""
-    from apps.accommodation import configuration
-
     (a, b) = make_people(2)
     open_with_capacity_for(4)
     admin = committed(lambda: __import__("tests.accommodation.world", fromlist=["staff"]).staff().pk)

@@ -1,7 +1,11 @@
-"""An Admin's decisions on a paid application (plan section 5.6; FR-ACM-15, FR-ACM-16, FR-ACM-19, FR-ACM-19a).
+"""An Admin's decisions on an application (plan section 5.6; FR-ACM-16, FR-ACM-19, FR-ACM-19a; 4.13d).
 
-* `confirm`: PAID -> CONFIRMED (any PAID application). A double click answers `replayed`.
-* `reject`: PAID or CONFIRMED -> REJECTED with a mandatory reason (refund wording refused, `validation`). The
+An application awaits a decision when it is SUBMITTED with no amount (every one since 17 December 2026) or,
+for a historic row, PAID.
+
+* `confirm`: awaiting -> CONFIRMED. A double click answers `replayed`.
+* `reject`: awaiting or CONFIRMED -> REJECTED with a mandatory reason (refund wording refused,
+  `validation`). The
   places and the people are released, the applicant is emailed (no refund is promised), and NOTHING is written
   in payments: the payment stays SUCCESS, and no refund path exists anywhere (FR-ACM-18, FR-ACM-19a).
 
@@ -48,14 +52,20 @@ def _lock(ref: str, actor: Account) -> Application:
     return Application.objects.select_related("applicant").get(pk=application.pk)
 
 
+def _awaiting(application: Application) -> bool:
+    return application.state == ApplicationState.PAID or (
+        application.state == ApplicationState.SUBMITTED and application.total_paise is None
+    )
+
+
 def confirm(*, actor: Account, ref: str, correlation_id: uuid.UUID) -> Decided:
     def attempt() -> Decided:
         with transaction.atomic():
             application = _lock(ref, actor)
             if application.state in (ApplicationState.CONFIRMED, ApplicationState.COMPLETED):
                 return Decided(ref, replayed=True)
-            if application.state != ApplicationState.PAID:
-                raise conflict("state", "Only a paid application can be confirmed.")
+            if not _awaiting(application):
+                raise conflict("state", "Only an application awaiting review can be confirmed.")
             confirm_locked(application, actor=actor, correlation_id=correlation_id, payment_ref=None)
             return Decided(ref)
 
@@ -68,8 +78,8 @@ def reject(*, actor: Account, ref: str, reason: str, correlation_id: uuid.UUID) 
             application = _lock(ref, actor)
             if application.state == ApplicationState.REJECTED:
                 return Decided(ref, replayed=True)
-            if application.state not in (ApplicationState.PAID, ApplicationState.CONFIRMED):
-                raise conflict("state", "Only a paid application can be rejected.")
+            if not (_awaiting(application) or application.state == ApplicationState.CONFIRMED):
+                raise conflict("state", "Only an application awaiting review or confirmed can be rejected.")
             previous = application.state
             released = release_occupants(application.pk)
             Application.objects.filter(pk=application.pk, state=previous).update(

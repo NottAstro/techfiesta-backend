@@ -162,7 +162,7 @@ describe('the Export for warden panel', () => {
     const dialog = screen.getByRole('dialog', { name: 'Mark festival complete' })
     await user.type(within(dialog).getByLabelText('Reason'), 'Festival closed after day three')
     await user.click(within(dialog).getByRole('button', { name: 'Mark festival complete' }))
-    expect(await screen.findByRole('status')).toHaveTextContent('4 completed, 1 awaiting review left as paid')
+    expect(await screen.findByRole('status')).toHaveTextContent('4 completed, 1 awaiting review left unchanged')
     const post = calls.find((c) => c.path === '/api/admin/accommodation/complete')!
     expect(post.body).toEqual({ reason: 'Festival closed after day three' })
     expect(post.headers.get('X-CSRFToken')).toBe('tok')

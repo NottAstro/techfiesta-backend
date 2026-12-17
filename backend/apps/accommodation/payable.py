@@ -1,6 +1,9 @@
 """The ACCOMMODATION_APPLICATION payable: the accommodation side of a payment (4.13a plan sections 2 and 5.4;
 4.5-4.6a-CP0-ADOPTION.md S-1 to S-11; 4.13a-CP0-ADOPTION.md H-2, M-1 to M-7, L-5, L-7).
 
+4.13d (owner, 17 December 2026): NO accommodation payment can be started. `quote` and `recheck_new_order`
+always refuse. The callbacks stay for payments that already exist, so a historic row stays correct.
+
 Imports only `apps.payments.api` and `apps.payments.payables` (M-5); the payments core imports nothing from
 here. Every method is keyword-only. No network I/O happens in any of them.
 
@@ -12,13 +15,11 @@ here. Every method is keyword-only. No network I/O happens in any of them.
 * `on_success` returns `NotApplied` only for an application that is no longer unpaid (already EXPIRED or
   REJECTED): it never strands a SUBMITTED one (M-2); the money is then listed by reconciliation (SD-120 B3).
 * Callbacks use the payment's own `correlation_id` (M-4), never a new one.
-* `quote` refuses with RESERVATION_EXPIRED when the hold has lapsed or less than 3 minutes of it remain (M-7).
 """
 
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
 
 from django.db.models.functions import Now
 
@@ -40,14 +41,12 @@ from apps.payments.payables import (
     target_locked,
 )
 
-from . import clock, expiry, locks
+from . import expiry, locks
 from .models import Application, ApplicationPayment, Occupant, Settings
 from .types import REF_PATTERN, ApplicationState
 
 logger = logging.getLogger(__name__)
-MIN_HOLD_LEFT = timedelta(
-    minutes=3
-)  # M-7: a team control, so a payment cannot start with a hold about to lapse
+NO_PAYMENT = "Accommodation takes no payment through the portal."
 
 
 class AccommodationPayable:
@@ -77,22 +76,12 @@ class AccommodationPayable:
 
     # S-4
     def quote(self, *, lock: TargetLock) -> Quote:
-        application = Application.objects.get(pk=lock.target_id)
-        if application.state in ("PAID", "CONFIRMED", "COMPLETED", "REJECTED"):
-            raise PayableRefusal("ORDER_ALREADY_PAID", "target", "This application is already paid.")
-        if application.state != ApplicationState.SUBMITTED or (
-            application.hold_expires_at - clock.instant() < MIN_HOLD_LEFT
-        ):
-            raise PayableRefusal(
-                "RESERVATION_EXPIRED",
-                "target",
-                "This application's hold has lapsed; submit a new application.",
-            )
-        return Quote(
-            amount_paise=application.total_paise,
-            not_after=application.hold_expires_at,
-            label=f"Techfiesta accommodation: {application.occupant_count} people",
-        )
+        # RESERVATION_EXPIRED is the seam's "this target cannot be paid for" code
+        raise PayableRefusal("RESERVATION_EXPIRED", "target", NO_PAYMENT)
+
+    def recheck_new_order(self, *, lock: TargetLock) -> None:
+        """A payment admitted before 4.13d whose gateway order was never opened gets none now."""
+        raise PayableRefusal("RESERVATION_EXPIRED", "target", NO_PAYMENT)
 
     # S-5: the link row only (M-1)
     def on_initiated(self, *, lock: TargetLock, payment: PaymentView) -> None:
@@ -182,11 +171,14 @@ class AccommodationPayable:
 def confirm_locked(
     application: Application, *, actor: Account | None, correlation_id, payment_ref: str | None
 ) -> None:
-    """PAID -> CONFIRMED and the confirmation email to every occupant (FR-ACM-15, FR-ACM-17). The caller holds
-    G1 on every occupant and the application lock. `actor` None is the system (review not required)."""
-    Application.objects.filter(pk=application.pk, state=ApplicationState.PAID).update(
-        state=ApplicationState.CONFIRMED, confirmed_at=Now(), confirmed_by=actor
-    )
+    """Awaiting (SUBMITTED with no amount, or a historic PAID) -> CONFIRMED and the confirmation email to
+    every
+    occupant (FR-ACM-17). The caller holds G1 on every occupant and the application (or, at submission, the
+    settings) lock. `actor` None is the system (review not required). The database refuses a charged row that
+    was never paid."""
+    Application.objects.filter(
+        pk=application.pk, state__in=(ApplicationState.SUBMITTED, ApplicationState.PAID)
+    ).update(state=ApplicationState.CONFIRMED, confirmed_at=Now(), confirmed_by=actor)
     emails = 0
     for occupant in (
         Occupant.objects.filter(application=application).select_related("account").order_by("position")

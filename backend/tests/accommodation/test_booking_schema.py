@@ -24,7 +24,7 @@ from tests.accommodation.world import (
     make_application,
     move,
     open_booking,
-    set_settings,
+    set_capacity,
     sqlstate,
     staff,
 )
@@ -292,15 +292,18 @@ def test_the_state_edges_in_the_trigger_equal_the_vocabulary():
 
     from apps.accommodation.types import EDGES
 
-    text = (Path(__file__).resolve().parents[2] / "apps/accommodation/migrations/0002_booking.py").read_text(
-        encoding="utf-8"
-    )
+    migrations = Path(__file__).resolve().parents[2] / "apps/accommodation/migrations"
+    text = (migrations / "0002_booking.py").read_text(encoding="utf-8")
     block = text.split("NOT IN (", 1)[1].split(") THEN", 1)[0]
+    # 4.13d replaces the guard and adds the two edges of an application with no amount
+    added = (migrations / "0010_free_accommodation.py").read_text(encoding="utf-8")
+    block += added.split("_NEW_EDGES = (", 1)[1].split("_END", 1)[0]
     assert set(re.findall(r"\('(\w+)', '(\w+)'\)", block)) == set(EDGES)
 
 
 def test_the_capacity_trigger_counts_only_holding_states():
-    set_settings(capacity=2)
+    ensure_options()
+    set_capacity(2, "TEST_G1")
     done = make_application(external(), (external(),))
     move(done, "EXPIRED")  # releases both places
     make_application(external(), (external(),))

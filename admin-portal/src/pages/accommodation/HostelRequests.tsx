@@ -206,7 +206,7 @@ function Review({ request: r, onCancel, onDone }: { request: HostelRequest; onCa
     ['Programme', [p.programme, p.year_of_study && `Year ${p.year_of_study}`].filter(Boolean).join(' · ') || '—'],
     ['Room', `${ROOM_LABEL[r.room_type] ?? r.room_type} room`],
     ['Stay', `${dateText(r.check_in)} – ${dateText(r.check_out)} · ${r.nights} ${r.nights === 1 ? 'night' : 'nights'}`],
-    ['Arrival', `${ARRIVAL_LABEL[r.arrival] ?? r.arrival} · ${TRAVEL_LABEL[r.travel_mode] ?? r.travel_mode} from ${r.travelling_from}`],
+    ['Arrival', `${ARRIVAL_LABEL[r.arrival] ?? r.arrival} · ${TRAVEL_LABEL[r.travel_mode] ?? r.travel_mode} `],
     ['Food', FOOD_LABEL[r.food] ?? r.food],
     ['Room with', r.roommates || 'No preference'],
     ['Sent', formatInstant(r.created_at)],
@@ -279,6 +279,7 @@ function WelfareBlock({ id }: { id: number }) {
           <dl className="stay-detail">
             {([
               ['Hostel', GENDER_LABEL[data.gender] ?? data.gender],
+              ['Travelling from', data.travelling_from || 'Not given'],
               ['Emergency contact', `${data.emergency_name} (${data.emergency_relation}) · ${data.emergency_phone}`],
               ['Medical', data.medical || 'None given'],
               ['Accessibility', data.accessibility || 'None given'],
