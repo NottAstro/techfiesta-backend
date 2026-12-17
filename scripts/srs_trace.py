@@ -786,9 +786,9 @@ HELD_PARTIAL: dict[str, str] = {
         "with a team leader' are not yet proven."
     ),
     "FR-RBAC-6": (
-        "4.3 plan H M-4: AT-RBAC-02 proves a Coordinator cannot view or modify foreign events on the event, "
-        "schedule, staff and blocker routes; the registrations view (4.6a), check-in (4.6e), results (4.6f) "
-        "and exports (4.14, FR-ANL-23) must each re-prove it before it is Tested."
+        "4.3 plan H M-4. The later surfaces are built and each has a scope test (registrations view, check-in "
+        "and attendance, results submission); exports are Admin only, the Coordinator's scoped export being "
+        "FR-ANL-23's open question. Held until an integration review re-proves AT-RBAC-02 across them."
     ),
     "NFR-PRIV-3": (
         "4.15a (RT-13): retention jobs SD-90/SD-92 built in 4.15a; export, purge and the Admin-configurable "
@@ -818,9 +818,9 @@ HELD_PARTIAL: dict[str, str] = {
         "'clear warning' clause is the Admin portal's, proven by Vitest, which srs_trace does not read."
     ),
     "FR-RBAC-4": (
-        "4.4b plan section 1 (TD-24), updated by 4.11a2: every 4.4b Coin Manager action is audited with the "
-        "five facts, 4.12a audits every stock adjustment, and 4.11a2 proves the top-up exception view and "
-        "top-up reversal actions; the Challenges pool actions (4.9) are still to come."
+        "4.4b plan section 1 (TD-24): every 4.4b Coin Manager action is audited with the five facts, 4.12a audits "
+        "every stock adjustment, 4.11a2 the top-up exception view and reversal, and 4.9 writes an audit row for each "
+        "challenge pool action; no test yet asserts the five facts for those pool actions."
     ),
     "FR-RBAC-5": (
         "4.4b review M-3, updated by 4.11a2: both halves are proven for manual credit, debit, adjustment, "
@@ -862,20 +862,24 @@ HELD_PARTIAL: dict[str, str] = {
         "routes; every later slice that returns personal data must re-prove it."
     ),
     "FR-PRD-1": (
-        "4.10 plan section 1 (TD-24): the Event Coin and Gamification SRS v1.1 was never supplied, so 'carried "
-        "forward unchanged in substance' cannot be checked."
+        "Owner decision 17 December, number 26 (AI_DECISION_REGISTER.md): SRS v1.4 is treated as complete; the "
+        "Event Coin and Gamification SRS v1.1 will not be supplied, so 'unchanged in substance' from v1.1 cannot "
+        "be checked. The mechanism restated in section 9 is what tests/predictions/ covers; no SRS acceptance test "
+        "and no test cites this requirement itself."
     ),
     "FR-PRD-2": (
-        "4.10 review M-7: the market fields are built, but 'eligibility rules' is the FR-PRD-14 restriction "
-        "only, and its registration checker is slices 4.6a and 4.6b's."
+        "4.10 review M-7: the market fields are built and the 'eligibility rules' checker is now registered by the "
+        "registrations app (FR-PRD-14). The rule is the FR-PRD-14 restriction only, and the checker is proven at "
+        "infrastructure scope (tests/registrations/test_prd14_hook.py)."
     ),
     "FR-PRD-5": (
-        "4.10 adoption (SD-120 C3): markets close at their time and `close_open_markets(event)` closes the rest, "
-        "but the call belongs inside the event's move to RESULTS_PENDING, which slice 4.6f builds."
+        "4.10 adoption (SD-120 C3): built, `close_open_markets` is registered for the move to RESULTS_PENDING and "
+        "tests/results/test_submission.py proves the move closes open markets; held until an integration review "
+        "collects full-scope evidence for both halves."
     ),
     "FR-PRD-14": (
-        "4.10 plan PR-10: the per-market restriction (default on, B-18 (a)) is enforced through a hook, and the "
-        "registration checker that fills it is slices 4.6a and 4.6b's."
+        "4.10 plan PR-10: the per-market restriction (default on, B-18 (a)) and the registration checker are both "
+        "built; the checker is proven at infrastructure scope only (tests/registrations/test_prd14_hook.py)."
     ),
     # 4.14a1: FR-PRD-19 is released from HELD_PARTIAL: the active-holds report (FR-ANL-14) is built and tested.
     # 4.14a1 (plan A.1): what the first analytics slice cannot yet prove.
@@ -885,8 +889,8 @@ HELD_PARTIAL: dict[str, str] = {
         "4.14a2: every group but Challenges is built; the Challenges group needs slice 4.9, which is not built."
     ),
     "FR-PRD-21": (
-        "4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a "
-        "and 4.6b; until it exists every participant is eligible."
+        "4.10 review M-7: the registration checker for 'eligible' is registered; no test yet reads the open-market "
+        "list as a registered and an unregistered participant through the real checker."
     ),
     # 4.13b: FR-ACM-9 is released from HELD_PARTIAL: the warden-export half is built and tested (WX-16, WX-17).
     "FR-ACM-12": (
@@ -921,6 +925,10 @@ HELD_PARTIAL_ATS: dict[str, str] = {
     "AT-ANL-03": (
         "4.14a2: balances and the team-holdings line are built, but the surplus this AT expects comes from "
         "rounding shares up, which ED-C26 replaced; the wording (with AT-REG-06 and A-21) is the owner's."
+    ),
+    "AT-REG-06": (
+        "Its test asserts the owner-approved ED-C26 split [13, 13, 12, 12]; SRS v1.4 says 13 to each member. "
+        "Held until SRS v1.5 is issued (docs/SRS-v1.5-ERRATA-DRAFT.md is a draft, not issued)."
     ),
     "AT-SEC-01": _SEC5_HOLD,
     "AT-RBAC-20": (

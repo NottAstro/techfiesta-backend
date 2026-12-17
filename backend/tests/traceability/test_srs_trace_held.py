@@ -137,6 +137,8 @@ def test_the_held_acceptance_test_table_is_the_aud_08_list_and_names_only_define
         # Deliberate change (4.12a plan section 13.2): + AT-RDM-15, 16, 19, 20. 4 -> 8 held acceptance tests.
         # Deliberate change (4.14a1 plan A.1): + AT-PRD-17 (4.14b). 4.14a2: 01 released, 03 stays (ED-C26).
         "AT-ANL-03",
+        # Deliberate addition (evidence audit): the test asserts ED-C26's split, v1.4 says 13 each.
+        "AT-REG-06",
         # Deliberate change (4.14b2): AT-PRD-17 (both reports) and AT-ANL-09 (all 17 checks) are released.
         # 4.12b2: AT-RDM-19 released from HELD_PARTIAL_ATS.
         "AT-RDM-15",

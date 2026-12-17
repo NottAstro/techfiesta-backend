@@ -103,7 +103,8 @@ def clean() -> None:
     assert committed(verify.problems) == []
 
 
-@pytest.mark.srs("AT-ACM-18", "FR-ACM-12d")
+@pytest.mark.srs("AT-ACM-18")
+@pytest.mark.srs("FR-ACM-12d", scope="infrastructure")
 def test_r1_two_applicants_two_places_left_exactly_one_is_accepted(monkeypatch, observer):
     """R1 (AT-ACM-18). Two places are left; two applicants of two people each submit together. `first` pauses
     holding the settings lock; `second` is blocked by it; then exactly one 201 and one 409 `errors.capacity`.
@@ -124,7 +125,8 @@ def test_r1_two_applicants_two_places_left_exactly_one_is_accepted(monkeypatch, 
     clean()
 
 
-@pytest.mark.srs("AT-ACM-05", "FR-DATA-14")
+@pytest.mark.srs("AT-ACM-05")
+@pytest.mark.srs("FR-DATA-14", scope="infrastructure")
 def test_r3_one_person_named_by_two_concurrent_applications_is_accepted_once(monkeypatch, observer):
     """R3 (AT-ACM-05). Two applicants name the same person together. One 201, one generic 409 on `others[0]`
     (ED-35; the audit holds `ALREADY_ACCOMMODATED`), never a 500. Mutation, expected: the pre-check removed,
@@ -151,7 +153,8 @@ def test_r3_one_person_named_by_two_concurrent_applications_is_accepted_once(mon
     clean()
 
 
-@pytest.mark.srs("FR-ACM-12d", "FR-ACM-10")
+@pytest.mark.srs("FR-ACM-10")
+@pytest.mark.srs("FR-ACM-12d", scope="infrastructure")
 def test_r6_closing_the_intake_serialises_with_a_submission(monkeypatch, observer):
     """R6. The Admin closes BOOKING while a submission holds the settings lock: the submission commits first
     (201), the close follows; a submission started after the close is refused 409 `errors.accommodation`."""
@@ -178,7 +181,8 @@ def test_r6_closing_the_intake_serialises_with_a_submission(monkeypatch, observe
     assert refused.value.status == 409 and "accommodation" in refused.value.errors
 
 
-@pytest.mark.srs("FR-ACM-12d", "FR-ACM-18")
+@pytest.mark.srs("FR-ACM-18")
+@pytest.mark.srs("FR-ACM-12d", scope="infrastructure")
 def test_r4_the_payments_job_and_the_hold_sweep_expire_one_application_once(monkeypatch, observer):
     """R4. A lapsed unpaid application with an open payment: `first` (the hold sweep) pauses holding the
     application row; `second` (the payments expiry job) must finish on its own, because it skips locked rows.

@@ -60,8 +60,10 @@ def test_blocked_checkouts_drill_to_the_audit_rows(db):
     figure = by_key(group(api, "orders"))["orders.blocked_checkouts"]
     assert figure["value"] == 1
     body = drilled(api, figure, "/audit", "/api/admin/audit")
-    assert holding(body, event.ref) and holding(body, "registration.checkout_blocked")
-    assert not holding(body, "auth.sign_in")  # the filter is applied: only the figure's own action
+    # the filter is applied: the list is exactly the figure's own records, not the whole audit log
+    assert body["count"] == figure["value"] == 1
+    assert [row["action"] for row in body["results"]] == ["registration.checkout_blocked"]
+    assert holding(body, event.ref)
 
 
 @PARTIAL

@@ -45,7 +45,6 @@ from tests_committed.race import active_admin, committed, pause_race
 
 pytestmark = [
     pytest.mark.django_db,
-    pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", scope="infrastructure"),
 ]
 
 
@@ -189,14 +188,13 @@ def _race_1(monkeypatch, observer):
 
 
 @pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10")
-@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", scope="infrastructure")
 def test_race_1_two_checkouts_compete_for_the_last_place_exactly_one_reserves_it(monkeypatch, observer):
     """Mutation (expected, not yet run): with the G8 lock and the pre-check removed, the deferred trigger fails
     the second commit and the test fails; the database still holds no oversell."""
     _race_1(monkeypatch, observer)
 
 
-@pytest.mark.srs("AT-REG-03f", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", scope="infrastructure")
 def test_race_1_without_the_lock_or_the_pre_check_the_database_still_refuses_an_oversell(
     monkeypatch, observer
 ):
@@ -226,7 +224,7 @@ def test_race_1_without_the_lock_or_the_pre_check_the_database_still_refuses_an_
 # --- Race 2: crossing orders -------------------------------------------------------------------------------
 
 
-@pytest.mark.srs("AT-REG-03f", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", scope="infrastructure")
 def test_race_2_crossing_orders_both_complete_with_no_deadlock(monkeypatch):
     """Mutation (expected, not yet run): locking in argument order with `retry_on_conflict` disabled counts a
     40P01."""
@@ -243,7 +241,7 @@ def test_race_2_crossing_orders_both_complete_with_no_deadlock(monkeypatch):
 # --- Races 3, 4, 5: the key and the duplicate ---------------------------------------------------------------
 
 
-@pytest.mark.srs("FR-API-6", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "FR-API-6", scope="infrastructure")
 def test_race_3_a_double_tap_makes_one_order_and_the_second_replays_it(observer):
     """Mutation (expected, not yet run): with the key pre-check removed the second would get
     DUPLICATE_REGISTRATION, not a replay; there is still one order."""
@@ -260,7 +258,7 @@ def test_race_3_a_double_tap_makes_one_order_and_the_second_replays_it(observer)
     assert pk
 
 
-@pytest.mark.srs("FR-API-6", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "FR-API-6", scope="infrastructure")
 def test_race_4_one_key_with_disjoint_events_makes_one_order_and_one_409(observer):
     """Mutation (expected, not yet run): without the savepoint around the order insert the loser's transaction
     is aborted (a 500)."""
@@ -287,7 +285,7 @@ def test_race_4_one_key_with_disjoint_events_makes_one_order_and_one_409(observe
     clean()
 
 
-@pytest.mark.srs("FR-DATA-2", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "FR-DATA-2", scope="infrastructure")
 def test_race_5_two_tabs_two_keys_one_event_one_wins_and_one_is_a_duplicate():
     """Mutation (expected, not yet run): without the pre-check the index maps (still passes); with the pre-check
     and the mapping both removed, the loser would be a 500."""
@@ -300,7 +298,7 @@ def test_race_5_two_tabs_two_keys_one_event_one_wins_and_one_is_a_duplicate():
     clean()
 
 
-@pytest.mark.srs("FR-DATA-2", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "FR-DATA-2", scope="infrastructure")
 def test_race_5_with_the_pre_check_bypassed_the_unique_index_maps_to_a_duplicate(monkeypatch):
     _, slug, _ = event()
     a = participant()
@@ -345,7 +343,7 @@ def _backdate(ref: str):
     return run
 
 
-@pytest.mark.srs("FR-REG-5c", "FR-REG-13", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "FR-REG-5c", "FR-REG-13", scope="infrastructure")
 def test_race_7_the_job_finishes_while_a_checkout_holds_the_event_and_expires_the_busy_order_later(
     monkeypatch, observer
 ):
@@ -383,7 +381,7 @@ def suspend(account_pk: int, admin_pk: int):
     )
 
 
-@pytest.mark.srs("AT-REG-01", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "AT-REG-01", scope="infrastructure")
 def test_race_9_checkout_first_then_suspension_both_complete(monkeypatch, observer):
     """Mutation (expected, not yet run): without the G1 lock the checkout succeeds after the suspension."""
     _, slug, _ = event()
@@ -401,7 +399,7 @@ def test_race_9_checkout_first_then_suspension_both_complete(monkeypatch, observ
     clean()
 
 
-@pytest.mark.srs("AT-REG-01", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "AT-REG-01", scope="infrastructure")
 def test_race_9_suspension_first_then_the_checkout_is_refused_and_writes_nothing(observer):
     _, slug, _ = event()
     a, admin = participant(), active_admin()
@@ -416,7 +414,7 @@ def test_race_9_suspension_first_then_the_checkout_is_refused_and_writes_nothing
 # --- Race 10: against closing registration and against lowering the capacity -------------------------------------
 
 
-@pytest.mark.srs("FR-CFG-16", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "FR-CFG-16", scope="infrastructure")
 def test_race_10_a_checkout_against_closing_registration_has_one_serial_outcome(monkeypatch, observer):
     pk, slug, _ = event(capacity=3)
     a, admin = participant(), active_admin()
@@ -439,7 +437,7 @@ def test_race_10_a_checkout_against_closing_registration_has_one_serial_outcome(
     clean()
 
 
-@pytest.mark.srs("FR-CFG-14", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "FR-CFG-14", scope="infrastructure")
 def test_race_10_lowering_the_capacity_below_the_reserved_places_is_refused(monkeypatch, observer):
     from apps.events import service
 
@@ -469,7 +467,7 @@ def test_race_10_lowering_the_capacity_below_the_reserved_places_is_refused(monk
 # --- Race 11: two job runs, and the inline expiry against the job ----------------------------------------------
 
 
-@pytest.mark.srs("FR-REG-5c", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "FR-REG-5c", scope="infrastructure")
 def test_race_11_a_second_job_run_skips_the_order_the_first_holds_and_it_is_expired_once(
     monkeypatch, observer
 ):
@@ -507,7 +505,7 @@ def test_race_11_a_second_job_run_skips_the_order_the_first_holds_and_it_is_expi
     clean()
 
 
-@pytest.mark.srs("FR-REG-13", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "FR-REG-13", scope="infrastructure")
 def test_race_11_the_inline_expiry_and_the_job_expire_an_order_once(monkeypatch, observer):
     _, slug, _ = event()
     a = participant()
@@ -541,7 +539,7 @@ def test_race_11_the_inline_expiry_and_the_job_expire_an_order_once(monkeypatch,
 # --- Race 12: race 1 with the production timeouts --------------------------------------------------------------
 
 
-@pytest.mark.srs("AT-REG-03f", "NFR-SYS-2", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "NFR-SYS-2", scope="infrastructure")
 def test_race_12_race_1_with_the_production_timeouts(monkeypatch, observer, production_timeouts):
     _race_1(monkeypatch, observer)
 
@@ -549,7 +547,7 @@ def test_race_12_race_1_with_the_production_timeouts(monkeypatch, observer, prod
 # --- ED-04: a concurrent cancellation of the confirmed prerequisite ----------------------------------------------
 
 
-@pytest.mark.srs("FR-CFG-9", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "FR-CFG-9", scope="infrastructure")
 def test_ed_04_a_concurrent_cancellation_waits_for_the_checkout_that_relies_on_the_prerequisite(
     monkeypatch, observer
 ):
@@ -618,7 +616,7 @@ def test_ed_04_a_concurrent_cancellation_waits_for_the_checkout_that_relies_on_t
 # --- ED-03: opening against archiving a prerequisite ------------------------------------------------------------
 
 
-@pytest.mark.srs("FR-CFG-16", scope="infrastructure")
+@pytest.mark.srs("AT-REG-03f", "FR-REG-5d", "FR-REG-10", "FR-CFG-16", scope="infrastructure")
 def test_ed_03_archiving_a_prerequisite_waits_for_the_opening_and_is_then_refused(monkeypatch, observer):
     admin = active_admin()
 

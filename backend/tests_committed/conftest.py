@@ -40,6 +40,19 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest.fixture(autouse=True)
+def _celery_join_flag_restored():
+    """Eager tasks save and restore a process-wide "do not join" flag (`celery.result.denied_join_result`).
+    Two worker threads running tasks at once can restore it out of order and leave it set, which then fails a
+    later test's `apply().get()` with "Never call result.get() within a task". Each test starts with it clear.
+    """
+    from celery._state import _set_task_join_will_block
+
+    _set_task_join_will_block(False)
+    yield
+    _set_task_join_will_block(False)
+
+
+@pytest.fixture(autouse=True)
 def _empty_cache():
     from django.core.cache import cache
 

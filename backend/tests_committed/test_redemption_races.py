@@ -41,7 +41,7 @@ from tests_committed.race import committed, pause_race
 
 pytestmark = [
     pytest.mark.django_db,
-    pytest.mark.srs("FR-RDM-21", "FR-RDM-16", scope="infrastructure"),
+    pytest.mark.srs("FR-RDM-16", scope="infrastructure"),
 ]
 
 
@@ -198,7 +198,7 @@ def counters(observer, item_pk: int) -> tuple:
 
 
 @pytest.mark.srs("AT-RDM-09", "FR-RDM-21")
-@pytest.mark.srs("AT-RDM-09", "FR-RDM-21", "FR-DATA-13", scope="infrastructure")
+@pytest.mark.srs("FR-DATA-13", scope="infrastructure")
 def test_r1_two_participants_one_unit_exactly_one_start_wins(monkeypatch, observer):
     """Mutation (run at CP-3 in a scratch run and CAUGHT; see the slice record): reading the item without its
     lock lets both pass the check, and the
@@ -222,7 +222,7 @@ def test_r1_two_participants_one_unit_exactly_one_start_wins(monkeypatch, observ
 
 
 @pytest.mark.srs("AT-PAY-10")
-@pytest.mark.srs("AT-PAY-10", "FR-LDG-9", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "FR-LDG-9", scope="infrastructure")
 def test_r2_one_participant_two_items_enough_coins_for_one(monkeypatch, observer):
     """No mutation in 4.12 code: the guard is the engine's G3 lock (4.4a race 1). The loser leaves no reserved
     stock."""
@@ -247,7 +247,7 @@ def test_r2_one_participant_two_items_enough_coins_for_one(monkeypatch, observer
 # --- R3: confirmation against expiry, both orders ----------------------------------------------------------
 
 
-@pytest.mark.srs("AT-RDM-06", "FR-RDM-14", "FR-LDG-19", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "AT-RDM-06", "FR-RDM-14", "FR-LDG-19", scope="infrastructure")
 def test_r3_the_job_first_then_the_confirmation_is_refused_and_stock_returns_once(monkeypatch, observer):
     """Mutation (run in a scratch run at CP-3; see the slice record): without the state re-check, the engine
     still refuses the settlement of a RELEASED hold with HOLD_NOT_ACTIVE, which maps to the same 409, so this
@@ -274,7 +274,7 @@ def test_r3_the_job_first_then_the_confirmation_is_refused_and_stock_returns_onc
     clean()
 
 
-@pytest.mark.srs("AT-RDM-06", "FR-RDM-14", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "AT-RDM-06", "FR-RDM-14", scope="infrastructure")
 def test_r3_the_confirmation_first_then_the_job_skips_and_finds_it_settled(monkeypatch, observer):
     """Mutation (expected, not yet run): a releaser without `SKIP LOCKED` on the participant's rows would wait
     for the confirmation, so the second operation would not finish while the first is paused and this test
@@ -306,7 +306,7 @@ def test_r3_the_confirmation_first_then_the_job_skips_and_finds_it_settled(monke
 # --- R8: the job while a start holds the item row ---------------------------------------------------------
 
 
-@pytest.mark.srs("AT-RDM-06", "FR-RDM-14", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "AT-RDM-06", "FR-RDM-14", scope="infrastructure")
 def test_r8_the_job_skips_a_hot_item_at_once_and_releases_on_the_next_run(monkeypatch, observer):
     """Mutation (run at CP-3 in a scratch run and CAUGHT; see the slice record): with `SKIP LOCKED` removed
     from the item lock the job waits for the
@@ -338,7 +338,7 @@ def test_r8_the_job_skips_a_hot_item_at_once_and_releases_on_the_next_run(monkey
 # --- R4: a double confirmation ----------------------------------------------------------------------------
 
 
-@pytest.mark.srs("AT-RDM-07", "FR-RDM-16", "FR-API-6", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "AT-RDM-07", "FR-RDM-16", "FR-API-6", scope="infrastructure")
 def test_r4_two_sessions_with_different_keys_one_confirms_the_other_is_409(monkeypatch, observer):
     """Mutation (run at CP-3 in a scratch run and CAUGHT; see the slice record): with the state re-check
     removed, `settle()` and `note()` replay, and
@@ -362,7 +362,7 @@ def test_r4_two_sessions_with_different_keys_one_confirms_the_other_is_409(monke
     clean()
 
 
-@pytest.mark.srs("AT-RDM-07", "FR-RDM-16", "FR-API-6", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "AT-RDM-07", "FR-RDM-16", "FR-API-6", scope="infrastructure")
 def test_r4_two_sessions_with_one_key_both_succeed_and_one_is_a_replay(monkeypatch, observer):
     scene = new_scene()
     ref, _ = started(scene)
@@ -393,7 +393,7 @@ def rotate(scene: Scene):
     return run
 
 
-@pytest.mark.srs("AT-RDM-03", "FR-RDM-10", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "AT-RDM-03", "FR-RDM-10", scope="infrastructure")
 def test_r7_rotation_first_then_a_start_with_the_old_payload_is_404(monkeypatch, observer):
     """Mutation (run at CP-3 in a scratch run and CAUGHT; see the slice record): without re-checking the
     token under the stall lock, the start with
@@ -413,7 +413,7 @@ def test_r7_rotation_first_then_a_start_with_the_old_payload_is_404(monkeypatch,
     clean()
 
 
-@pytest.mark.srs("AT-RDM-03", "FR-RDM-10", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "AT-RDM-03", "FR-RDM-10", scope="infrastructure")
 def test_r7_a_start_first_then_the_rotation_waits_and_the_start_stands(monkeypatch, observer):
     scene = new_scene()
     results = pause_race(
@@ -445,7 +445,7 @@ def cancel_as(scene: Scene, ref: str):
     return run
 
 
-@pytest.mark.srs("FR-RDM-15", "FR-RDM-16", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "FR-RDM-15", "FR-RDM-16", scope="infrastructure")
 def test_r5_cancel_first_then_the_confirmation_is_409(monkeypatch, observer):
     scene = new_scene()
     ref, _ = started(scene)
@@ -464,7 +464,7 @@ def test_r5_cancel_first_then_the_confirmation_is_409(monkeypatch, observer):
     clean()
 
 
-@pytest.mark.srs("FR-RDM-15", "FR-RDM-16", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "FR-RDM-15", "FR-RDM-16", scope="infrastructure")
 def test_r5_confirm_first_then_the_cancellation_is_409(monkeypatch, observer):
     scene = new_scene()
     ref, _ = started(scene)
@@ -549,7 +549,7 @@ def set_state(scene: Scene, state: str):
     return run
 
 
-@pytest.mark.srs("AT-RDM-10", "FR-RDM-7", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "AT-RDM-10", "FR-RDM-7", scope="infrastructure")
 def test_r6_the_suspension_first_then_the_confirmation_is_vendor_suspended(monkeypatch, observer):
     """Mutation (run at CP-3 in a scratch run and CAUGHT; see the slice record): reading the stall without
     `FOR SHARE` lets the confirmation succeed
@@ -573,7 +573,7 @@ def test_r6_the_suspension_first_then_the_confirmation_is_vendor_suspended(monke
     clean()
 
 
-@pytest.mark.srs("AT-RDM-10", "FR-RDM-7", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "AT-RDM-10", "FR-RDM-7", scope="infrastructure")
 def test_r6_the_confirmation_first_then_the_stall_is_suspended(monkeypatch, observer):
     scene = new_scene()
     ref, _ = started(scene)
@@ -597,7 +597,7 @@ def test_r6_the_confirmation_first_then_the_stall_is_suspended(monkeypatch, obse
 # --- R9: two job runs at once ------------------------------------------------------------------------------
 
 
-@pytest.mark.srs("FR-RDM-14", "FR-LDG-19", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "FR-RDM-14", "FR-LDG-19", scope="infrastructure")
 def test_r9_two_job_runs_at_once_release_each_hold_once(monkeypatch, observer):
     scene = new_scene(funds=900)
     refs = [started_in_the_past(monkeypatch, scene) for _ in range(3)]
@@ -627,7 +627,7 @@ def suspend_participant(scene: Scene):
     return run
 
 
-@pytest.mark.srs("FR-RDM-13", "FR-RDM-14", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "FR-RDM-13", "FR-RDM-14", scope="infrastructure")
 def test_r10_the_confirmation_first_then_the_suspension_waits_for_it(monkeypatch, observer):
     scene = new_scene()
     ref, _ = started(scene)
@@ -644,7 +644,7 @@ def test_r10_the_confirmation_first_then_the_suspension_waits_for_it(monkeypatch
     clean()
 
 
-@pytest.mark.srs("FR-RDM-13", "SD-114", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "FR-RDM-13", "SD-114", scope="infrastructure")
 def test_r10_the_suspension_first_then_the_confirmation_still_goes_through(monkeypatch, observer):
     """RD-9 (SD-114 (2)): a redemption placed while the participant was ACTIVE is confirmed after they are
     suspended; no deadlock."""
@@ -744,7 +744,7 @@ def _confirm_op(vol_pk: int, ref: str, *, key: str | None = None):
     return run
 
 
-@pytest.mark.srs("AT-RDM-19", "FR-RDM-5", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "AT-RDM-19", "FR-RDM-5", scope="infrastructure")
 def test_r12_end_assignment_against_operator_confirm_both_orders(monkeypatch, observer):
     # Order A: confirm first (holds assignment SHARE -> commits CONFIRMED), then end commits.
     scene = new_scene()
@@ -800,7 +800,7 @@ def test_r12_end_assignment_against_operator_confirm_both_orders(monkeypatch, ob
     clean()
 
 
-@pytest.mark.srs("FR-RDM-5", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "FR-RDM-5", scope="infrastructure")
 def test_r13_two_admins_assign_one_volunteer_to_two_stalls_concurrently(observer):
     s1 = new_scene()
     s2 = new_scene()
@@ -828,7 +828,7 @@ def test_r13_two_admins_assign_one_volunteer_to_two_stalls_concurrently(observer
     clean()
 
 
-@pytest.mark.srs("AT-RDM-10", "AT-RDM-19", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "AT-RDM-10", "AT-RDM-19", scope="infrastructure")
 def test_r14_stall_suspension_against_operator_confirm(monkeypatch, observer):
     scene = new_scene()
     vol, _ = _assigned_vol(scene)
@@ -845,7 +845,7 @@ def test_r14_stall_suspension_against_operator_confirm(monkeypatch, observer):
     clean()
 
 
-@pytest.mark.srs("AT-RDM-07", "FR-RDM-5", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "AT-RDM-07", "FR-RDM-5", scope="infrastructure")
 def test_r15_primary_and_operator_confirm_same_redemption_concurrently(monkeypatch, observer):
     scene = new_scene()
     vol, _ = _assigned_vol(scene)
@@ -864,7 +864,7 @@ def test_r15_primary_and_operator_confirm_same_redemption_concurrently(monkeypat
     clean()
 
 
-@pytest.mark.srs("FR-RDM-5", "FR-RBAC-16", scope="infrastructure")
+@pytest.mark.srs("FR-RDM-21", "FR-RDM-5", "FR-RBAC-16", scope="infrastructure")
 def test_r16_role_change_against_operator_confirm_both_orders(monkeypatch, observer):
     # Role change first (locks target account -> ends assignment), then confirm sees 403.
     scene = new_scene()
