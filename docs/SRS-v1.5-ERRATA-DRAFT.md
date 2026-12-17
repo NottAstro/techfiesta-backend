@@ -1,8 +1,8 @@
 # SRS v1.5 errata
 
-**Status: DRAFT, not issued.** SRS v1.4 (`TECHFIESTA26-ADMIN-PORTAL-SRS.md`) is unchanged and stays in force. Only the owner issues an errata (ED-C9, OD-24). Nothing here is an institutional approval.
+**Status: DRAFT AWAITING APPROVAL. Not issued.** SRS v1.4 (`TECHFIESTA26-ADMIN-PORTAL-SRS.md`) is unchanged and stays in force. Only the owner issues an errata (ED-C9, OD-24). Nothing here is an institutional approval.
 
-Sources: `AI_DECISION_REGISTER.md` (ED rows, and "Owner decisions of 17 December 2026, 17:00 IST") and `OPEN_DECISIONS.md`. The wording below is proposed by the team for the owner to edit.
+Sources: `AI_DECISION_REGISTER.md` (ED rows, and "Owner decisions of 17 December 2026, 17:00 IST") and `OPEN_DECISIONS.md`. Updated 18 December 2026. A decision recorded as the owner's is not an institutional, finance or legal approval. The wording below is proposed by the team for the owner to edit.
 
 ## 1. Team registration reward (ED-C26, owner decision of 12 December)
 
@@ -48,44 +48,63 @@ The classification is the team's reading of the clauses; the owner should confir
 
 | No. | ID | Clause | Decision | Note |
 |---|---|---|---|---|
-| 2 | ED-C34 | FR-CHL-10 (forfeit, never refunded, including an incomplete required registration) | The fee is returned automatically when the organisers cancel the required event | To build |
-| 7 | ED-C20 | FR-TEAM-43 | A team that was ready before roster lock but not yet confirmed by the system is confirmed, not voided | To build |
-| 8 | ED-C20b | FR-TEAM-43 | A team whose payment lands after roster lock is confirmed if it was complete at lock | To build |
-| 9 | ED-C2 | FR-ACM-18 (non-refundable inside and outside the system) | An accommodation payment captured too late is refunded outside the system | **Awaiting finance agreement** |
-| 10 | ED-C10 | FR-TOP-7 | A top-up paid in time that can no longer be credited is refunded outside the system and the participant is emailed | To build |
+| 2 | ED-C34 | FR-CHL-10 (forfeit, never refunded, including an incomplete required registration) | The fee is returned automatically when the organisers cancel the required event | Built |
+| 7 | ED-C20 | FR-TEAM-43 | A team that was ready before roster lock but not yet confirmed by the system is confirmed, not voided | Built |
+| 8 | ED-C20b | FR-TEAM-43 | A team whose payment lands after roster lock is confirmed if it was complete at lock | Built |
+| 9 | ED-C2 | FR-ACM-18 (non-refundable inside and outside the system) | An accommodation payment captured too late is refunded outside the system | **Awaiting finance agreement.** No new accommodation payment can arise (section 6) |
+| 10 | ED-C10 | FR-TOP-7 | A top-up paid in time that can no longer be credited is refunded outside the system and the participant is emailed | Built |
 | 14 | ED-C27 | FR-SQ-51 ("subsequent rewards follow Admin's configured rules") | A Mystery Quest rewards a participant once only, whatever the attempt limit | Narrows Admin configuration |
-| 30 | 4.15b/C-8 | FR-SQ-30c, FR-SQ-33 (raw uploaded file retained immutably) | The NFR-PRIV-3 purge may delete result files and clear IDs in result rows, through a purge-only guard | To build |
+| 30 | 4.15b/C-8 | FR-SQ-30c, FR-SQ-33 (raw uploaded file retained immutably) | The NFR-PRIV-3 purge may delete result files and clear IDs in result rows, through a purge-only guard | Built |
 
 Accepted decisions that add a rule v1.4 does not state (no wording is contradicted; list them in v1.5 if wanted): no. 6 (minimum expiry group of 10), 13 (audited Admin waiver for a rejected reversal at close-out), 19 (unverified sign-ups expire after 7 days), 26 (v1.4 is treated as complete for FR-PRD-1; the gamification SRS v1.1 will not be supplied).
 
 The payment gateway (OD-01; nos. 27 and 36) stays open.
 
-## 5. PROPOSED, not institutionally approved (owner clarifications of 17 December 2026, 17:15 IST)
+## 5. Refunds, form and email domain
 
-Every row below is a proposal or an owner requirement awaiting the institution. None is approved by the institution.
+The 17:15 proposals were followed by the owner's approval at 22:33 (refunds R1 to R5, ED-C39). Finance and legal agreement is not recorded.
 
-### 5.1 Refunds (for Finance and Legal)
+### 5.1 Refunds (approved by the owner; for Finance and Legal)
 
-| ID | Clause affected | Proposal | Status |
+| ID | Clause affected | Wording for v1.5 | Status |
 |---|---|---|---|
-| ED-C3 | FR-REG-34, FR-REG-36 step 5 | Full refund of the event fee when the organisers cancel a paid event | **PROPOSED** |
-| ED-C2 | FR-ACM-18, FR-ACM-19, FR-ACM-19a | Full refund when accommodation is paid and no place exists | **PROPOSED**; also awaiting finance agreement |
-| ED-C11 | FR-ACM-18 | No refund when a participant cancels accommodation independently, disclosed clearly before payment. No participant cancel route exists (4.13/B-2) | **PROPOSED**; agrees with the v1.4 wording |
-| ED-C10 | FR-TOP-7 | Refund of the amount paid for a top-up that cannot be credited | **PROPOSED** |
+| ED-C3 | FR-REG-34, FR-REG-36 step 5 | Full refund of the event fee when the organisers cancel a paid event | Owner approved |
+| ED-C2 | FR-ACM-18, FR-ACM-19, FR-ACM-19a | Full refund when accommodation is paid and no place exists | Owner approved; now concerns only cash handled by the warden |
+| ED-C11 | FR-ACM-18 | No refund when a participant cancels accommodation independently, disclosed clearly before payment | Owner approved; now concerns only cash handled by the warden. No participant cancel route exists (4.13/B-2) |
+| ED-C10 | FR-TOP-7 | Refund of the amount paid for a top-up that cannot be credited | Owner approved |
 
-All refunds stay outside the portal until the payment gateway and the institutional refund process are approved. No automated refund path is added (FR-ACM-19a stands). No live payments.
+All refunds stay outside the portal. No automated refund path exists (FR-ACM-19a stands). No live payments. The handover numbers these R1 to R5; it does not list the text of each number, so the rows above are identified by ED entry.
 
-### 5.2 Accommodation form
+### 5.2 Accommodation form (extra stay fields)
 
-| ID | Clause affected | Proposal | Status |
+| ID | Clause affected | Wording for v1.5 | Status |
 |---|---|---|---|
-| ED-33 (ACC-2), ED-C12 | FR-ACM-12b, FR-ACM-13 | Also collect check-in date and time, check-out date and time, and city travelling from | **PROPOSED** |
-| ED-C5, OD-15 | FR-ACM-6, FR-ACM-7 | Gender values are Male and Female | **PROPOSED** |
-
-The owner's list for this form omits the medical and accessibility declarations that ACC-2 made required; they stay required until the owner says otherwise. Intake stays closed.
+| ED-33 (ACC-2), ED-C12 | FR-ACM-12b, FR-ACM-13 | Also collect check-in date and time, check-out date and time, and city travelling from. The medical and accessibility declarations stay required | Owner requirement; built |
+| ED-C5, OD-15 | FR-ACM-6, FR-ACM-7 | Gender values are Male and Female | Owner decision; built |
 
 ### 5.3 Student email domain
 
-| ID | Clause affected | Proposal | Status |
+| ID | Clause affected | Wording for v1.5 | Status |
 |---|---|---|---|
-| N-4 | NMIMS sign-up and OTP (college email) | The official NMIMS student email domain is `nmims.in`. External participants are not affected | **PROPOSED** |
+| N-4 | NMIMS sign-up, email change and Admin accounts | The official NMIMS email domain is `nmims.in`. External participants are not affected | Owner decision; built |
+
+## 6. Accommodation is free in the portal; places by gender (ED-C37, ED-C42, ED-C43)
+
+| Clause | v1.4 subject | Proposed for v1.5 |
+|---|---|---|
+| FR-ACM-12, 12a, 12c | Server-computed flat charge, shown before payment | The portal takes no accommodation payment and computes no amount. NMIMS students from the university's other campuses pay nothing. External participants pay cash to the hostel warden, who decides the amount; food is included |
+| FR-ACM-12d | One capacity | A limit of persons for each gender, set by an Admin. A gender with no limit accepts nobody |
+| FR-ACM-13 to 15 | Pay, then confirm only on a verified payment | No payment step: confirmed on submission, or after staff review when review is on |
+| FR-ACM-11 | Eligibility | An Admin chooses the eligible campuses; external participants are eligible |
+| FR-ACM-18, 19a | Non-refundable notice; no refunds | No money is taken by the portal; no refund route exists |
+| FR-ACM-21 | Warden export columns | Remove "Amount paid" and "Payment Transaction ID". Add "Category", "Arrival time" and "Departure time". No medical or emergency value |
+| ED-C18 (no clause) | No offline copy of welfare data | Add an audited, Admin-only emergency sheet that can be downloaded and printed, to be deleted after 180 days |
+| FR-ACM-16, FR-ACM-17 notices | Confirmation wording | Applicants are told to bring a student ID card and Aadhaar or another government photo ID. The same message is in the registration confirmation email. Nothing new is uploaded |
+
+## 7. Restoring a taken-over participant account (ED-C4, ED-C40)
+
+| Clause | v1.4 says | Proposed for v1.5 |
+|---|---|---|
+| FR-TEAM-50 | An email change takes effect only after OTP re-verification | Except an Admin recovery after an in-person identity check: the address is set at once, and control of it is proved by the reset code before the account can be used again |
+| FR-RBAC-14l and section 15 | Forced password reset is for staff accounts | A recovery also forces a password reset on a participant |
+| Section 2.4 and section 15 | No permission row or route for recovery | Add "Restore a taken-over participant account": Admin only, one Admin, written reason, audited. Identity is checked in person (college ID card; external participants a government photo ID) |

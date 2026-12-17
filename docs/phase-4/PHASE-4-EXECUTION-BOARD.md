@@ -1,5 +1,29 @@
 # Phase 4 execution board (accelerated parallel execution, SD-117)
 
+## 0. Current state, 18 December 2026 (read this; everything below it is the history of 10 to 16 December)
+
+**Code state:** `3c53d95` (`int/wave2`, pushed). Local `int/final` is at `84859ba` and `origin/int/final` at `10b713a`: the second wave still has to be merged into `int/final`. `main` is untouched by Phase 4 integration; nothing is deployed.
+
+| Integrated on 17 and 18 December | Merge | Record |
+|---|---|---|
+| 4.15b export and purge; 4.9 follow-ups | `916835d`, `10b713a` | `4.15b-SLICE-RECORD.md`, `4.9c-SLICE-RECORD.md` |
+| Challenge close-out check, dashboard group, export, reversal waiver (13) | `c42241e` | `4.14c-CHALLENGE-CLOSEOUT-RECORD.md` |
+| Top-up stock guard (off), cohort minimum of 10, uncredited top-up email | `6c89ab1` | `4.11b2-SLICE-RECORD.md` sections 7, 8 |
+| Challenge decisions ED-C32, C34, C35 | `e8e4be5` | register, 17:00 and ED-45 to ED-51 |
+| Scoped staff dashboard and event roster export (C-1, C-2) | `841e322` | `4.14d-SCOPED-ROLES-RECORD.md` |
+| Payments: decision 16, L-1; roster-lock confirmation (7, 8); gateway readiness | `a13ef2a` | `PAYMENT-GATEWAY-READINESS.md`; commits `86bdd19`, `7ff0d71`, `48cf326`, `3c99764`, `0198077` |
+| Staff account decisions 17 to 21, 23; `nmims.in` | `f5eaf45` | commits `a27e5c5`, `187d696`, `f54b0d0`, `26b2f78`, `4c6fdf4`, `c503141`, `b73310d` (no separate record) |
+| Admin account recovery (ED-C4) | `87117a9` | `4.4R-ACCOUNT-RECOVERY-RECORD.md` |
+| Dashboard drill-downs (FR-ANL-3) | `26d10a4` | commits `531f7a6`, `762dffd`, `ff0a073` (no separate record) |
+| Purge extensions (30 to 33, 35) | `ff1f1af` | `4.15b-SLICE-RECORD.md` section 3a |
+| Free accommodation, places by gender, stay fields, emergency sheet | `1edb31f` | `4.13c-...ADDENDUM.md`, `4.13d-FREE-ACCOMMODATION-RECORD.md` |
+| Test proofs and the errata draft | `bd8222d` | `../SRS-v1.5-ERRATA-DRAFT.md` |
+| Fixes after integration | `3c53d95` | commit message |
+
+**Verification on record:** `10b713a`: main 7800 passed, 0 failed, 3 skipped; race 462 passed, 1 skipped; static and walk passed (handover). `84859ba`: static, walk and race passed; the main suite result is not in the handover. **No full gate result for `3c53d95` is recorded here.** This records update ran no tests.
+
+**Remaining:** final gates on `3c53d95` (or its successor) and merge into `int/final`; the whole-Phase-4 security review report; owner items in `../OPEN_DECISIONS.md` section G; go-live items in `GO-LIVE-CHECKLIST.md`.
+
 **Opened 2026-12-10, about 17:10 IST.** Target: every remaining slice and the closure report by 11 December 2026; hard stop before Phase 5. The coordinator updates this board at each checkpoint; a slice is "done" only with its slice record, verification evidence and a local commit.
 
 ## 1. Verified inventory (from the repository, 2026-12-10 17:05)
