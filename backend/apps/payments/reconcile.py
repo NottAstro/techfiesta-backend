@@ -291,7 +291,15 @@ def apply_missed(
             status=409,
             errors={"payment": "Not open."},
         )
-    captured = get_adapter().fetch_order(gateway_order_id=payment.gateway_order_id)  # network, no transaction
+    adapter = get_adapter()
+    if adapter.name != payment.provider:  # another gateway knows nothing of this order: never ask it
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            "This payment was not made through the configured gateway.",
+            status=409,
+            errors={"payment": "Another gateway."},
+        )
+    captured = adapter.fetch_order(gateway_order_id=payment.gateway_order_id)  # network, no transaction
     if captured is None:
         raise ApiError(
             ErrorCode.VALIDATION_FAILED,

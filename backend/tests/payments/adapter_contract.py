@@ -7,7 +7,10 @@ event. AT-PAY-03 is re-run on the live adapter before go-live."""
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
+
+import pytest
 
 from apps.payments.adapters import base
 from apps.payments.types import EventKind
@@ -127,3 +130,54 @@ class AdapterContract:
             assert (
                 adapter.parse(verified=base.Verified(body=body, signature="s", signed_at=None)).kind is kind
             ), name
+
+    @pytest.mark.parametrize(
+        "broken",
+        [{"order_id": None}, {"payment_id": None}, {"amount": None}, {"currency": None}, {"currency": "USD"}],
+    )
+    def test_a_capture_without_its_order_payment_amount_or_inr_binding_is_never_a_capture(
+        self, adapter, make_event, broken
+    ):
+        fields = {"order_id": "order_1", "payment_id": "pay_1", "receipt": "PY-ABCDEFGH", "amount": 5000}
+        body = make_event(event="payment.captured", **{**fields, "currency": "INR", **broken})
+        event = adapter.parse(verified=base.Verified(body=body, signature="s", signed_at=None))
+        assert event.kind is EventKind.OTHER
+
+    def test_the_name_signature_and_event_key_fit_what_the_core_stores(
+        self, adapter, sign, make_event, secret
+    ):
+        assert re.fullmatch(r"[a-z]{2,16}", adapter.name)
+        body = make_event(
+            event="payment.captured",
+            order_id="order_1",
+            payment_id="pay_1",
+            receipt="PY-ABCDEFGH",
+            amount=5000,
+        )
+        now = datetime.now(UTC)
+        headers = sign(body, secret=secret, timestamp=int(now.timestamp()))
+        verified = adapter.verify(body=body, headers=headers, now=now)
+        assert isinstance(verified.signature, str) and 1 <= len(verified.signature) <= 512
+        assert re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", adapter.parse(verified=verified).event_key)
+
+    def test_a_signature_made_with_another_secret_is_rejected(self, adapter, sign, make_event):
+        body = make_event(
+            event="payment.captured",
+            order_id="order_1",
+            payment_id="pay_1",
+            receipt="PY-ABCDEFGH",
+            amount=5000,
+        )
+        now = datetime.now(UTC)
+        headers = sign(body, secret="x" * 48, timestamp=int(now.timestamp()))
+        assert adapter.verify(body=body, headers=headers, now=now) == base.Rejection(base.SIGNATURE_INVALID)
+
+    def test_an_order_with_no_capture_fetches_as_none(self, adapter):
+        order = adapter.create_order(
+            receipt="PY-ABCDEFGH",
+            amount_paise=5000,
+            currency="INR",
+            expires_at=datetime.now(UTC) + timedelta(minutes=30),
+        )
+        assert adapter.fetch_order(gateway_order_id=order.gateway_order_id) is None
+        assert adapter.fetch_order(gateway_order_id="order_unknown") is None
