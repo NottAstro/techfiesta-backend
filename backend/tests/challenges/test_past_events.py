@@ -80,8 +80,8 @@ def test_an_event_that_ended_earlier_the_same_day_is_not_drawn(world, at):
 
 
 @pytest.mark.srs("FR-CHL-11e", scope="infrastructure")
-@pytest.mark.parametrize("state", ["LIVE", "RESULTS_PENDING", "ADMIN_FINALIZED", "SETTLED"])
-def test_a_live_or_finished_event_is_not_drawn(world, at, state):
+@pytest.mark.parametrize("state", ["RESULTS_PENDING", "ADMIN_FINALIZED", "SETTLED"])
+def test_a_finished_event_is_not_drawn(world, at, state):
     event = world.event_row()
     slot(event, 3)
     RegisterableEvent.objects.filter(pk=event.pk).update(state=state)
@@ -99,3 +99,13 @@ def test_an_event_still_ahead_is_drawn(world, at, slots):
     for day, starts, ends in slots:
         slot(event, day, starts, ends)
     assert drawn(world, at, event)
+
+
+@pytest.mark.srs("FR-CHL-11e", scope="infrastructure")
+@pytest.mark.parametrize("registration", [False, True])
+def test_a_multi_day_live_event_is_drawn_unless_it_needs_a_registration(world, at, registration):
+    event = world.event_row()
+    slot(event, 1)
+    slot(event, 3)
+    RegisterableEvent.objects.filter(pk=event.pk).update(state="LIVE")
+    assert drawn(world, at, event, registration=registration) is not registration

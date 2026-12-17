@@ -450,8 +450,10 @@ How 4.9b reads and builds it (team choices, Class A unless stated):
 - The preserved record is the `ChallengeTrigger` and its attempt: `completed_at`, `started_at`, `submitted_at`,
   `reviewed_at`, and `skip_reason`. The audit log holds the submission, approval and issuance or skip actions.
 - A day with no `ACTIVE` pool is waited for until the end (IST) of the day on which the approval was seen.
-- A challenge with a required event is not drawn once that event is `LIVE` or later, or the last slot of its schedule
-  has ended, whether or not it needs a registration. An event with no schedule is not taken to be over.
+- A challenge with a required event is not drawn once that event has finished (`RESULTS_PENDING` or later), or the last
+  slot of its schedule has ended. A `LIVE` event is still attended; where the challenge needs a registration, there must
+  still be a way to register, which includes a pending team invitation before roster lock (no payment condition).
+  An event with no schedule is not taken to be over.
 
 Open items (not built):
 

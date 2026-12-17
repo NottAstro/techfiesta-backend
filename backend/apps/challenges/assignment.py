@@ -20,6 +20,7 @@ from apps.accounts.passwords import participant_of
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.core.db.retry import RETRYABLE_SQLSTATES, sqlstate_of
+from apps.core.errors import ApiError
 from apps.events import eligibility as event_eligibility
 from apps.events import lifecycle as event_lifecycle
 from apps.events.models import EventState, ParticipationMode, RegisterableEvent
@@ -29,9 +30,14 @@ from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 from apps.payments import api as payments
 from apps.payments.payables import TargetType
-from apps.registrations import capacity, features
-from apps.registrations.models import Registration
-from apps.registrations.types import CONFIRMED_STATES, INACTIVE_REGISTRATION_STATES
+from apps.registrations import capacity, features, judge, teams
+from apps.registrations.models import Registration, TeamMembership
+from apps.registrations.types import (
+    CONFIRMED_STATES,
+    INACTIVE_REGISTRATION_STATES,
+    RegistrationState,
+    SlotState,
+)
 from apps.sidequest import clock
 from apps.sidequest.models import Attempt
 
@@ -55,6 +61,13 @@ MAX_ERRORS = 10  # a trigger that fails this often is given up (retries back off
 # A busy database says nothing about the trigger, so these do not count toward the limit.
 TRANSIENT_SQLSTATES = RETRYABLE_SQLSTATES | {"55P03"}
 _random = secrets.SystemRandom()
+# A LIVE event is still attended; these are not.
+FINISHED_STATES = event_lifecycle.LIVE_OR_LATER_STATES - {EventState.LIVE}
+# A held registration in one of these still waits to be confirmed.
+UNCONFIRMED_STATES = (
+    RegistrationState.PENDING_PAYMENT.value,
+    RegistrationState.PENDING_TEAM_CONFIRMATION.value,
+)
 
 
 # --- The trigger --------------------------------------------------------------------------------------------
@@ -201,16 +214,49 @@ def _schedule_over(event, now) -> bool:
     return bool(ends) and max(ends) <= now
 
 
+def _over(event, now) -> bool:
+    return event.state in FINISHED_STATES or _schedule_over(event, now)
+
+
+def _invited(event, account: Account, now, acceptance) -> bool:
+    """Whether a pending team invitation is still a way into the event: the acceptance's own gates, which
+    neither a closed registration window nor a full event stops, with the roster still open until the
+    acceptance deadline."""
+    if event.roster_lock_at is not None and event.roster_lock_at < acceptance:
+        return False
+    slots = TeamMembership.objects.filter(
+        account=account, event_id=event.pk, state=SlotState.INVITED.value
+    ).select_related("team__order")
+    for slot in slots:
+        team = slot.team
+        try:
+            teams.require_roster_open(
+                event=event,
+                order=team.order,
+                leader_row=teams.leader_registration(team),
+                instant=now,
+                check_hold=True,
+            )
+        except ApiError:
+            continue
+        if judge.judge_account(account, event=event, team_type=team.participant_type) is None:
+            return True
+    return False
+
+
 def _completable(event, account: Account, terms: dict, confirmed: set, now, acceptance) -> bool:
     """Whether the participant can still meet what the challenge asks of its event (FR-CHL-11e, B-38: never
-    assign what cannot be completed). An event that is LIVE or later, or past its schedule, is never drawn.
-    The event's own eligibility applies, and where a registration is required, the checkout's own gates, with
-    registration open until the acceptance deadline."""
-    if event.state in event_lifecycle.LIVE_OR_LATER_STATES or _schedule_over(event, now):
+    assign what cannot be completed). A finished event, or one past its schedule, is never drawn; a LIVE one
+    is still attended. The event's own eligibility applies, and where a registration is required, a pending
+    team invitation or else the checkout's own gates, with registration open until the acceptance deadline.
+    An invitation does not serve a payment condition: the leader pays (CL-21)."""
+    if _over(event, now):
         return False
     if event_eligibility.evaluate(event, account, confirmed_event_ids=confirmed):
         return False
     if not terms["requires_registration"]:
+        return True
+    if not terms["requires_payment"] and _invited(event, account, now, acceptance):
         return True
     if event.participation_mode == ParticipationMode.TEAM and not features.TEAM_CHECKOUT_ENABLED:
         return False
@@ -222,10 +268,20 @@ def _completable(event, account: Account, terms: dict, confirmed: set, now, acce
     )
 
 
+def _can_be_confirmed(registration: Registration, event, now) -> bool:
+    """A held registration that still waits can no longer be confirmed once the event is over, or, for a team
+    row, once the roster is locked."""
+    if registration.state not in UNCONFIRMED_STATES:
+        return True
+    if _over(event, now):
+        return False
+    return registration.team_id is None or not teams.roster_locked(event, now)
+
+
 def still_completable(terms: dict, account: Account, now) -> bool:
     """4.9c, at acceptance: whether what the challenge asks of its event can still be done. A registration the
-    participant already holds counts; without one, registration must be possible now. An event that needs no
-    registration may be LIVE (that is when it is attended), but not over."""
+    participant already holds counts while it can be confirmed; without one, there must be a way to register
+    now. An event that needs no registration may be LIVE (that is when it is attended), but not over."""
     event_id = terms["required_event_id"]
     if event_id is None:
         return True
@@ -238,10 +294,11 @@ def still_completable(terms: dict, account: Account, now) -> bool:
         )
         registration = held.select_related("order").first()
         if registration is not None:
+            if not _can_be_confirmed(registration, event, now):
+                return False
             return not terms["requires_payment"] or _payment_can_count(registration, account)
         return _completable(event, account, terms, _confirmed_events(account), now, now)
-    over = event.state in (event_lifecycle.LIVE_OR_LATER_STATES - {EventState.LIVE})
-    return not over and not _schedule_over(event, now)
+    return not _over(event, now)
 
 
 def _payment_can_count(registration: Registration, account: Account) -> bool:
