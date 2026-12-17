@@ -485,3 +485,55 @@ SRS v1.4 gives no rule for an event that goes live, ends, is cancelled or fills 
 As built, a registration or payment condition is recorded once, when met in the window. A later cancellation or refund
 before the reward (while evidence or a staff check is outstanding, or a reward is blocked) does not clear it. Should the
 challenge then fail, or the reward stand?
+
+
+## Entries carried over from `phase-4/business-modules` (17 December)
+
+Copied unchanged; they were missing from this branch.
+
+| ID | Decision needed | Recommendation | Interim (built) |
+|---|---|---|---|
+| ED-C23 | The coin value of inventory and the "margin" for the top-up stock guard (FR-TOP-6a to 6c). The SRS gives neither | Admin-set settings: a coin value per inventory item, and a margin percentage. Build nothing until you supply the rule | 4.11b2 (the stock guard) is not built; top-ups work without it |
+
+### ED-40, ED-C24 and ED-C25: from the 4.11b integrity review (11 December, 23:45)
+
+- **ED-40 (Class B, AI-RECOMMENDED — PENDING OWNER REVIEW): a coin-expiry extension never debits participants afterwards.**
+  - Linked expiry from hold releases and bonuses fires only for marks of runs that are not SUPERSEDED, and only while the `coin_expiry_at` currently in force is not later than the marking run's timestamp.
+  - Unsure cases favour participants.
+  - Setting the timestamp back to a superseded value starts a new run (a partial unique key excludes SUPERSEDED runs).
+  - Implemented on `wip/4.11b-expiry-sweep`.
+
+| ID | Decision needed | Recommendation | Interim (built) |
+|---|---|---|---|
+| ED-C24 | Should a linked expiry still fire after a COMPLETED run, when the Admin later extends the expiry? | No: after an extension nothing is expired (ED-40) | As recommended |
+| ED-C25 | The minimum size of an expiry cohort. A campus cohort can currently hold a single NMIMS participant | A minimum of 10 participants (a cohort that small is effectively an individual) | **No minimum is enforced.** Every apply shows the count in its dry run, needs a reason and is audited. You set the minimum |
+
+### ED-C26: team registration reward cap (12 December, 20:10) — OWNER DECISION (Class C, APPROVED by the owner)
+
+- **Decision (owner, 12 December 2026):** the total coin reward issued for a team registration is capped at the configured reward amount `R` (the event's configured registration reward). The reward is distributed equally among the eligible team members. SRS v1.4 is not modified; this is a decision under FR-REG-16 ("divided equally among all team members"), which it reads as an upper bound on the team total.
+- **Rationale:** total reward issuance for one team must never exceed its configured reward, however the team grows or changes. It closes the 4.6c1 review finding M-1 (a newcomer who joined an already-confirmed team received the earlier full share, so a team could issue up to `max_team_size x ceil(R/min_team_size)` coins).
+- **Rounding (deterministic; never exceeds `R`):** with `n` eligible members at the moment of an issuance, each gets `floor(R / n)`, and the remainder `R mod n` is given one coin each to the first `R mod n` members in ascending registration id order (leader first when the leader's registration has the lowest id). The old `ceil(R / n)` rule, which could issue more than `R` (50 over 4 members gave 52), is retired. The rule depends only on `R`, `n` and the registration ids, so a replay computes the same shares.
+- **Invariant:** at every moment the team's net issuance (`REGISTRATION_REWARD` credits minus the linked reversals of those rewards) is at most `R`. The invariant covers initial confirmation, new members joining a confirmed team (they share only what is still unissued; nobody already confirmed is debited retroactively), removal and replacement (a removal reverses that member's reward exactly once and returns that amount to the unissued pool), size changes, reconfirmation after a demotion below the minimum (no second issuance for rows that kept their coins, ED-37), repeated requests (idempotent per registration reference) and concurrent membership changes (all computed under the ledger and order locks).
+- **Audit:** every issuance and reversal stays an append-only ledger entry linked to the registration reference and the team's correlation id. The detailed mechanics (pool accounting for joiners and replacements) are written in `docs/phase-4/4.6c1-SLICE-RECORD.md` and reviewed independently before `TEAM_CHECKOUT_ENABLED` can be switched on.
+- **Flag:** `TEAM_CHECKOUT_ENABLED` stays False until the 4.6c1 follow-up findings and this decision are implemented, 4.6d1 passes, independent security and business-logic reviews approve, and a full integrated regression passes. It is never enabled automatically.
+
+## Phase 4 decision status (17 December, 13:35)
+
+Owner instruction of 17 December, 13:32: build everything that can safely be built, keep unapproved settings inactive, and ask only for decisions on business rules, financial values, institutional policy or participant entitlements. Nothing below is marked approved by that instruction except where stated.
+
+Classes: **A** build fully from approved requirements; **B** build configurable, inactive until approved; **C** safe reversible default; **D** needs an owner decision before it can be built.
+
+| ID | Status | Class | Engineering interpretation and safe approach | Setting | Owner approval needed | Modules | Remaining dependency |
+|---|---|---|---|---|---|---|---|
+| ED-C23 | Open | B | Coin value of stock is `InventoryItem.price_coins`. Guard per the literal FR-TOP-6b reading: closes when spendable coins minus free stock value reaches the margin, in coins. Evaluated on request; an already started top-up is honoured; figures and formula as 4.11b2 record Q3 to Q7 | Margin, no default; unset means off | Formula basis, margin value, and whether to enable | topups, festival, portal Settings | None for the build |
+| ED-C26 | Owner approved (12 Dec) | A | Code unchanged. Draft the SRS v1.5 erratum; v1.4 untouched | None | Issuing the erratum | registrations, docs, traceability | AT-REG-06 stays held until issued |
+| C-1 | Owner instructed build (17 Dec) | A | Scoped figures per role on the existing Home page, server-enforced within ED-35 and ED-C16. `VIEW_ANALYTICS` stays Admin only. No student personal or welfare data | None | None further | analytics, access, portal | None |
+| C-2 | Owner instructed build (17 Dec) | A, columns C | Assigned events only, audited. Columns (AI-recommended): Unique User ID, name, registration state, checked-in. Never email, mobile or welfare data | None | Only to widen the columns | reconciliation exports, access, portal | None |
+| ED-C32 | Open | B | Optional challenges-live-since marker; unset keeps today's backfill | Marker | Whether pre-launch approvals earn a challenge, before launch | challenges | None for the build |
+| ED-C35 | Open | B | Re-check of conditions at reward time behind a switch, off keeps today's behaviour | Switch | Whether a later cancellation or refund forfeits the reward | challenges | None for the build |
+| ED-C34 | Open (fee return) | C | Keep the stricter built default; a coin correction returns a fee | None | Whether a fee is returned automatically | challenges | Automatic return is not built without it |
+| ED-C24, ED-C25, ED-40 | AI-recommended | C | As built | None | Review; a minimum cohort size if wanted | ledger | None |
+| ED-44 and other AI-recommended entries | Pending review | C | As built | None | Review | various | None |
+| ED-C14, ED-C21, ED-C22 | Open | B | Purge built; no real export or purge | Retention period | Institutional retention and purge governance | privacy | Activation only |
+| ED-C13, ED-C15 | Open | B | Accommodation built; intake CLOSED | Intake mode | Permission and opening | accommodation | Activation only |
+| ED-C8, OD-01 to OD-04 | Open | B | Adapters configurable; no live gateway, email or hosting | Deployment settings | Providers and accounts | payments, notifications | Activation only |
