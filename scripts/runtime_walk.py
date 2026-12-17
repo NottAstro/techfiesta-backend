@@ -5094,6 +5094,67 @@ def main() -> int:
         403,
         "FORBIDDEN",
     )
+    # ED-C25: a cohort of fewer than 10 participants is refused. A new campus has none.
+    empty_campus = expect(
+        "Admin adds a campus with no participants: 201",
+        admin.call(
+            "POST",
+            "/admin/campuses",
+            {"name": f"Walk Empty {run}", "reason": "Runtime walk: small cohort"},
+        ),
+        201,
+    )
+    small_cohort = expect(
+        "Admin creates a cohort of that campus: 201",
+        admin.call(
+            "POST",
+            "/admin/coins/expiry/cohorts",
+            {
+                "name": f"Walk Empty {run}",
+                "participant_type": "NMIMS",
+                "campus_id": next(
+                    (v.get("id") for v in empty_campus.values() if isinstance(v, dict)),
+                    None,
+                ),
+            },
+        ),
+        201,
+    ).get("cohort", {})
+    expect(
+        "the dry run of a cohort below 10 participants: 409 (ED-C25)",
+        admin.call(
+            "GET",
+            f"/admin/coins/expiry/cohorts/{small_cohort.get('id', '')}/dry-run",
+        ),
+        409,
+        "VALIDATION_FAILED",
+    )
+    # Ten coinless participants, so the NMIMS cohort below reaches the minimum on the disposable database.
+    padded = subprocess.run(  # noqa: S603  (fixed command)
+        [
+            sys.executable,
+            "manage.py",
+            "shell",
+            "-c",
+            "from apps.accounts.models import Account, AccountState, ParticipantType, Role\n"
+            "for n in range(10):\n"
+            f"    Account.objects.create_account(f'walk-member-{run}-{{n}}@example.test', "
+            "password='testonly-' + 'x' * 20, full_name='Walk Member', role=Role.PARTICIPANT, "
+            "participant_type=ParticipantType.NMIMS, state=AccountState.ACTIVE, "
+            "unique_user_id=f'TF26-{99000000 + n}')\n",
+        ],
+        cwd=backend_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    check(
+        "ten coinless members are added for the cohort minimum",
+        padded.returncode == 0,
+        200 if padded.returncode == 0 else 500,
+        {},
+        "exit 0",
+    )
     _, before = coin_user.call("GET", "/coins/balance")
     status, dry = admin.call("GET", f"/admin/coins/expiry/cohorts/{cohort_ref}/dry-run")
     figures = dry.get("dry_run", {})

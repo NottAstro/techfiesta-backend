@@ -51,6 +51,7 @@ COHORT_PREFIX, RUN_PREFIX = "XC-", "XR-"
 SCHEDULED_REASON = "The configured coin expiry timestamp passed."
 COHORT_TYPES = (ParticipantType.NMIMS.value, ParticipantType.EXTERNAL.value)
 MAX_NAME = 100
+MIN_COHORT_PARTICIPANTS = 10  # ED-C25 (owner, 17 December): a smaller group is in effect named individuals
 RUN_LOCK_KEY = int.from_bytes(
     hashlib.sha256(b"techfiesta.ledger.coin_expiry_job").digest()[:8], "big", signed=True
 )
@@ -109,9 +110,26 @@ def _in_scope(cohort: ExpiryCohort | None, account: Account) -> bool:
     return cohort.campus_id is None or account.campus_id == cohort.campus_id
 
 
+def _require_minimum(cohort: ExpiryCohort) -> None:
+    """ED-C25: the cohort's members are every participant account matching its attributes, with or without
+    coins. 409 below the minimum."""
+    members = Account.objects.filter(role=Role.PARTICIPANT)
+    if cohort.participant_type is not None:
+        members = members.filter(participant_type=cohort.participant_type)
+    if cohort.campus_id is not None:
+        members = members.filter(campus_id=cohort.campus_id)
+    if members[:MIN_COHORT_PARTICIPANTS].count() < MIN_COHORT_PARTICIPANTS:
+        raise _conflict(
+            "cohort",
+            f"A cohort expiry needs at least {MIN_COHORT_PARTICIPANTS} participants in the cohort.",
+        )
+
+
 def preview(cohort: ExpiryCohort) -> Preview:
     """The dry run: how many participants would lose coins, and how many coins in all (balance minus active
-    holds). One read; it writes nothing (ED-C6)."""
+    holds). It writes nothing (ED-C6). Apply calls it too, so both refuse a cohort below the ED-C25
+    minimum."""
+    _require_minimum(cohort)
     found = (
         _scope(cohort)
         .filter(balance__gt=F("held"))
