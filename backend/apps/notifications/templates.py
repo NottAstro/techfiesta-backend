@@ -50,6 +50,7 @@ class Template(StrEnum):
     TEAM_MEMBER_REMOVED = "team_member_removed"  # 4.6c2 (FR-CNT-13): leader removed member from team
     EMAIL_CHANGED = "email_changed"  # OD-42 (ED-02): the security notice to the OLD address
     TOPUP_CONFIRMED = "topup_confirmed"  # FR-TOP-12 (4.11a TU-17); spec registered by `apps.topups.emails`
+    TOPUP_NOT_CREDITED = "topup_not_credited"  # ED-C10: registered by `apps.topups.emails`
     ANNOUNCEMENT = "announcement"  # 4.7b1 AN-11 (FR-CNT-8, FR-CNT-13): registered by the content app
     ACCOMMODATION_EXPORT_NOTICE = "accommodation_export_notice"  # 4.13b WX-15: to the OTHER Admin
     RECONCILIATION_CLOSEOUT_NOTICE = "reconciliation_closeout_notice"  # 4.14b1 RC-8: to the OTHER Admin

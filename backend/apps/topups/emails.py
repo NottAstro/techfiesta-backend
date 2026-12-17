@@ -1,4 +1,6 @@
-"""The "Top-up confirmed, with terms" email (TU-17; FR-TOP-12, 22; FR-CNT-13, 14, 15; ET-1, ET-17).
+"""The top-up emails (TU-17; FR-TOP-12, 22; FR-CNT-13, 14, 15; ET-1, ET-17).
+
+First, "Top-up confirmed, with terms".
 
 The template is defined and registered here, from `TopupsConfig.ready()`, so `notifications/templates.py`
 gains only the enum member and the FR-CNT-13 row mapping. The row is queued by `queue_email` inside the credit
@@ -8,6 +10,10 @@ record by that column. One email per top-up, which is also this flow's payment c
 Every disclosure statement has its own placeholder: `rendering.clean_value` turns a newline into a space, so a
 statement cannot carry the line break between two of them. The expiry statement is rendered from the
 setting at SEND time, as the plan says (TU-17); the API terms show the expiry the participant saw.
+
+Second, "top-up not credited" (ED-C10): a payment captured in time whose coins the coin cut-off no longer
+allows. It is queued with the top-up's own `correlation_id`, which is how its provider finds the record. The
+refund it announces is made outside this system; nothing here refunds.
 """
 
 from __future__ import annotations
@@ -21,6 +27,14 @@ from .models import TopUp
 from .selectors import current_coin_expiry
 
 KEY = "topup_confirmed"
+NOT_CREDITED_KEY = "topup_not_credited"
+
+NOT_CREDITED_BODY = (
+    "{{ greeting }}\n\n"
+    "We received your payment of {{ amount_paid }} for top-up {{ topup_id }}, but the coins could not be "
+    "credited because coin spending has closed.\n\n"
+    "The organisers will arrange a refund outside this system. You do not need to pay again.\n"
+)
 
 BODY = (
     "{{ greeting }}\n\n"
@@ -53,7 +67,15 @@ def _required(name: str, description: str, sample: str, *, numeric: bool = False
     return Placeholder(name, description, sample, required=True, numeric=numeric)
 
 
+def _uncredited(ctx: RenderContext) -> TopUp:
+    return ctx.once(  # type: ignore[return-value]
+        "topup",
+        lambda: TopUp.objects.get(payer_id=ctx.row.account_id, correlation_id=ctx.row.correlation_id),
+    )
+
+
 def register() -> None:
+    _register_not_credited()
     if KEY in templates.REGISTRY:  # `ready()` runs once per process; a second call is a no-op
         return
     templates.register(
@@ -93,6 +115,32 @@ def register() -> None:
                 "refund_terms": lambda ctx: terms.REFUND,
                 "conversion_terms": lambda ctx: terms.CONVERSION,
                 "availability_terms": lambda ctx: terms.AVAILABILITY,
+            },
+        )
+    )
+
+
+def _register_not_credited() -> None:
+    if NOT_CREDITED_KEY in templates.REGISTRY:
+        return
+    templates.register(
+        TemplateSpec(
+            key=NOT_CREDITED_KEY,
+            label="Top-up not credited",
+            trigger="Top-up paid in time but not creditable after the coin cut-off (ED-C10; FR-TOP-12)",
+            kind=Kind.NOTICE,
+            placeholders=(
+                GREETING,
+                NAME,
+                _required("topup_id", "The top-up's reference.", "TU-SAMPLE01", numeric=True),
+                _required("amount_paid", "The amount paid.", "Rs 500", numeric=True),
+            ),
+            subject="Techfiesta '26: your coin top-up could not be credited",
+            body=NOT_CREDITED_BODY,
+            providers={
+                **templates.COMMON,
+                "topup_id": lambda ctx: _uncredited(ctx).ref,
+                "amount_paid": lambda ctx: f"Rs {_uncredited(ctx).amount_paise // PAISE_PER_RUPEE}",
             },
         )
     )

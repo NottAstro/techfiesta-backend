@@ -45,7 +45,7 @@ from .models import TopUp, TopUpPayment
 logger = logging.getLogger(__name__)
 
 NOT_AWAITING = "TOPUP_NOT_AWAITING"  # defensive: the top-up was resolved before the capture was applied
-SPENDING_CLOSED = "COIN_SPENDING_CLOSED"  # ED-C10 interim: the coin expiry passed before the credit
+SPENDING_CLOSED = "COIN_SPENDING_CLOSED"  # ED-C10: the coin expiry passed before the credit
 _EXPIRED_PURPOSES = {Purpose.CONFIRM, Purpose.FAIL, Purpose.EXPIRE}
 
 
@@ -155,13 +155,19 @@ class TopupPayable:
             raise PayableMisuse("The payment does not match the top-up it was captured for.")
         stamp = selectors.settings_stamp()
         if stamp.coin_expiry_at is not None and session.instant >= stamp.coin_expiry_at:
-            # ED-C10 (interim): coins that can never be spent are not credited; the payment is SUCCESS and
-            # NOT_APPLIED, which reconciliation lists for Admin follow-up (SD-120 B3 principle).
+            # ED-C10: coins that can never be spent are not credited; the payment is SUCCESS and NOT_APPLIED,
+            # which reconciliation lists for a refund outside the system, and the participant is told.
             closing.close_unfulfilled(
                 topup=topup,
                 reason=CloseReason.SPENDING_CLOSED,
                 payment_ref=payment.ref,
                 correlation_id=payment.correlation_id,
+            )
+            queue_email(
+                Template.TOPUP_NOT_CREDITED,
+                account=session.accounts[topup.payer_id],
+                trigger="topup_not_credited",
+                correlation_id=topup.correlation_id,  # the email's provider finds the top-up by it
             )
             return NotApplied(SPENDING_CLOSED)
         entry = crediting.post_credit(session=session, topup=topup, correlation_id=payment.correlation_id)

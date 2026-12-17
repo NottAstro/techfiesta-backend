@@ -181,6 +181,16 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
             "Coins cannot be converted back into money.\n"
             "Redemption is subject to availability: items may run out of stock.\n"
         )
+    if key == "topup_not_credited":  # ED-C10: new wording, written out
+        from apps.topups.models import TopUp
+
+        topup = TopUp.objects.get(correlation_id=row.correlation_id)
+        return "Techfiesta '26: your coin top-up could not be credited", (
+            f"{greeting}\n\n"
+            f"We received your payment of Rs {topup.amount_paise // 100} for top-up {topup.ref}, but the "
+            "coins could not be credited because coin spending has closed.\n\n"
+            "The organisers will arrange a refund outside this system. You do not need to pay again.\n"
+        )
     if key == "announcement":  # 4.7b1 AN-11: new in 4.7b1 (no Phase 2 text); the built-in wording, read back
         from apps.content.models import AnnouncementDispatch
 

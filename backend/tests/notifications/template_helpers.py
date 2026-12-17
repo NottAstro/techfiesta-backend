@@ -136,6 +136,14 @@ def ready_row(key: str, *, name: str = "Asha Student") -> tuple[Account, EmailLo
         row = queue(target, template)
         credited_topup_with_email(target, row)
         return target, row
+    if template == Template.TOPUP_NOT_CREDITED:  # ED-C10: the top-up is found by the email's correlation id
+        from tests.topups.world import raw_topup
+
+        target = person(name=name)
+        row = queue(target, template)
+        code, _ = raw_topup(target, correlation_id=str(row.correlation_id))
+        assert code is None, code
+        return target, row
     if template == Template.ANNOUNCEMENT:  # 4.7b1: a live announcement, its dispatch and one queued email
         from tests.content.announcement_helpers import make_announcement, make_dispatch
 
