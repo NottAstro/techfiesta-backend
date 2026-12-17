@@ -100,3 +100,16 @@ describe('challenge assignments', () => {
     expect(calls.filter((c) => c.path.includes('/staff/challenges'))).toHaveLength(0)
   })
 })
+
+describe('the dashboard drill (4.14c)', () => {
+  it('opens the monitor already narrowed to the state in the address', async () => {
+    setCsrfCookie('tok')
+    const { calls } = installFetch({
+      'GET /api/auth/me': { json: { ok: true, account: fakeAccount({ role: 'ADMIN' }) } },
+      [`GET ${BASE}?state=FAILED&page=1`]: { json: page({ ...assignment, state: 'FAILED' }) },
+    })
+    renderApp('/sidequest/challenge-assignments?state=FAILED')
+    expect(await screen.findByLabelText('State')).toHaveValue('FAILED')
+    await waitFor(() => expect(calls.some((c) => c.path.startsWith(`${BASE}?`) && c.path.includes('state=FAILED'))).toBe(true))
+  })
+})

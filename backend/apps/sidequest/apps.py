@@ -21,6 +21,7 @@ class SidequestConfig(AppConfig):
         register_append_only("sidequest_attemptnote")
         register_append_only("sidequest_reviewdecision")
         register_append_only("sidequest_firstcompletion")
+        register_append_only("sidequest_reversalrejectionwaiver")  # 4.14c
         # 4.8d (FR-SQ-63..66): settlements and published standings are append-only.
         register_append_only("sidequest_daysettlement")
         register_append_only("sidequest_boardstanding")

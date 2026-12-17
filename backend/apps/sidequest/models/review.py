@@ -2,7 +2,8 @@
 
 Every model here is append-only (TB-49 triggers + REVOKE UPDATE, DELETE, TRUNCATE for the runtime role on
 append-only tables), except `ReversalDue`, whose one-time outcome columns (filed OR waived) are set once and
-frozen by trigger.
+frozen by trigger. A filed reversal that was then rejected is waived in its own append-only table
+(`ReversalRejectionWaiver`, 4.14c).
 """
 
 from __future__ import annotations
@@ -179,6 +180,27 @@ class ReversalDue(models.Model):
 
     def __str__(self) -> str:
         return self.ref
+
+
+class ReversalRejectionWaiver(models.Model):
+    """Owner decision 13 (17 December 2026): an Admin's waiver, with a reason, of a `ReversalDue` whose filed
+    reversal request ended REJECTED. Append-only; a trigger refuses a request that is not rejected."""
+
+    due = models.OneToOneField(ReversalDue, on_delete=models.PROTECT, related_name="rejection_waiver")
+    request_ref = models.CharField(max_length=16)
+    waived_by = models.ForeignKey(ACCOUNT, on_delete=models.PROTECT, related_name="+", db_index=False)
+    waived_at = models.DateTimeField()
+    reason = models.TextField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(reason="") & ~Q(request_ref=""), name="sidequest_revwaiver_filled"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.due_id}:{self.request_ref}"
 
 
 class FirstCompletion(models.Model):

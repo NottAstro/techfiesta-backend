@@ -203,6 +203,26 @@ def _holds_and_events() -> tuple[dict, dict, dict]:
     )
 
 
+def _reversal_waivers() -> list[dict]:
+    """Owner decision 13: every rejected SideQuest reversal an Admin waived, so the close shows what was let go.
+    References, coins and the time only; the reason is in the audit log."""
+    from apps.sidequest.models import ReversalRejectionWaiver
+
+    rows = ReversalRejectionWaiver.objects.order_by("id").values_list(
+        "due__ref", "request_ref", "due__entry__ref", "due__entry__balance_effect", "waived_at"
+    )
+    return [
+        {
+            "reversal_due": due,
+            "reversal_request_ref": request,
+            "transaction_id": entry,
+            "coins": abs(effect),
+            "waived_at": waived_at.isoformat(),
+        }
+        for due, request, entry, effect, waived_at in rows
+    ]
+
+
 def build_report(results: list[checks.CheckResult] | None = None) -> dict:
     """Evaluate (or take) every check and assemble the report. Call inside one snapshot."""
     results = checks.evaluate_all() if results is None else results
@@ -229,6 +249,7 @@ def build_report(results: list[checks.CheckResult] | None = None) -> dict:
         "circulation": circulation,
         "flows": _flows_section(),
         "outstanding": discrepancies,
+        "reversal_waivers": _reversal_waivers(),
         "holds": holds,
         "markets": next((r.counts for r in results if r.id == "L-3"), {}),
         "shortfalls": shortfall,

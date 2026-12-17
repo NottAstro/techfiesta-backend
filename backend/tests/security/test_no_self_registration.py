@@ -840,6 +840,8 @@ KNOWN_CREATION_CALLS = {
         "ProctorFlag.objects.create",
         "ReversalDue.objects.create",
     },
+    # 4.14c (owner decision 13): the Admin's waiver of a rejected reversal. No Account is made.
+    "sidequest/reversal_due.py": {"ReversalRejectionWaiver.objects.create"},
     "sidequest/review.py": {
         "FlagResolution.objects.create",
         "ReviewDecision.objects.create",

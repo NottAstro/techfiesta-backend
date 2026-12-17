@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { listAssignments } from '../../api/challenges'
 import type { AssignmentFilters, AssignmentSummary } from '../../api/challenges'
 import { can } from '../../auth/capabilities'
@@ -81,7 +82,9 @@ function Table({ filters, onPage }: { filters: AssignmentFilters; onPage: (page:
 }
 
 function Monitor() {
-  const [state, setState] = useState('')
+  // A dashboard figure links here with `?state=` (FR-ANL-3); anything else is ignored.
+  const [params] = useSearchParams()
+  const [state, setState] = useState(() => STATES.find((s) => s === params.get('state')) ?? '')
   const [day, setDay] = useState('')
   const [participant, setParticipant] = useState('')
   const [only, setOnly] = useState('')

@@ -1,7 +1,6 @@
 """The 4.14a2 dashboard groups: teams, attendance and SideQuest (FR-ANL-2; plan 4.14a2).
 
-Aggregates only; a FIXED number of grouped statements each (AN-3). The Challenges group is NOT here: slice 4.9
-is not built, so it has no data and stays an unknown group (404), never an invented zero.
+Aggregates only; a FIXED number of grouped statements each (AN-3). The Challenges group is in `challenges.py`.
 
 "At risk of voiding" (FR-TEAM-45) counts a pending team before its roster lock with an outstanding
 invitation, an inactive member account or too few accepted members, the three reasons FR-TEAM-45 names and

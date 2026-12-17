@@ -261,9 +261,10 @@ def test_l5_every_shortfall_must_be_explained():
 
 
 @pytest.mark.srs("FR-ANL-20", "AT-ANL-04", scope="infrastructure")
-def test_i1_is_a_fixed_list_of_ten_modules_and_a_problem_a_missing_module_or_a_raise_blocks(monkeypatch):
-    # Deliberate change (4.14b2 TD-2): attendance, sidequest and results join the list (7 -> 10).
-    assert len(checks.VERIFY_MODULES) == 10 and status("I-1") == PASS
+def test_i1_is_a_fixed_list_of_eleven_modules_and_a_problem_a_missing_module_or_a_raise_blocks(monkeypatch):
+    # Deliberate changes: 4.14b2 TD-2 added attendance, sidequest and results (7 -> 10); 4.14c added
+    # challenges (11).
+    assert len(checks.VERIFY_MODULES) == 11 and status("I-1") == PASS
     real = importlib.import_module
     verify = importlib.import_module("apps.payments.verify")
 

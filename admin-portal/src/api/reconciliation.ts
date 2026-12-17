@@ -13,7 +13,7 @@ export type Disposition = (typeof DISPOSITIONS)[number]
 export type CheckStatus = 'PASS' | 'FAIL' | 'NOT_BUILT' | 'STALE'
 export const CLOSE_PHRASE = 'CLOSE RECONCILIATION'
 export const REOPEN_PHRASE = 'REOPEN RECONCILIATION'
-export const EXPORT_KINDS = ['registrations', 'participants', 'payments', 'ledger', 'predictions', 'attendance', 'attempts'] as const
+export const EXPORT_KINDS = ['registrations', 'participants', 'payments', 'ledger', 'predictions', 'attendance', 'attempts', 'challenges'] as const
 export type ExportKind = (typeof EXPORT_KINDS)[number]
 
 export interface Run {

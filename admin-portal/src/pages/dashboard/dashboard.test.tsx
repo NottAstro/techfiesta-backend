@@ -39,6 +39,7 @@ const GROUP_FIGURES: Record<string, unknown[]> = {
   teams: [figure('teams.at_risk', 'Teams at risk of voiding before roster lock', 3)],
   attendance: [figure('attendance.rate', 'Attendance rate against confirmed', 50, { unit: 'percent' })],
   sidequest: [figure('sidequest.unresolved_flags', 'Unresolved flags', 1)],
+  challenges: [figure('challenges.failed', 'Failed', 4, { drill: { route: '/sidequest/challenge-assignments', params: { state: 'FAILED' } } })],
 }
 const answer = (group: string, extra: Record<string, unknown> = {}) => ({
   json: { ok: true, group, computed_at: '2027-02-18T10:00:00+05:30', figures: GROUP_FIGURES[group], available: true, ...extra },
@@ -63,7 +64,7 @@ const ROUTES: Record<Role, Record<string, Handler>> = {
   PARTICIPANT: {},
 }
 
-const GROUP_TITLES = ['Registrations', 'Orders', 'Revenue', 'Coin economy', 'Predictions', 'Vendors', 'Accommodation', 'Accounts', 'Operational health', 'Teams', 'Attendance', 'SideQuest']
+const GROUP_TITLES = ['Registrations', 'Orders', 'Revenue', 'Coin economy', 'Predictions', 'Vendors', 'Accommodation', 'Accounts', 'Operational health', 'Teams', 'Attendance', 'SideQuest', 'Challenges']
 const CARDS = ['Festival', ...GROUP_TITLES, 'Recent activity', 'Modules under development']
 const EXPECTED: Record<string, string[]> = {
   ADMIN: CARDS,
@@ -108,6 +109,7 @@ describe('dashboard cards per role', () => {
     expect(await within(orders).findByRole('link', { name: 'Orders created' })).toHaveAttribute('href', '/audit?action=registration.checkout_blocked')
     expect(await within(card('Revenue')).findByText('\u20B92,500')).toBeInTheDocument()
     expect(await within(card('Coin economy')).findByText('12,34,567 coins')).toBeInTheDocument()
+    expect(await within(card('Challenges')).findByRole('link', { name: 'Failed' })).toHaveAttribute('href', '/sidequest/challenge-assignments?state=FAILED')
     const stay = card('Accommodation')
     expect(await within(stay).findByText('<5')).toBeInTheDocument()
     expect(within(stay).getByText('Housed: Test group one').closest('a')).toBeNull()

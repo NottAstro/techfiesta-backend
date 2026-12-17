@@ -224,4 +224,36 @@ describe('SideQuest 4.8c portal screens', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm' }))
     await waitFor(() => expect(calls.some((c) => c.path === '/api/staff/sidequest/reversals-due/RD-DUE12345/file')).toBe(true))
   })
+
+  it('lets an Admin waive a reversal that was filed and rejected, and offers no second filing (4.14c)', async () => {
+    const due: ReversalDueItem = {
+      ref: 'RD-REJ12345',
+      status: 'REJECTED',
+      attempt_ref: 'AT-ABCD2345',
+      attempt_state: 'DISQUALIFIED',
+      flag_ref: null,
+      transaction_id: 'TX-REWARD01',
+      amount: 25,
+      raised_at: null,
+      reason: 'Disqualified',
+      reversal_request_ref: 'RV-11111111',
+      filed_at: null,
+      waived_at: null,
+      waive_reason: null,
+    }
+    const { user, calls } = await openAt(
+      '/sidequest/reversals-due',
+      'ADMIN',
+      {
+        'GET /api/staff/sidequest/reversals-due': ok({ results: [due] }),
+        'POST /api/staff/sidequest/reversals-due/RD-REJ12345/waive': ok({ reversal_due: { ...due, status: 'WAIVED' } }),
+      },
+      'SideQuest reversals due',
+    )
+    await user.click(await screen.findByRole('button', { name: 'Waive' }))
+    expect(screen.queryByRole('button', { name: 'File reversal' })).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Reason'), 'Coins already spent')
+    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(calls.some((c) => c.path === '/api/staff/sidequest/reversals-due/RD-REJ12345/waive')).toBe(true))
+  })
 })

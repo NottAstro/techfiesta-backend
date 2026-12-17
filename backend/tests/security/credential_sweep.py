@@ -553,6 +553,7 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
         "reversal_request_ref": FIXED,
         "waive_reason": FREE,
     },
+    "sidequest.ReversalRejectionWaiver": {"request_ref": FIXED, "reason": FREE},  # 4.14c
     "sidequest.AttemptNote": {"kind": FIXED, "text": FREE},
     "sidequest.ReviewDecision": {
         "decision": FIXED,

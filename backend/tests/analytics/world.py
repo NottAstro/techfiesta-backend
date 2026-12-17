@@ -30,6 +30,7 @@ GROUPS = (
     "teams",
     "attendance",
     "sidequest",
+    "challenges",
 )
 _n = itertools.count(1)
 
