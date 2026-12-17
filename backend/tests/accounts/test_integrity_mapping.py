@@ -236,9 +236,9 @@ def test_a_concurrent_duplicate_sap_id_is_the_sap_field_error():
 @pytest.mark.parametrize("variant", ["exact", "case-insensitive"])
 def test_a_concurrent_duplicate_signup_email_is_the_email_field_error(variant):
     taken = Account.objects.create_account(
-        "Asha.Taken@nmims.test", password=PASSWORD, full_name="Earlier", **EXTERNAL
+        "Asha.Taken@nmims.in", password=PASSWORD, full_name="Earlier", **EXTERNAL
     )
-    email = "Asha.Taken@nmims.test" if variant == "exact" else "asha.taken@nmims.test"
+    email = "Asha.Taken@nmims.in" if variant == "exact" else "asha.taken@nmims.in"
     before = _state()
     with pytest.raises(ApiError) as raised:
         signup.signup_nmims(_signup_data(email=email), source_address=None)
@@ -293,7 +293,7 @@ def test_a_concurrent_duplicate_email_during_first_admin_creation_is_a_refusal_n
     _racing_first_admin(monkeypatch)
     before = _state()
     with pytest.raises(first_admin.FirstAdminRefused) as raised:
-        first_admin.create_first_admin("first@example.com", "First Admin")
+        first_admin.create_first_admin("first@nmims.in", "First Admin")
     assert str(raised.value) == "That email address is already in use; nothing was changed."
     assert _state() == before  # the whole creation rolled back, the racing account included
     assert not Account.objects.filter(role=Role.ADMIN).exists()
@@ -305,7 +305,7 @@ def test_the_command_reports_the_duplicate_as_a_command_error(monkeypatch):
 
     _racing_first_admin(monkeypatch)
     with pytest.raises(CommandError, match="already in use; nothing was changed"):
-        call_command("create_first_admin", email="first@example.com", name="First Admin")
+        call_command("create_first_admin", email="first@nmims.in", name="First Admin")
 
 
 @pytest.mark.srs("FR-RBAC-2", scope="infrastructure")
@@ -316,12 +316,12 @@ def test_create_first_admin_re_raises_any_other_integrity_error(monkeypatch, mak
 
     monkeypatch.setattr(first_admin, "create_account_with_setup_link", broken)
     with pytest.raises(IntegrityError):
-        first_admin.create_first_admin("first@example.com", "First Admin")
+        first_admin.create_first_admin("first@nmims.in", "First Admin")
 
 
 @pytest.mark.srs("FR-RBAC-2", scope="infrastructure")
 def test_a_real_non_duplicate_refusal_during_first_admin_creation_is_not_called_a_taken_email(monkeypatch):
     monkeypatch.setattr(first_admin, "create_account_with_setup_link", _real_check_violation)
     with pytest.raises(IntegrityError) as raised:
-        first_admin.create_first_admin("first@example.com", "First Admin")
+        first_admin.create_first_admin("first@nmims.in", "First Admin")
     assert integrity.constraint_name(raised.value) == "accounts_account_active_participant_has_uid"

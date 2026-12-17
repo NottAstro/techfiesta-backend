@@ -138,7 +138,7 @@ def test_every_membership_changing_operation_takes_the_lock_and_the_others_do_no
     before = len(lock_calls)
     sent(
         lambda: api.post(
-            "/api/admin/accounts", {"name": "New Admin", "email": "new.admin@x.test", "role": "ADMIN"}
+            "/api/admin/accounts", {"name": "New Admin", "email": "new.admin@nmims.in", "role": "ADMIN"}
         )
     )
     expected.append(("create Admin", True, len(lock_calls) > before))
@@ -613,7 +613,7 @@ def test_an_admin_completing_setup_joins_the_active_set_and_then_another_may_be_
     admin, api = _admin()
     newcomer = sent(
         lambda: api.post(
-            "/api/admin/accounts", {"name": "Second Admin", "email": "second@x.test", "role": "ADMIN"}
+            "/api/admin/accounts", {"name": "Second Admin", "email": "second@nmims.in", "role": "ADMIN"}
         )
     ).json()["account"]  # noqa: E501
     assert admin_set.count_active_admins() == 1  # the newcomer is still pending setup: not counted yet

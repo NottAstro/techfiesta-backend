@@ -35,8 +35,8 @@ from tests.accounts.profile_api import VERIFY, patch, signed_in, student
 from tests.notifications.template_helpers import deliver
 
 pytestmark = pytest.mark.django_db
-NEW_EMAIL = "fresh.address@example.com"
-THIRD_EMAIL = "third.mailbox@example.net"
+NEW_EMAIL = "fresh.address@nmims.in"
+THIRD_EMAIL = "third.mailbox@nmims.in"
 KEY = "email_changed"
 
 

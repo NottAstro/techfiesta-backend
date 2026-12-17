@@ -41,6 +41,7 @@ from apps.notifications.templates import Template
 
 from .. import passwords
 from ..admin_set import guard_last_active_admin, lock_admin_set
+from ..email_domain import college_email_required, is_college_email
 from ..integrity import violated_fields
 from ..models import Account, AccountState, ParticipantType, Role, SecurityState
 from ..serializers import EMAIL_TAKEN
@@ -73,6 +74,13 @@ def guard_admin_cap() -> None:
         raise ApiError(
             ErrorCode.VALIDATION_FAILED, ADMIN_CAP_MESSAGE, status=409, errors={"role": ADMIN_CAP_MESSAGE}
         )
+
+
+def require_college_email(email: str, field: str) -> None:
+    """D2 (owner decision of 17 December 2026): a new or promoted Admin holds a college address. Existing
+    Admin accounts are untouched: nothing here is checked at sign-in."""
+    if not is_college_email(email):
+        raise _invalid(field, college_email_required())
 
 
 def _forbidden(message: str) -> ApiError:
@@ -129,6 +137,7 @@ def create_staff_account(data: dict, *, actor: Account, source_address: str | No
             if role not in creatable_roles(actor):
                 raise _forbidden("You may not create an account with this role.")
             if role == Role.ADMIN:
+                require_college_email(data["email"], "email")  # D2
                 guard_admin_cap()  # SD-121
             account = create_account_with_setup_link(
                 data["email"],
@@ -265,6 +274,8 @@ def change_role(
             raise _invalid("account", "Only staff accounts have staff roles.")
         if target.role == role:  # D-8: nothing written, no audit, sessions kept
             raise _invalid("role", "The account already has this role.")
+        if role == Role.ADMIN:
+            require_college_email(target.email, "role")  # D2
         if role != Role.ADMIN:
             guard_last_active_admin(target)  # a demotion of the last active Admin (TB-69)
         elif target.state != AccountState.SUSPENDED:

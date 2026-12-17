@@ -361,7 +361,7 @@ def test_aud30_a_demoted_admin_cannot_create_an_admin_and_nothing_is_written():
     """Mutation: skip the actor re-read in `create_staff_account`."""
     stale = _stale(Role.ADMIN, role=Role.EVENT_COORDINATOR)
     accounts, audits = Account.objects.count(), AuditLog.objects.count()
-    data = {"email": "new.admin@example.test", "name": "New Admin", "role": Role.ADMIN}
+    data = {"email": "new.admin@nmims.in", "name": "New Admin", "role": Role.ADMIN}
     with pytest.raises(ApiError) as raised:
         staff_accounts.create_staff_account(data, actor=stale, source_address=None)
     assert (raised.value.status, str(raised.value.code)) == (403, "FORBIDDEN")
@@ -415,13 +415,13 @@ def test_dr4_a_profile_otp_request_is_reserved_before_the_row_lock_and_a_wrong_p
     monkeypatch.setattr(throttles.AttemptLimiter, "_increment", increment)
     monkeypatch.setattr(profile, "_refuse_state", refuse)
     limiter = throttles.AttemptLimiter(throttles.OTP_REQUESTS_PER_ACCOUNT)
-    wrong = {"current": "not the password", "email": "other.address@example.com"}
+    wrong = {"current": "not the password", "email": "other.address@nmims.in"}
     with pytest.raises(ApiError):
         profile.update_profile(person, wrong, source_address=None)
     assert limiter.check(key).count == 0  # the unit was refunded: a wrong password spends none
     events.clear()
     profile.update_profile(
-        person, {"current": PASSWORD, "email": "other.address@example.com"}, source_address=None
+        person, {"current": PASSWORD, "email": "other.address@nmims.in"}, source_address=None
     )
     assert limiter.check(key).count == 1  # counted once (P-8)
     assert events == ["otp", "locked"]  # reserved before the lock, and never consumed under it

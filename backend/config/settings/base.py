@@ -216,6 +216,9 @@ CACHES = {
 CELERY_BROKER_URL = env("TF_REDIS_URL")
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_IGNORE_RESULT = True
+# Owner decision of 17 December 2026, 17:15: the official student email domain (exact match, no
+# subdomains). NMIMS sign-up and email change, and new or promoted Admin accounts, require it.
+NMIMS_EMAIL_DOMAIN = env("TF_NMIMS_EMAIL_DOMAIN", "nmims.in")
 # N-5 (owner decision of 17 December 2026): a signup never verified is expired after this many days.
 PENDING_SIGNUP_EXPIRY_DAYS = 7
 # Scheduled jobs (TB-68: local Compose "beat" service; production scheduling is decided in Phase 7).

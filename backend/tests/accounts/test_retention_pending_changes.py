@@ -109,7 +109,7 @@ def test_one_audit_row_per_account_names_the_ids_and_nothing_personal():
 def test_no_column_of_the_audit_row_contains_a_deleted_value():
     """Mutation caught: recording `new_value` (an address or SAP ID) in the audit row (SD-88)."""
     person = make_account()
-    secret_email, secret_sap = "private.value.xyz@example.com", "70099911122"
+    secret_email, secret_sap = "private.value.xyz@nmims.in", "70099911122"
     pending(person, 31 * DAY, value=secret_email)
     pending(person, 31 * DAY, field=ProfileField.SAP, value=secret_sap)
 
@@ -215,7 +215,7 @@ def test_after_the_job_deletes_a_live_change_its_code_is_refused_and_a_new_reque
     """Mutation caught: a deletion that leaves the change confirmable, or that breaks the next request."""
     person = student()
     api = signed_in(person)
-    new_email = "fresh.address@example.com"
+    new_email = "fresh.address@nmims.in"
     assert sent(lambda: patch(api, {"current": PASSWORD, "email": new_email})).status_code == 200
     code = last_code()
     PendingProfileChange.objects.filter(account=person).update(created_at=timezone.now() - 31 * DAY)
@@ -225,7 +225,7 @@ def test_after_the_job_deletes_a_live_change_its_code_is_refused_and_a_new_reque
     refused(api.post(VERIFY, {"purpose": "EMAIL_CHANGE", "otp": code}), 400, "OTP_INVALID")
     body = patch(api, {"name": "Asha V. Verma"}).json()
     assert body["pending"] == []
-    again = sent(lambda: patch(api, {"current": PASSWORD, "email": "another.address@example.com"}))
+    again = sent(lambda: patch(api, {"current": PASSWORD, "email": "another.address@nmims.in"}))
     assert again.status_code == 200
     assert PendingProfileChange.objects.filter(account=person, consumed_at__isnull=True).count() == 1
 
@@ -235,7 +235,7 @@ def test_a_profile_otp_email_still_queued_when_its_change_is_deleted_ends_failed
     """Mutation caught: the worker sending a code for a change that no longer exists (SD-81)."""
     person = student()
     api = signed_in(person)
-    assert patch(api, {"current": PASSWORD, "email": "fresh.address@example.com"}).status_code == 200
+    assert patch(api, {"current": PASSWORD, "email": "fresh.address@nmims.in"}).status_code == 200
     queued = EmailLog.objects.get(account=person, template=Template.PROFILE_OTP)
     assert queued.state == EmailState.PENDING
     PendingProfileChange.objects.filter(account=person).update(created_at=timezone.now() - 31 * DAY)

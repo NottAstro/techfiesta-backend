@@ -42,7 +42,7 @@ def _two_admins() -> tuple[Account, Account, Api]:
     return president, vice, _signed_in(president)
 
 
-def _create(api: Api, role: str = "ADMIN", email: str = "third@x.test"):
+def _create(api: Api, role: str = "ADMIN", email: str = "third@nmims.in"):
     return api.post("/api/admin/accounts", {"name": "Third Admin", "email": email, "role": role})
 
 
@@ -66,8 +66,8 @@ def test_a_third_admin_cannot_be_created_and_nothing_is_written():
 def test_a_second_admin_can_be_created_and_other_roles_are_unaffected():
     president = account(role=Role.ADMIN)
     api = _signed_in(president)
-    assert _create(api, "ADMIN", "second@x.test").status_code == 201
-    assert _create(api, "COIN_MANAGER", "coin@x.test").status_code == 201  # a non-Admin role: no cap
+    assert _create(api, "ADMIN", "second@nmims.in").status_code == 201
+    assert _create(api, "COIN_MANAGER", "coin@nmims.in").status_code == 201  # a non-Admin role: no cap
 
 
 def test_a_pending_setup_admin_counts_toward_the_cap():
@@ -76,9 +76,15 @@ def test_a_pending_setup_admin_counts_toward_the_cap():
     _refused_on_role(_create(_signed_in(president)))
 
 
+def _with_college_email(person: Account) -> Account:
+    """D2 (17 December 2026): only an account on the college domain can be promoted to Admin."""
+    Account.objects.filter(pk=person.pk).update(email=f"promoted{person.pk}@nmims.in")
+    return person
+
+
 def test_a_third_admin_cannot_be_promoted_and_the_target_is_unchanged():
     _, _, api = _two_admins()
-    target = account(role=Role.COIN_MANAGER)
+    target = _with_college_email(account(role=Role.COIN_MANAGER))
     session = AccountSession.objects.filter(account=target).count()
     _refused_on_role(
         api.post(f"/api/admin/accounts/{target.pk}/role", {"role": "ADMIN", "reason": "Promote"})
@@ -100,7 +106,7 @@ def test_a_suspended_admin_cannot_be_reinstated_over_the_cap():
 def test_a_suspended_admin_does_not_count_so_a_replacement_is_allowed_then_reinstatement_is_refused():
     president, vice, api = _two_admins()
     assert api.post(f"/api/admin/accounts/{vice.pk}/suspend", {"reason": "Stepped down"}).status_code == 200
-    third = account(role=Role.COIN_MANAGER)
+    third = _with_college_email(account(role=Role.COIN_MANAGER))
     assert (
         api.post(f"/api/admin/accounts/{third.pk}/role", {"role": "ADMIN", "reason": "Vice"}).status_code
         == 200
@@ -124,7 +130,7 @@ def test_a_non_admin_reinstatement_is_not_capped():
 def test_completing_setup_cannot_exceed_the_cap_because_a_pending_admin_already_counts(sent):
     president = account(role=Role.ADMIN)
     api = _signed_in(president)
-    assert sent(lambda: _create(api, "ADMIN", "second@x.test")).status_code == 201
+    assert sent(lambda: _create(api, "ADMIN", "second@nmims.in")).status_code == 201
     assert staff_accounts.count_admin_accounts() == 2  # the pending newcomer is counted from creation
     token = re.search(r"\?token=([A-Za-z0-9_-]+)", mail.outbox[-1].body).group(1)
     new = "a brand new password"

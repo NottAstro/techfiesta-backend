@@ -30,7 +30,7 @@ NEW_VALUES = {
     "campus": OTHER_CAMPUS,
 }
 NEW_SAP, NEWER_SAP = "70099998888", "70077776666"
-NEW_EMAIL, NEWER_EMAIL = "fresh.address@example.com", "another.address@example.com"
+NEW_EMAIL, NEWER_EMAIL = "fresh.address@nmims.in", "another.address@nmims.in"
 
 
 @pytest.fixture

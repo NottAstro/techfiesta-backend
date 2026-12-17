@@ -457,7 +457,7 @@ def main() -> int:
     )
 
     print("== NMIMS signup, OTP, sign-in by email, SAP ID and Unique User ID")
-    email = f"walk-participant-{run}@example.test"
+    email = f"walk-participant-{run}@nmims.in"
     sap = "".join(secrets.choice("0123456789") for _ in range(11))
     password = f"Walk-{secrets.token_urlsafe(9)}"
     signup = {
@@ -2546,7 +2546,7 @@ def main() -> int:
     cancel_slug = f"walk-cancel-{run}"
     cancel_event = open_event(cancel_slug, 15000, 10)
     cancel_id = cancel_event.get("id")
-    second_email = f"walk-second-{run}@example.test"
+    second_email = f"walk-second-{run}@nmims.in"
     second_password = f"Walk-{secrets.token_urlsafe(9)}"
     second_signup = {
         "name": "Walk Second",
@@ -5667,7 +5667,7 @@ def main() -> int:
             ),
             200,
         )
-    sq_p1_email = f"walk-sq-p1-{run}@example.test"
+    sq_p1_email = f"walk-sq-p1-{run}@nmims.in"
     sq_p1_sap = "7" + "".join(secrets.choice("0123456789") for _ in range(10))
     sq_p1_pw = f"Walk-{secrets.token_urlsafe(9)}"
     expect(

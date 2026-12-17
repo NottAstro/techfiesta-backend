@@ -481,9 +481,9 @@ def test_a_first_admin_waiting_on_a_concurrent_same_email_creation_is_refused_wi
     # The command lower-cases the address. "exact": the volunteer holds exactly that address. "case-variant":
     # it holds the same address with capitals (Django keeps a local part's case), so only the
     # case-insensitive unique index can stop the command.
-    stored, wanted = (f"race-{tag}@example.com",) * 2
+    stored, wanted = (f"race-{tag}@nmims.in",) * 2
     if variant == "case-variant":
-        stored = f"Race-{tag}@example.com"
+        stored = f"Race-{tag}@nmims.in"
     results = pause_race(
         monkeypatch,
         observer,
@@ -504,7 +504,7 @@ def test_a_concurrent_same_email_creation_waiting_on_a_first_admin_gets_the_emai
     monkeypatch, observer
 ):
     coordinator = _coordinator()
-    email = f"first-{uuid.uuid4().hex[:8]}@example.com"
+    email = f"first-{uuid.uuid4().hex[:8]}@nmims.in"
     results = pause_race(
         monkeypatch,
         observer,
@@ -527,7 +527,7 @@ def test_a_case_variant_creation_waiting_on_a_first_admin_is_refused_by_the_case
     monkeypatch, observer
 ):
     coordinator = _coordinator()
-    email = f"first-{uuid.uuid4().hex[:8]}@example.com"  # the command stores it lower-case
+    email = f"first-{uuid.uuid4().hex[:8]}@nmims.in"  # the command stores it lower-case
     variant = email.replace("first-", "First-")
     results = pause_race(
         monkeypatch,

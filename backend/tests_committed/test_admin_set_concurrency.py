@@ -103,7 +103,7 @@ def test_a_demotion_and_a_suspension_cannot_together_remove_both_admins(monkeypa
 def _pending_admin_with_token() -> tuple[int, str]:
     def make():
         account = Account.objects.create_staff_account(
-            f"race-{uuid.uuid4().hex[:10]}@example.com", full_name="Race", role=Role.ADMIN
+            f"race-{uuid.uuid4().hex[:10]}@nmims.in", full_name="Race", role=Role.ADMIN
         )
         token, _ = credentials.issue_setup_token(account)
         return account.pk, token

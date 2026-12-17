@@ -45,7 +45,7 @@ def _as(role: str) -> Api:
 
 
 def _body(**overrides) -> dict:
-    return {"name": "Meera Iyer", "email": "meera.iyer@techfiesta.test", "role": Role.VOLUNTEER, **overrides}
+    return {"name": "Meera Iyer", "email": "meera.iyer@nmims.in", "role": Role.VOLUNTEER, **overrides}
 
 
 def _audits(account_id: int):
@@ -59,7 +59,7 @@ def _audits(account_id: int):
 @pytest.mark.parametrize("role", STAFF_ROLES)
 def test_an_admin_creates_every_staff_role_pending_setup_with_an_unusable_password(role, sent):
     admin = _as(Role.ADMIN)
-    response = sent(lambda: admin.post(URL, _body(role=role, email=f"{role.lower()}@techfiesta.test")))
+    response = sent(lambda: admin.post(URL, _body(role=role, email=f"{role.lower()}@nmims.in")))
     assert response.status_code == 201, response.content
     summary = response.json()["account"]
     assert set(summary) == SUMMARY_KEYS
@@ -79,7 +79,7 @@ def test_AT_ACC_36_a_staff_account_is_created_with_a_setup_link_and_admin_never_
     response = sent(lambda: admin.post(URL, _body(role=Role.COIN_MANAGER)))
     assert response.status_code == 201
     assert set(response.json()["account"]) == SUMMARY_KEYS  # no password, token or link field to see
-    created = Account.objects.get(email="meera.iyer@techfiesta.test")
+    created = Account.objects.get(email="meera.iyer@nmims.in")
     assert created.security_state == SecurityState.PENDING_PASSWORD_SETUP
     message = mail.outbox[-1]
     assert message.to == [created.email]
@@ -128,8 +128,8 @@ def test_creation_is_one_transaction_with_its_audit_and_email(monkeypatch):
     admin = _as(Role.ADMIN)
     monkeypatch.setattr(staff_accounts.audit, "record", broken)
     refused(admin.post(URL, _body()), 500, "SERVER_ERROR")
-    assert not Account.objects.filter(email="meera.iyer@techfiesta.test").exists()
-    assert not EmailLog.objects.filter(recipient="meera.iyer@techfiesta.test").exists()
+    assert not Account.objects.filter(email="meera.iyer@nmims.in").exists()
+    assert not EmailLog.objects.filter(recipient="meera.iyer@nmims.in").exists()
 
 
 # --- Event Coordinator: no account management (OD-11 superseded by ED-C16, SD-122) --------------------------
@@ -140,14 +140,14 @@ def test_an_event_coordinator_can_no_longer_create_volunteers(sent):
     response = sent(lambda: _as(Role.EVENT_COORDINATOR).post(URL, _body()))
     body = refused(response, 403, "FORBIDDEN")
     assert body["message"] == "Only an Admin may do this."
-    assert not Account.objects.filter(email="meera.iyer@techfiesta.test").exists()
+    assert not Account.objects.filter(email="meera.iyer@nmims.in").exists()
     assert not AuditLog.objects.filter(action=AuditAction.ACCOUNT_CREATED).exists()
 
 
 @pytest.mark.parametrize("role", STAFF_ROLES)
 def test_an_event_coordinator_cannot_create_any_role(role):
     refused(_as(Role.EVENT_COORDINATOR).post(URL, _body(role=role)), 403, "FORBIDDEN")
-    assert not Account.objects.filter(email="meera.iyer@techfiesta.test").exists()
+    assert not Account.objects.filter(email="meera.iyer@nmims.in").exists()
     assert not AuditLog.objects.filter(action=AuditAction.ACCOUNT_CREATED).exists()
 
 
@@ -160,14 +160,14 @@ def test_no_other_role_can_create_or_list_accounts(role):
     caller = _as(role)
     refused(caller.post(URL, _body(role=Role.VENDOR)), 403, "FORBIDDEN")
     refused(caller.get(URL), 403, "FORBIDDEN")
-    assert not Account.objects.filter(email="meera.iyer@techfiesta.test").exists()
+    assert not Account.objects.filter(email="meera.iyer@nmims.in").exists()
 
 
 def test_anonymous_callers_must_sign_in_and_csrf_is_required():
     refused(Api().post(URL, _body()), 401, "AUTHENTICATION_REQUIRED")
     refused(Api().get(URL), 401, "AUTHENTICATION_REQUIRED")
     refused(_as(Role.ADMIN).post(URL, _body(), csrf=False), 403, "FORBIDDEN")
-    assert not Account.objects.filter(email="meera.iyer@techfiesta.test").exists()
+    assert not Account.objects.filter(email="meera.iyer@nmims.in").exists()
 
 
 def test_a_signed_in_coordinator_demoted_mid_session_loses_access_on_the_next_request():
@@ -202,7 +202,7 @@ def test_a_signed_in_coordinator_demoted_mid_session_loses_access_on_the_next_re
 def test_invalid_creation_payloads_are_refused_per_field_and_create_nothing(override, field):
     body = refused(_as(Role.ADMIN).post(URL, _body(**override)), 400, "VALIDATION_FAILED")
     assert field in body["errors"]
-    assert not Account.objects.filter(email="meera.iyer@techfiesta.test").exists()
+    assert not Account.objects.filter(email="meera.iyer@nmims.in").exists()
 
 
 def test_a_missing_role_is_refused():
