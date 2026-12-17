@@ -645,9 +645,9 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the twenty-six templates (OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled, 4.6f event_winner, 4.6d2 registration_voided & team_changed_by_admin, 4.6c2 three team emails, 4.9b two challenge emails), password_changed is the SECURITY kind (FR-CNT-15)",
+        "GET /api/admin/email-templates: 200, the twenty-seven templates (N-7 temporary password notice, OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled, 4.6f event_winner, 4.6d2 registration_voided & team_changed_by_admin, 4.6c2 three team emails, 4.9b two challenge emails), password_changed is the SECURITY kind (FR-CNT-15)",
         status == 200
-        and len(kinds) == 26
+        and len(kinds) == 27
         and kinds.get("password_changed") == "SECURITY"
         and kinds.get("signup_otp") == "CREDENTIAL",
         status,
