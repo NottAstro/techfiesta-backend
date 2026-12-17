@@ -221,3 +221,35 @@ def test_the_command_prints_counts_and_refs_only_and_audits_the_run(pending):
     row = AuditLog.objects.get(action="payments.reconciliation_run")
     assert row.metadata["counts"]["GATEWAY_ONLY"] == 1 and row.metadata["flow"] == FLOW
     assert Payment.objects.count() == 1
+
+
+@pytest.mark.srs("infrastructure", scope="infrastructure")
+def test_apply_missed_that_cannot_record_the_admins_reason_applies_nothing(pending, monkeypatch):
+    """Security review L-1: the capture and the audit row with the reason commit together."""
+    import uuid
+
+    from apps.audit import service as audit
+    from apps.audit.actions import AuditAction
+
+    admin = make_account(Role.ADMIN)
+    sim.capture(gateway_order_id=pending.gateway_order_id, gateway_payment_id="pay_atomic")
+    real = audit.record
+
+    def failing(action, **kwargs):
+        if action == AuditAction.PAYMENT_RECONCILIATION_APPLIED:
+            raise RuntimeError("the audit write failed")
+        return real(action, **kwargs)
+
+    monkeypatch.setattr(audit, "record", failing)
+    with pytest.raises(RuntimeError):
+        reconcile.apply_missed(
+            payment_ref=pending.ref, actor_id=admin.pk, correlation_id=uuid.uuid4(), reason="missed"
+        )
+    payment = refresh(pending)
+    assert payment.state == "PENDING" and history(payment) == ["INITIATED", "PENDING"]
+    assert receipts(payment) == []
+    monkeypatch.setattr(audit, "record", real)
+    result = reconcile.apply_missed(
+        payment_ref=pending.ref, actor_id=admin.pk, correlation_id=uuid.uuid4(), reason="missed"
+    )
+    assert result.outcome == "APPLIED" and refresh(pending).state == "SUCCESS"
