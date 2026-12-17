@@ -59,3 +59,33 @@ The classification is the team's reading of the clauses; the owner should confir
 Accepted decisions that add a rule v1.4 does not state (no wording is contradicted; list them in v1.5 if wanted): no. 6 (minimum expiry group of 10), 13 (audited Admin waiver for a rejected reversal at close-out), 19 (unverified sign-ups expire after 7 days), 26 (v1.4 is treated as complete for FR-PRD-1; the gamification SRS v1.1 will not be supplied).
 
 The payment gateway (OD-01; nos. 27 and 36) stays open.
+
+## 5. PROPOSED, not institutionally approved (owner clarifications of 17 December 2026, 17:15 IST)
+
+Every row below is a proposal or an owner requirement awaiting the institution. None is approved by the institution.
+
+### 5.1 Refunds (for Finance and Legal)
+
+| ID | Clause affected | Proposal | Status |
+|---|---|---|---|
+| ED-C3 | FR-REG-34, FR-REG-36 step 5 | Full refund of the event fee when the organisers cancel a paid event | **PROPOSED** |
+| ED-C2 | FR-ACM-18, FR-ACM-19, FR-ACM-19a | Full refund when accommodation is paid and no place exists | **PROPOSED**; also awaiting finance agreement |
+| ED-C11 | FR-ACM-18 | No refund when a participant cancels accommodation independently, disclosed clearly before payment. No participant cancel route exists (4.13/B-2) | **PROPOSED**; agrees with the v1.4 wording |
+| ED-C10 | FR-TOP-7 | Refund of the amount paid for a top-up that cannot be credited | **PROPOSED** |
+
+All refunds stay outside the portal until the payment gateway and the institutional refund process are approved. No automated refund path is added (FR-ACM-19a stands). No live payments.
+
+### 5.2 Accommodation form
+
+| ID | Clause affected | Proposal | Status |
+|---|---|---|---|
+| ED-33 (ACC-2), ED-C12 | FR-ACM-12b, FR-ACM-13 | Also collect check-in date and time, check-out date and time, and city travelling from | **PROPOSED** |
+| ED-C5, OD-15 | FR-ACM-6, FR-ACM-7 | Gender values are Male and Female | **PROPOSED** |
+
+The owner's list for this form omits the medical and accessibility declarations that ACC-2 made required; they stay required until the owner says otherwise. Intake stays closed.
+
+### 5.3 Student email domain
+
+| ID | Clause affected | Proposal | Status |
+|---|---|---|---|
+| N-4 | NMIMS sign-up and OTP (college email) | The official NMIMS student email domain is `nmims.in`. External participants are not affected | **PROPOSED** |
