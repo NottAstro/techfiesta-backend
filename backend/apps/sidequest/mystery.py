@@ -949,8 +949,14 @@ def _cfg_qs():
     return MysteryQuestConfig.objects.select_related("activity__event", "level", "target_event", "created_by")
 
 
-def list_configs(*, day: int | None = None, state: str | None = None) -> list[dict[str, Any]]:
-    qs = _cfg_qs().order_by("festival_day", "-id")
+def _readable_by(actor: Account):
+    """A Coin Manager reads only their own proposals (owner decision of 17 December 2026, ED-C16 item 7)."""
+    qs = _cfg_qs()
+    return qs.filter(created_by_id=actor.pk) if actor.role == Role.COIN_MANAGER else qs
+
+
+def list_configs(*, actor: Account, day: int | None = None, state: str | None = None) -> list[dict[str, Any]]:
+    qs = _readable_by(actor).order_by("festival_day", "-id")
     if day is not None:
         qs = qs.filter(festival_day=day)
     if state is not None:
@@ -958,10 +964,10 @@ def list_configs(*, day: int | None = None, state: str | None = None) -> list[di
     return [config_payload(c) for c in qs]
 
 
-def get_config(*, quest_ref: str) -> dict[str, Any]:
+def get_config(*, actor: Account, quest_ref: str) -> dict[str, Any]:
     if not refs.MYSTERY_CONFIG_PATTERN.fullmatch(quest_ref):
         raise errors.not_found("There is no such Mystery Quest configuration.")
-    cfg = _cfg_qs().filter(ref=quest_ref).first()
+    cfg = _readable_by(actor).filter(ref=quest_ref).first()  # another's proposal is 404, as an unknown one
     if cfg is None:
         raise errors.not_found("There is no such Mystery Quest configuration.")
     return config_payload(cfg)

@@ -885,3 +885,67 @@ def test_reconcile_repairs_a_missed_attendance_even_after_retirement(world, monk
         call_command("sidequest_mystery_reconcile", stdout=out)
         assert out.getvalue().strip() == expected
     assert Balance.objects.get(participant=p).balance == 15
+
+
+# --- Owner decisions of 17 December 2026 ----------------------------------------------------------------
+
+
+def test_a_coin_manager_reads_only_their_own_proposals(world):
+    lvl = _make_level(world, reward_coins=25)
+    mine, other = signed_in(person(Role.COIN_MANAGER)), signed_in(person(Role.COIN_MANAGER))
+    theirs = _create_submit_approve_activate(
+        world, level_id=lvl["id"], activity_kind="MANUAL", coin_reward=25, activate=False
+    )
+    created = call(
+        mine,
+        "POST",
+        MYSTERY_ADMIN,
+        {
+            "festival_day": 2,
+            "title": "My proposal",
+            "description": "A booth task.",
+            "level_id": lvl["id"],
+            "opens_local": "09:00",
+            "closes_local": "18:00",
+            "activity_kind": "MANUAL",
+            "coin_reward": 25,
+        },
+    )
+    assert created.status_code == 201, created.content
+    ref = created.json()["config"]["ref"]
+
+    assert [c["ref"] for c in mine.get(MYSTERY_ADMIN).json()["configs"]] == [ref]
+    assert other.get(MYSTERY_ADMIN).json()["configs"] == []
+    assert mine.get(f"{MYSTERY_ADMIN}/{ref}").status_code == 200
+    for client, hidden in ((mine, theirs["ref"]), (other, ref)):
+        assert client.get(f"{MYSTERY_ADMIN}/{hidden}").status_code == 404
+    for reader in (world.admin, world.sqm):
+        listed = {c["ref"] for c in signed_in(reader).get(MYSTERY_ADMIN).json()["configs"]}
+        assert listed == {ref, theirs["ref"]}
+
+
+@pytest.mark.parametrize("role", [Role.PARTICIPANT, Role.EVENT_COORDINATOR, Role.VOLUNTEER, Role.VENDOR])
+def test_no_other_role_reads_mystery_proposals(world, role):
+    cfg = _file_quest(world)
+    api = signed_in(person(role))
+    for url in (MYSTERY_ADMIN, f"{MYSTERY_ADMIN}/{cfg['ref']}"):
+        assert api.get(url).status_code == 403
+
+
+def test_the_verify_route_takes_no_quest_ref(world):
+    """ED-42: one quest is active per day."""
+    body = {"identifier_type": "sap_id", "identifier": "70000001", "reason": "Booth", "quest_ref": "x"}
+    response = call(signed_in(world.admin), "POST", MYSTERY_VERIFY, body)
+    assert response.status_code == 400 and "quest_ref" in response.content.decode()
+
+
+def test_a_vendor_cannot_confirm_a_booth_visit(world):
+    """MQ-C1 (ED-C16 item 4): no quest is tied to a Vendor's stall, so a Vendor confirms none."""
+    lvl = _make_level(world, reward_coins=25)
+    _create_submit_approve_activate(world, level_id=lvl["id"], activity_kind="SPONSOR_BOOTH", coin_reward=25)
+    p = world.registered()
+    body = {"identifier_type": "sap_id", "identifier": p.sap_id, "reason": "Booth visit"}
+    for extra in ({}, {"approve": True}):
+        response = call(signed_in(person(Role.VENDOR)), "POST", MYSTERY_VERIFY, body | extra)
+        assert response.status_code == 403
+    assert not Attempt.objects.filter(participant=p).exists()
