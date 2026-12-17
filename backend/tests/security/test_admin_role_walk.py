@@ -29,6 +29,9 @@ URLCONF = "config.urls"
 DRF_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 
 ADMIN_ONLY = frozenset({Role.ADMIN})
+EC_ONLY = frozenset({Role.EVENT_COORDINATOR})
+# 4.14d: the roles SRS section 2.4 marks `S` for the analytics dashboard.
+STAFF_SCOPED = frozenset({Role.COIN_MANAGER, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VENDOR})
 ADMIN_COIN = frozenset({Role.ADMIN, Role.COIN_MANAGER})  # the coin ledger, vendor reads and inventory
 ADMIN_EC = frozenset({Role.ADMIN, Role.EVENT_COORDINATOR})  # the event reads, schedule and staff routes
 # Slice 4.8a (CONFIGURE_SIDEQUEST): an Event Coordinator is admitted by the role gate but refused 403 on every
@@ -181,6 +184,11 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-reconciliation-closeout-reopen": {"POST": ADMIN_ONLY},
     "admin-reconciliation-closeout": {"GET": ADMIN_ONLY},
     "admin-exports": {"GET": ADMIN_ONLY},
+    # 4.14d (C-1, C-2; FR-ANL-1, FR-ANL-23; ED-35, ED-C16): scoped staff routes. The Admin is barred: the
+    # full dashboard and the Admin exports are the Admin's own routes.
+    "admin-staff-dashboard": {"GET": STAFF_SCOPED},
+    "admin-event-export": {"POST": EC_ONLY},
+    "admin-event-export-download": {"POST": EC_ONLY},
     "admin-announcement": {"GET": ADMIN_ONLY, "PATCH": ADMIN_ONLY},
     "admin-announcement-unpublish": {"POST": ADMIN_ONLY},
     "admin-announcement-deliveries": {"GET": ADMIN_ONLY},

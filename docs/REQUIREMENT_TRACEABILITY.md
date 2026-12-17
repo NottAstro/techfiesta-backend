@@ -40,12 +40,10 @@
 | **Held at Partial: FR-PRD-2** | 4.10 review M-7: the market fields are built, but 'eligibility rules' is the FR-PRD-14 restriction only, and its registration checker is slices 4.6a and 4.6b's. |
 | **Held at Partial: FR-PRD-5** | 4.10 adoption (SD-120 C3): markets close at their time and `close_open_markets(event)` closes the rest, but the call belongs inside the event's move to RESULTS_PENDING, which slice 4.6f builds. |
 | **Held at Partial: FR-PRD-14** | 4.10 plan PR-10: the per-market restriction (default on, B-18 (a)) is enforced through a hook, and the registration checker that fills it is slices 4.6a and 4.6b's. |
-| **Held at Partial: FR-ANL-1** | 4.14a1 plan A.1: the Admin dashboard; the scoped subsets of the other roles are the owner's (C-1). |
 | **Held at Partial: FR-ANL-12** | 4.14a2: the report is built; its team rounding-surplus line waits on AT-ANL-03's wording (ED-C26). |
 | **Held at Partial: FR-PRD-21** | 4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a and 4.6b; until it exists every participant is eligible. |
 | **Held at Partial: FR-ACM-12** | 4.13a plan section 1: the API returns the computed charge and the verbatim notices before payment; the form that shows them is the participant website's (Team A). |
 | **Held at Partial: FR-ACM-12c** | 4.13a plan section 1: the config route carries the 'not pro-rated' statement verbatim; the form that states it is the participant website's (Team A). |
-| **Held at Partial: FR-ANL-23** | 4.14b1 plan C-2 (and 4.6e TD-24): the Event Coordinator scoped export (including attendance via `attendance.selectors`) is the owner's question; every 4.14 export is Admin only. |
 | **Held at Partial (acceptance test): AT-ANL-03** | 4.14a2: balances and the team-holdings line are built, but the surplus this AT expects comes from rounding shares up, which ED-C26 replaced; the wording (with AT-REG-06 and A-21) is the owner's. |
 | **Held at Partial (acceptance test): AT-SEC-01** | SD-96/R-1 implemented (header trusted only with TF_TRUSTED_PROXY_COUNT >= 1), but production terminates TLS at a proxy: rejection of plain HTTP reaching the app directly, and a proxy that overwrites X-Forwarded-Proto, depend on deployment topology; held until the Phase 7 deployment check. |
 | **Held at Partial (acceptance test): AT-RBAC-20** | AUD-08, updated after slice 4.3: the SRS result is 'every permission held, with scope and expiry'; the grants view shows event scopes since 4.3, and the lab-session scope arrives in 4.8. |
@@ -54,10 +52,9 @@
 | **Held at Partial (acceptance test): AT-RDM-16** | 4.12a plan section 1: lookup returns name, item and reference and writes nothing, and confirm needs the reference; 'the preview comes before Confirm' is the portal's, proven by Vitest. |
 | **Held at Partial (acceptance test): AT-RDM-20** | 4.12a plan section 1: no route takes a client time or a batch; 'Not confirmed' with nothing kept for later is the portal's, proven by Vitest, which srs_trace does not read. |
 | **Held at Partial (acceptance test): AT-ACM-06** | 4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the participant website's screen (Team A). |
-| **Held at Partial (acceptance test): AT-ANL-07** | 4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23). |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 518 `Tested`; 92 `Partial`; 42 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 520 `Tested`; 91 `Partial`; 41 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -687,7 +684,7 @@
 
 | Req ID | § (line) | Summary | Origin | Module | DB entity | API | Permission / role | Acceptance tests | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| FR-ANL-1 | 14.1 (L2922) | The Admin Portal must present a dashboard giving the festival's state at a glance. | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | No SRS AT | Partial |
+| FR-ANL-1 | 14.1 (L2922) | The Admin Portal must present a dashboard giving the festival's state at a glance. | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | No SRS AT | Tested |
 | FR-ANL-2 | 14.1 (L2924) | The dashboard must show: | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | No SRS AT | Tested |
 | FR-ANL-3 | 14.1 (L2942) | Every dashboard figure must be drillable to the underlying records, so a number can be investigated rather than merely read. | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | AT-ANL-06 | Tested |
 | FR-ANL-4 | 14.1 (L2944) | Dashboard figures must state the time they were computed, and must be refreshable. | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | No SRS AT | Tested |
@@ -710,7 +707,7 @@
 | FR-ANL-20 | 14.5 (L3024) | The system must provide an end-of-festival close-out report combining: all three payment flows reconciled; the coin circulation report; all holds resolved or explained;… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-ANL-09 | Tested |
 | FR-ANL-21 | 14.6 (L3028) | Admin must be able to export, as spreadsheet files: registrations (all or per event), participants, payments per flow, the full ledger, attendance, SideQuest attempts,… | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | No SRS AT | Tested |
 | FR-ANL-22 | 14.6 (L3030) | Every export must be audited with the requesting Admin, scope and timestamp (FR-ACM-23 generalised), because exports move personal data out of the system. | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | AT-ANL-08 | Partial |
-| FR-ANL-23 | 14.6 (L3032) | Event Coordinators must be able to export registrations and attendance for their assigned events only (FR-RBAC-6). | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | AT-ANL-07 | Pending |
+| FR-ANL-23 | 14.6 (L3032) | Event Coordinators must be able to export registrations and attendance for their assigned events only (FR-RBAC-6). | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | AT-ANL-07 | Tested |
 | NFR-ANL-1 | 14.6 (L3034) | Reports must remain responsive at festival scale. | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | No SRS AT | Tested |
 
 ### §15 API Requirements
@@ -1201,7 +1198,7 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-ANL-04 | L4186 | Circulation report deliberately broken | FR-ANL-13 | Tested |
 | AT-ANL-05 | L4187 | Active holds report requested | FR-ANL-14 | Tested |
 | AT-ANL-06 | L4188 | Dashboard figure drilled into | FR-ANL-3 | Tested |
-| AT-ANL-07 | L4189 | Event Coordinator exports registrations | FR-ANL-23 | Pending |
+| AT-ANL-07 | L4189 | Event Coordinator exports registrations | FR-ANL-23 | Tested |
 | AT-ANL-08 | L4190 | Any export generated | FR-ANL-22 | Partial |
 | AT-ANL-09 | L4191 | Close-out report requested | FR-ANL-20 | Tested |
 

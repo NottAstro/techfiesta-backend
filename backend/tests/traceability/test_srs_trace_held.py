@@ -92,8 +92,7 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         # Deliberate change (4.14b1 B.1): FR-ACM-14 and FR-LDG-18 are released (the per-flow report and the
         # shortfall report are built); FR-ANL-16a, 17, 20, 21 and 23 are held with reasons.
         # Deliberate change (4.14b2): FR-ANL-16a, 17 and 20 are released; 21 (challenges) and 23 (C-2) stay.
-        "FR-ANL-21",
-        "FR-ANL-23",
+        # Deliberate change (4.14c, 4.14d): FR-ANL-21 (challenges export) and 23 (C-2) are released.
         # Deliberate addition (4.11a plan section 1, adoption M-5): FR-TOP-5 (the live-gateway clause is
         # FR-PAY-4's, OD-01) and FR-TOP-22 ("the top-up screen must state" is Team A's). The FR-PAY-7 and
         # FR-PAY-11 reasons are reworded, FR-CNT-13's now names six built rows. 26 -> 28 holds.
@@ -107,8 +106,6 @@ def test_the_held_table_is_the_task_14_list_and_names_only_defined_requirements(
         "FR-API-31b",
         # Deliberate change (4.14a1 plan A.1): FR-PRD-19 is released (the active-holds report is built);
         # 4.14a2 releases FR-ANL-5, 6 and FR-SEC-2; FR-ANL-1 (owner's C-1) and 2 (Challenges, 4.9) stay.
-        "FR-ANL-1",
-        "FR-ANL-2",
         "FR-ANL-12",
         # Deliberate change (4.6f + 4.8c, TD-24): FR-REG-43 (4.6d1), FR-REG-38 (4.6f CP-5), and
         # FR-REG-42 & FR-CFG-17 (4.8c `sidequest.unresolved_flags` provider) are all released.
@@ -146,7 +143,6 @@ def test_the_held_acceptance_test_table_is_the_aud_08_list_and_names_only_define
         # report is 4.14b's).
         "AT-ACM-06",
         # Deliberate change (4.14b1): AT-ACM-08 is released; AT-ANL-07 is held.
-        "AT-ANL-07",
         # Deliberate change (4.11a plan section 13.3): + AT-TOP-12 (the screen half is Team A's). 8 -> 9.
         "AT-TOP-12",
     }

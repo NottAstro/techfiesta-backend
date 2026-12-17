@@ -106,6 +106,10 @@ SRS_2_4 = {
     # Deliberate change (4.14a1 plan AN-5; §2.4 "View analytics dashboard": the `S` cells of the other roles
     # are the owner's, plan C-1; ED-35, ED-C16): the Admin only.
     Capability.VIEW_ANALYTICS: {ADMIN},
+    # Deliberate change (4.14d, C-1 and C-2; owner instruction of 17 December; ED-35, ED-C16): the §2.4 `S`
+    # cells of the dashboard, and the Coordinator's export (FR-ANL-23). +2 capabilities.
+    Capability.VIEW_SCOPED_DASHBOARD: {COIN, SQM, EC, VENDOR},
+    Capability.EXPORT_EVENT_ROSTER: {EC},
     # Deliberate change (4.8a plan A.3, A.12; §2.4 "Configure SideQuest activities", "Configure attempt
     # limits",
     # "Start an attempt", FR-RBAC-3b; ED-C16, ED-C17): a capability only admits a role; the services decide

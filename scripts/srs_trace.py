@@ -820,7 +820,6 @@ HELD_PARTIAL: dict[str, str] = {
     ),
     # 4.14a1: FR-PRD-19 is released from HELD_PARTIAL: the active-holds report (FR-ANL-14) is built and tested.
     # 4.14a1 (plan A.1): what the first analytics slice cannot yet prove.
-    "FR-ANL-1": "4.14a1 plan A.1: the Admin dashboard; the scoped subsets of the other roles are the owner's (C-1).",
     "FR-ANL-12": "4.14a2: the report is built; its team rounding-surplus line waits on AT-ANL-03's wording (ED-C26).",
     # 4.14c: FR-ANL-2 is released from HELD_PARTIAL: the Challenges group is built, so every group of the SRS
     # table is.
@@ -838,13 +837,8 @@ HELD_PARTIAL: dict[str, str] = {
         "states it is the participant website's (Team A)."
     ),
     # 4.14b1 (plan 4.14b B.1): the per-flow reconciliation report is built, so FR-LDG-18 and FR-ACM-14 are
-    # released. 4.14b2 released FR-ANL-16a, FR-ANL-17, FR-ANL-20, AT-ANL-09 and AT-PRD-17; the one below
-    # waits for the owner.
-    # 4.14c: FR-ANL-21 is released from HELD_PARTIAL: the challenge assignments export was the last kind.
-    "FR-ANL-23": (
-        "4.14b1 plan C-2 (and 4.6e TD-24): the Event Coordinator scoped export (including attendance via "
-        "`attendance.selectors`) is the owner's question; every 4.14 export is Admin only."
-    ),
+    # released. 4.14b2 released FR-ANL-16a, FR-ANL-17, FR-ANL-20, AT-ANL-09 and AT-PRD-17; 4.14c released
+    # FR-ANL-21 and 4.14d released FR-ANL-23.
 }
 
 # Acceptance tests the owner holds at Partial even when a full-scope test cites them, because the test's
@@ -886,9 +880,6 @@ HELD_PARTIAL_ATS: dict[str, str] = {
     "AT-ACM-06": (
         "4.13a plan section 1: the total is computed by the server and returned before payment; 'shown' is the "
         "participant website's screen (Team A)."
-    ),
-    "AT-ANL-07": (
-        "4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23)."
     ),
     "AT-TOP-12": (
         "4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the "

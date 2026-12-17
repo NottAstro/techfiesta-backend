@@ -50,6 +50,13 @@ REVIEWED_CALLS = {
     ("apps/accommodation/warden_export.py", "applications"),
     ("apps/accounts/services/actors.py", "f'SELECT 1 FROM {table} WHERE {column} = %s FOR SHARE'"),
     ("apps/accounts/services/actors.py", "f'SELECT 1 FROM {table} WHERE {column} = %s {mode}'"),
+    # 4.11b2 (FR-TOP-6b): the stock-guard totals. Constant text; no value is formatted in from input.
+    ("apps/analytics/reports/circulation.py", "_PER_VENDOR_STOCK_SQL"),
+    ("apps/analytics/reports/circulation.py", "_PLATFORM_STOCK_SQL"),
+    (
+        "apps/analytics/reports/circulation.py",
+        "f'SELECT ({_SPENDABLE_SQL}), ({_PLATFORM_STOCK_SQL}) + ({_PER_VENDOR_STOCK_SQL})'",
+    ),
     ("apps/analytics/reports/common.py", "sql"),
     ("apps/analytics/reports/holds.py", "sql"),
     ("apps/analytics/reports/indicators.py", "f'SELECT count(*) FROM ({inner}) s'"),
@@ -103,6 +110,7 @@ REVIEWED_FRAGMENTS = {
     "apps/access/services.py": {"column", "mode", "table"},
     "apps/accommodation/locks.py": {"column", "mode", "suffix", "table"},
     "apps/accounts/services/actors.py": {"column", "mode", "table"},
+    "apps/analytics/reports/circulation.py": {"_PER_VENDOR_STOCK_SQL", "_PLATFORM_STOCK_SQL", "_SPENDABLE_SQL"},
     "apps/analytics/reports/holds.py": {"', '.join(bucket_sql)", "condition", "where"},
     "apps/analytics/reports/indicators.py": {"inner"},
     "apps/core/db/privileges.py": {"app", "qualified", "table"},

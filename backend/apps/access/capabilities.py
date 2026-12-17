@@ -99,6 +99,10 @@ class Capability(StrEnum):
     # Slice 4.14a1 (AN-5; SRS §2.4 "View analytics dashboard"; ED-35, ED-C16): the Admin only. The scoped `S`
     # cells of the other roles are the owner's (4.14 plan C-1); no named permission confers it (FR-RBAC-3a).
     VIEW_ANALYTICS = "VIEW_ANALYTICS"
+    # Slice 4.14d (C-1, C-2; owner instruction of 17 December; ED-35, ED-C16): the §2.4 `S` cells. Each role
+    # sees only its own module, assigned events or stall; the export is the Coordinator's (FR-ANL-23).
+    VIEW_SCOPED_DASHBOARD = "VIEW_SCOPED_DASHBOARD"
+    EXPORT_EVENT_ROSTER = "EXPORT_EVENT_ROSTER"
     # Slice 4.8a (plan A.3; SRS §2.4 "Configure SideQuest activities", "Configure attempt limits", "Start an
     # attempt"; FR-RBAC-3b; ED-C16, ED-C17). A capability only admits a role: the service then decides the
     # named permission, the scope and the state under lock. An Event Coordinator configures only while holding
@@ -208,6 +212,11 @@ CAPABILITY_ROLES: dict[Capability, frozenset[str]] = {
     Capability.VIEW_ATTENDANCE: frozenset({Role.ADMIN, Role.EVENT_COORDINATOR}),
     # Slice 4.14a1 (AN-5).
     Capability.VIEW_ANALYTICS: _ADMIN,
+    # Slice 4.14d (C-1, C-2).
+    Capability.VIEW_SCOPED_DASHBOARD: frozenset(
+        {Role.COIN_MANAGER, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR, Role.VENDOR}
+    ),
+    Capability.EXPORT_EVENT_ROSTER: frozenset({Role.EVENT_COORDINATOR}),
     # Slice 4.8a. A participant, a Vendor and a Coin Manager are refused every lab route.
     Capability.CONFIGURE_SIDEQUEST: frozenset({Role.ADMIN, Role.SIDEQUEST_MANAGER, Role.EVENT_COORDINATOR}),
     Capability.APPROVE_SIDEQUEST_LIMITS: _ADMIN,

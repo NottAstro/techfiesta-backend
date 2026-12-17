@@ -268,6 +268,9 @@ class AuditAction(StrEnum):
     PRIVACY_ATTESTATION_REVOKED = "privacy.attestation_revoked"  # a reason is required
     PRIVACY_PURGE_PASSWORD_REFUSED = "privacy.purge_password_refused"  # noqa: S105
     PRIVACY_PURGE_COMPLETED = "privacy.purge_completed"
+    # 4.14d (FR-ANL-23): the Coordinator's event export, prepared then downloaded. Counts only.
+    EVENT_ROSTER_EXPORT_CREATED = "events.roster_export_created"
+    EVENT_ROSTER_EXPORTED = "events.roster_exported"
     # 4.8b (plan B.4): result import. Refs and counts only, never a name or an identifier.
     SIDEQUEST_RESULTS_UPLOADED = "sidequest.results_uploaded"  # metadata `stage`: stored, then processed
     SIDEQUEST_RESULTS_FILE_REFUSED = "sidequest.results_file_refused"  # reason code, size and hash only

@@ -1122,3 +1122,13 @@ A registration or payment condition needs no request: the challenge updates a li
 | `GET /api/staff/challenges/assignments/{ref}` | as above | One assignment. `evidence` and the reviewer's reason only for a reviewer. |
 | `POST /api/staff/challenges/assignments/{ref}/verify` | Admin, SideQuest Manager, Event Coordinator within a grant | `{"decision": "COMPLETE" or "FAIL", "reason": "..."}`. 409 `reason` `CONDITIONS_UNMET` or `AUTOMATIC`; 409 `CHALLENGE_DEADLINE_PASSED` or `CHALLENGE_ALREADY_RESOLVED`. 404 outside a coordinator's grants (also on the evidence route). An evidence challenge can be failed only from `UNDER_REVIEW`. |
 | `GET /api/staff/challenges/assignments/{ref}/evidence/{file_ref}` | as verify | The image as an attachment. Every view is audited. |
+
+## 9ai. Scoped staff dashboard and the Coordinator's export (slice 4.14d) — LIVE-PENDING (FR-ANL-1, FR-ANL-23; ED-35, ED-C16). Admin Portal only
+
+| Route | Who | Meaning |
+|---|---|---|
+| `GET /api/admin/staff-dashboard` | Coin Manager, SideQuest Manager, Event Coordinator, Vendor | `{role, computed_at, figures[], events[]}`. The scope is the account's own; there is no parameter. `figures` has the shape of 9w. `events` (Coordinator only, else empty): `{ref, title, state, registered, confirmed, checked_in}` of assigned events. A Vendor with no stall: empty `figures`. |
+| `POST /api/admin/event-exports/{ref}` | Event Coordinator of that event | Empty body. 201 `{export: {token, expires_in, row_count}}`. 403 not assigned, 404 unknown event, 400 `TOO_MANY_ROWS`. |
+| `POST /api/admin/event-exports/{ref}/download` | the same account | `{token}`. CSV: `Unique User ID, Name, Registration state, Checked in`. The assignment is checked again; 403 if it has ended, 400 `token` if expired (600 s), already used (one token, one download), altered, or another account's or event's; 503 if the token store is unavailable. A malformed `{ref}` is 404 on both routes. |
+
+Every other role, the Admin included, gets 403 on all three. All are `no-store`, limited per account, and the export steps are audited (`events.roster_export_created`, `events.roster_exported`).
