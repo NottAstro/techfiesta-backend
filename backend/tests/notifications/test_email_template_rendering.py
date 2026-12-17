@@ -352,6 +352,9 @@ def _phase2(key: str, name: str, row, body: str) -> tuple[str, str]:
                     "Your entry QR code is on your registration page when you sign in to the Techfiesta "
                     "website. Keep it private and show it at the event.",
                     "",
+                    "Please bring your student ID card and your Aadhaar card (or another government photo ID "
+                    "such as a driving licence) when you visit. You need them to enter the campus.",
+                    "",
                 ]
             )
         return "Techfiesta: payment received", nl.join(
