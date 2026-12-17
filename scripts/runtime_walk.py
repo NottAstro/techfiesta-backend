@@ -27,6 +27,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 import zlib
@@ -5319,6 +5320,8 @@ def main() -> int:
         "coin-managers",
         "indicators",
         "oversight",
+        "redemptions",
+        "issued-coins",
     ):
         status, body = admin.call("GET", f"/admin/analytics/{path}")
         check(
@@ -5339,6 +5342,44 @@ def main() -> int:
         circulation,
         "balanced",
     )
+    for group_name, key, path, total in (
+        ("vendors", "vendors.redemptions", "redemptions", "count"),
+        ("coins", "coins.issued", "issued-coins", "total_coins"),
+    ):
+        status, body = admin.call("GET", f"/admin/analytics/dashboard/{group_name}")
+        figure = next((f for f in body.get("figures", []) if f["key"] == key), {})
+        status, listed = admin.call("GET", f"/admin/analytics/{path}")
+        check(
+            f"the {path} listing reconciles with the dashboard figure {key}",
+            status == 200 and listed.get(total) == figure.get("value"),
+            status,
+            listed,
+            f"{total} equal to the figure",
+        )
+    # FR-ANL-3: one drill of each record page is followed and must add up to its figure. One each, because the
+    # walk is otherwise over the analytics limit; the test suite follows every figure.
+    followed: set = set()
+    for dashboard_body in bodies[: len(groups)]:
+        for figure in dashboard_body.get("figures", []):
+            drill = figure.get("drill")
+            if drill is None or drill["route"] in followed or figure["unit"] in ("ratio", "percent"):
+                continue
+            followed.add(drill["route"])
+            path = "/admin/analytics/" + drill["route"].removeprefix("/reports/")
+            query = urllib.parse.urlencode(drill["params"])
+            status, listed = admin.call("GET", f"{path}?{query}" if query else path)
+            if figure["unit"] == "count":
+                got = listed.get("count")
+            else:
+                got = listed.get("total_coins", listed.get("total"))
+            check(
+                f"the drill of {figure['key']} reconciles with it",
+                status == 200 and got == figure["value"],
+                status,
+                listed,
+                f"{figure['value']}",
+            )
+            bodies.append(listed)
     text = json.dumps(bodies)
     check(
         "no email address appears in any analytics answer",

@@ -144,7 +144,7 @@ def test_the_dashboard_counts_blocked_checkouts_per_event_and_code_de_duplicated
     assert value(body, f"orders.blocked_by_event.{event.ref}") == 2
     assert value(body, "orders.blocked_by_code.REGISTRATION_CLOSED") == 2
     drill = next(f for f in body["figures"] if f["key"] == "orders.blocked_checkouts")["drill"]
-    assert drill == {"route": "/audit", "params": {"action": ACTION}}
+    assert drill == {"route": "/reports/records/blocked-checkouts", "params": {}}
 
 
 def test_a_global_hourly_ceiling_caps_the_rows_over_every_participant(monkeypatch):

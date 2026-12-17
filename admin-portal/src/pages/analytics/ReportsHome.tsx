@@ -4,6 +4,8 @@ import { ReportShell } from './shared'
 const SECTIONS = [
   { to: '/reports/funnel', label: 'Registration funnel', text: 'Registered, paid, confirmed and checked in, per event, with the drop-off between each pair.' },
   { to: '/reports/circulation', label: 'Coin circulation', text: 'Coins issued and removed by every route, the balance check, and purchased against earned.' },
+  { to: '/reports/issued-coins', label: 'Coins issued', text: 'Every ledger entry that issued coins, by route and date.' },
+  { to: '/reports/redemptions', label: 'Redemptions', text: 'Every confirmed redemption, by stall, item and date.' },
   { to: '/reports/holds', label: 'Active holds', text: 'Every coin hold still open, with its type, participant, amount and age.' },
   { to: '/reports/staff', label: 'Staff activity', text: 'What each staff member did, by type of action, over a period.' },
   { to: '/reports/coin-managers', label: 'Coin Managers', text: 'Manual credits and debits, approvals requested, granted and refused.' },

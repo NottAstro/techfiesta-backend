@@ -86,5 +86,6 @@ def test_the_accommodation_drill_count_equals_the_figure(world):
     api = admin_api()
     body = group(api, "accommodation")
     fig = by_key(body)["accommodation.confirmed"]
-    listed = api.client.get("/api/admin/accommodation/applications", fig["drill"]["params"]).json()
+    assert fig["drill"]["route"] == "/reports/records/applications"
+    listed = api.client.get("/api/admin/analytics/records/applications", fig["drill"]["params"]).json()
     assert listed["count"] == fig["value"] == 1

@@ -15,6 +15,8 @@ export const REPORT_LINKS = [
   { to: '/reports', label: 'Overview', end: true },
   { to: '/reports/funnel', label: 'Registration funnel', end: true },
   { to: '/reports/circulation', label: 'Coin circulation', end: true },
+  { to: '/reports/issued-coins', label: 'Coins issued', end: true },
+  { to: '/reports/redemptions', label: 'Redemptions', end: true },
   { to: '/reports/holds', label: 'Active holds', end: true },
   { to: '/reports/staff', label: 'Staff activity', end: true },
   { to: '/reports/coin-managers', label: 'Coin Managers', end: true },

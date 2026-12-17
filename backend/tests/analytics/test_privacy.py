@@ -10,7 +10,7 @@ import pytest
 
 from apps.analytics.reports import common
 from tests.accommodation.world import ensure_options, make_application, nmims
-from tests.analytics.world import BASE, GROUPS, admin_api, by_key, fetch, group, seed_world
+from tests.analytics.world import BASE, GROUPS, RECORD_LISTS, admin_api, by_key, fetch, group, seed_world
 
 pytestmark = [pytest.mark.django_db, pytest.mark.urls("tests.security.probe_urls")]
 ROOT = Path(__file__).resolve().parents[2] / "apps" / "analytics"
@@ -56,6 +56,9 @@ def test_no_personal_value_or_key_appears_in_any_analytics_response():
             "coin-managers",
             "indicators",
             "oversight",
+            "redemptions",
+            "issued-coins",
+            *RECORD_LISTS,
         )
     ]
     from apps.accounts.models import Account

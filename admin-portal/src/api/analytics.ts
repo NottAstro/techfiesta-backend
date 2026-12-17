@@ -1,8 +1,8 @@
 import { api } from './client'
 import { buildQuery } from './query'
 
-// Slice 4.14a1 contract: docs/api/CONVENTIONS.md section 9w and backend/apps/analytics. Eight GET routes (4.14a2 added oversight), Admin
-// only (VIEW_ANALYTICS). Aggregates only: the portal shows what the server sends and computes no figure itself.
+// Slice 4.14a1 contract: docs/api/CONVENTIONS.md section 9w and backend/apps/analytics. Eight GET report routes (4.14a2 added oversight) and the record
+// listings (FR-ANL-3), Admin only (VIEW_ANALYTICS). The reports are aggregates: the portal shows what the server sends and computes no figure itself.
 
 export const GROUP_KEYS = [
   'registrations',
@@ -219,3 +219,78 @@ export const getIndicators = (f: { kind?: IndicatorKind; threshold?: string; fro
   api.get<{ ok: true; computed_at: string; defaults: Record<string, number>; results: IndicatorResult[] }>(
     `${base}/indicators${buildQuery([['kind', f.kind], ['threshold', f.threshold], ['from', f.from], ['to', f.to]])}`,
   )
+
+// The records behind two dashboard figures (CONVENTIONS 9w): server-paged, no personal data in the query.
+export const ISSUED_LINES: ReadonlyArray<readonly [string, string]> = [
+  ['registration', 'Registration rewards'],
+  ['referral', 'Referral rewards'],
+  ['quest', 'SideQuest attempt rewards'],
+  ['challenge', 'Challenge rewards'],
+  ['winner', 'Event winner rewards'],
+  ['leaderboard', 'Leaderboard rewards'],
+  ['prediction_bonus', 'Prediction bonuses'],
+  ['topup', 'Top-up coins purchased'],
+  ['manual_credit', 'Manual credits'],
+  ['adjustment_credit', 'Adjustments (credit)'],
+  ['reversal_credit', 'Reversals that returned coins'],
+]
+export const RECORDS_PAGE_SIZE = 50
+export interface RecordsAnswer<T> {
+  ok: true
+  computed_at: string
+  count: number
+  /** The coins of every record that matches, not of this page only. */
+  total_coins: number
+  results: T[]
+}
+export interface RedemptionRecord {
+  ref: string
+  unique_user_id: string | null
+  stall: { ref: string; name: string }
+  item: { ref: string; name: string }
+  coins: number
+  confirm_method: string | null
+  confirmed_at: string
+  transaction_id: string | null
+}
+export interface IssuedCoinRecord {
+  transaction_id: string
+  unique_user_id: string | null
+  type: string
+  line: string
+  line_label: string
+  coins: number
+  source_type: string
+  created_at: string
+}
+export interface RecordFilters { from?: string; to?: string; vendor?: string; item?: string; line?: string; page?: number }
+export const getRedemptionRecords = (f: RecordFilters) =>
+  api.get<RecordsAnswer<RedemptionRecord>>(
+    `${base}/redemptions${buildQuery([['vendor', f.vendor], ['item', f.item], ['from', f.from], ['to', f.to], ['page', f.page]])}`,
+  )
+export const getIssuedCoinRecords = (f: RecordFilters) =>
+  api.get<RecordsAnswer<IssuedCoinRecord>>(
+    `${base}/issued-coins${buildQuery([['line', f.line], ['from', f.from], ['to', f.to], ['page', f.page]])}`,
+  )
+
+// The records behind every other figure (CONVENTIONS 9w): one route, the server names the columns.
+export type ColumnUnit = 'text' | 'count' | 'coins' | 'paise' | 'time' | 'flag'
+export type RecordValue = string | number | boolean | null
+export interface RecordList {
+  ok: true
+  dataset: string
+  title: string
+  computed_at: string
+  columns: Array<{ key: string; label: string; unit: ColumnUnit }>
+  count: number
+  /** The sum of `total_column` over every record that matches, or null. */
+  total: number | null
+  total_column: string | null
+  /** How many records have `matched_column` set (a percentage's numerator), or null. */
+  matched: number | null
+  matched_column: string | null
+  results: Array<Record<string, RecordValue>>
+}
+/** `filters` is the drill's own query (and the page); the server refuses a filter the list does not have. */
+export const getRecordList = (dataset: string, filters: string) =>
+  api.get<RecordList>(`${base}/records/${encodeURIComponent(dataset)}${filters ? `?${filters}` : ''}`)

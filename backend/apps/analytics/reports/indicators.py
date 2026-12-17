@@ -156,7 +156,7 @@ def _inner(kind: str, window: Window, threshold: int) -> tuple[str, list]:
     )
 
 
-def _outlier_rows(window: Window, minimum: int) -> list[dict[str, Any]]:
+def _outlier_rows(window: Window, minimum: int, limit: int | None) -> list[dict[str, Any]]:
     period = f"{window.first.isoformat()} to {window.last.isoformat()}"
     return [
         {
@@ -169,16 +169,17 @@ def _outlier_rows(window: Window, minimum: int) -> list[dict[str, Any]]:
             "approval_rate": row["approval_rate"],
             "deviates": row["outlier"],
         }
-        for row in oversight.outliers(window, minimum)[:LIMIT]
+        for row in oversight.outliers(window, minimum)[:limit]
     ]
 
 
-def rows_of(kind: str, window: Window, threshold: int) -> list[dict[str, Any]]:
+def rows_of(kind: str, window: Window, threshold: int, *, limit: int | None = LIMIT) -> list[dict[str, Any]]:
+    """`limit=None` gives every row, as the dashboard figure counts them (FR-ANL-3)."""
     if kind == "proctor_outliers":
-        return _outlier_rows(window, threshold)
+        return _outlier_rows(window, threshold, limit)
     inner, params = _inner(kind, window, threshold)
     sql = f"SELECT who, stall, period, n FROM ({inner}) s ORDER BY n DESC, period DESC, who LIMIT %s"  # noqa: S608
-    rows = common.fetch(sql, [*params, LIMIT])
+    rows = common.fetch(sql, [*params, limit])
     return [
         {"unique_user_id": who, "stall": stall, "period": period, "count": n}
         for who, stall, period, n in rows
@@ -221,7 +222,10 @@ def counts_at_default(snap: Snapshot) -> list[dict[str, Any]]:
         if available(name):
             figures.append(
                 figure(
-                    f"health.indicator.{name}", LABELS[name], count_of(name, window, DEFAULT_THRESHOLDS[name])
+                    f"health.indicator.{name}",
+                    LABELS[name],
+                    count_of(name, window, DEFAULT_THRESHOLDS[name]),
+                    drill=common.records("indicator", kind=name, **window.as_json()),
                 )
             )
         else:

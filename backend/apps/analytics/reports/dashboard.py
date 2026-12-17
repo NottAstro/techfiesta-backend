@@ -31,7 +31,7 @@ from apps.registrations.models import CapacityReservation, OrderLineItem, Regist
 from apps.registrations.types import OrderState, RegistrationState, ReservationState
 
 from . import challenges, circulation, common, indicators, operations
-from .common import UNIT_COINS, UNIT_PAISE, UNIT_RATIO, Snapshot, drill, figure
+from .common import UNIT_COINS, UNIT_PAISE, UNIT_RATIO, Snapshot, drill, figure, records
 
 TOP_EVENTS = 50  # per-event lists are capped in SQL
 TOP_ITEMS = 10  # FR-ANL-2 "top items"
@@ -82,20 +82,42 @@ def registrations(snap: Snapshot) -> Group:
         by_mode[mode] = by_mode.get(mode, 0) + row["n"]
         title, count = by_event.get(row["event__ref"], (row["event__title"], 0))
         by_event[row["event__ref"]] = (title, count + row["n"])
-    figures = [figure("registrations.total", "Total registrations", sum(by_state.values()))]
+    figures = [
+        figure(
+            "registrations.total",
+            "Total registrations",
+            sum(by_state.values()),
+            drill=records("registrations"),
+        )
+    ]
     for state in RegistrationState:
         figures.append(
             figure(
                 f"registrations.state.{state.value}",
                 f"Registrations: {state.value.replace('_', ' ').lower()}",
                 by_state.get(state.value, 0),
+                drill=records("registrations", state=state.value),
             )
         )
-    figures.append(figure("registrations.solo", "Solo registrations", by_mode.get("SOLO", 0)))
-    figures.append(figure("registrations.team", "Team registrations", by_mode.get("TEAM", 0)))
+    for mode, word in (("SOLO", "Solo"), ("TEAM", "Team")):
+        figures.append(
+            figure(
+                f"registrations.{word.lower()}",
+                f"{word} registrations",
+                by_mode.get(mode, 0),
+                drill=records("registrations", mode=mode),
+            )
+        )
     top = sorted(by_event.items(), key=lambda item: (-item[1][1], item[0]))[:TOP_EVENTS]
     for ref, (title, count) in top:
-        figures.append(figure(f"registrations.event.{ref}", f"Registrations: {title}", count))
+        figures.append(
+            figure(
+                f"registrations.event.{ref}",
+                f"Registrations: {title}",
+                count,
+                drill=records("registrations", event=ref),
+            )
+        )
     return Group(figures)
 
 
@@ -136,36 +158,71 @@ def orders(snap: Snapshot) -> Group:
             for name, low, high in RESERVATION_BUCKETS
         }
     )
-    audit_drill = drill("/audit", action=AuditAction.REGISTRATION_CHECKOUT_BLOCKED.value)
     figures = [
-        figure("orders.created", "Orders created", sum(states.values())),
-        figure("orders.awaiting_payment", "Orders awaiting payment", states.get("AWAITING_PAYMENT", 0)),
-        figure("orders.paid", "Orders paid", sum(states.get(s, 0) for s in PAID_ORDER_STATES)),
-        figure("orders.expired", "Orders expired", states.get("EXPIRED", 0)),
-        figure("orders.failed", "Orders failed", states.get("FAILED", 0)),
+        figure("orders.created", "Orders created", sum(states.values()), drill=records("orders")),
+        figure(
+            "orders.awaiting_payment",
+            "Orders awaiting payment",
+            states.get("AWAITING_PAYMENT", 0),
+            drill=records("orders", state="AWAITING_PAYMENT"),
+        ),
+        figure(
+            "orders.paid",
+            "Orders paid",
+            sum(states.get(s, 0) for s in PAID_ORDER_STATES),
+            drill=records("orders", set="paid"),
+        ),
+        figure(
+            "orders.expired",
+            "Orders expired",
+            states.get("EXPIRED", 0),
+            drill=records("orders", state="EXPIRED"),
+        ),
+        figure(
+            "orders.failed",
+            "Orders failed",
+            states.get("FAILED", 0),
+            drill=records("orders", state="FAILED"),
+        ),
         figure(
             "orders.average_events",
             "Average events per order",
             round(float(average), 2),
             unit=UNIT_RATIO,
+            drill=records("orders", set="with_events"),
         ),
         figure(
             "orders.blocked_checkouts",
             "Blocked checkouts (de-duplicated)",
             blocked_total,
-            drill=audit_drill,
+            drill=records("blocked-checkouts"),
         ),
     ]
     figures += [
-        figure(f"orders.blocked_by_event.{ref}", f"Blocked checkouts naming {ref}", n, drill=audit_drill)
+        figure(
+            f"orders.blocked_by_event.{ref}",
+            f"Blocked checkouts naming {ref}",
+            n,
+            drill=records("blocked-checkouts", event=ref),
+        )
         for ref, n in blocked_events
     ]
     figures += [
-        figure(f"orders.blocked_by_code.{code}", f"Blocked checkouts: {code}", n, drill=audit_drill)
+        figure(
+            f"orders.blocked_by_code.{code}",
+            f"Blocked checkouts: {code}",
+            n,
+            drill=records("blocked-checkouts", code=code),
+        )
         for code, n in blocked_codes
     ]
     figures += [
-        figure(f"orders.reservations.{name}", f"Active reservations: {name.replace('_', ' ')}", buckets[name])
+        figure(
+            f"orders.reservations.{name}",
+            f"Active reservations: {name.replace('_', ' ')}",
+            buckets[name],
+            drill=records("reservations", bucket=name, as_of=snap.iso()),
+        )
         for name, _low, _high in RESERVATION_BUCKETS
     ]
     return Group(figures)
@@ -202,14 +259,28 @@ def revenue(snap: Snapshot) -> Group:
         collected = cell.get((flow, "SUCCESS"), (0, 0))[1]
         total += collected
         figures.append(
-            figure(f"revenue.{flow}", f"Collected: {FLOW_LABELS[flow]}", collected, unit=UNIT_PAISE)
+            figure(
+                f"revenue.{flow}",
+                f"Collected: {FLOW_LABELS[flow]}",
+                collected,
+                unit=UNIT_PAISE,
+                drill=records("payments", flow=flow, status="success"),
+            )
         )
-    figures.insert(0, figure("revenue.total", "Total collected", total, unit=UNIT_PAISE))
+    everything = records("payments", status="success")
+    figures.insert(0, figure("revenue.total", "Total collected", total, unit=UNIT_PAISE, drill=everything))
     for flow in PAYMENT_FLOWS:
         pending = sum(cell.get((flow, s), (0, 0))[0] for s in ("INITIATED", "PENDING"))
         failed = cell.get((flow, "FAILED"), (0, 0))[0]
-        figures.append(figure(f"payments.{flow}.pending", f"Pending payments: {FLOW_LABELS[flow]}", pending))
-        figures.append(figure(f"payments.{flow}.failed", f"Failed payments: {FLOW_LABELS[flow]}", failed))
+        for status, word, number in (("pending", "Pending", pending), ("failed", "Failed", failed)):
+            figures.append(
+                figure(
+                    f"payments.{flow}.{status}",
+                    f"{word} payments: {FLOW_LABELS[flow]}",
+                    number,
+                    drill=records("payments", flow=flow, status=status),
+                )
+            )
     for row in per_event:
         figures.append(
             figure(
@@ -217,6 +288,7 @@ def revenue(snap: Snapshot) -> Group:
                 f"Fee revenue: {row['event__title']}",
                 row["paise"] or 0,
                 unit=UNIT_PAISE,
+                drill=records("event-fees", event=row["event__ref"]),
             )
         )
     return Group(figures)
@@ -234,29 +306,74 @@ def coins(snap: Snapshot) -> Group:
             "Total coins issued",
             report["issued_total"],
             unit=UNIT_COINS,
-            drill=drill("/coins"),
+            drill=drill("/reports/issued-coins"),
         ),
-        figure("coins.removed", "Total coins removed", report["removed_total"], unit=UNIT_COINS),
-        figure("coins.redeemed", "Redeemed at stalls", lines.get("redeemed", 0), unit=UNIT_COINS),
         figure(
-            "coins.in_circulation", "Total still in circulation", report["in_circulation"], unit=UNIT_COINS
+            "coins.removed",
+            "Total coins removed",
+            report["removed_total"],
+            unit=UNIT_COINS,
+            drill=records("ledger", set="removed"),
         ),
-        figure("coins.held", "Held (not spendable)", report["held"], unit=UNIT_COINS),
-        figure("coins.spendable", "Spendable", report["spendable"], unit=UNIT_COINS),
-        figure("coins.purchased", "Purchased", report["purchased"], unit=UNIT_COINS),
-        figure("coins.earned", "Earned", report["earned"], unit=UNIT_COINS),
+        figure(
+            "coins.redeemed",
+            "Redeemed at stalls",
+            lines.get("redeemed", 0),
+            unit=UNIT_COINS,
+            drill=records("ledger", line="redeemed"),
+        ),
+        figure(
+            "coins.in_circulation",
+            "Total still in circulation",
+            report["in_circulation"],
+            unit=UNIT_COINS,
+            drill=records("balances", measure="balance"),
+        ),
+        figure(
+            "coins.held",
+            "Held (not spendable)",
+            report["held"],
+            unit=UNIT_COINS,
+            drill=records("balances", measure="held"),
+        ),
+        figure(
+            "coins.spendable",
+            "Spendable",
+            report["spendable"],
+            unit=UNIT_COINS,
+            drill=records("balances", measure="spendable"),
+        ),
+        figure(
+            "coins.purchased",
+            "Purchased",
+            report["purchased"],
+            unit=UNIT_COINS,
+            drill=records("ledger", set="purchased"),
+        ),
+        figure(
+            "coins.earned",
+            "Earned",
+            report["earned"],
+            unit=UNIT_COINS,
+            drill=records("ledger", set="earned"),
+        ),
         figure(
             "coins.inventory_value",
             "Coin value of remaining inventory",
             report["inventory_value"],
             unit=UNIT_COINS,
+            drill=records("stock"),
         ),
     ]
     for line in report["lines"]:
         if line["side"] == "ISSUED":
             figures.append(
                 figure(
-                    f"coins.issued.{line['key']}", f"Issued: {line['label']}", line["coins"], unit=UNIT_COINS
+                    f"coins.issued.{line['key']}",
+                    f"Issued: {line['label']}",
+                    line["coins"],
+                    unit=UNIT_COINS,
+                    drill=drill("/reports/issued-coins", line=line["key"]),
                 )
             )
     return Group(figures, extra={"balanced": report["balanced"]})
@@ -285,21 +402,41 @@ def predictions(snap: Snapshot) -> Group:
             "predictions.open",
             "Open markets",
             markets.get(MarketState.OPEN.value, 0),
-            drill=drill("/predictions"),
+            drill=records("markets", set="open"),
         ),
         figure(
             "predictions.unresolved",
             "Markets not yet settled or voided",
             unresolved,
-            drill=drill("/predictions"),
+            drill=records("markets", set="unresolved"),
         ),
-        figure("predictions.settled", "Settled markets", markets.get(MarketState.SETTLED.value, 0)),
-        figure("predictions.staked", "Total staked", staked_total, unit=UNIT_COINS),
-        figure("predictions.active_holds", "Active prediction holds", active_holds["n"]),
         figure(
-            "predictions.held_coins", "Coins held on predictions", active_holds["coins"] or 0, unit=UNIT_COINS
+            "predictions.settled",
+            "Settled markets",
+            markets.get(MarketState.SETTLED.value, 0),
+            drill=records("markets", set="settled"),
         ),
-        figure("predictions.payouts", "Settled payouts (bonuses)", int(bonus), unit=UNIT_COINS),
+        figure("predictions.staked", "Total staked", staked_total, unit=UNIT_COINS, drill=records("stakes")),
+        figure(
+            "predictions.active_holds",
+            "Active prediction holds",
+            active_holds["n"],
+            drill=records("holds", kind="PREDICTION"),
+        ),
+        figure(
+            "predictions.held_coins",
+            "Coins held on predictions",
+            active_holds["coins"] or 0,
+            unit=UNIT_COINS,
+            drill=records("holds", kind="PREDICTION"),
+        ),
+        figure(
+            "predictions.payouts",
+            "Settled payouts (bonuses)",
+            int(bonus),
+            unit=UNIT_COINS,
+            drill=drill("/reports/issued-coins", line="prediction_bonus"),
+        ),
     ]
     return Group(figures)
 
@@ -324,22 +461,30 @@ def vendors(snap: Snapshot) -> Group:
     )
     stock = _stock_summary()
     figures = [
-        figure("vendors.redemptions", "Total redemptions", total, drill=drill("/vendors")),
-        figure("vendors.coins", "Coins redeemed", int(coins_total), unit=UNIT_COINS),
+        figure("vendors.redemptions", "Total redemptions", total, drill=drill("/reports/redemptions")),
+        figure(
+            "vendors.coins",
+            "Coins redeemed",
+            int(coins_total),
+            unit=UNIT_COINS,
+            drill=drill("/reports/redemptions"),
+        ),
         figure(
             "vendors.low_stock",
             "Pools below their low-stock threshold",
             stock["low"],
-            drill=drill("/inventory"),
+            drill=records("stock", set="low"),
         ),
-        figure("vendors.out_of_stock", "Pools out of stock", stock["out"], drill=drill("/inventory")),
+        figure("vendors.out_of_stock", "Pools out of stock", stock["out"], drill=records("stock", set="out")),
     ]
     for row in by_stall:
+        stall_drill = drill("/reports/redemptions", vendor=row["vendor__ref"])
         figures.append(
             figure(
                 f"vendors.stall.{row['vendor__ref']}.redemptions",
                 f"Redemptions: {row['vendor__stall_name']}",
                 row["n"],
+                drill=stall_drill,
             )
         )
         figures.append(
@@ -348,10 +493,18 @@ def vendors(snap: Snapshot) -> Group:
                 f"Coins: {row['vendor__stall_name']}",
                 row["coins"] or 0,
                 unit=UNIT_COINS,
+                drill=stall_drill,
             )
         )
     for row in top_items:
-        figures.append(figure(f"vendors.item.{row['item__ref']}", f"Top item: {row['item__name']}", row["n"]))
+        figures.append(
+            figure(
+                f"vendors.item.{row['item__ref']}",
+                f"Top item: {row['item__name']}",
+                row["n"],
+                drill=drill("/reports/redemptions", item=row["item__ref"]),
+            )
+        )
     return Group(figures)
 
 
@@ -401,7 +554,7 @@ def accommodation(snap: Snapshot) -> Group:
             f"accommodation.{word}",
             f"Applications {word}",
             states.get(state, 0),
-            drill=drill("/accommodation/applications", state=state),
+            drill=records("applications", state=state),
         )
         for state, word in APPLICATION_STATES
     ]
@@ -415,7 +568,7 @@ def accommodation(snap: Snapshot) -> Group:
             "accommodation.housed",
             "People housed",
             total if total_ok else common.COMPLEMENT,
-            drill=drill("/accommodation/applications", state="CONFIRMED") if total_ok else None,
+            drill=records("housed") if total_ok else None,
         )
     )
     for code in sorted(cells, key=lambda c: (c is None, str(c))):
@@ -425,7 +578,13 @@ def accommodation(snap: Snapshot) -> Group:
             figure(f"accommodation.housed.gender.{key}", f"Housed: {label}", shown[code])
         )  # no drill
     figures.append(
-        figure("accommodation.revenue", "Accommodation revenue", int(revenue_paise), unit=UNIT_PAISE)
+        figure(
+            "accommodation.revenue",
+            "Accommodation revenue",
+            int(revenue_paise),
+            unit=UNIT_PAISE,
+            drill=records("payments", flow="ACCOMMODATION", status="success"),
+        )
     )
     return Group(figures)
 
@@ -443,36 +602,50 @@ def accounts(snap: Snapshot) -> Group:
         return sum(r["n"] for r in among if where(r))
 
     staff = [r for r in rows if r["role"] != Role.PARTICIPANT]
+
+    def people(**params: str):
+        return records("accounts", group="participants", **params)
+
     figures = [
-        figure("accounts.participants", "Total participants", count()),
+        figure("accounts.participants", "Total participants", count(), drill=people()),
         figure(
-            "accounts.nmims", "NMIMS participants", count(where=lambda r: r["participant_type"] == "NMIMS")
+            "accounts.nmims",
+            "NMIMS participants",
+            count(where=lambda r: r["participant_type"] == "NMIMS"),
+            drill=people(type="NMIMS"),
         ),
         figure(
             "accounts.external",
             "External participants",
             count(where=lambda r: r["participant_type"] == "EXTERNAL"),
+            drill=people(type="EXTERNAL"),
         ),
         figure(
             "accounts.pending_otp",
             "Pending OTP verification",
             count(where=lambda r: r["state"] == "PENDING_OTP"),
+            drill=people(state="PENDING_OTP"),
         ),
         figure(
             "accounts.pending_approval",
             "External participants waiting for approval",
             count(where=lambda r: r["state"] == "PENDING_APPROVAL"),
-            drill=drill("/approvals"),
+            drill=people(state="PENDING_APPROVAL"),
         ),
         figure(
-            "accounts.suspended", "Suspended participants", count(where=lambda r: r["state"] == "SUSPENDED")
+            "accounts.suspended",
+            "Suspended participants",
+            count(where=lambda r: r["state"] == "SUSPENDED"),
+            drill=people(state="SUSPENDED"),
         ),
-        figure("accounts.staff", "Staff accounts", count(among=staff), drill=drill("/accounts")),
+        figure(
+            "accounts.staff", "Staff accounts", count(among=staff), drill=records("accounts", group="staff")
+        ),
         figure(
             "accounts.staff_security_pending",
             "Staff accounts with a security state set",
             count(where=lambda r: r["security_state"] != "NONE", among=staff),
-            drill=drill("/accounts"),
+            drill=records("accounts", group="staff", security="set"),
         ),
     ]
     for role in Role:
@@ -482,6 +655,7 @@ def accounts(snap: Snapshot) -> Group:
                     f"accounts.role.{role.value}",
                     f"Accounts: {role.label}",
                     count(where=lambda r, role=role: r["role"] == role.value, among=staff),
+                    drill=records("accounts", role=role.value),
                 )
             )
     return Group(figures)
@@ -511,24 +685,37 @@ def health(snap: Snapshot) -> Group:
             "health.pending_adjustments",
             "Manual adjustments waiting for approval",
             pending_adjustments,
-            drill=drill("/coins/requests"),
+            drill=records("requests", kind="adjustment"),
         ),
         figure(
             "health.pending_reversals",
             "Reversals waiting for approval",
             pending_reversals,
-            drill=drill("/coins/requests"),
+            drill=records("requests", kind="reversal"),
         ),
     ]
     figures += [
-        figure(f"health.holds.{name}", f"Active holds: {name.replace('_', ' ')}", holds[name])
+        figure(
+            f"health.holds.{name}",
+            f"Active holds: {name.replace('_', ' ')}",
+            holds[name],
+            drill=records("holds", bucket=name, as_of=snap.iso()),
+        )
         for name, _low, _high in HOLD_AGE_BUCKETS
     ]
     figures += [
         figure(
-            "health.failed_emails", "Failed email deliveries", failed_emails, drill=drill("/audit/emails")
+            "health.failed_emails",
+            "Failed email deliveries",
+            failed_emails,
+            drill=records("failed-emails"),
         ),
-        figure("health.unprocessed_webhooks", "Webhooks received and not processed for 10 minutes", stale),
+        figure(
+            "health.unprocessed_webhooks",
+            "Webhooks received and not processed for 10 minutes",
+            stale,
+            drill=records("webhooks", as_of=snap.iso()),
+        ),
     ]
     figures += flagged
     return Group(figures)

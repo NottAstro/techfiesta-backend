@@ -275,6 +275,10 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-analytics-coin-managers": {"GET": ADMIN_ONLY},
     "admin-analytics-indicators": {"GET": ADMIN_ONLY},
     "admin-analytics-oversight": {"GET": ADMIN_ONLY},
+    # FR-ANL-3: the record listings behind two dashboard figures.
+    "admin-analytics-redemptions": {"GET": ADMIN_ONLY},
+    "admin-analytics-issued-coins": {"GET": ADMIN_ONLY},
+    "admin-analytics-records": {"GET": ADMIN_ONLY},
 }
 
 
