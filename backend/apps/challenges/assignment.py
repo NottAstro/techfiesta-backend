@@ -199,19 +199,33 @@ def _eligible(account: Account, definitions: dict[str, ChallengeDefinition], sna
     return sorted(found, key=lambda pair: pair[0].pk)
 
 
-def _schedule_over(event, now) -> bool:
-    """Whether the last slot of the event's schedule has ended. A slot with no end ("onwards", FR-CFG-7) lasts
-    to the end of its day. An event with no schedule is never taken to be over."""
+def _last_slot_end(event) -> datetime | None:
+    """When the last slot of the event's schedule ends, or None with no schedule. A slot with no end
+    ("onwards", FR-CFG-7) lasts to the end of its day."""
     start = current_settings().festival_start_date
     if start is None:
-        return False
+        return None
     ends = []
     for day, ends_at in event.slots.values_list("day_id", "ends_at"):
         date = start + timedelta(days=day - 1)
         ends.append(
             _end_of_ist_day(date) if ends_at is None else datetime.combine(date, ends_at, tzinfo=clock.IST)
         )
-    return bool(ends) and max(ends) <= now
+    return max(ends, default=None)
+
+
+def _schedule_over(event, now) -> bool:
+    """An event with no schedule is never taken to be over."""
+    end = _last_slot_end(event)
+    return end is not None and end <= now
+
+
+def _live_ending(event, now) -> bool:
+    """A LIVE event with less than the minimum usable window left of its schedule (B-38; ED-C34)."""
+    if event.state != EventState.LIVE:
+        return False
+    end = _last_slot_end(event)
+    return end is not None and end - now < timedelta(minutes=current_settings().challenge_min_window_minutes)
 
 
 def _over(event, now) -> bool:
@@ -250,7 +264,7 @@ def _completable(event, account: Account, terms: dict, confirmed: set, now, acce
     is still attended. The event's own eligibility applies, and where a registration is required, a pending
     team invitation or else the checkout's own gates, with registration open until the acceptance deadline.
     An invitation does not serve a payment condition: the leader pays (CL-21)."""
-    if _over(event, now):
+    if _over(event, now) or _live_ending(event, now):
         return False
     if event_eligibility.evaluate(event, account, confirmed_event_ids=confirmed):
         return False
@@ -287,6 +301,8 @@ def still_completable(terms: dict, account: Account, now) -> bool:
         return True
     event = RegisterableEvent.objects.filter(pk=event_id).first()
     if event is None or event.cancelled_at is not None or event.archived_at is not None:
+        return False
+    if _live_ending(event, now):
         return False
     if terms["requires_registration"]:
         held = Registration.objects.filter(participant=account, event_id=event_id).exclude(

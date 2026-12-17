@@ -11,8 +11,9 @@ import pytest
 from apps.challenges import assignment
 from apps.challenges.models import ChallengeAssignment
 from apps.events.models import RegisterableEvent, ScheduleSlot
+from apps.festival.models import PlatformSettings
 from apps.sidequest import clock
-from tests.challenges.assignment_world import ChallengeWorld, definition, trigger_of
+from tests.challenges.assignment_world import ChallengeWorld, definition, entries_of, trigger_of
 from tests.sidequest.world import ist
 
 pytestmark = pytest.mark.django_db
@@ -109,3 +110,30 @@ def test_a_multi_day_live_event_is_drawn_unless_it_needs_a_registration(world, a
     slot(event, 3)
     RegisterableEvent.objects.filter(pk=event.pk).update(state="LIVE")
     assert drawn(world, at, event, registration=registration) is not registration
+
+
+def minimum_window(minutes: int) -> None:
+    PlatformSettings.objects.filter(pk=1).update(challenge_min_window_minutes=minutes)
+
+
+@pytest.mark.srs("FR-CHL-11e", scope="infrastructure")
+@pytest.mark.parametrize("minimum, expected", [(90, False), (60, True)], ids=["too_short", "just_enough"])
+def test_a_live_event_about_to_end_is_not_drawn(world, at, minimum, expected):
+    event = world.event_row()
+    slot(event, 1, 10, 12)
+    RegisterableEvent.objects.filter(pk=event.pk).update(state="LIVE")
+    minimum_window(minimum)
+    assert drawn(world, at, event, day=1, hour=11) is expected
+
+
+@pytest.mark.srs("FR-CHL-11e", scope="infrastructure")
+def test_a_live_event_about_to_end_is_not_accepted(world, at):
+    event = world.event_row()
+    slot(event, 1, 10, 11)
+    world.pool(definition(required_event_id=event.pk, is_free=False, acceptance_fee=5))
+    who, row = world.assigned()
+    RegisterableEvent.objects.filter(pk=event.pk).update(state="LIVE")
+    minimum_window(90)
+    body = world.act(who, row, "accept", status=409)
+    assert body["reason"] == "NO_LONGER_COMPLETABLE"
+    assert entries_of(row) == []

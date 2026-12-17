@@ -54,7 +54,7 @@ def passed() -> dict:
     return {"roster_lock_at": timezone.now() - timedelta(days=2)}
 
 
-def invited(world, *, paid: bool = False, **event_over):
+def invited(world, **event_over):
     """A participant with a pending invitation to the only team of an event."""
     event = team_event(opens_in=timedelta(days=-3), **event_over)
     who = world.registered()
@@ -138,6 +138,13 @@ def test_no_review_is_offered_while_the_payment_is_open(world):
     _, row = accepted(world, event, paid=True, method="STAFF_VERIFIED")
     assert row.state == S.PAYMENT_PENDING
     assert monitor.detail(world.sqm, row, clock.instant())["can_review"] is False
+
+
+def test_a_staff_review_is_offered_once_completion_is_pending(world):
+    event = world.event_row()
+    _, row = accepted(world, event, method="STAFF_VERIFIED")
+    assert row.state == S.COMPLETION_PENDING
+    assert monitor.detail(world.sqm, row, clock.instant())["can_review"] is True
 
 
 # --- N-2: a held registration that can no longer be confirmed -----------------------------------------------

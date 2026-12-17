@@ -473,6 +473,9 @@ SRS v1.4 gives no rule for an event that goes live, ends, is cancelled or fills 
 - Built: acceptance is refused (409, reason `NO_LONGER_COMPLETABLE`), so no fee is taken; the challenge stays
   `ASSIGNED` and expires at its acceptance deadline. A registration already held counts. An event that needs no
   registration may still be attended while `LIVE`.
+- Built: a `LIVE` event with less than `challenge_min_window_minutes` left before its last slot ends is neither drawn
+  nor accepted, also where a registration is already held (B-38 read as applying to the event's own end). An event
+  with no schedule has no end to measure.
 - **Open (not built):** a challenge already accepted, whose event becomes unavailable before the condition is met,
   ends `FAILED` at its deadline and keeps the fee (FR-CHL-23, ED-13). Should the fee be returned, for example on a
   cancellation? Until decided, a coin correction (4.4b) is the only way to return it.
