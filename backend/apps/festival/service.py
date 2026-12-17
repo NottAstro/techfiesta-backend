@@ -26,9 +26,10 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping
-from datetime import date
+from datetime import timedelta, datetime, date
 from typing import Any
 
+from django.utils import timezone
 from django.db import transaction
 from django.db.models.functions import Now
 
@@ -39,6 +40,7 @@ from apps.audit.actions import AuditAction
 
 from . import days, registry, sales_gate
 from .models import (
+    CHALLENGE_SETTING_FIELDS,
     COIN_SETTING_FIELDS,
     FESTIVAL_SETTING_FIELDS,
     MAX_ANNOUNCEMENT_RATE,
@@ -172,6 +174,10 @@ class StaleSettingsVersion(SettingsError):
         self.current = current
 
 
+# ED-C32: the request may take a moment to arrive; a marker older than this is backdated.
+GO_LIVE_TOLERANCE = timedelta(minutes=5)
+
+
 def current_settings() -> PlatformSettings:
     """The settings as stored now: one read of the singleton, with no cache across calls or requests."""
     return PlatformSettings.objects.get(pk=1)
@@ -180,7 +186,12 @@ def current_settings() -> PlatformSettings:
 def snapshot(row: PlatformSettings, day_labels: list[str | None]) -> dict[str, Any]:
     """Every editable setting as JSON-native values (S-2): the 19 integers, the 4.1 fields, `day_labels`."""
     values: dict[str, Any] = {field: getattr(row, field) for field in SETTING_FIELDS}
-    for field in (*FESTIVAL_SETTING_FIELDS, *COIN_SETTING_FIELDS, *SIDEQUEST_SETTING_FIELDS):
+    for field in (
+        *FESTIVAL_SETTING_FIELDS,
+        *COIN_SETTING_FIELDS,
+        *SIDEQUEST_SETTING_FIELDS,
+        *CHALLENGE_SETTING_FIELDS,
+    ):
         values[field] = registry.to_json(field, getattr(row, field))
     values[registry.DAY_LABELS] = list(day_labels)
     return values
@@ -263,6 +274,8 @@ def update_settings(
         if not changed:
             raise NoSettingsChange
         errors = _cross_field_errors(after, parsed, start, end, new_count)
+        if "challenges_live_since" in changed and _backdated(parsed["challenges_live_since"]):
+            errors["challenges_live_since"] = "Must not be in the past: earlier approvals get no challenge."
         if errors:
             raise SettingsValidationError(errors)
 
@@ -301,6 +314,11 @@ def update_settings(
 
 def _date_of(value: str | None) -> date | None:
     return None if value is None else date.fromisoformat(value)
+
+
+def _backdated(marker: datetime | None) -> bool:
+    """ED-C32: a marker set in the past would let reconciliation backfill earlier approvals."""
+    return marker is not None and marker < timezone.now() - GO_LIVE_TOLERANCE
 
 
 def _cross_field_errors(

@@ -107,6 +107,9 @@ COIN_SETTING_FIELDS: tuple[str, ...] = (
 # 4.8d LB-C1: SideQuest leaderboard display setting. Enum, not a > 0 integer, so it stays outside
 # SETTING_FIELDS (following COIN_SETTING_FIELDS).
 SIDEQUEST_SETTING_FIELDS: tuple[str, ...] = ("leaderboard_name_display",)
+# ED-C32 (owner, 17 December): the daily challenge's go-live marker. Null means not live: an approval before
+# the marker gives no challenge, so it is not a > 0 integer and stays outside SETTING_FIELDS.
+CHALLENGE_SETTING_FIELDS: tuple[str, ...] = ("challenges_live_since",)
 
 
 class LeaderboardNameDisplay(models.TextChoices):
@@ -242,6 +245,7 @@ class PlatformSettings(models.Model):
     # 4.11b2 (FR-TOP-6c): the Admin's manual close. It keeps the rate; `sales_gate` orders it against sales.
     topup_closed = models.BooleanField(default=False, db_default=False)
     # 4.8d LB-C1: whether participant-facing SideQuest leaderboards show names.
+    challenges_live_since = models.DateTimeField(null=True, blank=True)
     leaderboard_name_display = models.CharField(
         max_length=24,
         choices=LeaderboardNameDisplay.choices,
@@ -333,6 +337,14 @@ class PlatformSettings(models.Model):
                     coin_expiry_at__lt=datetime(2100, 1, 1, tzinfo=UTC),
                 ),
                 name="festival_ps_coin_expiry_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(challenges_live_since__isnull=True)
+                | Q(
+                    challenges_live_since__gte=datetime(2000, 1, 1, tzinfo=UTC),
+                    challenges_live_since__lt=datetime(2100, 1, 1, tzinfo=UTC),
+                ),
+                name="festival_ps_challenges_live_range",
             ),
             models.CheckConstraint(
                 condition=Q(manual_adjustment_approval_threshold__isnull=True)

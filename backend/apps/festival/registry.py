@@ -24,6 +24,7 @@ from django.core.validators import validate_email
 from django.utils import timezone
 
 from .models import (
+    CHALLENGE_SETTING_FIELDS,
     COIN_SETTING_FIELDS,
     FESTIVAL_SETTING_FIELDS,
     MAX_ADJUSTMENT_THRESHOLD,
@@ -44,6 +45,7 @@ EDITABLE: tuple[str, ...] = (
     *FESTIVAL_SETTING_FIELDS,
     *COIN_SETTING_FIELDS,
     *SIDEQUEST_SETTING_FIELDS,
+    *CHALLENGE_SETTING_FIELDS,
     DAY_LABELS,
 )
 
@@ -340,6 +342,7 @@ SPECS: dict[str, FieldSpec] = {
     "topup_max_total_paise": FieldSpec("integer", _parse_topup_amount),
     "topup_closed": FieldSpec("boolean", _parse_bool),
     "leaderboard_name_display": FieldSpec("enum", _parse_leaderboard_name_display),
+    "challenges_live_since": FieldSpec("datetime", _parse_coin_expiry, _coin_expiry_json),
     DAY_LABELS: FieldSpec("labels", _parse_day_labels),
 }
 assert set(SPECS) == set(EDITABLE)  # noqa: S101  (a registry gap is a programming error, caught at import)

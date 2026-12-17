@@ -92,7 +92,12 @@ def on_attempt_approved(attempt_id: int, *, by_human: bool) -> None:
     """The 4.8c `attempt_approved` hook (IC-3). Only a human approval triggers (FR-CHL-11a, ED-17)."""
     if not by_human:
         return
-    participant_id, day = Attempt.objects.values_list("participant_id", "festival_day").get(pk=attempt_id)
+    participant_id, day, approved_at = Attempt.objects.values_list(
+        "participant_id", "festival_day", "reviewed_at"
+    ).get(pk=attempt_id)
+    live_since = current_settings().challenges_live_since
+    if live_since is None or approved_at < live_since:
+        return  # ED-C32: not live when it was approved
     trigger_id = _insert_trigger(participant_id, day, attempt_id)
     if trigger_id is not None:
         transaction.on_commit(lambda: _dispatch(trigger_id), robust=True)
@@ -109,7 +114,11 @@ def _dispatch(trigger_id: int) -> None:
 
 def reconcile() -> int:
     """A swallowed hook error cannot lose an assignment: a human-approved attempt with no trigger for its
-    participant and day gets one (plan §3.4), however long ago it was approved (ED-C28)."""
+    participant and day gets one (plan §3.4), however long ago it was approved (ED-C28), but never one
+    approved before the go-live marker, and none while it is unset (ED-C32)."""
+    live_since = current_settings().challenges_live_since
+    if live_since is None:
+        return 0
     with connection.cursor() as cursor:
         cursor.execute(
             "INSERT INTO challenges_challengetrigger "
@@ -117,12 +126,12 @@ def reconcile() -> int:
             "SELECT DISTINCT ON (a.participant_id, a.festival_day) a.participant_id, a.festival_day, 1, "
             "a.id, 'PENDING', %s FROM sidequest_attempt a "
             "WHERE a.state IN ('APPROVED', 'REWARDED') AND a.reviewed_by_id IS NOT NULL "
-            "AND a.verification_method <> 'IN_SYSTEM' "
+            "AND a.verification_method <> 'IN_SYSTEM' AND a.reviewed_at >= %s "
             "AND NOT EXISTS (SELECT 1 FROM challenges_challengetrigger t "
             "WHERE t.participant_id = a.participant_id AND t.festival_day = a.festival_day) "
             "ORDER BY a.participant_id, a.festival_day, a.reviewed_at, a.id "
             "ON CONFLICT (participant_id, festival_day, seq) DO NOTHING",
-            [clock.instant()],
+            [clock.instant(), live_since],
         )
         return cursor.rowcount
 

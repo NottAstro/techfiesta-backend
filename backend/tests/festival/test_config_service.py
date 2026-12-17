@@ -118,6 +118,7 @@ DEFAULT_FESTIVAL_SNAPSHOT = {
     "topup_max_total_paise": None,
     "topup_closed": False,
     "leaderboard_name_display": "NONE",
+    "challenges_live_since": None,
     "day_labels": [],
 }
 # The range of the PostgreSQL `integer` columns: a storage limit, not a business rule.
