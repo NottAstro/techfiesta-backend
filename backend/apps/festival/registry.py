@@ -33,10 +33,10 @@ from .models import (
     MAX_STOCK_GUARD_MARGIN,
     MAX_TOPUP_PAISE,
     MAX_TOPUP_RATE,
-    MIN_RETENTION_DAYS,
     MIN_TOPUP_PAISE,
     MIN_TOPUP_RATE,
     PRIVACY_SETTING_FIELDS,
+    RETENTION_FLOOR_DAYS,
     SETTING_FIELDS,
     SIDEQUEST_SETTING_FIELDS,
     TOPUP_PAISE_STEP,
@@ -347,9 +347,9 @@ def _parse_retention_days(name: str, raw: Any) -> int | None:
     """4.15b PG-5: whole days within the typing-error bound, or null (unset: every purge action refuses)."""
     if raw is None:
         return None
-    if type(raw) is not int or not MIN_RETENTION_DAYS <= raw <= MAX_RETENTION_DAYS:
+    if type(raw) is not int or not RETENTION_FLOOR_DAYS <= raw <= MAX_RETENTION_DAYS:
         raise ValueProblems(
-            {name: f"Must be from {MIN_RETENTION_DAYS} to {MAX_RETENTION_DAYS} days, or null."}
+            {name: f"Must be from {RETENTION_FLOOR_DAYS} to {MAX_RETENTION_DAYS} days, or null."}
         )
     return raw
 

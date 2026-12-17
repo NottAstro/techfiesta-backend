@@ -38,6 +38,7 @@ from tests.accommodation.world import (
     sqlstate,
     staff,
     submit,
+    submit_body,
 )
 from tests.payments.helpers import new_key
 from tests.payments.helpers import post as pay_post
@@ -399,3 +400,38 @@ def test_the_form_and_both_emails_carry_the_campus_entry_notice_and_the_form_the
         assert service.deliver(email.pk) == "SENT"
         body = " ".join(mail.outbox[-1].body.split())
         assert ENTRY_NOTICE in body, email.template
+
+
+@pytest.mark.parametrize("review", [False, True])
+def test_everyone_named_on_a_booking_is_told_and_the_email_carries_no_health_or_contact_value(review):
+    """Mutation caught: no notice, one sent to the applicant, one only when review is off, or a value from the
+    declaration in the text."""
+    from django.core import mail
+
+    from apps.notifications import service
+
+    set_settings(review_required=review)
+    applicant, first, second = external(), external(), external()
+    planted = declaration(
+        medical={"status": "DECLARED", "description": "MEDMARK asthma"},
+        accessibility={"status": "DECLARED", "description": "ACCMARK ramp"},
+    )
+    others = [{"identity": p.unique_user_id, "welfare": planted} for p in (first, second)]
+    body = submit_body(applicant={"welfare": planted})
+    body["others"] = others
+    row = row_of(post(signed_in(applicant), URL, body, key=new_key()))
+    notices = EmailLog.objects.filter(template="accommodation_added")
+    assert sorted(n.account_id for n in notices) == sorted([first.pk, second.pk])
+    assert {n.purpose for n in notices} == {row.ref}
+    for notice in notices:
+        assert service.deliver(notice.pk) == "SENT"
+        text = " ".join((mail.outbox[-1].subject + " " + mail.outbox[-1].body).split())
+        for part in (row.ref, "health information", "correct it", "contact the organisers"):
+            assert part in text, part
+        for value in ("MEDMARK", "ACCMARK", "Asha Verma", "9123456780", "Pune"):
+            assert value not in text, value
+
+
+def test_a_booking_for_one_person_sends_no_added_notice():
+    submit(external())
+    assert not EmailLog.objects.filter(template="accommodation_added").exists()

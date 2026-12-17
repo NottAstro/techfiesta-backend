@@ -203,6 +203,9 @@ def test_unresolved_flags_drill_to_the_flag_queue(db, settings, tmp_path, monkey
     assert figure["value"] == 1
     body = listing(api, figure, "unresolved-flags")
     assert holding(body, flag.ref)
+    keys = [column["key"] for column in body["columns"]]
+    assert keys == ["ref", "attempt", "created_at"]  # no observation and no reason
+    assert all(set(row) == set(keys) for row in body["results"])
 
 
 REDEMPTIONS = ("/reports/redemptions", "/api/admin/analytics/redemptions")

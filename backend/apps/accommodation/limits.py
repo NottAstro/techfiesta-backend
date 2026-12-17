@@ -17,6 +17,10 @@ SHEETS = Scope("welfare-sheet", "", "")
 SHEET_LIMIT = 5  # 4.13d: the emergency sheet carries every accepted stay's welfare data
 SHEET_WINDOW_MINUTES = 60
 
+EXPORTS = Scope("warden-export", "", "")
+EXPORT_LIMIT = 5  # the warden export carries every accepted stay's personal data
+EXPORT_WINDOW_MINUTES = 60
+
 
 class LookupLimiter(AttemptLimiter):
     """`AttemptLimiter` with constant limits: `reserve(admin_id)` before the read, 429 once over."""
@@ -45,3 +49,13 @@ class SheetLimiter(LookupLimiter):
 
     def __init__(self, **kwargs) -> None:
         super().__init__(SHEETS, **kwargs)
+
+
+class ExportLimiter(LookupLimiter):
+    """Warden exports: 5 per Admin per hour, fail closed."""
+
+    def _limits(self) -> tuple[int, int]:
+        return EXPORT_LIMIT, EXPORT_WINDOW_MINUTES
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(EXPORTS, **kwargs)

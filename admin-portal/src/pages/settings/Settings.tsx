@@ -275,8 +275,10 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
       else if (text !== topupBase[field].trim()) changes[key] = text === '' ? null : paise
     }
     const days = retention.trim()
-    if (days !== '' && !(/^\d{1,4}$/.test(days) && Number(days) >= 1 && Number(days) <= 3650)) errors.personal_data_retention_days = 'Enter a whole number from 1 to 3,650, or leave it empty.'
-    else if (days !== toRetention(loaded.values.personal_data_retention_days)) changes.personal_data_retention_days = days === '' ? null : Number(days)
+    if (days !== toRetention(loaded.values.personal_data_retention_days)) {
+      if (days !== '' && !(/^\d{1,4}$/.test(days) && Number(days) >= 180 && Number(days) <= 3650)) errors.personal_data_retention_days = 'Enter a whole number from 180 to 3,650, or leave it empty.'
+      else changes.personal_data_retention_days = days === '' ? null : Number(days)
+    }
     const margin = topup.margin.trim()
     if (margin !== '' && !(/^\d{1,10}$/.test(margin) && Number(margin) <= 1_000_000_000)) errors.topup_stock_guard_margin_coins = MARGIN_ERROR
     else if (margin !== topupBase.margin) changes.topup_stock_guard_margin_coins = margin === '' ? null : Number(margin)
@@ -444,7 +446,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
             error={errorOf('personal_data_retention_days')}
             autoComplete="off"
             inputMode="numeric"
-            hint="Empty means not set: no personal data can be exported for a purge or purged."
+            hint="At least 180 days. Empty means not set: no personal data can be exported for a purge or purged."
           />
         </fieldset>
         <fieldset>

@@ -111,7 +111,10 @@ SIDEQUEST_SETTING_FIELDS: tuple[str, ...] = ("leaderboard_name_display",)
 # 4.15b PG-5 (NFR-PRIV-3, ED-C1): the personal-data retention period in days. NULL (the only value this code
 # ever writes) means unset, and every purge action refuses. The institution supplies it (ED-C14).
 PRIVACY_SETTING_FIELDS: tuple[str, ...] = ("personal_data_retention_days",)
-MIN_RETENTION_DAYS, MAX_RETENTION_DAYS = 1, 3650  # a typing-error bound, not a policy
+MIN_RETENTION_DAYS, MAX_RETENTION_DAYS = 1, 3650  # the database's typing-error bound, not the policy
+# Owner decision of 17 December 2026: participant data, welfare included, is kept at least this long. Applied
+# where a value is written; the database constraints still carry the wider bound above.
+RETENTION_FLOOR_DAYS = 180
 # ED-C32 (owner, 17 December): the daily challenge's go-live marker. Null means not live: an approval before
 # the marker gives no challenge, so it is not a > 0 integer and stays outside SETTING_FIELDS.
 CHALLENGE_SETTING_FIELDS: tuple[str, ...] = ("challenges_live_since",)

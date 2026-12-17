@@ -128,3 +128,25 @@ def test_the_other_active_admin_is_noticed_and_nobody_else_with_no_participant_v
     assert "full list, 1 people" in text and exporter.full_name in text
     for marker in ("Quokka", "9333333333", person.email, person.unique_user_id, "Test group"):
         assert marker not in text
+
+
+def test_the_exports_are_limited_per_admin_and_fail_closed(monkeypatch):
+    from apps.accommodation import limits
+    from apps.accounts.throttles import RateLimitStoreUnavailable
+
+    confirmed(external())
+    api, other = signed_in(staff()), signed_in(staff())
+    for _ in range(limits.EXPORT_LIMIT):
+        assert post(api, URL, body()).status_code == 200
+    limited = post(api, URL, body())
+    assert limited.status_code == 429 and "Retry-After" in limited, limited.content
+    assert AuditLog.objects.filter(action="accommodation.warden_exported").count() == limits.EXPORT_LIMIT
+    assert post(other, URL, body()).status_code == 200  # the limit is per Admin
+
+    def down(self, key, timeout):
+        raise RateLimitStoreUnavailable
+
+    monkeypatch.setattr(limits.ExportLimiter, "_increment", down)
+    refused = post(other, URL, body())
+    assert refused.status_code == 503 and refused["Content-Type"].startswith("application/json")
+    assert AuditLog.objects.filter(action="accommodation.warden_exported").count() == limits.EXPORT_LIMIT + 1

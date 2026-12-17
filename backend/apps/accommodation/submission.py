@@ -368,6 +368,15 @@ def submit(
                     target=("accommodation_application", application.ref),
                     metadata={"source": GenderSource.SELF.value},
                 )
+            # Whoever is named learns of it, and of what was entered for them, whether or not review is on.
+            for person in people[1:]:
+                queue_email(
+                    Template.ACCOMMODATION_ADDED,
+                    account=person.account,
+                    trigger="accommodation_added",
+                    correlation_id=correlation_id,
+                    purpose=application.ref,
+                )
             if row.review_required:
                 queue_email(
                     Template.ACCOMMODATION_PAID,  # "application received" since 4.13d

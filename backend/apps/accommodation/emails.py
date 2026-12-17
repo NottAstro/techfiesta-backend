@@ -1,6 +1,6 @@
 """The accommodation email templates (4.7a ET-1, ET-17; FR-ACM-16, FR-ACM-17, FR-ACM-19).
 
-Three templates, all NOTICE kind. The text is read from the application at SEND time (the email row carries
+Four templates, all NOTICE kind. The text is read from the application at SEND time (the email row carries
 only the application's `AC-` ref as its purpose), so no body is ever stored. `wording.template_check` refuses,
 in an Admin's edit too, any refund wording (FR-ACM-19 (3)); the built-in text has none, and a test renders
 every template and searches it.
@@ -120,6 +120,21 @@ PAID_PROVIDERS: dict[str, Provider] = {
     "fee_note": _fee_note,
 }
 
+ADDED_BODY = (
+    "{{ greeting }}\n\n"
+    "You were added to the Techfiesta accommodation booking {{ booking_ref }}.\n\n"
+    "The person who made the booking entered details for you, including an emergency contact, health "
+    "information (medical and accessibility) and the city you travel from.\n\n"
+    "To see your own declaration, sign in to your Techfiesta account and open your accommodation booking. "
+    "You can correct it there until your stay ends.\n\n"
+    "If you did not agree to be added, or to these details being entered, contact the organisers.\n"
+)
+ADDED_PROVIDERS: dict[str, Provider] = {
+    **COMMON,
+    # no state filter: that the details were entered stays true whatever happens to the booking
+    "booking_ref": lambda ctx: _application(ctx).ref,
+}
+
 CONFIRMED = register(
     TemplateSpec(
         key=str(Template.ACCOMMODATION_CONFIRMED),
@@ -172,6 +187,19 @@ PAID = register(
         subject="Techfiesta: accommodation application received",
         body=PAID_BODY,
         providers=PAID_PROVIDERS,
+        extra_checks=(wording.template_check,),
+    )
+)
+ADDED = register(
+    TemplateSpec(
+        key=str(Template.ACCOMMODATION_ADDED),
+        label="Added to an accommodation booking",
+        trigger="A person was named on someone else's accommodation booking (not an FR-CNT-13 row)",
+        kind=Kind.NOTICE,
+        placeholders=(GREETING, NAME, BOOKING_REF),
+        subject="Techfiesta: you were added to an accommodation booking",
+        body=ADDED_BODY,
+        providers=ADDED_PROVIDERS,
         extra_checks=(wording.template_check,),
     )
 )

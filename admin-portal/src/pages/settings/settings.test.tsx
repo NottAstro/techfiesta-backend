@@ -237,3 +237,14 @@ describe('PATCH', () => {
     expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled()
   })
 })
+
+describe('personal data retention floor', () => {
+  it('refuses fewer than 180 days without sending, and names the field', async () => {
+    const { user, calls } = await open()
+    await setValue(user, 'Keep personal data for (days after the close-out)', '179')
+    await user.type(screen.getByLabelText('Reason'), 'r')
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+    expect(screen.getByLabelText('Keep personal data for (days after the close-out)')).toHaveAccessibleDescription(/from 180 to 3,650/)
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
+  })
+})

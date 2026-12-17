@@ -109,7 +109,7 @@ def test_requests_mode_cannot_open_without_the_privacy_approval_and_the_retentio
             "version": version,
             "reason": "Approved memo",
             "privacy_approval_ref": "TEST-APPROVAL",
-            "welfare_retention_days": 30,
+            "welfare_retention_days": 180,
         },
     )
     assert done.status_code == 200

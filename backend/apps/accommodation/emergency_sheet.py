@@ -3,7 +3,9 @@ copy": an Admin may download one file to keep or print for use when the network 
 
 It carries welfare data, so it is kept apart from the warden export (which carries none):
 
-* accepted stays only (the warden export's states), and only declarations that have not been purged;
+* accepted stays only (the warden export's states) that have not ended (departure today or later, local
+  time), and only declarations that have not been purged;
+* every other active Admin is told by email that it was downloaded (no value from the file);
 * built in memory from one snapshot, released only after its audit row commits, stored nowhere here;
 * text cells are inline strings, never formulas (`xlsx`);
 * the first line says who downloaded it, when, and to delete it after 180 days.
@@ -17,11 +19,13 @@ from datetime import datetime
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.models import Account
+from apps.accounts.models import Account, AccountState, Role
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.core.db.snapshot import read_snapshot
 from apps.core.db.timeouts import local_timeouts
+from apps.notifications.service import queue_email
+from apps.notifications.templates import Template
 
 from . import clock, welfare, xlsx
 from .warden_export import EXPORTED_STATES, STATEMENT_SECONDS
@@ -86,7 +90,7 @@ def build(*, admin_name: str) -> Built:
     """Read one snapshot and build the workbook. Writes nothing."""
     with read_snapshot(), local_timeouts(statement=STATEMENT_SECONDS):
         snapshot_at = clock.instant()
-        items = welfare.emergency_rows(EXPORTED_STATES)
+        items = welfare.emergency_rows(EXPORTED_STATES, today=timezone.localdate(snapshot_at))
         items.sort(key=lambda i: (i.occupant.account.full_name.casefold(), i.occupant.pk))
         rows = [_row(item) for item in items]
         applications = len({item.occupant.application_id for item in items})
@@ -107,7 +111,8 @@ def build(*, admin_name: str) -> Built:
 
 
 def record_download(built: Built, *, actor: Account, reason: str, correlation_id) -> None:
-    """The audit row: who, why and how many; never a value from the file."""
+    """The audit row (who, why and how many; never a value from the file) and the notices to every OTHER
+    active Admin, in one short transaction. The caller returns the bytes only after this commits."""
     with transaction.atomic():
         audit.record(
             AuditAction.ACCOMMODATION_EMERGENCY_SHEET_DOWNLOADED,
@@ -121,3 +126,12 @@ def record_download(built: Built, *, actor: Account, reason: str, correlation_id
                 "snapshot_at": built.snapshot_at.isoformat(),
             },
         )
+        others = Account.objects.filter(role=Role.ADMIN, state=AccountState.ACTIVE).exclude(pk=actor.pk)
+        for admin in others.order_by("pk"):
+            queue_email(
+                Template.ACCOMMODATION_SHEET_NOTICE,
+                account=admin,
+                trigger="accommodation_emergency_sheet",
+                correlation_id=correlation_id,
+                purpose=f"{built.people}:{actor.pk}",
+            )

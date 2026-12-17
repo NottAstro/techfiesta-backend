@@ -104,8 +104,10 @@ function SettingsForm({ initial }: { initial: Settings }) {
     if (d.privacy.trim() !== base.privacy_approval_ref) c.privacy_approval_ref = d.privacy.trim()
     if (d.retention.trim() === '') {
       if (base.welfare_retention_days !== null) c.welfare_retention_days = null
-    } else if (!WHOLE.test(d.retention.trim()) || Number(d.retention.trim()) < 1) errors.welfare_retention_days = 'Enter a whole number of days, at least 1.'
-    else if (Number(d.retention.trim()) !== base.welfare_retention_days) c.welfare_retention_days = Number(d.retention.trim())
+    } else if (d.retention.trim() !== String(base.welfare_retention_days ?? '')) {
+      if (!WHOLE.test(d.retention.trim()) || Number(d.retention.trim()) < 180) errors.welfare_retention_days = 'Enter a whole number of days, at least 180.'
+      else c.welfare_retention_days = Number(d.retention.trim())
+    }
     if (d.firstNight !== (base.first_night ?? '')) c.first_night = d.firstNight === '' ? null : d.firstNight
     if (d.lastNight !== (base.last_night ?? '')) c.last_night = d.lastNight === '' ? null : d.lastNight
     if ((d.firstNight === '') !== (d.lastNight === '')) errors.first_night = 'Set both the first and the last night, or neither.'
@@ -225,7 +227,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
         <fieldset>
           <legend>Welfare information</legend>
           <Field id="acm-privacy" label="Privacy approval reference" value={d.privacy} onChange={(v) => set('privacy', v)} error={errorOf('privacy_approval_ref')} autoComplete="off" hint="The institution's approval for collecting medical, accessibility and emergency contact details, for example a memo number. Booking cannot open without it." />
-          <Field id="acm-retention" label="Welfare retention (days)" value={d.retention} onChange={(v) => set('retention', v)} error={errorOf('welfare_retention_days')} autoComplete="off" inputMode="numeric" hint="Days after the last covered night before welfare information is deleted." />
+          <Field id="acm-retention" label="Welfare retention (days)" value={d.retention} onChange={(v) => set('retention', v)} error={errorOf('welfare_retention_days')} autoComplete="off" inputMode="numeric" hint="Days after the last covered night before welfare information is deleted. At least 180." />
         </fieldset>
         <fieldset>
           <legend>Who may apply and how</legend>

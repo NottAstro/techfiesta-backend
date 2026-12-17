@@ -180,11 +180,14 @@ def _view(row: OccupantWelfare) -> dict[str, Any]:
     }
 
 
-def emergency_rows(states: tuple[str, ...]) -> list[OccupantWelfare]:
-    """Every unpurged declaration of an application in `states`, for the Admin's offline emergency sheet (the
-    only bulk read; the caller audits it before anything is released)."""
+def emergency_rows(states: tuple[str, ...], *, today: date) -> list[OccupantWelfare]:
+    """Every unpurged declaration of an application in `states` whose stay has not ended (departure `today` or
+    later), for the Admin's offline emergency sheet (the only bulk read; the caller audits it before anything
+    is released)."""
     return list(
-        OccupantWelfare.objects.filter(occupant__application__state__in=states).select_related(
+        OccupantWelfare.objects.filter(
+            occupant__application__state__in=states, occupant__application__departure_date__gte=today
+        ).select_related(
             "occupant",
             "occupant__account",
             "occupant__application",

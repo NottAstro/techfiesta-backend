@@ -608,3 +608,15 @@ def test_an_update_waits_for_the_row_lock_and_then_completes():
         observer.execute("DELETE FROM accounts_account WHERE id = %s", [admin_id])
         holder.close()
         observer.close()
+
+
+@pytest.mark.parametrize("days", [1, 30, 179, 3651])
+def test_personal_data_retention_outside_180_to_3650_is_refused_naming_the_field(days):
+    from apps.festival.registry import SPECS, ValueProblems
+
+    parse = SPECS["personal_data_retention_days"].parse
+    with pytest.raises(ValueProblems) as refused:
+        parse("personal_data_retention_days", days)
+    assert "from 180 to 3650" in refused.value.errors["personal_data_retention_days"]
+    assert parse("personal_data_retention_days", 180) == 180
+    assert parse("personal_data_retention_days", None) is None
