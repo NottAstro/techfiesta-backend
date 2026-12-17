@@ -60,7 +60,8 @@ describe('loading', () => {
     // Slice 4.6c1: the two team lookup limits, 39 -> 41.
     // Slice 4.9b: the three challenge settings, 41 -> 44.
     // Slice 4.15b: + the personal-data retention field, 44 -> 45.
-    expect(screen.getAllByRole('textbox').length).toBe(45)
+    // Slice 4.11b2: + the stock guard margin, 45 -> 46.
+    expect(screen.getAllByRole('textbox').length).toBe(46)
     expect(screen.getByLabelText(OTP)).toHaveValue('10')
     expect(screen.getByLabelText('ID document size limit (bytes)')).toHaveValue('5242880')
     expect(screen.getByText(/Version 3\./)).toBeInTheDocument()

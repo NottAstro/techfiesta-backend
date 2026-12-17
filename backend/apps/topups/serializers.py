@@ -11,7 +11,11 @@ from apps.payments import api
 from apps.payments.payables import PaymentView, TargetType
 
 from . import selectors, terms
+from .constants import ClosedBy
 from .models import TopUp
+
+# FR-TOP-6b: a participant is told that sales are closed, not that the stock guard closed them.
+PARTICIPANT_CLOSED = "CLOSED"
 
 
 def iso(moment: datetime | None) -> str | None:
@@ -59,11 +63,15 @@ def terms_payload(*, payer_id: int, stamp: selectors.SettingsStamp, instant: dat
         rate=stamp.rate,
         coin_expiry_at=stamp.coin_expiry_at,
         closed_by_admin=stamp.closed_by_admin,
+        stock_guard=selectors.stock_guard(stamp.stock_guard_margin_coins),
         instant=instant,
     )
+    reason = None if shown.closed_reason is None else shown.closed_reason.value
+    if shown.closed_reason is ClosedBy.STOCK_GUARD:
+        reason = PARTICIPANT_CLOSED
     return {
         "open": shown.open,
-        "closed_reason": None if shown.closed_reason is None else shown.closed_reason.value,
+        "closed_reason": reason,
         "rate": None if stamp.rate is None else {"rupees": 1, "coins": stamp.rate},
         "amount_step_paise": 100,
         "min_amount_paise": stamp.min_amount_paise,

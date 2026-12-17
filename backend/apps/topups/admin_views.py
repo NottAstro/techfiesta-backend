@@ -8,15 +8,18 @@ from rest_framework.views import APIView
 from apps.access.capabilities import Capability
 from apps.access.permissions import requires
 from apps.accounts.identifiers import UID_PATTERN
+from apps.analytics.reports import circulation
 from apps.core.db.snapshot import read_snapshot
 from apps.core.errors import ApiError, ErrorCode
 from apps.core.pagination import EnvelopePageNumberPagination
 from apps.core.responses import ok
+from apps.ledger import clock
 
-from . import admin_selectors, admin_serializers, refs
+from . import admin_selectors, admin_serializers, availability, refs, selectors
 from .constants import State
 from .errors import not_found
 
+ConfigurePlatform = requires(Capability.CONFIGURE_PLATFORM, "Only an Admin may do this.")
 ViewCoinLedger = requires(Capability.VIEW_COIN_LEDGER, "Only a Coin Manager or an Admin may do this.")
 _ALLOWED_QUERY_PARAMS = frozenset({"state", "exception", "participant", "page", "page_size"})
 _STATES = frozenset(s.value for s in State)
@@ -87,6 +90,42 @@ class TopUpListView(APIView):
                 for row in page
             ]
         return paginator.get_paginated_response(rows)
+
+
+class AvailabilityView(APIView):
+    """`GET /api/admin/topups/availability`: whether top-ups are on sale, why not, and the stock guard's
+    figures (FR-TOP-6b). Participants are never told that the guard is the reason."""
+
+    permission_classes = [IsAuthenticated, ConfigurePlatform]
+
+    def get(self, request):
+        with read_snapshot():
+            stamp = selectors.settings_stamp()
+            margin = stamp.stock_guard_margin_coins
+            # The figures are shown while the guard is off too, so a margin can be chosen knowing them.
+            spendable, stock_value = circulation.stock_guard_figures()
+            shown = availability.check(
+                rate=stamp.rate,
+                coin_expiry_at=stamp.coin_expiry_at,
+                closed_by_admin=stamp.closed_by_admin,
+                stock_guard=None
+                if margin is None
+                else availability.StockGuard(margin, spendable, stock_value),
+                instant=clock.posting_instant(),
+            )
+        return ok(
+            {
+                "topups": {
+                    "open": shown.open,
+                    "closed_reason": None if shown.closed_reason is None else shown.closed_reason.value,
+                    "stock_guard": {
+                        "margin_coins": margin,
+                        "spendable_coins": spendable,
+                        "stock_value_coins": stock_value,
+                    },
+                }
+            }
+        )
 
 
 class TopUpDetailView(APIView):

@@ -158,6 +158,7 @@ def test_l4_two_applies_with_the_same_key_give_one_run_and_a_replay(monkeypatch,
     pk, _, run_id = _world(HoldKind.PREDICTION)
     _close(observer, run_id)
     admin_pk = active_admin()
+    committed(lambda: [make_participant() for _ in range(10)])  # ED-C25: the cohort's minimum membership
     name = "apply-" + uuid.uuid4().hex[:10]
     cohort_pk = committed(
         lambda: (

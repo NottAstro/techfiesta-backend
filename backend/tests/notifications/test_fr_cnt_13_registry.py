@@ -95,6 +95,7 @@ def test_every_template_a_trigger_names_is_registered_and_the_built_rows_are_tho
         "reconciliation_closeout_notice",  # 4.14b1 RC-8: a security notice to the other Admin
         "privacy_purge_notice",  # 4.15b PG-20: a security notice to the other Admin
         "team_changed_by_admin",  # 4.6d2 ED-09: Admin team intervention notice (outside FR-CNT-13)
+        "topup_not_credited",  # ED-C10: not an FR-CNT-13 row
     }
     # Deliberate change (4.13a, 4.11a plan section 13.3, 4.7b1): 13 -> 10 empty rows, the accommodation,
     # top-up and announcement emails are built (4.6b adds no row). Deliberate change (4.6d1): 10 -> 9, the

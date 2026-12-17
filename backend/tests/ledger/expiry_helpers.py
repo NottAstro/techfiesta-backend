@@ -11,7 +11,7 @@ from apps.festival.models import Campus
 from apps.ledger import expiry
 from apps.ledger.models import ExpiryCohort, ExpiryRun, HoldExpiryMark, LedgerEntry
 from tests.ledger.correction_helpers import admin, new_key
-from tests.ledger.helpers import cid, pid
+from tests.ledger.helpers import cid, make_participant, pid
 
 _n = iter(range(1, 10_000))
 
@@ -39,14 +39,32 @@ def with_campus(participant: Account, campus_row: Campus) -> Account:
     return participant
 
 
-def cohort(actor: Account | None = None, *, name="Cohort", participant_type=None, campus_id=None):
-    return expiry.create_cohort(
+def members(count: int, *, participant_type: str = "NMIMS", campus_id: int | None = None) -> list[Account]:
+    """`count` participants who hold no coins: they make up a cohort's membership (ED-C25)."""
+    made = []
+    for _ in range(count):
+        if participant_type == "EXTERNAL":
+            made.append(external())
+            continue
+        who = make_participant()
+        if campus_id is not None:
+            Account.objects.filter(pk=who.pk).update(campus_id=campus_id)
+        made.append(who)
+    return made
+
+
+def cohort(actor: Account | None = None, *, name="Cohort", participant_type=None, campus_id=None, pad=10):
+    """A cohort; `pad` coinless members join it, so it reaches the ED-C25 minimum without changing what
+    expires."""
+    row = expiry.create_cohort(
         actor_id=(actor or admin()).pk,
         name=name,
         participant_type=participant_type,
         campus_id=campus_id,
         correlation_id=cid(),
     )
+    members(pad, participant_type=participant_type or "NMIMS", campus_id=campus_id)
+    return row
 
 
 def apply(actor: Account, cohort_row: ExpiryCohort, *, reason="Festival coins end for this cohort", key=None):

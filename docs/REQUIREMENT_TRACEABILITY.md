@@ -42,11 +42,9 @@
 | **Held at Partial: FR-PRD-14** | 4.10 plan PR-10: the per-market restriction (default on, B-18 (a)) is enforced through a hook, and the registration checker that fills it is slices 4.6a and 4.6b's. |
 | **Held at Partial: FR-ANL-1** | 4.14a1 plan A.1: the Admin dashboard; the scoped subsets of the other roles are the owner's (C-1). |
 | **Held at Partial: FR-ANL-12** | 4.14a2: the report is built; its team rounding-surplus line waits on AT-ANL-03's wording (ED-C26). |
-| **Held at Partial: FR-ANL-2** | 4.14a2: every group but Challenges is built; the Challenges group needs slice 4.9, which is not built. |
 | **Held at Partial: FR-PRD-21** | 4.10 review M-7: 'open markets they are eligible for' needs the registration checker of slices 4.6a and 4.6b; until it exists every participant is eligible. |
 | **Held at Partial: FR-ACM-12** | 4.13a plan section 1: the API returns the computed charge and the verbatim notices before payment; the form that shows them is the participant website's (Team A). |
 | **Held at Partial: FR-ACM-12c** | 4.13a plan section 1: the config route carries the 'not pro-rated' statement verbatim; the form that states it is the participant website's (Team A). |
-| **Held at Partial: FR-ANL-21** | 4.14b2: registrations, participants, payments, the ledger, predictions, attendance and SideQuest attempts are exported; the challenge assignments export waits for slice 4.9. |
 | **Held at Partial: FR-ANL-23** | 4.14b1 plan C-2 (and 4.6e TD-24): the Event Coordinator scoped export (including attendance via `attendance.selectors`) is the owner's question; every 4.14 export is Admin only. |
 | **Held at Partial (acceptance test): AT-ANL-03** | 4.14a2: balances and the team-holdings line are built, but the surplus this AT expects comes from rounding shares up, which ED-C26 replaced; the wording (with AT-REG-06 and A-21) is the owner's. |
 | **Held at Partial (acceptance test): AT-SEC-01** | SD-96/R-1 implemented (header trusted only with TF_TRUSTED_PROXY_COUNT >= 1), but production terminates TLS at a proxy: rejection of plain HTTP reaching the app directly, and a proxy that overwrites X-Forwarded-Proto, depend on deployment topology; held until the Phase 7 deployment check. |
@@ -59,7 +57,7 @@
 | **Held at Partial (acceptance test): AT-ANL-07** | 4.14b1 plan C-2: the Event Coordinator's scoped export is the owner's question (FR-ANL-23). |
 | **Held at Partial (acceptance test): AT-TOP-12** | 4.11a plan section 1: the terms payload and the confirmation email carry the four statements; the top-up screen the AT also inspects is Team A's (Phase 5). |
 
-**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 515 `Tested`; 94 `Partial`; 43 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
+**Coverage at generation time:** 652 requirements; 393 cited by at least one SRS acceptance test; 259 with `No SRS AT`; 518 `Tested`; 92 `Partial`; 42 `Pending`; 71 resting only on unconfirmed builder's calls (§5).
 
 ## Contents
 
@@ -553,7 +551,7 @@
 | FR-TOP-5 | 10.2 (L2430) | A participant with an `ACTIVE` account must be able to purchase coins with real money through the payment gateway, as its own payment flow (FR-PAY-2). | — | Top-ups | Payment; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/payments/initiate | Participant (ACTIVE) | No SRS AT | Partial |
 | FR-TOP-6 | 10.2 (L2432) | Admin must be able to configure a minimum top-up amount and a maximum total top-up per participant, both defaulting to no limit. | B-05 (unconfirmed) | Top-ups | Payment; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | AT-TOP-14 | Tested |
 | FR-TOP-6a | 10.2.1 (L2440) | The dashboard must report coins in circulation against the coin value of remaining inventory (§14.4), so organisers can see whether outstanding coins are still spendable. | B-26 (unconfirmed) | Analytics | LedgerEntry, InventoryItem | GET /api/admin/reports/* | Admin | AT-TOP-15 | Tested |
-| FR-TOP-6b | 10.2.1 (L2442) | Admin must be able to set a stock-aware top-up guard: a threshold at which top-ups close automatically because the coin value of remaining inventory has fallen below… | B-26 (unconfirmed) | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | AT-TOP-16, AT-TOP-17 | Pending |
+| FR-TOP-6b | 10.2.1 (L2442) | Admin must be able to set a stock-aware top-up guard: a threshold at which top-ups close automatically because the coin value of remaining inventory has fallen below… | B-26 (unconfirmed) | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | AT-TOP-16, AT-TOP-17 | Tested |
 | FR-TOP-6c | 10.2.1 (L2444) | Admin must be able to close top-ups manually at any time, independently of the guard. | B-26 (unconfirmed) | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | PATCH /api/admin/config | Admin | No SRS AT | Tested |
 | FR-TOP-7 | 10.2.1 (L2448) | The top-up flow must be: | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | No SRS AT | Tested |
 | FR-TOP-8 | 10.2.1 (L2470) | `TOPUP_PENDING` must have no effect on the participant's balance. | — | Top-ups | Payment, LedgerEntry (TOPUP_CREDIT), InventoryItem; PROPOSED: TopUp (TB-14) | POST /api/topups/initiate; POST /api/webhooks/payment | Participant initiates; Gateway confirms | AT-TOP-02 | Tested |
@@ -690,7 +688,7 @@
 | Req ID | § (line) | Summary | Origin | Module | DB entity | API | Permission / role | Acceptance tests | Status |
 |---|---|---|---|---|---|---|---|---|---|
 | FR-ANL-1 | 14.1 (L2922) | The Admin Portal must present a dashboard giving the festival's state at a glance. | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | No SRS AT | Partial |
-| FR-ANL-2 | 14.1 (L2924) | The dashboard must show: | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | No SRS AT | Partial |
+| FR-ANL-2 | 14.1 (L2924) | The dashboard must show: | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | No SRS AT | Tested |
 | FR-ANL-3 | 14.1 (L2942) | Every dashboard figure must be drillable to the underlying records, so a number can be investigated rather than merely read. | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | AT-ANL-06 | Tested |
 | FR-ANL-4 | 14.1 (L2944) | Dashboard figures must state the time they were computed, and must be refreshable. | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | No SRS AT | Tested |
 | FR-ANL-5 | 14.2 (L2948) | The system must report, per event, a funnel: | — | Analytics | Read models over operational entities | GET /api/admin/reports/* | Admin; other roles scoped (§2.4 View analytics dashboard) | AT-ANL-01 | Tested |
@@ -710,7 +708,7 @@
 | FR-ANL-18 | 14.5 (L3020) | The system must provide a vendor reconciliation report comparing, per stall: coins debited by redemption against stock dispensed. | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-RDM-14 | Tested |
 | FR-ANL-19 | 14.5 (L3022) | The system must report every unrecovered reversal shortfall — reversals that could not reclaim their full amount because the coins were already spent (FR-LDG-18,… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | No SRS AT | Partial |
 | FR-ANL-20 | 14.5 (L3024) | The system must provide an end-of-festival close-out report combining: all three payment flows reconciled; the coin circulation report; all holds resolved or explained;… | — | Analytics | Payment, RegistrationOrder, OrderLineItem, CapacityReservation, Registration, LedgerEntry, Redemption, InventoryItem | GET /api/admin/reports/* | Admin | AT-ANL-09 | Tested |
-| FR-ANL-21 | 14.6 (L3028) | Admin must be able to export, as spreadsheet files: registrations (all or per event), participants, payments per flow, the full ledger, attendance, SideQuest attempts,… | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | No SRS AT | Partial |
+| FR-ANL-21 | 14.6 (L3028) | Admin must be able to export, as spreadsheet files: registrations (all or per event), participants, payments per flow, the full ledger, attendance, SideQuest attempts,… | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | No SRS AT | Tested |
 | FR-ANL-22 | 14.6 (L3030) | Every export must be audited with the requesting Admin, scope and timestamp (FR-ACM-23 generalised), because exports move personal data out of the system. | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | AT-ANL-08 | Partial |
 | FR-ANL-23 | 14.6 (L3032) | Event Coordinators must be able to export registrations and attendance for their assigned events only (FR-RBAC-6). | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | AT-ANL-07 | Pending |
 | NFR-ANL-1 | 14.6 (L3034) | Reports must remain responsive at festival scale. | — | Analytics | AuditLog (export audit) | GET /api/admin/exports/* | Admin; Event Coord for assigned events only | No SRS AT | Tested |
@@ -1237,8 +1235,8 @@ Every §17 acceptance test, with the requirements its Req column cites (ranges e
 | AT-PRD-16 | L4220 | Prediction hold left while its market is unsettled for days | FR-LDG-19, FR-PRD-19 | Tested |
 | AT-PRD-17 | L4221 | Market never settled | FR-LDG-19a | Tested |
 | AT-TOP-15 | L4222 | Coins in circulation exceed the coin value of remaining stock | FR-TOP-6a | Tested |
-| AT-TOP-16 | L4223 | Stock-aware guard enabled and its threshold crossed | FR-TOP-6b | Pending |
-| AT-TOP-17 | L4224 | Stock-aware guard left at its default | FR-TOP-6b | Pending |
+| AT-TOP-16 | L4223 | Stock-aware guard enabled and its threshold crossed | FR-TOP-6b | Tested |
+| AT-TOP-17 | L4224 | Stock-aware guard left at its default | FR-TOP-6b | Tested |
 | AT-TOP-18 | L4225 | Top-up disclosure text inspected | FR-TOP-22 | Tested |
 | AT-RDM-16 | L4226 | Operator enters a participant's redemption code | FR-RDM-12a | Pending |
 | AT-RDM-17 | L4227 | Same redemption code entered twice | FR-RDM-12b | Tested |

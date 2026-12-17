@@ -119,6 +119,8 @@ DEFAULT_FESTIVAL_SNAPSHOT = {
     # 4.15b (PG-5): unset by default, so every purge gate stays closed.
     "personal_data_retention_days": None,
     "topup_closed": False,
+    # Deliberate change (4.11b2, FR-TOP-6b): the stock guard margin, unset by default (the guard is off).
+    "topup_stock_guard_margin_coins": None,
     "leaderboard_name_display": "NONE",
     "day_labels": [],
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { COIN_SETTING_KEYS, getConfig, patchConfig, SETTING_KEYS } from '../../api/config'
-import type { ConfigValues, SettingKey } from '../../api/config'
+import { COIN_SETTING_KEYS, getConfig, getTopupAvailability, patchConfig, SETTING_KEYS } from '../../api/config'
+import type { ConfigValues, SettingKey, TopupAvailability } from '../../api/config'
 import { ApiError } from '../../api/errors'
 import { presentError } from '../../api/messages'
 import { formatInstant } from '../../auth/roleLabels'
@@ -68,6 +68,7 @@ const LABELS: Record<SettingKey | CoinKey | 'personal_data_retention_days', stri
   topup_max_total_paise: 'Maximum total per participant (rupees)',
   personal_data_retention_days: 'Keep personal data for (days after the close-out)',
   topup_closed: 'Close top-ups',
+  topup_stock_guard_margin_coins: 'Stock guard margin (coins)',
 }
 
 type CoinKey = (typeof COIN_SETTING_KEYS)[number]
@@ -143,6 +144,7 @@ interface TopupInput {
   rate: string
   min: string
   max: string
+  margin: string
 }
 const TOPUP_LIMIT_KEYS: SettingKey[] = ['topup_initiations_per_participant', 'topup_initiation_window_minutes']
 const toTopup = (v: ConfigValues): TopupInput => ({
@@ -150,12 +152,16 @@ const toTopup = (v: ConfigValues): TopupInput => ({
   rate: v.topup_coins_per_rupee === null || v.topup_coins_per_rupee === undefined ? '' : String(v.topup_coins_per_rupee),
   min: v.topup_min_amount_paise === null || v.topup_min_amount_paise === undefined ? '' : rupees(v.topup_min_amount_paise),
   max: v.topup_max_total_paise === null || v.topup_max_total_paise === undefined ? '' : rupees(v.topup_max_total_paise),
+  margin: v.topup_stock_guard_margin_coins === null || v.topup_stock_guard_margin_coins === undefined ? '' : String(v.topup_stock_guard_margin_coins),
 })
 const TOPUP_RATE_ERROR = 'Enter a whole number from 1 to 10,000, or leave it empty.'
 const TOPUP_RUPEE_ERROR = 'Enter whole rupees from 1 to 10,000,000, or leave it empty.'
 const TOPUP_RATE_HELP = 'Top-ups are refused until this is set (FR-TOP-3). Changing it does not revalue coins already issued.'
 const TOPUP_CLOSED_WARNING = 'Top-ups are closed.'
 const TOPUP_CLOSE_HELP = 'Stops new top-ups and new payment attempts at once; the rate is kept (FR-TOP-6c). A payment already under way is still credited. Only this switch is ordered against sales in flight; a rate or limit change may not reach a sale already being processed.'
+// Slice 4.11b2 (FR-TOP-6b, ED-C23): no value is suggested; blank is off.
+const MARGIN_ERROR = 'Enter a whole number of coins from 0 to 1,000,000,000, or leave it empty.'
+const MARGIN_HELP = 'Empty means the guard is off. When set, top-ups close while spendable coins exceed the coin value of free stock by this many coins or more, and reopen when that is no longer so (FR-TOP-6b). Top-ups already started can still be paid. Before any stock is entered its value is 0. The guard is approximate: top-ups under way together can pass the margin.'
 const TOPUP_CAP_HELP = 'A per-participant cap is worth setting: it limits fraud exposure and the coin float.'
 /** Whole rupees as paise (1 to 10,000,000 rupees), or null when the text is not that. */
 function wholeRupeesToPaise(text: string): number | null {
@@ -258,6 +264,9 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
     const days = retention.trim()
     if (days !== '' && !(/^\d{1,4}$/.test(days) && Number(days) >= 1 && Number(days) <= 3650)) errors.personal_data_retention_days = 'Enter a whole number from 1 to 3,650, or leave it empty.'
     else if (days !== toRetention(loaded.values.personal_data_retention_days)) changes.personal_data_retention_days = days === '' ? null : Number(days)
+    const margin = topup.margin.trim()
+    if (margin !== '' && !(/^\d{1,10}$/.test(margin) && Number(margin) <= 1_000_000_000)) errors.topup_stock_guard_margin_coins = MARGIN_ERROR
+    else if (margin !== topupBase.margin) changes.topup_stock_guard_margin_coins = margin === '' ? null : Number(margin)
     return { changes, errors }
   }
 
@@ -449,6 +458,19 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
             inputMode="numeric"
             hint={`Whole rupees. Empty means no limit. ${TOPUP_CAP_HELP}`}
           />
+          <Field
+            id="setting-topup_stock_guard_margin_coins"
+            label={LABELS.topup_stock_guard_margin_coins}
+            value={topup.margin}
+            onChange={(v) => setTopup((t) => ({ ...t, margin: v }))}
+            error={errorOf('topup_stock_guard_margin_coins')}
+            autoComplete="off"
+            inputMode="numeric"
+            hint={MARGIN_HELP}
+          />
+          <div role="status">
+            {typeof loaded.values.topup_stock_guard_margin_coins === 'number' ? <StockGuardStatus key={loaded.version} /> : <p>The stock guard is off.</p>}
+          </div>
           {TOPUP_LIMIT_KEYS.map((key) => (
             <Field key={key} id={`setting-${key}`} label={LABELS[key]} value={text[key]} onChange={(v) => setText((t) => ({ ...t, [key]: v }))} error={errorOf(key)} autoComplete="off" inputMode="numeric" />
           ))}
@@ -488,6 +510,30 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
   )
 }
 
+/** Whether the enabled guard has closed top-ups now (the server decides; read again after each save). */
+function StockGuardStatus() {
+  const [shown, setShown] = useState<TopupAvailability['topups'] | 'error' | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    getTopupAvailability()
+      .then((r) => {
+        if (!cancelled) setShown(r.topups)
+      })
+      .catch(() => {
+        if (!cancelled) setShown('error')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  if (shown === null) return <p>Checking the stock guard…</p>
+  if (shown === 'error') return <p className="form-error">The stock guard is on, but its current state could not be loaded.</p>
+  const figures = `${shown.stock_guard.spendable_coins} spendable coins against ${shown.stock_guard.stock_value_coins} coins of stock.`
+  if (shown.closed_reason === 'STOCK_GUARD') return <p className="form-error">The stock guard has closed top-ups. {figures}</p>
+  if (!shown.open) return <p>The stock guard is on; top-ups are closed for another reason. {figures}</p>
+  return <p>The stock guard is on and has not closed top-ups. {figures}</p>
+}
+
 /** The settings whose values differ between two loads (shown after a 409). */
 function differingKeys(a: ConfigValues, b: ConfigValues): string[] {
   return [...SETTING_KEYS, ...COIN_SETTING_KEYS, 'personal_data_retention_days' as const].filter((k) => (a[k] ?? null) !== (b[k] ?? null))
@@ -500,5 +546,5 @@ function rebaseCoin(cur: CoinInput, old: CoinInput, fresh: CoinInput): CoinInput
   return cur.none === old.none && cur.at === old.at ? fresh : cur
 }
 function rebaseTopup(cur: TopupInput, old: TopupInput, fresh: TopupInput): TopupInput {
-  return { closed: cur.closed === old.closed ? fresh.closed : cur.closed, rate: cur.rate === old.rate ? fresh.rate : cur.rate, min: cur.min === old.min ? fresh.min : cur.min, max: cur.max === old.max ? fresh.max : cur.max }
+  return { closed: cur.closed === old.closed ? fresh.closed : cur.closed, rate: cur.rate === old.rate ? fresh.rate : cur.rate, min: cur.min === old.min ? fresh.min : cur.min, max: cur.max === old.max ? fresh.max : cur.max, margin: cur.margin === old.margin ? fresh.margin : cur.margin }
 }

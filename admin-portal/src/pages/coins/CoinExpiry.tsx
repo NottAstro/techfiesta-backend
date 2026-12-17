@@ -21,7 +21,7 @@ import { useLoad } from '../../hooks/useLoad'
 
 // Slice 4.11b2 (the screen 4.11b left unbuilt; FR-TOP-20, 20a, 20b; ED-C6): coin expiry cohorts. A cohort is
 // defined by stored attributes, a dry run shows what would expire, and an apply needs a reason and the dry run's
-// figures. No minimum cohort size is applied (ED-C25): the count is only shown.
+// figures. The server refuses a group of fewer than 10 participants (ED-C25); its message is shown.
 
 const PAGE_SIZE = 25
 // The newest runs searched for one still running on the reviewed cohort.
@@ -111,7 +111,7 @@ function Page() {
     <>
       <PageHeading>Coin expiry</PageHeading>
       <p>
-        Expire the coins of one group of participants now. A dry run shows how many participants and coins are affected and changes nothing. Coins under an active hold are not expired now; they expire if the hold is released. An expiry cannot be undone: coins can only be restored by a manual credit. The festival-wide expiry runs by itself at the date set in Settings.
+        Expire the coins of one group of participants now. A dry run shows how many participants and coins are affected and changes nothing. A group needs at least 10 participants. Coins under an active hold are not expired now; they expire if the hold is released. An expiry cannot be undone: coins can only be restored by a manual credit. The festival-wide expiry runs by itself at the date set in Settings.
       </p>
       <Toast message={toast} />
 

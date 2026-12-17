@@ -188,7 +188,8 @@ describe('signed-in pages', () => {
     // Slice 4.11b2: + the "Close top-ups" checkbox (FR-TOP-6c), 44 -> 45.
     // Slice 4.9b: + the three challenge settings, 45 -> 48.
     // Slice 4.15b: + the personal-data retention field, 48 -> 49.
-    expect(document.querySelectorAll(CONTROLS).length).toBe(49)
+    // Slice 4.11b2: + the stock guard margin (FR-TOP-6b), 49 -> 50.
+    expect(document.querySelectorAll(CONTROLS).length).toBe(50)
   })
 
   it('the scan-or-enter demo', async () => {

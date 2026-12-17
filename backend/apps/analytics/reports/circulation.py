@@ -122,20 +122,35 @@ def rounding_surplus() -> dict[str, Any]:
     return {"available": True, "coins": int(coins), "teams": teams}
 
 
+_PLATFORM_STOCK_SQL = (
+    "SELECT COALESCE(sum(stock_remaining * price_coins), 0) FROM redemption_inventoryitem "
+    "WHERE archived_at IS NULL AND stock_scope = 'PLATFORM'"
+)
+_PER_VENDOR_STOCK_SQL = (
+    "SELECT COALESCE(sum(a.stock_remaining * i.price_coins), 0) FROM redemption_allocation a "
+    "JOIN redemption_inventoryitem i ON i.id = a.item_id "
+    "WHERE a.active AND i.archived_at IS NULL AND i.stock_scope = 'PER_VENDOR'"
+)
+_SPENDABLE_SQL = "SELECT COALESCE(sum(balance - held), 0) FROM ledger_balance"
+
+
 def _inventory_value() -> int:
     """`redemption.selectors.remaining_stock_value()` (RD-25) in two grouped queries instead of one per item:
     free units times price over live items, a PER_VENDOR item counting each active stall's free units. A test
     proves the two agree."""
-    ((platform,),) = common.fetch(
-        "SELECT COALESCE(sum(stock_remaining * price_coins), 0) FROM redemption_inventoryitem "
-        "WHERE archived_at IS NULL AND stock_scope = 'PLATFORM'"
-    )
-    ((per_vendor,),) = common.fetch(
-        "SELECT COALESCE(sum(a.stock_remaining * i.price_coins), 0) FROM redemption_allocation a "
-        "JOIN redemption_inventoryitem i ON i.id = a.item_id "
-        "WHERE a.active AND i.archived_at IS NULL AND i.stock_scope = 'PER_VENDOR'"
-    )
+    ((platform,),) = common.fetch(_PLATFORM_STOCK_SQL)
+    ((per_vendor,),) = common.fetch(_PER_VENDOR_STOCK_SQL)
     return int(platform) + int(per_vendor)
+
+
+def stock_guard_figures() -> tuple[int, int]:
+    """(spendable coins, coin value of free stock) for the FR-TOP-6b top-up guard: this report's two figures,
+    read in ONE statement so both come from one database snapshot (a settlement moves coins and stock
+    together). A test proves they equal the report's."""
+    ((spendable, stock_value),) = common.fetch(
+        f"SELECT ({_SPENDABLE_SQL}), ({_PLATFORM_STOCK_SQL}) + ({_PER_VENDOR_STOCK_SQL})"  # noqa: S608
+    )
+    return int(spendable), int(stock_value)
 
 
 def compute() -> dict[str, Any]:

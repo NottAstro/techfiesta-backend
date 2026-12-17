@@ -645,9 +645,9 @@ def main() -> int:
     status, listing = admin.call("GET", "/admin/email-templates")
     kinds = {row.get("key"): row.get("kind") for row in listing.get("results", [])}
     check(
-        "GET /api/admin/email-templates: 200, the twenty-seven templates (4.15b the purge notice, OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled, 4.6f event_winner, 4.6d2 registration_voided & team_changed_by_admin, 4.6c2 three team emails, 4.9b two challenge emails), password_changed is the SECURITY kind (FR-CNT-15)",
+        "GET /api/admin/email-templates: 200, the twenty-eight templates (4.15b the purge notice, ED-C10 topup_not_credited, OD-42 added email_changed, 4.13a three accommodation emails, 4.11a topup_confirmed, 4.7b1 announcement, 4.13b the export notice, 4.14b1 the close-out notice, 4.6b1 two registration emails, 4.6d1 registration_cancelled, 4.6f event_winner, 4.6d2 registration_voided & team_changed_by_admin, 4.6c2 three team emails, 4.9b two challenge emails), password_changed is the SECURITY kind (FR-CNT-15)",
         status == 200
-        and len(kinds) == 27
+        and len(kinds) == 28
         and kinds.get("password_changed") == "SECURITY"
         and kinds.get("signup_otp") == "CREDENTIAL",
         status,
@@ -4068,6 +4068,87 @@ def main() -> int:
     )
     expect("Admin reopens top-ups with a reason: 200", set_closed(admin, False), 200)
 
+    # Slice 4.11b2 (FR-TOP-6b): the stock guard. Off until an Admin sets a margin; the margin used here is read
+    # from the walk's own figures, not a policy value. It is left closed across the payment of the top-up
+    # already started, which must be honoured.
+    def set_margin(client, margin: int | None):
+        _, current = admin.call("GET", "/admin/config")
+        return client.call(
+            "PATCH",
+            "/admin/config",
+            {
+                "version": current.get("version"),
+                "reason": "Runtime walk: top-up stock guard",
+                "topup_stock_guard_margin_coins": margin,
+            },
+        )
+
+    status, body = admin.call("GET", "/admin/topups/availability")
+    guard = body.get("topups", {}).get("stock_guard", {})
+    excess = guard.get("spendable_coins", 0) - guard.get("stock_value_coins", 0)
+    check(
+        "GET /api/admin/topups/availability: the guard is off by default and the coins exceed the stock value (AT-TOP-17)",
+        status == 200
+        and body.get("topups", {}).get("open") is True
+        and guard.get("margin_coins") is None
+        and excess >= 0,
+        status,
+        body,
+        "200 off",
+    )
+    expect(
+        "a Coin Manager cannot read the guard status: 403",
+        coin_manager.call("GET", "/admin/topups/availability"),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "a Coin Manager cannot set the guard margin: 403",
+        set_margin(coin_manager, excess),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "Admin sets a margin one coin above the current excess: 200",
+        set_margin(admin, excess + 1),
+        200,
+    )
+    status, shown = coin_user.call("GET", "/topups/terms")
+    check(
+        "below the margin top-ups stay open (FR-TOP-6b)",
+        status == 200 and shown.get("topups", {}).get("open") is True,
+        status,
+        shown,
+        "200 open",
+    )
+    expect("Admin sets the margin to the current excess: 200", set_margin(admin, excess), 200)
+    status, shown = coin_user.call("GET", "/topups/terms")
+    check(
+        "at the margin top-ups close and the participant sees only CLOSED (AT-TOP-16)",
+        status == 200
+        and shown.get("topups", {}).get("open") is False
+        and shown.get("topups", {}).get("closed_reason") == "CLOSED",
+        status,
+        shown,
+        "200 CLOSED",
+    )
+    status, body = admin.call("GET", "/admin/topups/availability")
+    check(
+        "the Admin sees STOCK_GUARD as the reason",
+        status == 200 and body.get("topups", {}).get("closed_reason") == "STOCK_GUARD",
+        status,
+        body,
+        "200 STOCK_GUARD",
+    )
+    expect(
+        "POST /api/topups/initiate while the guard is closed: 409 (AT-TOP-16)",
+        coin_user.call_full(
+            "POST", "/topups/initiate", ack, headers=topup_headers("guard")
+        )[:2],
+        409,
+        "VALIDATION_FAILED",
+    )
+
     mail_mark = mail.size()
     status, paid, _ = coin_user.call_full(
         "POST",
@@ -4085,6 +4166,7 @@ def main() -> int:
         paid,
         "201 PY- + checkout",
     )
+    expect("Admin clears the margin, switching the guard off: 200", set_margin(admin, None), 200)
     status, still = coin_user.call("GET", f"/topups/{topup_ref}")
     check(
         "until the gateway confirms, the top-up is still AWAITING_PAYMENT and the payment is not confirmed",
@@ -5011,6 +5093,67 @@ def main() -> int:
         coin_manager.call("GET", f"/admin/coins/expiry/cohorts/{cohort_ref}/dry-run"),
         403,
         "FORBIDDEN",
+    )
+    # ED-C25: a cohort of fewer than 10 participants is refused. A new campus has none.
+    empty_campus = expect(
+        "Admin adds a campus with no participants: 201",
+        admin.call(
+            "POST",
+            "/admin/campuses",
+            {"name": f"Walk Empty {run}", "reason": "Runtime walk: small cohort"},
+        ),
+        201,
+    )
+    small_cohort = expect(
+        "Admin creates a cohort of that campus: 201",
+        admin.call(
+            "POST",
+            "/admin/coins/expiry/cohorts",
+            {
+                "name": f"Walk Empty {run}",
+                "participant_type": "NMIMS",
+                "campus_id": next(
+                    (v.get("id") for v in empty_campus.values() if isinstance(v, dict)),
+                    None,
+                ),
+            },
+        ),
+        201,
+    ).get("cohort", {})
+    expect(
+        "the dry run of a cohort below 10 participants: 409 (ED-C25)",
+        admin.call(
+            "GET",
+            f"/admin/coins/expiry/cohorts/{small_cohort.get('id', '')}/dry-run",
+        ),
+        409,
+        "VALIDATION_FAILED",
+    )
+    # Ten coinless participants, so the NMIMS cohort below reaches the minimum on the disposable database.
+    padded = subprocess.run(  # noqa: S603  (fixed command)
+        [
+            sys.executable,
+            "manage.py",
+            "shell",
+            "-c",
+            "from apps.accounts.models import Account, AccountState, ParticipantType, Role\n"
+            "for n in range(10):\n"
+            f"    Account.objects.create_account(f'walk-member-{run}-{{n}}@example.test', "
+            "password='testonly-' + 'x' * 20, full_name='Walk Member', role=Role.PARTICIPANT, "
+            "participant_type=ParticipantType.NMIMS, state=AccountState.ACTIVE, "
+            "unique_user_id=f'TF26-{99000000 + n}')\n",
+        ],
+        cwd=backend_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    check(
+        "ten coinless members are added for the cohort minimum",
+        padded.returncode == 0,
+        200 if padded.returncode == 0 else 500,
+        {},
+        "exit 0",
     )
     _, before = coin_user.call("GET", "/coins/balance")
     status, dry = admin.call("GET", f"/admin/coins/expiry/cohorts/{cohort_ref}/dry-run")

@@ -22,6 +22,7 @@ from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.festival import sales_gate
 from apps.ledger import engine as ledger
+from apps.notifications.models import EmailLog
 from apps.notifications.service import queue_email
 from apps.notifications.templates import Template
 from apps.payments import payables
@@ -45,7 +46,7 @@ from .models import TopUp, TopUpPayment
 logger = logging.getLogger(__name__)
 
 NOT_AWAITING = "TOPUP_NOT_AWAITING"  # defensive: the top-up was resolved before the capture was applied
-SPENDING_CLOSED = "COIN_SPENDING_CLOSED"  # ED-C10 interim: the coin expiry passed before the credit
+SPENDING_CLOSED = "COIN_SPENDING_CLOSED"  # ED-C10: the coin expiry passed before the credit
 _EXPIRED_PURPOSES = {Purpose.CONFIRM, Purpose.FAIL, Purpose.EXPIRE}
 
 
@@ -115,7 +116,8 @@ class TopupPayable:
     def _terms_changed(topup: TopUp, stamp: selectors.SettingsStamp, instant) -> bool:
         """Adoption M-4: refuse when the coin expiry is set and the participant was shown none, or a later
         one; when the terms were re-versioned; or when top-ups are closed now (rate
-        unset, cut-off passed, closed by an Admin)."""
+        unset, cut-off passed, closed by an Admin). The stock guard (FR-TOP-6b) is deliberately not
+        judged: a top-up already started is honoured."""
         expiry = stamp.coin_expiry_at
         if expiry is not None and (
             topup.disclosed_expiry_at is None or expiry < topup.disclosed_expiry_at or instant >= expiry
@@ -124,7 +126,11 @@ class TopupPayable:
         if topup.terms_version != TERMS_VERSION:
             return True
         return not availability.check(
-            rate=stamp.rate, coin_expiry_at=expiry, closed_by_admin=stamp.closed_by_admin, instant=instant
+            rate=stamp.rate,
+            coin_expiry_at=expiry,
+            closed_by_admin=stamp.closed_by_admin,
+            stock_guard=None,
+            instant=instant,
         ).open
 
     # S-5: the link row only.
@@ -141,6 +147,7 @@ class TopupPayable:
         topup = TopUp.objects.get(pk=lock.target_id)  # re-read under G12, in a new statement
         if topup.state != State.AWAITING_PAYMENT:
             logger.error("Top-up %s is %s but payment %s was captured.", topup.ref, topup.state, payment.ref)
+            tell_not_credited(session=session, topup=topup)
             return NotApplied(NOT_AWAITING)
         if (
             payment.target_id != topup.pk
@@ -150,14 +157,15 @@ class TopupPayable:
             raise PayableMisuse("The payment does not match the top-up it was captured for.")
         stamp = selectors.settings_stamp()
         if stamp.coin_expiry_at is not None and session.instant >= stamp.coin_expiry_at:
-            # ED-C10 (interim): coins that can never be spent are not credited; the payment is SUCCESS and
-            # NOT_APPLIED, which reconciliation lists for Admin follow-up (SD-120 B3 principle).
+            # ED-C10: coins that can never be spent are not credited; the payment is SUCCESS and NOT_APPLIED,
+            # which reconciliation lists for a refund outside the system, and the participant is told.
             closing.close_unfulfilled(
                 topup=topup,
                 reason=CloseReason.SPENDING_CLOSED,
                 payment_ref=payment.ref,
                 correlation_id=payment.correlation_id,
             )
+            tell_not_credited(session=session, topup=topup)
             return NotApplied(SPENDING_CLOSED)
         entry = crediting.post_credit(session=session, topup=topup, correlation_id=payment.correlation_id)
         payer = session.accounts[topup.payer_id]
@@ -214,12 +222,37 @@ class TopupPayable:
             correlation_id=payment.correlation_id,
         )
 
+    # The core's optional hook: captured after the payment ended, so never applied or credited.
+    def on_late_capture(self, *, lock: TargetLock, payment: PaymentView) -> None:
+        require_purpose(lock, {Purpose.CONFIRM})
+        topup = TopUp.objects.get(pk=lock.target_id)
+        tell_not_credited(session=locking.session_for(lock), topup=topup)
+
     # S-9
     def public_ref(self, *, target_id: int) -> str:
         ref = TopUp.objects.filter(pk=target_id).values_list("ref", flat=True).first()
         if ref is None:
             raise PayableMisuse("There is no such top-up.")
         return ref
+
+
+def tell_not_credited(*, session, topup: TopUp) -> None:
+    """Queue "top-up not credited" once per top-up, in the caller's transaction. The caller holds the top-up's
+    lock, which serialises every path here. A CREDITED top-up sends nothing: a further capture against it is a
+    second charge, which reconciliation lists, not an uncredited top-up."""
+    if topup.state == State.CREDITED:
+        return
+    payer = session.accounts[topup.payer_id]
+    if EmailLog.objects.filter(
+        account_id=payer.pk, template=Template.TOPUP_NOT_CREDITED, correlation_id=topup.correlation_id
+    ).exists():
+        return
+    queue_email(
+        Template.TOPUP_NOT_CREDITED,
+        account=payer,
+        trigger="topup_not_credited",
+        correlation_id=topup.correlation_id,  # the email's provider finds the top-up by it
+    )
 
 
 def require_purpose(lock: TargetLock, allowed: set[Purpose]) -> None:

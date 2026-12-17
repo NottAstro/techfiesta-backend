@@ -205,6 +205,9 @@ INVENTORY: dict[str, Entry] = {
         keep="id ref attempt flag entry raised_at reversal_request_ref filed_by filed_at waived_by waived_at",
         keep_text="reason waive_reason",
     ),
+    "sidequest.ReversalRejectionWaiver": kept(
+        "staff text", keep="id due request_ref waived_by waived_at", keep_text="reason"
+    ),
     "sidequest.AttemptOverride": kept(
         "staff text",
         keep="id participant activity day extra_attempts state requested_by requested_at decided_by "
