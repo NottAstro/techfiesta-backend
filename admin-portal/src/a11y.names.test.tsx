@@ -187,7 +187,8 @@ describe('signed-in pages', () => {
     // Slice 4.6c1: + the two team lookup limits, 42 -> 44.
     // Slice 4.11b2: + the "Close top-ups" checkbox (FR-TOP-6c), 44 -> 45.
     // Slice 4.9b: + the three challenge settings, 45 -> 48.
-    expect(document.querySelectorAll(CONTROLS).length).toBe(48)
+    // ED-C32: + the go-live date-time and its "Not set" checkbox, 48 -> 50.
+    expect(document.querySelectorAll(CONTROLS).length).toBe(50)
   })
 
   it('the scan-or-enter demo', async () => {

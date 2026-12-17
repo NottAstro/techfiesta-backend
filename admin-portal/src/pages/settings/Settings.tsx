@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { COIN_SETTING_KEYS, getConfig, patchConfig, SETTING_KEYS } from '../../api/config'
+import { CHALLENGE_SETTING_KEYS, COIN_SETTING_KEYS, getConfig, patchConfig, SETTING_KEYS } from '../../api/config'
 import type { ConfigValues, SettingKey } from '../../api/config'
 import { ApiError } from '../../api/errors'
 import { presentError } from '../../api/messages'
@@ -21,7 +21,7 @@ import { useDelayedToast } from '../../hooks/useDelayedToast'
 
 // Owner-accepted contract (Task 4, SD-35..SD-46). Admin only (CONFIGURE_PLATFORM).
 
-const LABELS: Record<SettingKey | CoinKey, string> = {
+const LABELS: Record<SettingKey | CoinKey | ChallengeKey, string> = {
   otp_validity_minutes: 'One-time code validity (minutes)',
   otp_max_failed_verifications: 'Failed code checks before a lock',
   otp_cooldown_minutes: 'Code lock cooling-off (minutes)',
@@ -60,6 +60,7 @@ const LABELS: Record<SettingKey | CoinKey, string> = {
   challenge_daily_allowance: 'Challenges per participant per day (1 to 10)',
   challenge_reminder_minutes: 'Challenge reminder before the deadline (minutes)',
   coin_expiry_at: 'Coin expiry',
+  challenges_live_since: 'Challenges live since',
   manual_adjustment_approval_threshold: 'Approval threshold (coins)',
   topup_initiations_per_participant: 'Top-up starts per participant',
   topup_initiation_window_minutes: 'Top-up start window (minutes)',
@@ -70,6 +71,7 @@ const LABELS: Record<SettingKey | CoinKey, string> = {
 }
 
 type CoinKey = (typeof COIN_SETTING_KEYS)[number]
+type ChallengeKey = (typeof CHALLENGE_SETTING_KEYS)[number]
 
 // The "Coins" group (slice 4.4a, plan 4.4 section 13) is rendered by hand below: it also holds the coin expiry.
 const COIN_GROUP_KEYS: SettingKey[] = ['redemption_hold_expiry_minutes']
@@ -114,6 +116,10 @@ const WHOLE_NUMBER = /^-?\d+$/
 const IST_OFFSET = '+05:30'
 const IST_INPUT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
 const NO_EXPIRY_WARNING = 'No coin expiry is set: coins stay spendable indefinitely. Set one to stop spending at a chosen moment (FR-TOP-19b).'
+
+// ED-C32: the challenge go-live marker is entered the same way (IST wall clock, or unset = null).
+const NOT_LIVE_WARNING = 'Challenges are not live: no challenge is issued to anyone.'
+const GO_LIVE_HELP = `India Standard Time (UTC${IST_OFFSET}). Only attempts approved at or after this moment get a challenge; earlier approvals never do. It cannot be set more than 5 minutes in the past. While not set, no challenge is issued.`
 
 interface CoinInput {
   none: boolean
@@ -163,6 +169,7 @@ function wholeRupeesToPaise(text: string): number | null {
   return paise !== null && paise >= 100 && paise <= 1_000_000_000 ? paise : null
 }
 const isPast = (iso: string | null) => iso !== null && Date.parse(iso) < Date.now()
+const closesSpending = (changes: Partial<ConfigValues>) => typeof changes.coin_expiry_at === 'string' && isPast(changes.coin_expiry_at)
 
 type Loaded = { values: ConfigValues; version: number }
 type Load = { kind: 'loading' } | { kind: 'error'; message: string; noAccess: boolean } | { kind: 'ready'; loaded: Loaded }
@@ -211,6 +218,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
   const [loaded, setLoaded] = useState(initial)
   const [text, setText] = useState(() => toText(initial.values))
   const [coin, setCoin] = useState(() => toCoinInput(initial.values.coin_expiry_at))
+  const [live, setLive] = useState(() => toCoinInput(initial.values.challenges_live_since))
   const [thr, setThr] = useState(() => toThreshold(initial.values.manual_adjustment_approval_threshold))
   const [topup, setTopup] = useState(() => toTopup(initial.values))
   const [reason, setReason] = useState('')
@@ -218,7 +226,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
   const [conflict, setConflict] = useState<{ n: number; keys: string[] } | null>(null)
   const [confirming, setConfirming] = useState<Partial<ConfigValues> | null>(null)
   const [toast, notify] = useDelayedToast()
-  const form = useApiForm([...SETTING_KEYS, ...COIN_SETTING_KEYS, 'reason', 'version'])
+  const form = useApiForm([...SETTING_KEYS, ...COIN_SETTING_KEYS, ...CHALLENGE_SETTING_KEYS, 'reason', 'version'])
   const sent = useRef(0)
 
   /** Parse the inputs and return only the keys that differ from what was loaded. */
@@ -237,6 +245,11 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
     else {
       const base = toCoinInput(loaded.values.coin_expiry_at)
       if (coin.none !== base.none || (!coin.none && coin.at !== base.at)) changes.coin_expiry_at = fromCoinInput(coin)
+    }
+    if (!live.none && !IST_INPUT.test(live.at)) errors.challenges_live_since = 'Enter a date and time, or choose Not set.'
+    else {
+      const base = toCoinInput(loaded.values.challenges_live_since)
+      if (live.none !== base.none || (!live.none && live.at !== base.at)) changes.challenges_live_since = fromCoinInput(live)
     }
     const thrBase = toThreshold(loaded.values.manual_adjustment_approval_threshold)
     if (!thr.none && !(/^\d{1,10}$/.test(thr.value.trim()) && Number(thr.value) <= 1_000_000_000)) errors.manual_adjustment_approval_threshold = 'Enter a whole number from 0 to 1,000,000,000, or choose No threshold.'
@@ -272,6 +285,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
             // Fields the user did not edit adopt the fresh values; edited ones are kept.
             setText((cur) => rebaseText(cur, toText(loaded.values), toText(fresh.config)))
             setCoin((cur) => rebaseCoin(cur, toCoinInput(loaded.values.coin_expiry_at), toCoinInput(fresh.config.coin_expiry_at)))
+            setLive((cur) => rebaseCoin(cur, toCoinInput(loaded.values.challenges_live_since), toCoinInput(fresh.config.challenges_live_since)))
             setTopup((cur) => rebaseTopup(cur, toTopup(loaded.values), toTopup(fresh.config)))
             setThr((cur) => (cur.none === toThreshold(loaded.values.manual_adjustment_approval_threshold).none && cur.value === toThreshold(loaded.values.manual_adjustment_approval_threshold).value ? toThreshold(fresh.config.manual_adjustment_approval_threshold) : cur))
           } catch {
@@ -287,6 +301,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
       setText(toText(next.values))
       setCoin(toCoinInput(next.values.coin_expiry_at))
       setThr(toThreshold(next.values.manual_adjustment_approval_threshold))
+      setLive(toCoinInput(next.values.challenges_live_since))
       setTopup(toTopup(next.values))
       setReason('')
       notify(`Settings saved. Now at version ${next.version}.`)
@@ -310,8 +325,9 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
       window.setTimeout(() => form.formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 0)
       return
     }
-    // Saving an instant that has already passed closes spending at once (FR-TOP-19b): ask first.
-    if (typeof changes.coin_expiry_at === 'string' && isPast(changes.coin_expiry_at)) {
+    // Saving an instant that has already passed closes spending at once (FR-TOP-19b), and setting or clearing
+    // the challenge go-live marker starts or stops challenges (ED-C32): ask first.
+    if (closesSpending(changes) || changes.challenges_live_since !== undefined) {
       setConfirming(changes)
       return
     }
@@ -320,6 +336,9 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
 
   const errorOf = (key: string) => local[key] ?? form.fieldErrors[key]
   const closed = isPast(loaded.values.coin_expiry_at)
+  const savedLive = loaded.values.challenges_live_since
+  const spending = confirming !== null && closesSpending(confirming)
+  const goLive = confirming?.challenges_live_since
   const draftPast = !coin.none && IST_INPUT.test(coin.at) && isPast(fromCoinInput(coin))
 
   return (
@@ -333,6 +352,26 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
             {group.keys.map((key) => (
               <Field key={key} id={`setting-${key}`} label={LABELS[key]} value={text[key]} onChange={(v) => setText((t) => ({ ...t, [key]: v }))} error={errorOf(key)} autoComplete="off" inputMode="numeric" />
             ))}
+            {group.title === 'Challenges' && (
+              <>
+                <Field
+                  id="setting-challenges_live_since"
+                  label={LABELS.challenges_live_since}
+                  type="datetime-local"
+                  value={live.at}
+                  onChange={(v) => setLive((c) => ({ ...c, at: v }))}
+                  error={errorOf('challenges_live_since')}
+                  disabled={live.none}
+                  hint={`${GO_LIVE_HELP}${savedLive === null ? '' : ` Saved: ${formatInstant(savedLive)} (${savedLive}).`}`}
+                />
+                <div className="field">
+                  <label htmlFor="setting-challenges_live_none">
+                    <input id="setting-challenges_live_none" type="checkbox" checked={live.none} onChange={(e) => setLive((c) => ({ ...c, none: e.target.checked }))} /> Not set (challenges not live)
+                  </label>
+                </div>
+                <div role="status">{live.none && <p className="form-error">{NOT_LIVE_WARNING}</p>}</div>
+              </>
+            )}
           </fieldset>
         ))}
         <fieldset>
@@ -443,10 +482,27 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
           </button>
         </p>
       </form>
-      <Dialog open={confirming !== null} title="Spending closes immediately" onClose={() => setConfirming(null)}>
-        <p role="note" className="form-error">
-          The coin expiry you entered has already passed. Saving it stops every new coin spend straight away.
-        </p>
+      <Dialog
+        open={confirming !== null}
+        title={spending ? 'Spending closes immediately' : goLive === null ? 'Clear the challenge go-live time?' : 'Set the challenge go-live time?'}
+        onClose={() => setConfirming(null)}
+      >
+        {spending && (
+          <p role="note" className="form-error">
+            The coin expiry you entered has already passed. Saving it stops every new coin spend straight away.
+          </p>
+        )}
+        {typeof goLive === 'string' && (
+          <p role="note">
+            Challenges go live from {formatInstant(goLive)}. Attempts approved at or after that moment get a challenge; earlier approvals never do.
+          </p>
+        )}
+        {goLive === null && (
+          <p role="note" className="form-error">
+            Later approvals will get no challenge. Challenges already issued or already waiting are not withdrawn. Setting a time again does not
+            cover attempts approved before it.
+          </p>
+        )}
         <p>
           <button
             type="button"
@@ -456,7 +512,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
               if (changes !== null) void save(changes)
             }}
           >
-            Save and close spending
+            {spending ? 'Save and close spending' : goLive === null ? 'Save and clear go-live' : 'Save and set go-live'}
           </button>{' '}
           <button type="button" className="button-secondary" onClick={() => setConfirming(null)}>
             Cancel
@@ -469,7 +525,7 @@ function SettingsForm({ loaded: initial }: { loaded: Loaded }) {
 
 /** The settings whose values differ between two loads (shown after a 409). */
 function differingKeys(a: ConfigValues, b: ConfigValues): string[] {
-  return [...SETTING_KEYS, ...COIN_SETTING_KEYS].filter((k) => (a[k] ?? null) !== (b[k] ?? null))
+  return [...SETTING_KEYS, ...COIN_SETTING_KEYS, ...CHALLENGE_SETTING_KEYS].filter((k) => (a[k] ?? null) !== (b[k] ?? null))
 }
 
 function rebaseText(cur: Record<SettingKey, string>, old: Record<SettingKey, string>, fresh: Record<SettingKey, string>) {
