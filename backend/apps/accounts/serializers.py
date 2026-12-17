@@ -17,6 +17,7 @@ from apps.audit.service import client_address
 from apps.festival import registry
 from apps.festival.models import Campus
 
+from .email_domain import college_email_required, is_college_email
 from .models import Account, AccountState, OtpPurpose, ParticipantType, Role, YearOfStudy
 from .passwords import password_problems
 
@@ -100,6 +101,8 @@ class NmimsSignupSerializer(serializers.Serializer):
         return value
 
     def validate_email(self, value: str) -> str:
+        if not is_college_email(value):  # D1: judged before the lookup, so it says nothing about accounts
+            raise serializers.ValidationError(college_email_required())
         value = value.strip().lower()
         if Account.objects.filter(email__iexact=value).exists():
             raise serializers.ValidationError(EMAIL_TAKEN)  # FR-TEAM-7, AT-ACC-06

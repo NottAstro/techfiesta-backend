@@ -53,7 +53,7 @@ def nmims_body(**overrides) -> dict:
     n = next(_n)
     body = {
         "name": "Asha Verma",
-        "email": f"asha{n}@nmims.test",
+        "email": f"asha{n}@nmims.in",
         "sap": f"{70000000 + n}",
         "phone": "9876543210",
         "campus": TEST_CAMPUS,

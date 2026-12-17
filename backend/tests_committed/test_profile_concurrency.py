@@ -47,7 +47,7 @@ PASSWORD = "correct horse battery staple"
 def _participant() -> int:
     def make():
         account = Account.objects.create_account(
-            f"race-{uuid.uuid4().hex[:10]}@example.com",
+            f"race-{uuid.uuid4().hex[:10]}@nmims.in",
             password=PASSWORD,
             full_name="Race Student",
             role=Role.PARTICIPANT,
@@ -90,7 +90,7 @@ def test_two_accounts_confirming_the_same_email_at_once_one_wins_and_the_other_i
     monkeypatch, observer
 ):
     one, two = _participant(), _participant()
-    wanted = f"contested-{uuid.uuid4().hex[:8]}@example.com"
+    wanted = f"contested-{uuid.uuid4().hex[:8]}@nmims.in"
     code_one, code_two = _pending_email(one, wanted), _pending_email(two, wanted)
     before_two = Account.objects.get(pk=two).email
     results = pause_race(
@@ -128,7 +128,7 @@ def test_a_request_that_supersedes_an_earlier_one_while_the_worker_is_sending_it
         service, "_dispatch", lambda email_id: None
     )  # rows stay PENDING for the test's worker
     pk = _participant()
-    first_value, second_value = "first-value@example.com", "second-value@example.com"
+    first_value, second_value = "first-value@nmims.in", "second-value@nmims.in"
 
     def request(value: str):
         return lambda: (

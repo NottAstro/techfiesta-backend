@@ -474,11 +474,39 @@ def revoke_ineligible_grants(
 ) -> int:
     """Role change (C-3): revoke every live grant of `account` that its current role may not hold. Runs in the
     caller's transaction with the account row locked; the caller ends the sessions. Returns the count."""
+    return _revoke_live_grants(
+        account,
+        keep=lambda permission: role_may_hold(account.role, permission),
+        cause="role_change",
+        actor=actor,
+        correlation_id=correlation_id,
+        reason=reason,
+        source_address=source_address,
+    )
+
+
+def revoke_all_grants(
+    account: Account, *, actor: Account, correlation_id, reason: str, source_address
+) -> int:
+    """Suspension (owner decision of 17 December 2026, N-6): revoke every live grant of `account`, so that
+    reinstatement revives none. Same contract as `revoke_ineligible_grants`."""
+    return _revoke_live_grants(
+        account,
+        keep=lambda permission: False,
+        cause="suspension",
+        actor=actor,
+        correlation_id=correlation_id,
+        reason=reason,
+        source_address=source_address,
+    )
+
+
+def _revoke_live_grants(account: Account, *, keep, cause: str, actor, correlation_id, reason, source_address):
     now = timezone.now()
     grants = PermissionGrant.objects.select_for_update().filter(live_q(now), account=account).order_by("pk")
     revoked = 0
     for grant in grants:
-        if role_may_hold(account.role, grant.permission):
+        if keep(grant.permission):
             continue
         grant.account = account
         _end_grant(
@@ -488,7 +516,7 @@ def revoke_ineligible_grants(
             correlation_id=correlation_id,
             reason=reason,
             source_address=source_address,
-            cause="role_change",
+            cause=cause,
         )
         revoked += 1
     return revoked

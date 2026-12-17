@@ -29,7 +29,6 @@ export function MysteryVerifyPage() {
 function VerifyForm({ role }: { role: Role }) {
   const [identifierType, setIdentifierType] = useState<'qr' | 'sap_id' | 'unique_user_id'>('unique_user_id')
   const [identifier, setIdentifier] = useState('')
-  const [questRef, setQuestRef] = useState('')
   const [reason, setReason] = useState('')
   const [approveNow, setApproveNow] = useState(false)
   const [resultMsg, setResultMsg] = useState<string | null>(null)
@@ -44,7 +43,6 @@ function VerifyForm({ role }: { role: Role }) {
         identifier_type: identifierType,
         identifier,
         reason,
-        ...(questRef.trim() ? { quest_ref: questRef.trim() } : {}),
         ...(canApproveDirectly && approveNow ? { approve: true } : {}),
       })
       setResultMsg(
@@ -75,7 +73,6 @@ function VerifyForm({ role }: { role: Role }) {
           ]}
         />
         <Field id="verify-id" label="Participant identifier" value={identifier} onChange={setIdentifier} />
-        <Field id="verify-quest" label="Quest ref (optional)" value={questRef} onChange={setQuestRef} />
         <Field id="verify-reason" label="Verification note / reason (required)" value={reason} onChange={setReason} multiline />
         {canApproveDirectly && (
           <label>

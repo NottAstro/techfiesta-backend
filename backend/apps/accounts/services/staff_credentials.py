@@ -99,6 +99,14 @@ def issue_credentials(account_id: int, mechanism: str, *, actor: Account, source
         password, record = passwords.issue_temporary_password(
             target, issued_by=actor, correlation_id=correlation_id, source_address=source_address
         )
+        if target.role == Role.ADMIN:  # N-7: the affected Admin is told (never the password itself)
+            queue_email(
+                Template.TEMPORARY_PASSWORD_NOTICE,
+                account=target,
+                trigger="credentials.temporary_password_notice",
+                correlation_id=correlation_id,
+                purpose=str(actor.pk),
+            )
         return {
             "mechanism": TEMPORARY_PASSWORD,
             "expires_at": record.expires_at.isoformat(),

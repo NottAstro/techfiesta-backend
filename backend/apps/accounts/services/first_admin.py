@@ -30,6 +30,7 @@ from apps.notifications.templates import Template
 
 from .. import credentials
 from ..admin_set import lock_admin_set
+from ..email_domain import college_email_required, is_college_email
 from ..integrity import violated_fields
 from ..models import Account, AccountState, ParticipantType, Role, SecurityState
 from .staff_accounts import create_account_with_setup_link
@@ -55,6 +56,8 @@ def _lock_admin_rows() -> list[Account]:
 
 def create_first_admin(email: str, name: str) -> Account:
     email = normalise_email(email)
+    if not is_college_email(email):  # D2 (owner decision of 17 December 2026)
+        raise FirstAdminRefused(f"{college_email_required()} Nothing was changed.")
     name = str(name or "").strip()
     if len(name) < 2:
         raise FirstAdminRefused("The name must have at least 2 characters.")

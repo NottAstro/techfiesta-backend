@@ -89,7 +89,7 @@ def _participant() -> int:
 
     def make():
         person = Account.objects.create_account(
-            f"race-{uuid.uuid4().hex[:10]}@example.com",
+            f"race-{uuid.uuid4().hex[:10]}@nmims.in",
             password=PASSWORD,
             full_name="Race Student",
             role=Role.PARTICIPANT,
@@ -131,7 +131,7 @@ def _external(*, earlier: int = 0) -> tuple[int, str, list[str]]:
 
         current, previous = store(), [store() for _ in range(earlier)]
         person = Account.objects.create_account(
-            f"race-{uuid.uuid4().hex[:10]}@example.com",
+            f"race-{uuid.uuid4().hex[:10]}@nmims.in",
             password=PASSWORD,
             full_name="Race Applicant",
             role=Role.PARTICIPANT,
@@ -233,8 +233,8 @@ def test_the_job_holding_the_account_makes_update_profile_wait_and_nothing_deadl
     then retire the row the job holds, and the job's audit insert would need the account `update_profile`
     holds (a deadlock, so `_run` raises)."""
     pk = _participant()
-    due = _due_pending(pk, "old-value@example.com")
-    new_value = f"new-{uuid.uuid4().hex[:8]}@example.com"
+    due = _due_pending(pk, "old-value@nmims.in")
+    new_value = f"new-{uuid.uuid4().hex[:8]}@nmims.in"
 
     results = pause_race(
         monkeypatch,
@@ -257,8 +257,8 @@ def test_update_profile_holding_the_account_makes_the_job_skip_it(monkeypatch, o
     """Race 1, `update_profile` first. The job returns while it is paused, having skipped the account; the
     request then retires the due row itself. Mutation caught: a job that waits instead of `SKIP LOCKED`."""
     pk = _participant()
-    due = _due_pending(pk, "old-value@example.com")
-    new_value = f"new-{uuid.uuid4().hex[:8]}@example.com"
+    due = _due_pending(pk, "old-value@nmims.in")
+    new_value = f"new-{uuid.uuid4().hex[:8]}@nmims.in"
 
     results = pause_race(
         monkeypatch,
@@ -292,7 +292,7 @@ def _live_pending_with_code(pk: int, value: str) -> tuple[int, str]:
 def test_confirmation_holding_the_account_makes_the_job_skip_and_the_change_applies(monkeypatch, observer):
     """Race 2, confirmation first. Mutation caught: a job that deletes a row a confirmation is applying."""
     pk = _participant()
-    wanted = f"confirmed-{uuid.uuid4().hex[:8]}@example.com"
+    wanted = f"confirmed-{uuid.uuid4().hex[:8]}@nmims.in"
     row, code = _live_pending_with_code(pk, wanted)
 
     results = pause_race(
@@ -315,7 +315,7 @@ def test_confirmation_holding_the_account_makes_the_job_skip_and_the_change_appl
 def test_the_job_deleting_first_makes_the_confirmation_answer_otp_invalid_not_an_error(monkeypatch, observer):
     """Race 2, job first. Mutation caught: a confirmation that applies a deleted change, or a 500."""
     pk = _participant()
-    wanted = f"confirmed-{uuid.uuid4().hex[:8]}@example.com"
+    wanted = f"confirmed-{uuid.uuid4().hex[:8]}@nmims.in"
     before = Account.objects.get(pk=pk).email
     row, code = _live_pending_with_code(pk, wanted)
 
@@ -426,7 +426,7 @@ def test_the_documents_job_skips_an_account_another_connection_holds_and_the_nex
 def test_the_pending_job_skips_an_account_another_connection_holds_and_the_next_run_does_it(mode):
     """Race 4 for SD-90. Mutation caught: a job that waits for the lock."""
     pk = _participant()
-    row = _due_pending(pk, "old-value@example.com")
+    row = _due_pending(pk, "old-value@nmims.in")
     holder = _holder()
     try:
         holder.execute(f"SELECT id FROM accounts_account WHERE id = %s {mode}", [pk])  # noqa: S608
@@ -445,7 +445,7 @@ def test_the_pending_job_skips_an_account_another_connection_holds_and_the_next_
 def test_two_concurrent_pending_runs_delete_each_row_once_with_one_audit_row(monkeypatch, observer):
     """Race 5, SD-90. The second run starts while the first holds the account and its rows."""
     pk = _participant()
-    ids = [_due_pending(pk, "one@example.com", consumed=True), _due_pending(pk, "two@example.com")]
+    ids = [_due_pending(pk, "one@nmims.in", consumed=True), _due_pending(pk, "two@nmims.in")]
 
     results = pause_race(
         monkeypatch,

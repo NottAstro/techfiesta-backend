@@ -337,7 +337,7 @@ class StaffRegistrationCancelView(APIView):
             registration = staff.registration_for(request.user, ref)
             item = selectors.line_item_of_registration(registration.pk)
             history = selectors.history_of(registration.order_id)
-            body = serializers.staff_detail_json(registration, item, history)
+            body = serializers.staff_detail_json(registration, item, history, viewer=request.user)
         return Response(
             {
                 "ok": True,
@@ -388,7 +388,7 @@ class StaffRegistrationView(APIView):
             registration = staff.registration_for(request.user, ref)
             item = selectors.line_item_of_registration(registration.pk)
             history = selectors.history_of(registration.order_id)
-            body = serializers.staff_detail_json(registration, item, history)
+            body = serializers.staff_detail_json(registration, item, history, viewer=request.user)
         return Response({"ok": True, "registration": body})
 
 

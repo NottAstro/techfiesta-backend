@@ -54,12 +54,14 @@ from apps.notifications.templates import Template
 
 from .. import credentials, hooks, purge_hooks, throttles
 from ..credentials import PROFILE_FIELD_OF_PURPOSE, CredentialError
+from ..email_domain import college_email_required, is_college_email
 from ..integrity import violated_fields
 from ..models import (
     Account,
     AccountState,
     EmailOtp,
     OtpPurpose,
+    ParticipantType,
     PasswordResetToken,
     PendingProfileChange,
     ProfileField,
@@ -268,6 +270,14 @@ def _request_change(
             "The request is invalid.",
             status=400,
             errors={name: SAME_VALUE[name]},
+        )
+    # D1: an NMIMS participant changes only to a college address. Judged before the uniqueness check, so
+    # the refusal says nothing about other accounts.
+    is_nmims = locked.participant_type == ParticipantType.NMIMS
+    if field == ProfileField.EMAIL and is_nmims and not is_college_email(value):
+        message = college_email_required()
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED, "The request is invalid.", status=400, errors={name: message}
         )
     # P-8: the request is counted before the uniqueness check, so probing taken values spends the allowance.
     # A key of its own: these requests must not spend the password-reset allowance (security review L1).

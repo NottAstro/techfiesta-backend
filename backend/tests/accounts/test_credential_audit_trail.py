@@ -197,8 +197,8 @@ def test_the_first_admin_command_and_its_reissue_are_audited_with_system_as_acto
         )
         return with_commit
 
-    command(email="first@techfiesta.test", name="First Admin")
-    first = Account.objects.get(email="first@techfiesta.test")
+    command(email="first@nmims.in", name="First Admin")
+    first = Account.objects.get(email="first@nmims.in")
     first_token = _token()
     made, issued = _entries(first, AuditAction.ACCOUNT_CREATED, AuditAction.SETUP_LINK_ISSUED)
     _check(
@@ -210,7 +210,7 @@ def test_the_first_admin_command_and_its_reissue_are_audited_with_system_as_acto
     )
     _check(issued, action=AuditAction.SETUP_LINK_ISSUED, actor=SYSTEM, target=first)
 
-    command(email="first@techfiesta.test", reissue_setup_link=True)
+    command(email="first@nmims.in", reissue_setup_link=True)
     reissued_token = _token()
     assert reissued_token != first_token
     reissue = _one(first, AuditAction.SETUP_LINK_ISSUED)

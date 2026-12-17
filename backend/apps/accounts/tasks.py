@@ -22,6 +22,12 @@ def delete_due_pending_changes() -> int:
     return retention.delete_due_pending_changes()
 
 
+@shared_task(name="accounts.expire_unverified_signups")
+def expire_unverified_signups() -> int:
+    """N-5: expire the signups never verified in time; returns the accounts expired."""
+    return retention.expire_unverified_signups()
+
+
 @shared_task(name="accounts.delete_due_id_documents")
 def delete_due_id_documents() -> int:
     """SD-92 (NFR-PRIV-3): delete the ID documents that are due; returns the accounts cleared."""

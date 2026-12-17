@@ -300,6 +300,7 @@ def test_the_retry_sweep_and_session_purge_are_scheduled():
     assert tasks == {
         "notifications.retry_pending_emails",
         "accounts.purge_expired_sessions",
+        "accounts.expire_unverified_signups",  # N-5 (17 December 2026)
         # Deliberate change (4.9b): the challenge trigger sweep and the challenge deadline sweep.
         "challenges.process_triggers",
         "challenges.sweep_deadlines",

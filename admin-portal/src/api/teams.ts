@@ -98,7 +98,6 @@ export interface AdminTeam {
   team_id: string
   name: string
   event?: { id: number; ref: string; slug: string; title: string }
-  order_id?: string
   state: TeamState | RegistrationState
   held_reason?: string | null
   roster_lock_at?: string | null

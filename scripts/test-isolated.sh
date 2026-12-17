@@ -231,7 +231,7 @@ runpy.run_path(target, run_name="__main__") if mode == "path" else runpy.run_mod
 }
 
 run_walk() {
-  local port="${WALK_PORT:-$((18080 + LANE))}" admin_email="walk-admin-$RUN@example.test" code=""
+  local port="${WALK_PORT:-$((18080 + LANE))}" admin_email="walk-admin-$RUN@nmims.in" code=""
   VENV_PY="$REPO/backend/.venv/Scripts/python.exe"
   [[ -x "$VENV_PY" ]] || VENV_PY="$REPO/backend/.venv/bin/python"
   if port_busy "$port"; then echo "refusing: port $port is already in use" >&2; STATUS=2; return; fi

@@ -26,7 +26,7 @@ def _create(actor_pk: int, email: str):
 
 def test_two_concurrent_admin_creations_cannot_both_pass_the_cap(monkeypatch, observer):
     actor = active_admin()
-    results = race(monkeypatch, observer, _create(actor, "one@x.test"), _create(actor, "two@x.test"))
+    results = race(monkeypatch, observer, _create(actor, "one@nmims.in"), _create(actor, "two@nmims.in"))
     assert results["first"][0] == "ok"
     assert results["second"] == ("refused", 409, "VALIDATION_FAILED")
     assert Account.objects.filter(role=Role.ADMIN).count() == 2

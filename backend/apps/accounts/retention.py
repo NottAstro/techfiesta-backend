@@ -14,6 +14,11 @@
   the reference, write the audit row, `SET CONSTRAINTS ALL IMMEDIATE` (every deferred database check passes
   before the irreversible step), **then** delete the files, then commit. A storage error rolls that account
   back (the reference is kept) and the next run retries it (plan 4.3).
+- **N-5** (`expire_unverified_signups`, owner decision of 17 December 2026): a `PENDING_OTP` signup older
+  than `PENDING_SIGNUP_EXPIRY_DAYS` that nothing else refers to is expired. The row cannot be deleted,
+  because its signup audit records are append-only and refer to it, so it is **pseudonymised**: a placeholder
+  email, no SAP ID, name, phone, institution or ID document, no password, no live code or session. The email
+  and SAP ID are free for a new signup. The row stays `PENDING_OTP` and the placeholder domain marks it done.
 - Each account runs in its own `try`: one account's error never starves the later ones (finding 2). An error
   is counted and logged with the account id only, never its text or a path (RT-15).
 - Nothing here ever waits for a lock (`SKIP LOCKED` throughout), so neither job can be in a wait cycle (R3).
@@ -26,6 +31,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 
+from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import CharField, OuterRef, Subquery
 from django.db.models.functions import Cast
@@ -34,10 +40,12 @@ from django.utils import timezone
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
 from apps.audit.models import AuditLog
+from apps.notifications.models import EmailLog
 
 from . import storage
 from .models import Account, AccountState, ParticipantType, PendingProfileChange
-from .passwords import participant_of
+from .passwords import discard_password, participant_of, revoke_issued_credentials
+from .sessions import invalidate_account_sessions
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +138,97 @@ def _delete_pending_of(account_id: int, cutoff: datetime) -> int | None:
         },
     )
     return len(ids)
+
+
+# --- N-5 ----------------------------------------------------------------------------------------------------
+
+EXPIRED_SIGNUP_DOMAIN = "@expired-signup.invalid"  # RFC 2606: can never receive mail
+# The account's own sign-in material and history. A row anywhere else that refers to the account (ledger,
+# payment, registration, team, accommodation, ...) means it is not expired: every relation not listed here
+# counts, so a module added later is protected without a change here.
+OWN_RELATIONS = frozenset(
+    {
+        ("accounts.AccountSession", "account"),
+        ("accounts.EmailOtp", "account"),
+        ("accounts.CredentialSetupToken", "account"),
+        ("accounts.PasswordResetToken", "account"),
+        ("accounts.PendingProfileChange", "account"),
+        ("audit.AuditLog", "actor"),
+        ("audit.AuditLog", "participant"),
+        ("notifications.EmailLog", "account"),
+    }
+)
+
+
+def _has_dependents(account: Account) -> bool:
+    for relation in Account._meta._get_fields(forward=False, reverse=True, include_hidden=True):
+        model, field = relation.related_model, relation.field.name
+        if (model._meta.label, field) in OWN_RELATIONS:
+            continue
+        if model._base_manager.filter(**{field: account.pk}).exists():
+            return True
+    return False
+
+
+def expire_unverified_signups(*, now: datetime | None = None, limit: int = DEFAULT_LIMIT) -> int:
+    """Expire every never-verified signup that is due; return the number of accounts expired."""
+    now = now or timezone.now()
+    cutoff = now - timedelta(days=settings.PENDING_SIGNUP_EXPIRY_DAYS)
+    candidates = list(
+        Account.objects.filter(state=AccountState.PENDING_OTP, created_at__lte=cutoff)
+        .exclude(participant_type=ParticipantType.STAFF)
+        .exclude(email__endswith=EXPIRED_SIGNUP_DOMAIN)
+        .order_by("pk")
+        .values_list("pk", flat=True)[:limit]
+    )
+    expired = errors = 0
+    for account_id in candidates:
+        try:
+            with transaction.atomic():
+                expired += _expire_signup(account_id, cutoff, now)
+        except Exception:  # noqa: BLE001  (isolated per account; logged by id only, RT-15)
+            errors += 1
+            logger.error("Retention (N-5): account %s failed and was rolled back.", account_id)
+    logger.info("Retention (N-5): signups due=%d, expired=%d, errors=%d.", len(candidates), expired, errors)
+    return expired
+
+
+def _expire_signup(account_id: int, cutoff: datetime, now: datetime) -> bool:
+    account = _lock_account(account_id)  # G1: a verification takes the same row, so one of the two wins
+    if (
+        account is None
+        or account.state != AccountState.PENDING_OTP
+        or account.created_at > cutoff
+        or account.email.endswith(EXPIRED_SIGNUP_DOMAIN)
+        or _has_dependents(account)
+    ):
+        return False
+    documents = _documents_of(account) if account.id_document_ref else []
+    if documents and not storage.id_document_root_present():
+        raise storage.IdDocumentStorageMissing("The ID-document directory is not visible to this process.")
+    revoke_issued_credentials(account, now=now)  # codes consumed, pending code emails cancelled
+    discard_password(account)
+    invalidate_account_sessions(account)
+    placeholder = f"expired-{account.pk}{EXPIRED_SIGNUP_DOMAIN}"
+    EmailLog.objects.filter(account_id=account.pk).update(recipient=placeholder)
+    account.email = placeholder
+    account.sap_id = None
+    account.campus = None
+    for name in ("full_name", "mobile", "institution_name", "city", "programme", "year_of_study",
+                 "campus_other", "id_document_ref"):  # fmt: skip
+        setattr(account, name, "")
+    account.save()
+    audit.record(
+        AuditAction.SIGNUP_EXPIRED,
+        actor=audit.SYSTEM,
+        correlation_id=audit.new_correlation_id(),
+        participant=participant_of(account),
+        target=("account", str(account.pk)),
+        metadata={"rule": "N-5", "max_age_days": settings.PENDING_SIGNUP_EXPIRY_DAYS},
+    )
+    if documents:
+        delete_id_documents(account, documents)  # last: the files cannot be rolled back
+    return True
 
 
 # --- SD-92 --------------------------------------------------------------------------------------------------

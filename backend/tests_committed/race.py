@@ -66,7 +66,7 @@ def new_staff(role: str, **state) -> int:
 
     def make():
         account = Account.objects.create_staff_account(
-            f"race-{uuid.uuid4().hex[:10]}@example.com", full_name="Race", role=role
+            f"race-{uuid.uuid4().hex[:10]}@nmims.in", full_name="Race", role=role
         )
         if state:  # direct setup on this throwaway database (not a service path under test)
             Account.objects.filter(pk=account.pk).update(**state)

@@ -234,6 +234,12 @@ def revoke_issued_credentials(account: Account, *, now=None) -> list[str]:
     return revoked
 
 
+def discard_password(account: Account) -> None:
+    """N-5: an expired, never-verified signup keeps no password. The caller holds the account row lock."""
+    account.set_unusable_password()
+    account.save(update_fields=["password", "updated_at"])
+
+
 def set_security_state(
     account: Account,
     state: SecurityState,

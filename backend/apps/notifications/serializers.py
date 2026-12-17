@@ -110,6 +110,11 @@ def rules_for(spec: TemplateSpec) -> list[str]:
     if spec.kind == Kind.CREDENTIAL:
         rules.append("The code or link appears exactly once, in the body only.")
         rules.append("A code has a space or a line break on both sides; a link stands alone on its line.")
+    if spec.fixed_statement is not None:
+        rules.append(
+            "The system always adds a fixed security statement above the body and "
+            f'"{spec.fixed_subject_prefix.strip()}" before the subject; the preview shows both.'
+        )
     return rules
 
 

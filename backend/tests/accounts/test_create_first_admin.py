@@ -73,14 +73,14 @@ def _refused(run, message: str, **options) -> None:
 
 @pytest.mark.srs("FR-RBAC-2", "FR-RBAC-14a", "FR-RBAC-14d", scope="infrastructure")
 def test_the_first_admin_is_created_pending_setup_and_emailed_a_link(run, caplog):
-    out = run(email="  First.Admin@TechFiesta.test ", name="Priya Sharma")
+    out = run(email="  First.Admin@NMIMS.in ", name="Priya Sharma")
     admin = Account.objects.get()
     assert (
         out.strip()
         == f"Account {admin.pk}: The first Admin was created; a setup link has been queued for its email address."  # noqa: E501
     )  # noqa: E501
     assert (admin.email, admin.full_name, admin.role, admin.participant_type) == (
-        "first.admin@techfiesta.test",
+        "first.admin@nmims.in",
         "Priya Sharma",
         Role.ADMIN,
         ParticipantType.STAFF,
@@ -122,13 +122,15 @@ def test_creation_is_refused_while_any_admin_account_exists(run, state):
     _refused(
         run,
         "An Admin account already exists; nothing was changed.",
-        email="second@x.test",
+        email="second@nmims.in",
         name="Second Admin",
     )
 
 
 def test_creation_is_refused_for_an_email_that_is_already_taken(run):
     taken = account(role=Role.VOLUNTEER)
+    taken.email = f"taken{taken.pk}@nmims.in"  # D2: the address must be a college one to reach this check
+    taken.save(update_fields=["email"])
     _refused(
         run, "That email address already belongs to an account", email=taken.email.upper(), name="Someone"
     )
@@ -138,8 +140,8 @@ def test_creation_is_refused_for_an_email_that_is_already_taken(run):
     ("options", "message"),
     [
         ({"email": "not-an-email", "name": "Priya Sharma"}, "The email address is not valid."),
-        ({"email": "a@x.test", "name": "P"}, "The name must have at least 2 characters."),
-        ({"email": "a@x.test"}, "--name is required to create the first Admin."),
+        ({"email": "a@nmims.in", "name": "P"}, "The name must have at least 2 characters."),
+        ({"email": "a@nmims.in"}, "--name is required to create the first Admin."),
     ],
 )
 def test_invalid_input_is_refused_without_writing(run, options, message):
@@ -148,7 +150,7 @@ def test_invalid_input_is_refused_without_writing(run, options, message):
 
 def test_the_command_accepts_no_password_argument(run):
     with pytest.raises(TypeError):  # call_command rejects options the command does not define
-        run(email="a@x.test", name="Priya Sharma", password="chosen")
+        run(email="a@nmims.in", name="Priya Sharma", password="chosen")
     assert not Account.objects.exists()
 
 
@@ -166,7 +168,7 @@ def test_a_failure_in_audit_or_email_queueing_rolls_everything_back(run, monkeyp
     monkeypatch.setattr(failing, broken)
     before = _writes()
     with pytest.raises(RuntimeError):
-        run(email="a@x.test", name="Priya Sharma")
+        run(email="a@nmims.in", name="Priya Sharma")
     assert _writes() == before
 
 
@@ -174,10 +176,10 @@ def test_a_failure_in_audit_or_email_queueing_rolls_everything_back(run, monkeyp
 
 
 def test_the_sole_pending_admin_gets_a_new_link_and_the_old_one_stops_working(run):
-    run(email="first@x.test", name="Priya Sharma")
+    run(email="first@nmims.in", name="Priya Sharma")
     admin = Account.objects.get()
     old = _link()
-    out = run("--reissue-setup-link", email="  FIRST@X.TEST ")
+    out = run("--reissue-setup-link", email="  FIRST@NMIMS.IN ")
     assert (
         out.strip() == f"Account {admin.pk}: A new setup link has been queued; earlier links no longer work."
     )
@@ -209,7 +211,7 @@ def test_the_sole_pending_admin_gets_a_new_link_and_the_old_one_stops_working(ru
 
 
 def test_reissue_is_refused_with_no_admin(run):
-    _refused(run, "A reissue needs exactly one Admin account", reissue_setup_link=True, email="x@x.test")
+    _refused(run, "A reissue needs exactly one Admin account", reissue_setup_link=True, email="x@nmims.in")
 
 
 def test_reissue_is_refused_with_two_admins(run):
@@ -238,7 +240,9 @@ def test_reissue_is_refused_for_an_ineligible_admin(run, state, message):
 
 def test_reissue_is_refused_for_a_different_email(run):
     account(role=Role.ADMIN, security=SecurityState.PENDING_PASSWORD_SETUP)
-    _refused(run, "The email does not match the Admin account", reissue_setup_link=True, email="other@x.test")
+    _refused(
+        run, "The email does not match the Admin account", reissue_setup_link=True, email="other@nmims.in"
+    )
 
 
 def test_an_admin_role_on_a_non_staff_account_cannot_exist():
@@ -249,9 +253,9 @@ def test_an_admin_role_on_a_non_staff_account_cannot_exist():
 
 
 def test_reissue_never_touches_credentials_other_than_setup_links(run):
-    run(email="first@x.test", name="Priya Sharma")
+    run(email="first@nmims.in", name="Priya Sharma")
     admin = Account.objects.get()
-    run("--reissue-setup-link", email="first@x.test")
+    run("--reissue-setup-link", email="first@nmims.in")
     assert not CredentialSetupToken.objects.filter(kind=CredentialKind.TEMPORARY_PASSWORD).exists()
     live = CredentialSetupToken.objects.filter(
         account=admin, consumed_at__isnull=True, superseded_at__isnull=True
@@ -278,14 +282,14 @@ def test_both_modes_take_the_shared_lock_before_any_admin_row(run, monkeypatch, 
         admin = Account.objects.get(role=Role.ADMIN)
         run("--reissue-setup-link", email=admin.email)
     else:
-        run(email="first@x.test", name="Priya Sharma")
+        run(email="first@nmims.in", name="Priya Sharma")
     assert order == ["advisory lock", "admin rows"]
 
 
 def test_a_reissue_retires_the_old_link_at_once_even_before_the_new_email_is_sent(run):
-    run(email="first@x.test", name="Priya Sharma")
+    run(email="first@nmims.in", name="Priya Sharma")
     old = _link()
-    call_command("create_first_admin", "--reissue-setup-link", email="first@x.test", stdout=io.StringIO())
+    call_command("create_first_admin", "--reissue-setup-link", email="first@nmims.in", stdout=io.StringIO())
     assert (
         EmailLog.objects.filter(trigger="first_admin.reissue", state="PENDING").count() == 1
     )  # not sent yet

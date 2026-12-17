@@ -236,7 +236,7 @@ def test_a_grant_committed_before_the_suspension_never_counts_for_the_suspended_
     assert results["first"][0] == "ok" and results["second"][0] == "ok"
     assert _as(volunteer).state == AccountState.SUSPENDED
     (grant,) = _grants(volunteer)
-    assert grant.revoked_at is None  # a suspension keeps the row; the selector is what refuses it
+    assert grant.revoked_at is not None  # N-6: the suspension that waited for the grant revokes it
     assert selectors.effective_grants(_as(volunteer)).count() == 0
     assert not selectors.has_permission(_as(volunteer), PROCTOR, context=selectors.NO_CONTEXT)  # H H-2
 

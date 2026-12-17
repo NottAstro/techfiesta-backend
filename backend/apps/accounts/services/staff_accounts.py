@@ -10,7 +10,8 @@ T10-A: creation and listing. T10-B: suspension, reinstatement, role change, the 
   sent. Results use the strict summary allowlist (`account_summary`).
 - **Suspend / reinstate** (D-3, D-11, OD-29): Admin, any account; an Event Coordinator, Volunteers only. A
   reason is required. Suspension takes `ACTIVE → SUSPENDED`, revokes every issued credential
-  (`passwords.revoke_issued_credentials`), ends every session and is audited, all in one transaction.
+  (`passwords.revoke_issued_credentials`) and every live permission grant (N-6), ends every session and is
+  audited, all in one transaction.
   Reinstatement takes `SUSPENDED → ACTIVE` and writes nothing else: it never clears a security state and never
   revives a revoked credential.
 - **Role change** (TB-32, D-8): Admin only, staff accounts and staff roles only, with a reason; the same role
@@ -40,6 +41,7 @@ from apps.notifications.templates import Template
 
 from .. import passwords, purge_hooks
 from ..admin_set import guard_last_active_admin, lock_admin_set
+from ..email_domain import college_email_required, is_college_email
 from ..integrity import violated_fields
 from ..models import Account, AccountState, ParticipantType, Role, SecurityState
 from ..serializers import EMAIL_TAKEN
@@ -72,6 +74,13 @@ def guard_admin_cap() -> None:
         raise ApiError(
             ErrorCode.VALIDATION_FAILED, ADMIN_CAP_MESSAGE, status=409, errors={"role": ADMIN_CAP_MESSAGE}
         )
+
+
+def require_college_email(email: str, field: str) -> None:
+    """D2 (owner decision of 17 December 2026): a new or promoted Admin holds a college address. Existing
+    Admin accounts are untouched: nothing here is checked at sign-in."""
+    if not is_college_email(email):
+        raise _invalid(field, college_email_required())
 
 
 def _forbidden(message: str) -> ApiError:
@@ -128,6 +137,7 @@ def create_staff_account(data: dict, *, actor: Account, source_address: str | No
             if role not in creatable_roles(actor):
                 raise _forbidden("You may not create an account with this role.")
             if role == Role.ADMIN:
+                require_college_email(data["email"], "email")  # D2
                 guard_admin_cap()  # SD-121
             account = create_account_with_setup_link(
                 data["email"],
@@ -207,16 +217,21 @@ def suspend(account_id: int, *, reason: str, actor: Account, source_address: str
         target.state = AccountState.SUSPENDED
         target.save(update_fields=["state", "updated_at"])
         invalidate_account_sessions(target)  # NFR-SEC-2
+        correlation_id = audit.new_correlation_id()
         audit.record(
             AuditAction.ACCOUNT_SUSPENDED,
             actor=actor,
-            correlation_id=audit.new_correlation_id(),
+            correlation_id=correlation_id,
             reason=reason,
             previous_status=AccountState.ACTIVE,
             new_status=AccountState.SUSPENDED,
             source_address=source_address,
             metadata={"revoked": revoked},
             **_subject(target),
+        )
+        # N-6 (17 December 2026): the grants end with the suspension; reinstatement does not revive them.
+        access_services.revoke_all_grants(
+            target, actor=actor, correlation_id=correlation_id, reason=reason, source_address=source_address
         )
     return target
 
@@ -260,6 +275,8 @@ def change_role(
             raise _invalid("account", "Only staff accounts have staff roles.")
         if target.role == role:  # D-8: nothing written, no audit, sessions kept
             raise _invalid("role", "The account already has this role.")
+        if role == Role.ADMIN:
+            require_college_email(target.email, "role")  # D2
         if role != Role.ADMIN:
             guard_last_active_admin(target)  # a demotion of the last active Admin (TB-69)
         elif target.state != AccountState.SUSPENDED:

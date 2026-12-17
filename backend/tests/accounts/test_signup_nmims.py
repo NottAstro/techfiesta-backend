@@ -225,7 +225,7 @@ def test_a_wrong_code_or_an_unknown_email_gets_the_same_refusal(sent):
     body = _signed_up(api, sent)
     wrong = "000000" if last_code() != "000000" else "111111"
     first = refused(api.post(VERIFY_URL, {"email": body["email"], "otp": wrong}), 400, "OTP_INVALID")
-    second = refused(api.post(VERIFY_URL, {"email": "nobody@nmims.test", "otp": wrong}), 400, "OTP_INVALID")
+    second = refused(api.post(VERIFY_URL, {"email": "nobody@nmims.in", "otp": wrong}), 400, "OTP_INVALID")
     assert first == second
 
 
@@ -247,7 +247,7 @@ def test_a_resend_answers_identically_for_any_email_and_supersedes_the_previous_
     first = last_code()
     answers = [
         sent(lambda e=email: api.post(RESEND_URL, {"email": e})).json()
-        for email in [body["email"], "nobody@nmims.test", account().email]
+        for email in [body["email"], "nobody@nmims.in", account().email]
     ]
     assert answers[0] == answers[1] == answers[2]
     assert len(mail.outbox) == 2  # only the pending account got a new code

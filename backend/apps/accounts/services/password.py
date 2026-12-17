@@ -8,7 +8,8 @@ credential, ends **all** sessions (TB-45), audits and queues the password-change
   `PASSWORD_CHANGE_REQUIRED`: that state clears only through the emailed reset (OD-30 b). A wrong `current`
   is `INVALID_CREDENTIALS` on `field: "current"`, audited and limited per account (IMP-21).
 - **Reset request** answers identically for every identifier, never faster than 500 ms (FR-TEAM-15i, TB-46),
-  sends the OTP only to the registered email of an `ACTIVE` account (FR-TEAM-15c, 15n, I-2), is limited per
+  sends the OTP only to the registered email of an `ACTIVE` account whose temporary password has not lapsed
+  (FR-TEAM-15c, 15n, I-2; FR-RBAC-14g, N-3: that needs a fresh issuance), is limited per
   account and per address (FR-TEAM-15l) and is audited with its outcome (FR-TEAM-15m).
 - **Reset verify** returns a short-lived reset token without consuming the OTP (OD-32 a); unknown identifiers
   are counted and locked like accounts (SD-62).
@@ -78,6 +79,12 @@ def change_password(account: Account, current: str, new: str, *, source_address:
                     ErrorCode.PASSWORD_CHANGE_REQUIRED,
                     "An Admin has required a password reset. Use the emailed reset to set a new password.",
                     status=403,
+                )
+            if credentials.temporary_password_lapsed(locked):  # N-3: only a fresh issuance clears it
+                raise ApiError(
+                    ErrorCode.TEMPORARY_PASSWORD_EXPIRED,
+                    "This temporary password has expired. Ask an Admin to issue a new one.",
+                    status=401,
                 )
             if locked.check_password(current):
                 # FR-RBAC-14i: a new password equal to the temporary one is refused inside `write_password`

@@ -41,7 +41,7 @@ from tests.accounts.auth_api import PASSWORD, Api, account, last_code, refused
 from tests.accounts.profile_api import PROFILE, VERIFY, patch, signed_in, student
 
 pytestmark = pytest.mark.django_db
-NEW_EMAIL = "fresh.address@example.com"
+NEW_EMAIL = "fresh.address@nmims.in"
 NEW_SAP = "70099998888"
 EMAIL_CHANGE, SAP_CHANGE = OtpPurpose.EMAIL_CHANGE, OtpPurpose.SAP_CHANGE
 
@@ -246,7 +246,7 @@ def test_a_signup_or_reset_code_cannot_confirm_a_profile_change(sent):
 def test_a_code_is_single_use_and_a_new_request_supersedes_the_earlier_one(sent):
     person = student()
     api = signed_in(person)
-    ask(api, sent, email="first.value@example.com")
+    ask(api, sent, email="first.value@nmims.in")
     first_code = last_code()
     ask(api, sent, email=NEW_EMAIL)  # P-6: supersedes; the first code can no longer confirm
     (only,) = live_pending(person)
@@ -265,7 +265,7 @@ def test_a_code_minted_for_an_earlier_request_is_dropped_when_a_newer_request_su
     """The earlier request's email was already sent (its code is live); the newer request must consume it."""
     person = student()
     api = signed_in(person)
-    ask(api, sent, email="first.value@example.com")
+    ask(api, sent, email="first.value@nmims.in")
     assert (
         EmailOtp.objects.filter(account=person, purpose=EMAIL_CHANGE, consumed_at__isnull=True).count() == 1
     )
@@ -376,7 +376,7 @@ def test_with_no_pending_change_the_answer_is_the_same_invalid_code_and_it_count
 @pytest.mark.srs("FR-TEAM-4", "FR-TEAM-15j", scope="infrastructure")
 def test_the_anonymous_signup_verification_path_is_unchanged():
     refused(Api().post(VERIFY, {"otp": "123456"}), 400, "VALIDATION_FAILED")  # email still required
-    refused(Api().post(VERIFY, {"email": "nobody@example.com", "otp": "123456"}), 400, "OTP_INVALID")
+    refused(Api().post(VERIFY, {"email": "nobody@nmims.in", "otp": "123456"}), 400, "OTP_INVALID")
     refused(
         Api().post(VERIFY, {"purpose": "PASSWORD_RESET", "email": "a@b.test", "otp": "1"}),
         400,
@@ -420,6 +420,8 @@ def test_a_wrong_current_password_is_refused_counted_audited_and_changes_nothing
 @pytest.mark.srs("FR-TEAM-7", "FR-TEAM-50")
 def test_a_taken_email_is_refused_with_the_existing_message_and_the_request_is_counted(sent):
     person, other = student(), student(sap="70055554444")
+    other.email = f"taken{other.pk}@nmims.in"  # D1: the domain is judged before uniqueness
+    other.save(update_fields=["email"])
     api = signed_in(person)
     for taken in (other.email, other.email.upper()):
         response = refused(
@@ -485,9 +487,9 @@ def test_requests_for_a_change_are_limited_per_account(sent):
     api = signed_in(person)
     allowed = current_settings().otp_requests_per_window
     for n in range(allowed):
-        assert ask(api, sent, email=f"value{n}@example.com").status_code == 200
-    refused(ask(api, sent, email="one.too.many@example.com"), 429, "RATE_LIMITED")
-    assert [p.new_value for p in live_pending(person)] == [f"value{allowed - 1}@example.com"]
+        assert ask(api, sent, email=f"value{n}@nmims.in").status_code == 200
+    refused(ask(api, sent, email="one.too.many@nmims.in"), 429, "RATE_LIMITED")
+    assert [p.new_value for p in live_pending(person)] == [f"value{allowed - 1}@nmims.in"]
 
 
 @pytest.mark.srs("FR-TEAM-50", scope="infrastructure")
@@ -522,9 +524,7 @@ def test_an_email_taken_after_the_request_is_refused_at_confirmation_and_the_cha
     assert verified.metadata["outcome"] == "value_taken"
     assert verified.metadata["pending_change_id"] == retired.pk
     refused(confirm(api, EMAIL_CHANGE, code), 400, "OTP_INVALID")  # and the code is spent
-    assert (
-        patch(api, {"current": PASSWORD, "email": "yet.another@example.com"}).status_code == 200
-    )  # may retry
+    assert patch(api, {"current": PASSWORD, "email": "yet.another@nmims.in"}).status_code == 200  # may retry
 
 
 @pytest.mark.srs("FR-TEAM-7", "FR-TEAM-50")
@@ -635,8 +635,8 @@ def test_profile_requests_never_spend_the_password_reset_allowance(sent, monkeyp
     api = signed_in(person)
     allowed = current_settings().otp_requests_per_window
     for n in range(allowed):
-        assert ask(api, sent, email=f"value{n}@example.com").status_code == 200
-    refused(ask(api, sent, email="one.too.many@example.com"), 429, "RATE_LIMITED")
+        assert ask(api, sent, email=f"value{n}@nmims.in").status_code == 200
+    refused(ask(api, sent, email="one.too.many@nmims.in"), 429, "RATE_LIMITED")
     mail.outbox.clear()
     sent(lambda: Api().post("/api/auth/password/reset/request", {"id": person.email}))
     assert [m.to for m in mail.outbox] == [[person.email]]  # the reset still queued and sent its code
@@ -731,7 +731,7 @@ def test_the_current_password_alone_is_refused_it_only_authorises_an_email_or_sa
 def test_superseded_and_retired_pending_changes_are_kept_and_cited_by_the_audit_records(sent):
     person = student()
     api = signed_in(person)
-    ask(api, sent, email="first.value@example.com")
+    ask(api, sent, email="first.value@nmims.in")
     (first,) = live_pending(person)
     ask(api, sent, email=NEW_EMAIL)
     first.refresh_from_db()

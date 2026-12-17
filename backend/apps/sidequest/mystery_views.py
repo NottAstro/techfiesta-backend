@@ -63,7 +63,7 @@ ACTION_VERSION_FIELDS = frozenset({"version"})
 APPROVE_FIELDS = frozenset({"version", "activate"})
 REJECT_FIELDS = frozenset({"version", "reason"})
 ANSWER_FIELDS = frozenset({"answer"})
-VERIFY_FIELDS = frozenset({"identifier_type", "identifier", "reason", "quest_ref", "approve"})
+VERIFY_FIELDS = frozenset({"identifier_type", "identifier", "reason", "approve"})  # ED-42: no quest ref
 
 
 def _cid():
@@ -145,7 +145,7 @@ class MysteryConfigListView(APIView):
         state = request.query_params.get("state")
         if state is not None:
             state = v.choice("state", state, tuple(MysteryConfigState.values))
-        return ok({"configs": mystery.list_configs(day=day, state=state)})
+        return ok({"configs": mystery.list_configs(actor=request.user, day=day, state=state)})
 
     def post(self, request):
         data = v.body_of(request, CONFIG_CREATE_FIELDS)
@@ -178,7 +178,7 @@ class MysteryConfigDetailView(APIView):
     permission_classes = [IsAuthenticated, CanAuthorMystery]
 
     def get(self, request, ref: str):
-        payload = mystery.get_config(quest_ref=ref)
+        payload = mystery.get_config(actor=request.user, quest_ref=ref)
         resp = ok({"config": payload})
         resp["ETag"] = f'"{payload["version"]}"'
         return resp
@@ -295,7 +295,6 @@ class MysteryVerifyView(APIView):
             identifier_type=data.get("identifier_type"),
             identifier=data.get("identifier"),
             reason=data.get("reason"),
-            quest_ref=data.get("quest_ref"),
             approve=data.get("approve", False),
             correlation_id=_cid(),
             source_address=client_address(request),

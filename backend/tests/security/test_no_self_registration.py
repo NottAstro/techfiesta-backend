@@ -176,7 +176,7 @@ def test_AT_RBAC_16_the_only_routes_that_create_an_account_for_an_anonymous_call
     for route in routes:
         name = resolve(route.url, urlconf=URLCONF).view_name
         for method in UNSAFE_METHODS:
-            for kind, body in _attempts(f"walk{(n := n + 1)}@attacker.test"):
+            for kind, body in _attempts(f"walk{(n := n + 1)}@nmims.in"):
                 api = Api()
                 before = set(Account.objects.values_list("pk", flat=True))
                 extra = {"HTTP_X_CSRFTOKEN": api.token}
@@ -405,7 +405,7 @@ def _signed_in(role: str) -> Api:
 
 
 def _create(api: Api, role: str, n: int = 1, **extra):
-    body = {"name": "Meera Iyer", "email": f"new{n}@techfiesta.test", "role": role, **extra}
+    body = {"name": "Meera Iyer", "email": f"new{n}@nmims.in", "role": role, **extra}
     return api.post(ADMIN_ACCOUNTS, body)
 
 

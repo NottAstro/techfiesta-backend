@@ -37,7 +37,7 @@ def _subjects() -> dict:
     pending = account(state=AccountState.PENDING_OTP)
     code, _ = credentials.issue_otp(pending, OtpPurpose.SIGNUP_VERIFICATION)
     return {
-        "unknown email": ("nobody.registered@nmims.test", _wrong()),
+        "unknown email": ("nobody.registered@nmims.in", _wrong()),
         "pending account, wrong code": (pending.email, _wrong(code)),
         "active account (no signup code)": (account().email, _wrong()),
     }
@@ -57,11 +57,9 @@ def test_known_and_unknown_emails_get_identical_refusals_and_the_same_lock():
 
 
 def test_a_locked_unknown_email_stays_locked_and_other_emails_are_unaffected():
-    _attempts("nobody@nmims.test", "000000", 5)
-    refused(Api().post(VERIFY_URL, {"email": "NOBODY@nmims.test ", "otp": "000000"}), 429, "RATE_LIMITED")
-    refused(
-        Api().post(VERIFY_URL, {"email": "somebody.else@nmims.test", "otp": "000000"}), 400, "OTP_INVALID"
-    )
+    _attempts("nobody@nmims.in", "000000", 5)
+    refused(Api().post(VERIFY_URL, {"email": "NOBODY@nmims.in ", "otp": "000000"}), 429, "RATE_LIMITED")
+    refused(Api().post(VERIFY_URL, {"email": "somebody.else@nmims.in", "otp": "000000"}), 400, "OTP_INVALID")
 
 
 def test_the_lock_on_a_known_account_still_refuses_the_right_code():
@@ -89,16 +87,16 @@ def test_verification_failures_are_limited_per_source_address_for_known_and_unkn
 
 
 def test_no_raw_email_reaches_the_rate_limit_store():
-    _attempts("Private.Person@nmims.test", "000000", 2)
+    _attempts("Private.Person@nmims.in", "000000", 2)
     keys = " ".join(caches["default"]._cache).casefold()
     assert "private.person" not in keys and "nmims.test" not in keys
-    assert throttles.hashed("otp", f"id:private.person@nmims.test:{OtpPurpose.SIGNUP_VERIFICATION}") in keys
+    assert throttles.hashed("otp", f"id:private.person@nmims.in:{OtpPurpose.SIGNUP_VERIFICATION}") in keys
 
 
 def test_an_unavailable_store_refuses_known_and_unknown_emails_alike(monkeypatch):
     monkeypatch.setattr(throttles, "default_cache", UnavailableCache("", {}))
     answers = [
         _attempts(email, otp, 1)[0]
-        for email, otp in [("nobody@nmims.test", "000000"), (account().email, "000000")]
+        for email, otp in [("nobody@nmims.in", "000000"), (account().email, "000000")]
     ]
     assert answers[0] == answers[1] and answers[0][0] == 503 and answers[0][1]["code"] == "SERVER_ERROR"

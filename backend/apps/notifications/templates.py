@@ -8,6 +8,8 @@ use (and which it must use), the built-in subject and body (the Phase 2 wording,
 A template renders an `EmailLog` row into a subject and a plain-text body at send time, in the worker.
 Credential templates mint their OTP or setup token there (TB-47), so the plaintext exists only in this process
 and in the sent email: never in the database, the broker, a log or an audit record (FR-DATA-25, FR-DATA-29).
+A spec may also carry a code-owned statement and subject prefix, added around whatever text is in effect,
+so an Admin edit cannot remove them (N-7: the notice about an Admin-issued temporary password).
 Bodies are never stored. Substitution is one pass over a placeholder allowlist (`rendering.py`, ET-3): Admin
 text is never evaluated, and a value is never expanded again.
 
@@ -58,6 +60,7 @@ class Template(StrEnum):
     CHALLENGE_ASSIGNED = "challenge_assigned"  # FR-CNT-13 (4.9b): registered by `apps.challenges.emails`
     CHALLENGE_DEADLINE_REMINDER = "challenge_deadline_reminder"  # FR-CNT-13 (4.9b): the same
     EVENT_WINNER = "event_winner"  # FR-CNT-13 "Winner notification on finalisation" (4.6f RF-17); `results`
+    TEMPORARY_PASSWORD_NOTICE = "temporary_password_notice"  # noqa: S105  (N-7: to the affected Admin)
 
 
 class Kind(StrEnum):
@@ -135,6 +138,16 @@ class TemplateSpec:
     # ends the
     # row `FAILED` / `not-current` with no attempt used (the F1 path, generalised). None: always current.
     current: Callable[[object], bool] | None = None
+    # Code-owned text no version can change or remove: `fixed_subject_prefix` goes before the subject and the
+    # statement above the body. `fixed_sample` is what the preview shows in place of `fixed_statement`.
+    fixed_subject_prefix: str = ""
+    fixed_statement: Provider | None = None
+    fixed_sample: str = ""
+
+    def with_fixed_text(self, subject: str, body: str, statement: str) -> tuple[str, str]:
+        if statement:
+            body = f"{statement}\n\n{body}"
+        return f"{self.fixed_subject_prefix}{subject}", body
 
     def sample_values(self) -> dict[str, str]:
         return {p.name: p.sample() if callable(p.sample) else p.sample for p in self.placeholders}
@@ -395,6 +408,79 @@ register(
     )
 )
 
+
+def _issuing_admin_name(ctx: RenderContext) -> str:
+    from apps.accounts.models import Account
+
+    return Account.objects.values_list("full_name", flat=True).get(pk=int(ctx.row.purpose))
+
+
+def _temporary_password_statement(when: str, name: str, email: str, number: object) -> str:
+    """N-7: the facts the affected Admin always gets, first, so edited text cannot bury them. The issuer can
+    choose their own name, so the sign-in email and the account number identify them too."""
+    return (
+        "SYSTEM SECURITY STATEMENT (added by Techfiesta; it cannot be edited)\n"
+        f"A temporary password was issued for your Admin account on {when}.\n"
+        f"Issued by the Admin: {name}, sign-in email {email}, account number {number}.\n"
+        "Your earlier password no longer works. If you did not ask for this, contact the organisers "
+        "immediately: the Admin named here can now sign in as you.\n"
+        "Any text below can be edited by an Admin and does not change or cancel this statement.\n"
+        "END OF SYSTEM STATEMENT"
+    )
+
+
+def _temporary_password_fixed(ctx: RenderContext) -> str:
+    from apps.accounts.models import Account
+
+    from . import rendering
+
+    number = int(ctx.row.purpose)
+    name, email = Account.objects.values_list("full_name", "email").get(pk=number)
+    return _temporary_password_statement(
+        _local(ctx.row.created_at),
+        rendering.safe_name(name) or "(name not shown)",
+        rendering.clean_value(email),
+        number,
+    )
+
+
+register(
+    TemplateSpec(
+        key=str(Template.TEMPORARY_PASSWORD_NOTICE),
+        label="Temporary password issued to an Admin",
+        trigger="An Admin was issued a temporary password by the other Admin (N-7; not an FR-CNT-13 row)",
+        kind=Kind.SECURITY,
+        placeholders=(
+            GREETING,
+            NAME,
+            Placeholder("admin_name", "The Admin who issued it.", "Sample Admin"),
+            Placeholder(
+                "happened_at",
+                "When it was issued (Asia/Kolkata).",
+                "01 Jan 2027, 10:00 IST",
+                required=True,
+                numeric=True,
+            ),
+        ),
+        subject="Techfiesta '26: security notice for your Admin account",
+        body=(
+            "{{ greeting }}\n\n"
+            "This notice is about the temporary password issued on {{ happened_at }}. "
+            "The statement above says who issued it.\n"
+        ),
+        providers={
+            **COMMON,
+            "admin_name": _issuing_admin_name,
+            "happened_at": lambda ctx: _local(ctx.row.created_at),
+        },
+        fixed_subject_prefix="[Temporary password issued] ",
+        fixed_statement=_temporary_password_fixed,
+        fixed_sample=_temporary_password_statement(
+            "01 Jan 2027, 10:00 IST", "Sample Admin", "sample.admin (at the college)", 1
+        ),
+    )
+)
+
 register(
     TemplateSpec(
         key=str(Template.EMAIL_CHANGED),
@@ -515,9 +601,14 @@ def render_selection(row, selection: Selection) -> Rendered:
 
     multiline = frozenset(p.name for p in spec.placeholders if p.multiline)  # 4.7b1 AN-12: the body only
     attachments = spec.attachments(ctx) if spec.attachments is not None else ()
-    return Rendered(
+    subject, body = spec.with_fixed_text(
         rendering.substitute(selection.subject, value),
         rendering.substitute(selection.body, value, multiline=multiline),
+        spec.fixed_statement(ctx) if spec.fixed_statement is not None else "",
+    )
+    return Rendered(
+        subject,
+        body,
         selection.version,
         attachments,
     )

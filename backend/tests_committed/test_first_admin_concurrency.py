@@ -24,7 +24,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _email() -> str:
-    return f"first-{uuid.uuid4().hex[:10]}@example.com"
+    return f"first-{uuid.uuid4().hex[:10]}@nmims.in"
 
 
 def _admins() -> list[Account]:

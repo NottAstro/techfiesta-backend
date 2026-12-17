@@ -199,7 +199,7 @@ def test_a_mismatched_email_is_one_identical_refusal_and_changes_nothing(path, s
     body = {"otp": "000000"} if path == VERIFY else {}
     answers = [
         _gate_refusal(sent(lambda e=email: api.post(path, {**body, "email": e})), AccountState.PENDING_OTP)
-        for email in (other_pending.email, "nobody@nmims.test", other_pending.email.upper())
+        for email in (other_pending.email, "nobody@nmims.in", other_pending.email.upper())
     ]
     assert answers[0] == answers[1] == answers[2]
     assert _cache_snapshot() == before_cache  # no limiter, no lock-out counter touched
@@ -244,7 +244,7 @@ def test_a_signed_in_applicant_resends_to_their_own_email_with_the_usual_answer(
     }
     assert len(mail.outbox) == count + 1
     assert mail.outbox[-1].to == [person.email]
-    assert Api().post(RESEND, {"email": "nobody@nmims.test"}).json() == response.json()  # anonymous parity
+    assert Api().post(RESEND, {"email": "nobody@nmims.in"}).json() == response.json()  # anonymous parity
 
 
 def test_resend_429_parity_signed_in_and_anonymous(sent):
