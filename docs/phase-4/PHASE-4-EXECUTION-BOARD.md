@@ -2,7 +2,7 @@
 
 ## 0. Current state, 18 December 2026 (read this; everything below it is the history of 10 to 16 December)
 
-**Code state:** `3c53d95` (`int/wave2`, pushed). Local `int/final` is at `84859ba` and `origin/int/final` at `10b713a`: the second wave still has to be merged into `int/final`. `main` is untouched by Phase 4 integration; nothing is deployed.
+**Code state:** `int/final`, code verified at `dff4160` and pushed (later commits are documents only). The second wave is merged. `main` is untouched by Phase 4 integration; nothing is deployed.
 
 | Integrated on 17 and 18 December | Merge | Record |
 |---|---|---|
@@ -19,10 +19,13 @@
 | Free accommodation, places by gender, stay fields, emergency sheet | `1edb31f` | `4.13c-...ADDENDUM.md`, `4.13d-FREE-ACCOMMODATION-RECORD.md` |
 | Test proofs and the errata draft | `bd8222d` | `../SRS-v1.5-ERRATA-DRAFT.md` |
 | Fixes after integration | `3c53d95` | commit message |
+| Security review fixes and the 180-day retention floor | branch `wip/p4-security-fixes` | `PHASE-4-SECURITY-REVIEW.md` |
+| SideQuest tier edit (ED-55) | `b8c11c1` | commit `6c843e4` |
+| Purge-run creation reports the active run | `dff4160` | commit `487bdcc` |
 
-**Verification on record:** `10b713a`: main 7800 passed, 0 failed, 3 skipped; race 462 passed, 1 skipped; static and walk passed (handover). `84859ba`: static, walk and race passed; the main suite result is not in the handover. **No full gate result for `3c53d95` is recorded here.** This records update ran no tests.
+**Verification on record** (`dff4160`): main 8357 passed, 0 failed, 3 skipped; race 492 passed, 1 skipped; static passed; walk 682 passed, 0 failed; portal 1312 passed, with typecheck, build and bundle check.
 
-**Remaining:** final gates on `3c53d95` (or its successor) and merge into `int/final`; the whole-Phase-4 security review report; owner items in `../OPEN_DECISIONS.md` section G; go-live items in `GO-LIVE-CHECKLIST.md`.
+**Remaining:** owner items in `../OPEN_DECISIONS.md` section G, acceptance of the open-requirement list (`PHASE-4-OPEN-ITEMS.md`), go-live items in `GO-LIVE-CHECKLIST.md`. Report: `PHASE-4-FINAL-HANDOVER.md`.
 
 **Opened 2026-12-10, about 17:10 IST.** Target: every remaining slice and the closure report by 11 December 2026; hard stop before Phase 5. The coordinator updates this board at each checkpoint; a slice is "done" only with its slice record, verification evidence and a local commit.
 
