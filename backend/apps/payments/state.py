@@ -12,6 +12,7 @@ This module names no state of its own accord: the destination is a parameter, so
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Any
 
 from django.db.models.functions import Now
@@ -29,7 +30,9 @@ class IllegalEdge(Exception):
     """A programming error: a caller asked for a transition the state machine does not draw."""
 
 
-def payment_view(payment: Payment, *, correlation_id: uuid.UUID | None = None) -> PaymentView:
+def payment_view(
+    payment: Payment, *, correlation_id: uuid.UUID | None = None, notice_received_at: datetime | None = None
+) -> PaymentView:
     """A frozen read. `correlation_id` is the correlation id of the transaction that produced the view (Tx1,
     Tx-P, a job, `apply_missed`), so a callback reuses it for its own rows and one capture is one FR-AUD-2
     group; a plain read (S-11) carries the payment's own (the initiating transaction's)."""
@@ -51,6 +54,7 @@ def payment_view(payment: Payment, *, correlation_id: uuid.UUID | None = None) -
         created_at=payment.created_at,
         state_changed_at=payment.state_changed_at,
         correlation_id=correlation_id or payment.correlation_id,
+        notice_received_at=notice_received_at,
     )
 
 

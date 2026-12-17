@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 
 from django.db import transaction
@@ -425,8 +425,8 @@ def _apply_success(ctx: _Context, noticed: datetime | None) -> None:
             "applied_outcome": "APPLIED",
         },
     )
-    view = state.payment_view(moved, correlation_id=ctx.correlation_id)
-    result = ctx.handler.on_success(lock=ctx.lock, payment=replace(view, notice_received_at=noticed))
+    view = state.payment_view(moved, correlation_id=ctx.correlation_id, notice_received_at=noticed)
+    result = ctx.handler.on_success(lock=ctx.lock, payment=view)
     if isinstance(result, NotApplied):
         Payment.objects.filter(pk=moved.pk).update(
             applied_outcome="NOT_APPLIED", applied_reason=result.reason
