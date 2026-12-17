@@ -187,3 +187,41 @@ describe('setup, approvals and retrospective entry', () => {
     expect(screen.getByText(/requires review before any reward/)).toBeInTheDocument()
   })
 })
+
+describe('editing a SideQuest tier', () => {
+  const TIER = { id: 4, activity_id: 1, code: 'EASY', label: 'Easy', sort: 1, daily_limit: null, active: true, version: 3, reward_coins: 10, min_score: null, min_speed: null, min_accuracy: null }
+  const routes = (over: Record<string, Handler> = {}): Record<string, Handler> => ({
+    'GET /api/admin/sidequest/activities': ok({ results: [] }),
+    'GET /api/admin/sidequest/tiers': ok({ results: [TIER] }),
+    'GET /api/admin/events?page=1&page_size=100': ok({ results: [], count: 0, next: null, previous: null }),
+    ...over,
+  })
+
+  it('lets an Admin change the reward and sends only the change with the version', async () => {
+    const { user, calls } = await openAt('/sidequest/setup', 'ADMIN', routes({ 'PATCH /api/admin/sidequest/tiers/4': ok({ tier: { ...TIER, reward_coins: 25, version: 4 } }) }), 'SideQuest setup')
+    await user.click(await screen.findByRole('button', { name: 'Edit tier EASY' }))
+    const form = await screen.findByRole('form', { name: 'Edit tier EASY' })
+    expect(within(form).getByRole('button', { name: 'Save tier' })).toBeDisabled()
+    await user.clear(within(form).getByLabelText('Reward coins'))
+    await user.type(within(form).getByLabelText('Reward coins'), '25')
+    await user.click(within(form).getByRole('button', { name: 'Save tier' }))
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Edit tier EASY' })).not.toBeInTheDocument())
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 3, reward_coins: 25 })
+  })
+
+  it('keeps the dialog open and shows the server refusal', async () => {
+    const refusal = { status: 409, json: envelope('STATE_CHANGED', 'The tier changed since you loaded it.') }
+    const { user } = await openAt('/sidequest/setup', 'ADMIN', routes({ 'PATCH /api/admin/sidequest/tiers/4': refusal }), 'SideQuest setup')
+    await user.click(await screen.findByRole('button', { name: 'Edit tier EASY' }))
+    const form = await screen.findByRole('form', { name: 'Edit tier EASY' })
+    await user.type(within(form).getByLabelText('Label'), ' level')
+    await user.click(within(form).getByRole('button', { name: 'Save tier' }))
+    expect(await within(form).findByText(/changed since you loaded it/)).toBeInTheDocument()
+  })
+
+  it('offers no Edit button to a SideQuest Manager', async () => {
+    await openAt('/sidequest/setup', 'SIDEQUEST_MANAGER', routes(), 'SideQuest setup')
+    expect(await screen.findByRole('cell', { name: 'Easy' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit tier EASY' })).not.toBeInTheDocument()
+  })
+})

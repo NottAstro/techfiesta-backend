@@ -4,6 +4,7 @@ import * as sq from '../../api/sidequest'
 import { listEvents } from '../../api/events'
 import { can } from '../../auth/capabilities'
 import { DataTable } from '../../components/DataTable'
+import { Dialog } from '../../components/Dialog'
 import { Field, SelectField } from '../../components/Field'
 import { FormError } from '../../components/FormError'
 import { NavGate } from '../../components/NavGate'
@@ -12,6 +13,7 @@ import { Empty, ErrorState, Loading } from '../../components/states/States'
 import type { Role } from '../../api/types'
 import { useLoad } from '../../hooks/useLoad'
 import { nullableWhole, useAction, whole } from './shared'
+import { TierEditForm } from './TierEdit'
 
 // Slice 4.8a (plan A.8): SideQuest setup, for an Admin, a SideQuest Manager and an Event Coordinator holding
 // SIDEQUEST_MANAGE. Reward values and thresholds are read-only to everyone but an Admin (SQB-3). The 09:00 to 17:00
@@ -74,6 +76,7 @@ function ActivitiesTiers({ admin }: { admin: boolean }) {
   const [label, setLabel] = useState('')
   const [actId, setActId] = useState('')
   const [reward, setReward] = useState('')
+  const [editing, setEditing] = useState<sq.Tier | null>(null)
   const a = useAction()
   const t = useAction()
   const eventOptions = events.state.kind === 'ready' ? events.state.data.results.filter((e) => e.requires_sidequest_linkage) : []
@@ -132,11 +135,27 @@ function ActivitiesTiers({ admin }: { admin: boolean }) {
                 { header: 'Daily limit', cell: (r) => r.daily_limit ?? 'None' },
                 { header: 'Thresholds', cell: (r) => [r.min_score, r.min_speed, r.min_accuracy].some((x) => x !== null) ? 'Set' : 'None' },
                 { header: 'Active', cell: (r) => (r.active ? 'Yes' : 'No') },
+                ...(admin
+                  ? [{ header: 'Action', cell: (r: sq.Tier) => <button type="button" className="button-secondary" aria-label={`Edit tier ${r.code}`} onClick={() => setEditing(r)}>Edit</button> }]
+                  : []),
               ]}
             />
           )
         }
       </Loaded>
+      <Dialog open={editing !== null} title={editing === null ? '' : `Edit tier ${editing.label}`} onClose={() => setEditing(null)} dismissOnBackdrop={false}>
+        {editing !== null && (
+          <TierEditForm
+            key={`${editing.id}-${editing.version}`}
+            tier={editing}
+            onCancel={() => setEditing(null)}
+            onSaved={() => {
+              setEditing(null)
+              tiers.reload()
+            }}
+          />
+        )}
+      </Dialog>
       <form
         aria-label="Add a tier"
         onSubmit={(e: FormEvent) => {
