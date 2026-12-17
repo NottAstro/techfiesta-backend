@@ -162,3 +162,55 @@ describe('closing top-ups by hand', () => {
     expect(patchOf(calls)).toBeUndefined()
   })
 })
+
+// Slice 4.11b2 (FR-TOP-6b): the stock guard. Blank is off; no value is suggested. Fake values only.
+describe('the stock guard', () => {
+  const MARGIN = 'Stock guard margin (coins)'
+  const OFF = 'The stock guard is off.'
+  const STATUS = 'GET /api/admin/topups/availability'
+  const status = (closed_reason: string | null): Handler => ({ json: { ok: true, topups: { open: closed_reason === null, closed_reason, stock_guard: { margin_coins: 400, spendable_coins: 1000, stock_value_coins: 600 } } } })
+  const on = (version: number) => config(version, { topup_coins_per_rupee: 10, topup_stock_guard_margin_coins: 400 })
+
+  it('is blank and clearly off by default, and asks for no figures', async () => {
+    const { calls } = await open()
+    expect(screen.getByLabelText(MARGIN)).toHaveValue('')
+    expect(screen.getByLabelText(MARGIN)).not.toHaveAttribute('placeholder')
+    expect(screen.getByText(OFF)).toBeInTheDocument()
+    expect(calls.some((c) => c.path === '/api/admin/topups/availability')).toBe(false)
+  })
+
+  it('sends a typed margin as a number, 0 included', async () => {
+    const { user, calls } = await open({ 'PATCH /api/admin/config': config(4) })
+    await type(user, MARGIN, '0')
+    await save(user)
+    await waitFor(() => expect(patchOf(calls)).toEqual({ version: 3, reason: 'fake reason', topup_stock_guard_margin_coins: 0 }))
+  })
+
+  it('an emptied margin sends null, switching the guard off', async () => {
+    const { user, calls } = await open({ 'PATCH /api/admin/config': config(4), [STATUS]: status(null) }, on(3))
+    expect(screen.queryByText(OFF)).not.toBeInTheDocument()
+    await type(user, MARGIN, '')
+    await save(user)
+    await waitFor(() => expect(patchOf(calls)).toEqual({ version: 3, reason: 'fake reason', topup_stock_guard_margin_coins: null }))
+    expect(await screen.findByText(OFF)).toBeInTheDocument()
+  })
+
+  it('refuses a margin that is not a whole number of coins before sending', async () => {
+    const { user, calls } = await open()
+    await type(user, MARGIN, '1.5')
+    await save(user)
+    expect(await screen.findByText('Enter a whole number of coins from 0 to 1,000,000,000, or leave it empty.')).toBeInTheDocument()
+    expect(patchOf(calls)).toBeUndefined()
+  })
+
+  it('tells the Admin that the guard has closed top-ups, with the figures', async () => {
+    await open({ [STATUS]: status('STOCK_GUARD') }, on(3))
+    expect(await screen.findByText(/The stock guard has closed top-ups\./)).toHaveTextContent('1000 spendable coins against 600 coins of stock')
+  })
+
+  it('says when the guard is on and has not closed top-ups', async () => {
+    await open({ [STATUS]: status(null) }, on(3))
+    expect(await screen.findByText(/The stock guard is on and has not closed top-ups\./)).toBeInTheDocument()
+  })
+})
+

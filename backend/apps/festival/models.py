@@ -103,6 +103,7 @@ COIN_SETTING_FIELDS: tuple[str, ...] = (
     "topup_min_amount_paise",
     "topup_max_total_paise",
     "topup_closed",
+    "topup_stock_guard_margin_coins",
 )
 # 4.8d LB-C1: SideQuest leaderboard display setting. Enum, not a > 0 integer, so it stays outside
 # SETTING_FIELDS (following COIN_SETTING_FIELDS).
@@ -118,6 +119,7 @@ MAX_ADJUSTMENT_THRESHOLD = 1_000_000_000  # TD-14: the same ceiling as one coin 
 MIN_TOPUP_RATE, MAX_TOPUP_RATE = 1, 10_000  # coins per rupee (B-1)
 MIN_TOPUP_PAISE, MAX_TOPUP_PAISE = 100, 1_000_000_000  # whole rupees, up to the payments ceiling (TU-5, TU-6)
 TOPUP_PAISE_STEP = 100
+MAX_STOCK_GUARD_MARGIN = 1_000_000_000  # coins (FR-TOP-6b): the ceiling of one coin amount
 
 # 4.1 S-1: the calendar, info and social-link columns. NOT part of SETTING_FIELDS, which generates
 # the `> 0` CHECK `festival_ps_values_positive` and must stay exactly the integer columns (19 in Phase 2,
@@ -241,6 +243,9 @@ class PlatformSettings(models.Model):
     topup_max_total_paise = models.BigIntegerField(null=True, blank=True)
     # 4.11b2 (FR-TOP-6c): the Admin's manual close. It keeps the rate; `sales_gate` orders it against sales.
     topup_closed = models.BooleanField(default=False, db_default=False)
+    # 4.11b2 (FR-TOP-6b, ED-C23 open): top-ups close while spendable coins exceed the coin value of free stock
+    # by this many coins or more; null = the guard is off (the default). Nothing is seeded.
+    topup_stock_guard_margin_coins = models.BigIntegerField(null=True, blank=True)
     # 4.8d LB-C1: whether participant-facing SideQuest leaderboards show names.
     leaderboard_name_display = models.CharField(
         max_length=24,
@@ -341,6 +346,14 @@ class PlatformSettings(models.Model):
                     manual_adjustment_approval_threshold__lte=MAX_ADJUSTMENT_THRESHOLD,
                 ),
                 name="festival_ps_adjust_threshold_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(topup_stock_guard_margin_coins__isnull=True)
+                | Q(
+                    topup_stock_guard_margin_coins__gte=0,
+                    topup_stock_guard_margin_coins__lte=MAX_STOCK_GUARD_MARGIN,
+                ),
+                name="festival_ps_stock_guard_range",
             ),
             models.CheckConstraint(
                 condition=Q(

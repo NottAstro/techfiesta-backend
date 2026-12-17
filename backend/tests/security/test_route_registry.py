@@ -204,6 +204,7 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "topups-detail": frozenset({"GET"}),
     # Deliberate change (4.11a2 §C.3, §C.12): +2 staff top-up routes (VIEW_COIN_LEDGER), non-public.
     "admin-topups": frozenset({"GET"}),
+    "admin-topups-availability": frozenset({"GET"}),
     "admin-topup": frozenset({"GET"}),
     # Deliberate change (4.10 plan section 6, 11.3): +9 names (11 name-method pairs), all non-public: three
     # participant routes and six Admin routes. 88 -> 97 entries.

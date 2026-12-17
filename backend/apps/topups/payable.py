@@ -115,7 +115,8 @@ class TopupPayable:
     def _terms_changed(topup: TopUp, stamp: selectors.SettingsStamp, instant) -> bool:
         """Adoption M-4: refuse when the coin expiry is set and the participant was shown none, or a later
         one; when the terms were re-versioned; or when top-ups are closed now (rate
-        unset, cut-off passed, closed by an Admin)."""
+        unset, cut-off passed, closed by an Admin). The stock guard (FR-TOP-6b) is deliberately not
+        judged: a top-up already started is honoured."""
         expiry = stamp.coin_expiry_at
         if expiry is not None and (
             topup.disclosed_expiry_at is None or expiry < topup.disclosed_expiry_at or instant >= expiry
@@ -124,7 +125,11 @@ class TopupPayable:
         if topup.terms_version != TERMS_VERSION:
             return True
         return not availability.check(
-            rate=stamp.rate, coin_expiry_at=expiry, closed_by_admin=stamp.closed_by_admin, instant=instant
+            rate=stamp.rate,
+            coin_expiry_at=expiry,
+            closed_by_admin=stamp.closed_by_admin,
+            stock_guard=None,
+            instant=instant,
         ).open
 
     # S-5: the link row only.

@@ -30,12 +30,14 @@ from django.db import connections
 from django.utils import timezone
 
 from apps.accounts.models import Account
+from apps.analytics.reports import circulation
 from apps.core.errors import ApiError
 from apps.festival import sales_gate
 from apps.festival import service as festival_service
 from apps.festival.models import PlatformSettings
 from apps.ledger import corrections
 from apps.ledger import verify as ledger_verify
+from apps.ledger.types import EntryType
 from apps.payments import clock, jobs, reconcile, webhook
 from apps.payments import initiation as payment_initiation
 from apps.payments import locking as payment_locking
@@ -47,7 +49,7 @@ from apps.redemption import verify as redemption_verify
 from apps.redemption.services import flow
 from apps.topups import crediting, expiry, initiation, locking, selectors, verify
 from apps.topups.models import TopUp
-from tests.ledger.helpers import make_participant
+from tests.ledger.helpers import credit, make_participant
 from tests.redemption.world import make_scene, new_key
 from tests_committed.race import Pause, _run, active_admin, blocked_by, committed, pause_race
 
@@ -66,10 +68,15 @@ def _world():
             coin_expiry_at=None,
             topup_initiations_per_participant=1000,
             topup_closed=False,
+            topup_stock_guard_margin_coins=None,
         )
     )
     yield
-    committed(lambda: PlatformSettings.objects.filter(pk=1).update(topup_closed=False))
+    committed(
+        lambda: PlatformSettings.objects.filter(pk=1).update(
+            topup_closed=False, topup_stock_guard_margin_coins=None
+        )
+    )
     sim.reset()
 
 
@@ -764,4 +771,72 @@ def test_r9_a_retry_that_arrives_during_a_close_waits_and_makes_no_gateway_order
         [payer],
     )
     assert row == "CANCELLED:-", row
+    all_clean(observer)
+
+
+# --- R10: the stock guard is approximate under concurrency (4.11b2; FR-TOP-6b) ------------------------------
+#
+# What is guaranteed: a top-up is judged against the figures committed when it asks (in one statement), and it
+# never waits on anyone for them. What is NOT: the coins a top-up will buy are not in the figures until it is
+# credited, so any number of top-ups admitted before the threshold is crossed are all honoured.
+
+
+def guard_with_headroom(coins: int) -> None:
+    """Set the margin so that `coins` more spendable coins trip it. Other races leave balances behind, so the
+    margin is relative to the figures as they are."""
+
+    def run():
+        spendable, stock_value = circulation.stock_guard_figures()
+        excess = spendable - stock_value
+        if excess < 0:
+            credit(make_participant(), -excess, EntryType.REGISTRATION_REWARD)
+            excess = 0
+        PlatformSettings.objects.filter(pk=1).update(topup_stock_guard_margin_coins=excess + coins)
+
+    committed(run)
+
+
+@pytest.mark.srs("FR-TOP-6b", "AT-TOP-16", "infrastructure", scope="infrastructure")
+def test_r10_a_sale_does_not_wait_for_an_uncommitted_credit_and_is_refused_once_it_commits(
+    monkeypatch, observer
+):
+    """No global lock: while the credit that crosses the margin is uncommitted, another participant's top-up
+    reads the old figures and starts. After the commit, the next one is refused, and the one already started
+    is still paid and credited."""
+    first_payer, second_payer, third_payer = new_payer(), new_payer(), new_payer()
+    payment = start_payment(first_payer, new_topup(first_payer))
+    guard_with_headroom(500)
+    second_key = f"key-{uuid.uuid4().hex[:16]}"
+    results = pause_race(
+        monkeypatch,
+        observer,
+        deliver(capture_body(payment)),  # credits 1,000 coins: past the margin
+        begin(second_payer, key=second_key),
+        owner=crediting,
+        name="post_credit",
+        second_blocks=False,
+    )
+    monkeypatch.undo()
+    sim.reset()
+    assert results["first"] == ("ok", 200) and results["second"][0] == "ok", results
+    assert run_many(begin(third_payer))[0][:2] == ("refused", 409)
+
+    ref = results["second"][1].body["topup"]["id"]
+    assert committed(deliver(capture_body(start_payment(second_payer, ref)))) == 200
+    assert balance_of(observer, second_payer) == 1000
+    all_clean(observer)
+
+
+@pytest.mark.srs("FR-TOP-6b", "infrastructure", scope="infrastructure")
+def test_r10_top_ups_admitted_together_may_take_the_circulation_past_the_margin(observer):
+    """The documented limit: each buys 1,000 coins with 500 of headroom, and both are admitted and credited."""
+    payers = [new_payer(), new_payer()]
+    guard_with_headroom(500)
+    results = run_many(begin(payers[0]), begin(payers[1]))
+    assert [results[i][0] for i in (0, 1)] == ["ok", "ok"], results
+    for index, payer in enumerate(payers):
+        ref = results[index][1].body["topup"]["id"]
+        assert committed(deliver(capture_body(start_payment(payer, ref)))) == 200
+        assert balance_of(observer, payer) == 1000
+    assert run_many(begin(new_payer()))[0][:2] == ("refused", 409)
     all_clean(observer)

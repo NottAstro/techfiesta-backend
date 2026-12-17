@@ -67,6 +67,7 @@ export const COIN_SETTING_KEYS = [
   'topup_min_amount_paise',
   'topup_max_total_paise',
   'topup_closed',
+  'topup_stock_guard_margin_coins',
 ] as const
 export interface CoinSettings {
   coin_expiry_at: string | null
@@ -80,6 +81,8 @@ export interface CoinSettings {
   topup_max_total_paise: number | null
   /** Slice 4.11b2 (FR-TOP-6c): the Admin's manual close. The rate is kept. */
   topup_closed: boolean
+  /** Slice 4.11b2 (FR-TOP-6b): the stock guard's margin, whole coins 0 to 1,000,000,000, or null (the guard is off). */
+  topup_stock_guard_margin_coins: number | null
 }
 export type ConfigValues = Settings & CoinSettings
 
@@ -88,6 +91,17 @@ export interface ConfigResponse {
   config: ConfigValues
   version: number
 }
+
+/** Slice 4.11b2 (FR-TOP-6b): why top-ups are closed, for an Admin, with the stock guard's figures. */
+export interface TopupAvailability {
+  ok: true
+  topups: {
+    open: boolean
+    closed_reason: string | null
+    stock_guard: { margin_coins: number | null; spendable_coins: number; stock_value_coins: number }
+  }
+}
+export const getTopupAvailability = () => api.get<TopupAvailability>('/admin/topups/availability')
 
 export const getConfig = () => api.get<ConfigResponse>('/admin/config')
 

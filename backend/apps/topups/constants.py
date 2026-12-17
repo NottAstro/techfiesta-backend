@@ -41,8 +41,9 @@ class CloseReason(StrEnum):
 
 
 class ClosedBy(StrEnum):
-    """Why the availability check refuses (4.11b adds STOCK_GUARD, only here)."""
+    """Why the availability check refuses """
 
     RATE_UNSET = "RATE_UNSET"
     SPENDING_CLOSED = "SPENDING_CLOSED"
     CLOSED_BY_ADMIN = "CLOSED_BY_ADMIN"  # FR-TOP-6c
+    STOCK_GUARD = "STOCK_GUARD"  # FR-TOP-6b; participants are told only "CLOSED"

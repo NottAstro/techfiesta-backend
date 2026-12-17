@@ -117,6 +117,8 @@ DEFAULT_FESTIVAL_SNAPSHOT = {
     "topup_min_amount_paise": None,
     "topup_max_total_paise": None,
     "topup_closed": False,
+    # Deliberate change (4.11b2, FR-TOP-6b): the stock guard margin, unset by default (the guard is off).
+    "topup_stock_guard_margin_coins": None,
     "leaderboard_name_display": "NONE",
     "day_labels": [],
 }

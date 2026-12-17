@@ -28,6 +28,7 @@ from .models import (
     FESTIVAL_SETTING_FIELDS,
     MAX_ADJUSTMENT_THRESHOLD,
     MAX_FESTIVAL_DAYS,
+    MAX_STOCK_GUARD_MARGIN,
     MAX_TOPUP_PAISE,
     MAX_TOPUP_RATE,
     MIN_TOPUP_PAISE,
@@ -318,6 +319,17 @@ def _parse_topup_amount(name: str, raw: Any) -> int | None:
     return raw
 
 
+def _parse_stock_guard_margin(name: str, raw: Any) -> int | None:
+    """4.11b2 (FR-TOP-6b): whole coins from 0 to 10^9, or null (the guard is off). A JSON integer only."""
+    if raw is None:
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise ValueProblems({name: "Must be a whole number of coins, or null."})
+    if not 0 <= raw <= MAX_STOCK_GUARD_MARGIN:
+        raise ValueProblems({name: f"Must be from 0 to {MAX_STOCK_GUARD_MARGIN}, or null."})
+    return raw
+
+
 def _parse_leaderboard_name_display(name: str, raw: Any) -> str:
     """4.8d LB-C1: NONE or FIRST_NAME_INITIAL."""
     if not isinstance(raw, str) or raw not in LeaderboardNameDisplay.values:
@@ -339,6 +351,7 @@ SPECS: dict[str, FieldSpec] = {
     "topup_min_amount_paise": FieldSpec("integer", _parse_topup_amount),
     "topup_max_total_paise": FieldSpec("integer", _parse_topup_amount),
     "topup_closed": FieldSpec("boolean", _parse_bool),
+    "topup_stock_guard_margin_coins": FieldSpec("integer", _parse_stock_guard_margin),
     "leaderboard_name_display": FieldSpec("enum", _parse_leaderboard_name_display),
     DAY_LABELS: FieldSpec("labels", _parse_day_labels),
 }

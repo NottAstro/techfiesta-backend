@@ -86,6 +86,8 @@ A top-up is a payable on the 4.5 seam, so its placement is G1, G3, G12, in that 
 
 **Manual close (slice 4.11b2; FR-TOP-6c).** `festival/sales_gate.py` is one transaction-scoped advisory lock ordering the Admin's `topup_closed` switch against sales. Top-up initiation and `TopupPayable.quote` (also run by `recheck_new_order` when a payment without a gateway order is resumed) take it shared before reading the settings row; a settings update that changes `topup_closed` takes it exclusive, after the settings row `FOR UPDATE`. A shared holder has already taken its G1/G3/G12 locks and never locks the settings row, so no cycle exists. Only this switch is ordered this way: rate, limit and expiry changes keep the unlocked read (4.1 S-4). The gap between Tx1 and `create_order` is by design: no lock is held across network I/O, so a payment admitted before the close may still get its order and is credited if captured.
 
+**Stock guard (slice 4.11b2; FR-TOP-6b).** No lock. Initiation and the terms read judge the committed spendable coins and stock value, read in one statement; payment does not judge them. The guard is therefore approximate: a top-up moves no coins until it is credited, so any number admitted below the margin are all honoured and may take circulation past it (race R10). An exact rule would need a festival-wide lock at initiation and a change of lock order.
+
 ### 2.2c Results, finalisation and settlement (slice 4.6f; `docs/phase-4/4.6f-RESULTS-CP0-PLAN.md` RF-10, RF-13)
 
 `apps.results.service` is the only caller of `events.lifecycle.move_locked`, the one writer of an event's state on the edges from LIVE onward; ascending levels, never waiting on a lower level after a higher one:

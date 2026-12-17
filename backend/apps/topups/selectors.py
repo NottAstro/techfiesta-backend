@@ -8,9 +8,11 @@ from datetime import datetime
 from django.db.models import Sum
 from django.db.models.functions import Coalesce
 
+from apps.analytics.reports import circulation
 from apps.festival.models import PlatformSettings
 from apps.ledger.models import LedgerEntry
 
+from .availability import StockGuard
 from .constants import State
 from .models import TopUp
 
@@ -26,6 +28,7 @@ class SettingsStamp:
     coin_expiry_at: datetime | None
     payment_timeout_minutes: int
     closed_by_admin: bool
+    stock_guard_margin_coins: int | None
 
 
 def settings_stamp() -> SettingsStamp:
@@ -37,6 +40,7 @@ def settings_stamp() -> SettingsStamp:
         "coin_expiry_at",
         "payment_pending_timeout_minutes",
         "topup_closed",
+        "topup_stock_guard_margin_coins",
     ).get(pk=1)
     return SettingsStamp(
         version=row["version"],
@@ -46,7 +50,17 @@ def settings_stamp() -> SettingsStamp:
         coin_expiry_at=row["coin_expiry_at"],
         payment_timeout_minutes=row["payment_pending_timeout_minutes"],
         closed_by_admin=row["topup_closed"],
+        stock_guard_margin_coins=row["topup_stock_guard_margin_coins"],
     )
+
+
+def stock_guard(margin_coins: int | None) -> StockGuard | None:
+    """The guard with its figures (FR-TOP-6b, the FR-TOP-6a report's), or None when it is off: an unset
+    margin reads nothing."""
+    if margin_coins is None:
+        return None
+    spendable, stock_value = circulation.stock_guard_figures()
+    return StockGuard(margin_coins, spendable, stock_value)
 
 
 def topup_for(*, ref: str, payer_id: int) -> TopUp | None:

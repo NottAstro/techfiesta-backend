@@ -4068,6 +4068,87 @@ def main() -> int:
     )
     expect("Admin reopens top-ups with a reason: 200", set_closed(admin, False), 200)
 
+    # Slice 4.11b2 (FR-TOP-6b): the stock guard. Off until an Admin sets a margin; the margin used here is read
+    # from the walk's own figures, not a policy value. It is left closed across the payment of the top-up
+    # already started, which must be honoured.
+    def set_margin(client, margin: int | None):
+        _, current = admin.call("GET", "/admin/config")
+        return client.call(
+            "PATCH",
+            "/admin/config",
+            {
+                "version": current.get("version"),
+                "reason": "Runtime walk: top-up stock guard",
+                "topup_stock_guard_margin_coins": margin,
+            },
+        )
+
+    status, body = admin.call("GET", "/admin/topups/availability")
+    guard = body.get("topups", {}).get("stock_guard", {})
+    excess = guard.get("spendable_coins", 0) - guard.get("stock_value_coins", 0)
+    check(
+        "GET /api/admin/topups/availability: the guard is off by default and the coins exceed the stock value (AT-TOP-17)",
+        status == 200
+        and body.get("topups", {}).get("open") is True
+        and guard.get("margin_coins") is None
+        and excess >= 0,
+        status,
+        body,
+        "200 off",
+    )
+    expect(
+        "a Coin Manager cannot read the guard status: 403",
+        coin_manager.call("GET", "/admin/topups/availability"),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "a Coin Manager cannot set the guard margin: 403",
+        set_margin(coin_manager, excess),
+        403,
+        "FORBIDDEN",
+    )
+    expect(
+        "Admin sets a margin one coin above the current excess: 200",
+        set_margin(admin, excess + 1),
+        200,
+    )
+    status, shown = coin_user.call("GET", "/topups/terms")
+    check(
+        "below the margin top-ups stay open (FR-TOP-6b)",
+        status == 200 and shown.get("topups", {}).get("open") is True,
+        status,
+        shown,
+        "200 open",
+    )
+    expect("Admin sets the margin to the current excess: 200", set_margin(admin, excess), 200)
+    status, shown = coin_user.call("GET", "/topups/terms")
+    check(
+        "at the margin top-ups close and the participant sees only CLOSED (AT-TOP-16)",
+        status == 200
+        and shown.get("topups", {}).get("open") is False
+        and shown.get("topups", {}).get("closed_reason") == "CLOSED",
+        status,
+        shown,
+        "200 CLOSED",
+    )
+    status, body = admin.call("GET", "/admin/topups/availability")
+    check(
+        "the Admin sees STOCK_GUARD as the reason",
+        status == 200 and body.get("topups", {}).get("closed_reason") == "STOCK_GUARD",
+        status,
+        body,
+        "200 STOCK_GUARD",
+    )
+    expect(
+        "POST /api/topups/initiate while the guard is closed: 409 (AT-TOP-16)",
+        coin_user.call_full(
+            "POST", "/topups/initiate", ack, headers=topup_headers("guard")
+        )[:2],
+        409,
+        "VALIDATION_FAILED",
+    )
+
     mail_mark = mail.size()
     status, paid, _ = coin_user.call_full(
         "POST",
@@ -4085,6 +4166,7 @@ def main() -> int:
         paid,
         "201 PY- + checkout",
     )
+    expect("Admin clears the margin, switching the guard off: 200", set_margin(admin, None), 200)
     status, still = coin_user.call("GET", f"/topups/{topup_ref}")
     check(
         "until the gateway confirms, the top-up is still AWAITING_PAYMENT and the payment is not confirmed",

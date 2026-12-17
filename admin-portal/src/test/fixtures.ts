@@ -78,6 +78,7 @@ export function fakeConfig(overrides: Record<string, number | string | boolean |
     topup_min_amount_paise: null as number | null,
     topup_max_total_paise: null as number | null,
     topup_closed: false,
+    topup_stock_guard_margin_coins: null,
     ...overrides,
   }
 }

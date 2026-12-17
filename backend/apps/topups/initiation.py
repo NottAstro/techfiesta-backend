@@ -197,13 +197,15 @@ def _initiate(payer_id: int, request: Request, key: str, correlation_id: uuid.UU
             rate=stamp.rate,
             coin_expiry_at=stamp.coin_expiry_at,
             closed_by_admin=stamp.closed_by_admin,
+            # FR-TOP-6b: no festival-wide lock, so the guard is approximate under concurrency.
+            stock_guard=selectors.stock_guard(stamp.stock_guard_margin_coins),
             instant=instant,
         )
         if not shown.open:
             if shown.closed_reason is ClosedBy.SPENDING_CLOSED:
                 raise spending_closed()  # B-3
-            if shown.closed_reason is ClosedBy.CLOSED_BY_ADMIN:
-                raise conflict("topups", "Top-ups are closed.")  # FR-TOP-6c
+            if shown.closed_reason in (ClosedBy.CLOSED_BY_ADMIN, ClosedBy.STOCK_GUARD):
+                raise conflict("topups", "Top-ups are closed.")  # FR-TOP-6b, 6c: the reason is not told
             raise conflict("topups", "Top-ups are not open yet.")  # AT-TOP-01
         rate = stamp.rate
         assert rate is not None and MIN_RATE <= rate <= MAX_RATE  # noqa: S101  (availability checked it)
