@@ -10,7 +10,8 @@ T10-A: creation and listing. T10-B: suspension, reinstatement, role change, the 
   sent. Results use the strict summary allowlist (`account_summary`).
 - **Suspend / reinstate** (D-3, D-11, OD-29): Admin, any account; an Event Coordinator, Volunteers only. A
   reason is required. Suspension takes `ACTIVE → SUSPENDED`, revokes every issued credential
-  (`passwords.revoke_issued_credentials`), ends every session and is audited, all in one transaction.
+  (`passwords.revoke_issued_credentials`) and every live permission grant (N-6), ends every session and is
+  audited, all in one transaction.
   Reinstatement takes `SUSPENDED → ACTIVE` and writes nothing else: it never clears a security state and never
   revives a revoked credential.
 - **Role change** (TB-32, D-8): Admin only, staff accounts and staff roles only, with a reason; the same role
@@ -206,16 +207,21 @@ def suspend(account_id: int, *, reason: str, actor: Account, source_address: str
         target.state = AccountState.SUSPENDED
         target.save(update_fields=["state", "updated_at"])
         invalidate_account_sessions(target)  # NFR-SEC-2
+        correlation_id = audit.new_correlation_id()
         audit.record(
             AuditAction.ACCOUNT_SUSPENDED,
             actor=actor,
-            correlation_id=audit.new_correlation_id(),
+            correlation_id=correlation_id,
             reason=reason,
             previous_status=AccountState.ACTIVE,
             new_status=AccountState.SUSPENDED,
             source_address=source_address,
             metadata={"revoked": revoked},
             **_subject(target),
+        )
+        # N-6 (17 December 2026): the grants end with the suspension; reinstatement does not revive them.
+        access_services.revoke_all_grants(
+            target, actor=actor, correlation_id=correlation_id, reason=reason, source_address=source_address
         )
     return target
 
