@@ -110,7 +110,11 @@ REVIEWED_FRAGMENTS = {
     "apps/access/services.py": {"column", "mode", "table"},
     "apps/accommodation/locks.py": {"column", "mode", "suffix", "table"},
     "apps/accounts/services/actors.py": {"column", "mode", "table"},
-    "apps/analytics/reports/circulation.py": {"_PER_VENDOR_STOCK_SQL", "_PLATFORM_STOCK_SQL", "_SPENDABLE_SQL"},
+    "apps/analytics/reports/circulation.py": {
+        "_PER_VENDOR_STOCK_SQL",
+        "_PLATFORM_STOCK_SQL",
+        "_SPENDABLE_SQL",
+    },
     "apps/analytics/reports/holds.py": {"', '.join(bucket_sql)", "condition", "where"},
     "apps/analytics/reports/indicators.py": {"inner"},
     "apps/core/db/privileges.py": {"app", "qualified", "table"},

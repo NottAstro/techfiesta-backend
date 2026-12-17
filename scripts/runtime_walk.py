@@ -4875,11 +4875,11 @@ def main() -> int:
     )
     integrity = next((c for c in dry.get("checks", []) if c.get("id") == "I-1"), {})
     check(
-        "4.14b2: the ten integrity modules are clean on the walk's data (I-1 PASS)",
-        integrity.get("status") == "PASS" and len(integrity.get("detail", {})) == 10,
+        "4.14b2: the eleven integrity modules (4.14c adds challenges) are clean on the walk's data (I-1 PASS)",
+        integrity.get("status") == "PASS" and len(integrity.get("detail", {})) == 11,
         status,
         integrity,
-        "PASS over 10 modules",
+        "PASS over 11 modules",
     )
     day = dry.get("report", {}).get("computed_at", "")[:10]
     status, content, headers = admin.call_bytes(
@@ -5354,10 +5354,9 @@ def main() -> int:
         "FORBIDDEN",
     )
     expect(
-        "the challenges group does not exist while 4.9 is not built: 404",
+        "the challenges dashboard group is served (4.14c): 200",
         admin.call("GET", "/admin/analytics/dashboard/challenges"),
-        404,
-        "NOT_FOUND",
+        200,
     )
     expect(
         "an unknown dashboard group: 404",
