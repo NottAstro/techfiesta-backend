@@ -28,7 +28,7 @@ from apps.audit.actions import AuditAction
 from apps.core.db.retry import retry_on_conflict
 from apps.core.errors import ApiError
 from apps.events import validation as ev
-from apps.festival.models import Campus, PlatformSettings
+from apps.festival.models import RETENTION_FLOOR_DAYS, Campus, PlatformSettings
 from apps.festival.registry import ValueProblems
 
 from . import clock, locks
@@ -181,7 +181,12 @@ def _parse(data: Mapping[str, Any]) -> dict[str, Any]:
             else:
                 values[name] = raw.strip()
         elif name == "welfare_retention_days":
-            run(name, lambda name=name, raw=raw: ev.integer(name, raw, low=1, high=3650, nullable=True))
+            run(
+                name,
+                lambda name=name, raw=raw: ev.integer(
+                    name, raw, low=RETENTION_FLOOR_DAYS, high=3650, nullable=True
+                ),
+            )
         elif name in ("nmims_eligible", "review_required"):
             run(name, lambda name=name, raw=raw: ev.boolean(name, raw))
         elif name == "eligible_campus_ids":

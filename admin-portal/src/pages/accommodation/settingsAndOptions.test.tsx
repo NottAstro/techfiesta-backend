@@ -56,16 +56,27 @@ describe('settings', () => {
   it('maps a server field error onto its input and focuses it', async () => {
     const { user } = await open(
       PATH,
-      { [SETTINGS]: wrap(), [PATCH]: { status: 409, json: envelope('VALIDATION_FAILED', 'Invalid.', { welfare_retention_days: 'Keep it for at least one day.' }) } },
+      { [SETTINGS]: wrap(), [PATCH]: { status: 409, json: envelope('VALIDATION_FAILED', 'Invalid.', { welfare_retention_days: 'The server refused this period.' }) } },
       HEAD,
     )
     const retention = await screen.findByLabelText('Welfare retention (days)')
     await user.clear(retention)
-    await user.type(retention, '5')
+    await user.type(retention, '200')
     await user.type(screen.getByLabelText('Reason'), 'r')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
-    await waitFor(() => expect(retention).toHaveAccessibleDescription(/at least one day/))
+    await waitFor(() => expect(retention).toHaveAccessibleDescription(/server refused this period/))
     await waitFor(() => expect(retention).toHaveFocus())
+  })
+
+  it('refuses a welfare retention under 180 days without sending it', async () => {
+    const { user, calls } = await open(PATH, { [SETTINGS]: wrap() }, HEAD)
+    const retention = await screen.findByLabelText('Welfare retention (days)')
+    await user.clear(retention)
+    await user.type(retention, '179')
+    await user.type(screen.getByLabelText('Reason'), 'r')
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+    await waitFor(() => expect(retention).toHaveAccessibleDescription(/at least 180/))
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false)
   })
 
   it('on a version conflict reloads the current values, keeps the edits and uses the new version next', async () => {
@@ -75,7 +86,7 @@ describe('settings', () => {
       {
         [SETTINGS]: (): Reply => {
           reads += 1
-          return wrap(reads === 1 ? fakeSettings() : fakeSettings({ version: 9, welfare_retention_days: 45 }))
+          return wrap(reads === 1 ? fakeSettings() : fakeSettings({ version: 9, welfare_retention_days: 200 }))
         },
         [PATCH]: { status: 409, json: envelope('VALIDATION_FAILED', 'Invalid.', { version: 'Someone else changed these settings.' }) },
       },
@@ -83,11 +94,11 @@ describe('settings', () => {
     )
     const hold = await screen.findByLabelText('Welfare retention (days)')
     await user.clear(hold)
-    await user.type(hold, '31')
+    await user.type(hold, '210')
     await user.type(screen.getByLabelText('Reason'), 'r')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     expect(await screen.findByText(/Changed by someone else/)).toBeInTheDocument()
-    expect(hold).toHaveValue('31')
+    expect(hold).toHaveValue('210')
     expect(screen.queryByText('Someone else changed these settings.')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(2))
@@ -109,12 +120,12 @@ describe('settings', () => {
     )
     const retention = await screen.findByLabelText('Welfare retention (days)')
     await user.clear(retention)
-    await user.type(retention, '90')
+    await user.type(retention, '190')
     await user.type(screen.getByLabelText('Reason'), 'r')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     const alert = await screen.findByText(/Changed by someone else\. Your edits are kept, but the current values could not be loaded/)
     expect(alert).toHaveTextContent('Could not reach the server')
-    expect(retention).toHaveValue('90')
+    expect(retention).toHaveValue('190')
   })
 
   it('says who pays whom, and points the capacity requirement at the gender options', async () => {
@@ -127,7 +138,7 @@ describe('settings', () => {
     await open(PATH, { [SETTINGS]: wrap(fakeSettings({ intake_mode: 'REQUESTS' })) }, HEAD)
     expect(await screen.findByLabelText('Participant intake')).toHaveValue('REQUESTS')
     expect(screen.getByLabelText('Privacy approval reference')).toHaveValue('MEMO-2027-14')
-    expect(screen.getByLabelText('Welfare retention (days)')).toHaveValue('30')
+    expect(screen.getByLabelText('Welfare retention (days)')).toHaveValue('180')
   })
 
   it('lists what is missing for booking and what is ready', async () => {
@@ -155,11 +166,11 @@ describe('settings', () => {
     await user.type(privacy, 'MEMO-9')
     const retention = screen.getByLabelText('Welfare retention (days)')
     await user.clear(retention)
-    await user.type(retention, '45')
+    await user.type(retention, '365')
     await user.type(screen.getByLabelText('Reason'), 'owner approved')
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     await screen.findByText('Accommodation settings saved.')
-    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 3, reason: 'owner approved', intake_mode: 'BOOKING', privacy_approval_ref: 'MEMO-9', welfare_retention_days: 45 })
+    expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ version: 3, reason: 'owner approved', intake_mode: 'BOOKING', privacy_approval_ref: 'MEMO-9', welfare_retention_days: 365 })
   })
 
   it('needs a reason to change the intake mode, and sends nothing without one', async () => {

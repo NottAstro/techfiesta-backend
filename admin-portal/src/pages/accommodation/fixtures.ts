@@ -5,7 +5,7 @@ import type { AccommodationSettings, ApplicationDetail, ApplicationPerson, Appli
 export const fakeSettings = (over: Partial<AccommodationSettings> = {}): AccommodationSettings => ({
   intake_mode: 'CLOSED',
   privacy_approval_ref: 'MEMO-2027-14',
-  welfare_retention_days: 30,
+  welfare_retention_days: 180,
   first_night: '2027-02-05',
   last_night: '2027-02-08',
   opens_at: null,

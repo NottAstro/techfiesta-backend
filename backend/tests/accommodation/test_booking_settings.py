@@ -33,7 +33,7 @@ FULL = {
     "opens_at": "2027-01-01T00:00:00+05:30",
     "closes_at": "2027-02-01T00:00:00+05:30",
     "privacy_approval_ref": "TEST-APPROVAL",
-    "welfare_retention_days": 30,
+    "welfare_retention_days": 180,
 }
 ALL_BLOCKERS = [
     "NO_GENDER_OPTIONS",
@@ -301,3 +301,16 @@ def test_only_an_admin_reaches_the_admin_routes():
         assert api.get(SETTINGS).status_code == 403
         assert api.get(OPTIONS).status_code == 403
         assert patch(api, SETTINGS, {"version": 1, "reason": "r", "nmims_eligible": True}).status_code == 403
+
+
+@pytest.mark.parametrize("days", [1, 30, 179])
+def test_welfare_retention_under_180_days_is_refused_naming_the_field(days):
+    admin = signed_in(staff())
+    before = Settings.objects.get(pk=1)
+    body = {"version": before.version, "reason": "r", "welfare_retention_days": days}
+    response = patch(admin, SETTINGS, body)
+    assert response.status_code == 400 and "welfare_retention_days" in response.json()["errors"]
+    assert Settings.objects.get(pk=1).welfare_retention_days == before.welfare_retention_days
+    accepted = patch(admin, SETTINGS, {**body, "welfare_retention_days": 180})
+    assert accepted.status_code == 200, accepted.content
+    assert Settings.objects.get(pk=1).welfare_retention_days == 180
