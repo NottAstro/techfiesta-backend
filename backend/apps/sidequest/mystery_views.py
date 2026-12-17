@@ -63,7 +63,7 @@ ACTION_VERSION_FIELDS = frozenset({"version"})
 APPROVE_FIELDS = frozenset({"version", "activate"})
 REJECT_FIELDS = frozenset({"version", "reason"})
 ANSWER_FIELDS = frozenset({"answer"})
-VERIFY_FIELDS = frozenset({"identifier_type", "identifier", "reason", "quest_ref", "approve"})
+VERIFY_FIELDS = frozenset({"identifier_type", "identifier", "reason", "approve"})  # ED-42: no quest ref
 
 
 def _cid():
@@ -295,7 +295,6 @@ class MysteryVerifyView(APIView):
             identifier_type=data.get("identifier_type"),
             identifier=data.get("identifier"),
             reason=data.get("reason"),
-            quest_ref=data.get("quest_ref"),
             approve=data.get("approve", False),
             correlation_id=_cid(),
             source_address=client_address(request),

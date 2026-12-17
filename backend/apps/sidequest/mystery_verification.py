@@ -434,7 +434,6 @@ def verify_completion(
     identifier_type: Any,
     identifier: Any,
     reason: Any,
-    quest_ref: str | None = None,
     approve: Any = False,
     correlation_id: uuid.UUID,
     source_address: str | None = None,
@@ -445,20 +444,9 @@ def verify_completion(
     clean_reason = v.reason_text(reason, required=True)
     if not isinstance(approve, bool):
         raise errors.invalid("approve", "approve must be a boolean.")
-    if quest_ref is not None and (
-        not isinstance(quest_ref, str) or not refs.MYSTERY_CONFIG_PATTERN.fullmatch(quest_ref)
-    ):
-        raise errors.not_found("There is no such Mystery Quest configuration.")
 
     pre_now = clock.instant()
-    if quest_ref is None:
-        pre = mystery.active_mystery_for_now(pre_now)
-    else:
-        pre = (
-            MysteryQuestConfig.objects.select_related("activity__event", "level")
-            .filter(ref=quest_ref, state=MysteryConfigState.ACTIVE, approved_by__isnull=False)
-            .first()
-        )
+    pre = mystery.active_mystery_for_now(pre_now)  # ED-42: one quest is active per day; no quest ref
     if pre is None:
         raise errors.mystery_not_available()
     event = pre.activity.event

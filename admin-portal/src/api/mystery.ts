@@ -126,7 +126,6 @@ export const verifyMysteryCompletion = (body: {
   identifier_type: 'qr' | 'sap_id' | 'unique_user_id'
   identifier: string
   reason: string
-  quest_ref?: string
   approve?: boolean
 }) =>
   api.post<{
