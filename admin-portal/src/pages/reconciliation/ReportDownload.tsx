@@ -9,14 +9,17 @@ import { refusalText } from './shared'
 // Slice 4.14b2 (plan B.5.4): a stored close-out report as a CSV or a print view. Both read the same audited
 // `closeout_report` export, which holds refs, codes and counts only (no personal value).
 
-// FileReader rather than `blob.text()`, which the test DOM's Blob does not have.
+// Prefer `blob.text()` (every browser, and the Blob that Node 22 gives a fetch Response). Fall back to FileReader for the
+// test DOM's own Blob, which has no `text()` but is the only kind FileReader accepts.
 const readText = (blob: Blob) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error)
-    reader.readAsText(blob)
-  })
+  typeof blob.text === 'function'
+    ? blob.text()
+    : new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result))
+        reader.onerror = () => reject(reader.error)
+        reader.readAsText(blob)
+      })
 
 export function useReport() {
   const [rows, setRows] = useState<{ seq: number; rows: string[][] } | null>(null)
