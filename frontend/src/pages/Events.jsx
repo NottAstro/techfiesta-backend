@@ -1,16 +1,18 @@
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { TLink } from "../lib/app.jsx";
+import { useCatalog, regLabel } from "../lib/live.js";
 import { EVENTS, CATEGORIES, fmtSlot, whenText } from "../data/events.js";
 import { useMyList, toggleSaved, clearSaved, clashes } from "../lib/mylist.js";
 import Art from "../components/Art.jsx";
 import { pad2 } from "../components/misc.jsx";
 
-const CLUBS = [...new Set(EVENTS.map((e) => e.by))].sort();
 
 /* Every event on one plain page: search, pick a kind, a day or a club, save the ones you like (clashes are flagged),
    then Explore (opens the event's own page in a new tab) or Register. */
 export default function Events() {
+  const { version } = useCatalog();
+  const CLUBS = useMemo(() => [...new Set(EVENTS.map((e) => e.by))].sort(), [version]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [params, setParams] = useSearchParams();
   const cat = params.get("kind") || "All";
   const day = +(params.get("day") || 0);
@@ -20,11 +22,11 @@ export default function Events() {
   const set = (k, v) => { const p = new URLSearchParams(params); v ? p.set(k, v) : p.delete(k); setParams(p, { replace: true }); };
   const list = useMemo(() => EVENTS.filter((e) =>
     (cat === "All" || e.category === cat) && (!day || e.slots.some((s) => s.day === day)) && (!club || e.by === club) &&
-    (!q || `${e.title} ${e.short || ""} ${e.pdx} ${e.by} ${e.koan}`.toLowerCase().includes(q))), [cat, day, club, q]);
+    (!q || `${e.title} ${e.short || ""} ${e.pdx} ${e.by} ${e.koan}`.toLowerCase().includes(q))), [cat, day, club, q, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const count = (c) => EVENTS.filter((e) => c === "All" || e.category === c).length;
   const filtered = cat !== "All" || day || club || q;
   const clash = useMemo(() => clashes(saved), [saved]);
-  const mine = useMemo(() => saved.map((s) => EVENTS.find((e) => e.slug === s)).filter(Boolean).sort((a, b) => (a.slots[0]?.day ?? 9) - (b.slots[0]?.day ?? 9) || (a.slots[0]?.start || "").localeCompare(b.slots[0]?.start || "")), [saved]);
+  const mine = useMemo(() => saved.map((s) => EVENTS.find((e) => e.slug === s)).filter(Boolean).sort((a, b) => (a.slots[0]?.day ?? 9) - (b.slots[0]?.day ?? 9) || (a.slots[0]?.start || "").localeCompare(b.slots[0]?.start || "")), [saved, version]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="page ev-page">
@@ -99,7 +101,7 @@ export default function Events() {
               </a>
               <div className="ev-card__actions">
                 <a className="btn btn--ghost btn--sm" href={`/events/${e.slug}`} target="_blank" rel="noopener">Explore <i>↗</i></a>
-                <TLink to={`/register?event=${e.slug}`} className="btn btn--solid btn--sm">Register</TLink>
+                {regLabel(e) ? <span className="btn btn--ghost btn--sm btn--off" role="status">{regLabel(e)}</span> : <TLink to={`/register?event=${e.slug}`} className="btn btn--solid btn--sm">Register</TLink>}
               </div>
             </li>
           ))}
