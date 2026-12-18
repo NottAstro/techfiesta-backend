@@ -209,3 +209,34 @@ def test_a_clamped_reversal_leaves_its_shortfall_counted_as_issued_and_verify_re
     # Lowering R to 80: net issuance is 100 > 80 (with the old rv.amount bug, 100 - 33 + 10 = 77 <= 80 slipped past).
     RegisterableEvent.objects.filter(pk=event.pk).update(base_coin_reward=80)
     assert any("net Base Coin issuance" in problem for problem in verify.problems())
+
+
+def test_the_remainder_coins_rotate_to_members_who_have_received_fewer_of_them_and_the_total_is_unchanged():
+    """ED-C51: 50 over 4 gives 13, 13, 12, 12. A member who got a remainder coin last time goes behind the
+    others the next time; with no history the order is ascending registration id (the same 13, 13, 12, 12)."""
+    import uuid
+    from types import SimpleNamespace
+
+    from apps.audit import service as audit
+    from apps.audit.actions import AuditAction
+    from apps.registrations.confirmation import split_rotating
+
+    people = [person() for _ in range(4)]
+    rows = [SimpleNamespace(pk=100 + i, participant_id=p.pk) for i, p in enumerate(people)]
+    amounts, extras = split_rotating(50, rows)
+    assert [amounts[r.pk] for r in rows] == [13, 13, 12, 12] and extras == {100, 101}
+    for p in people[:2]:  # the first two were paid a remainder coin last time
+        audit.record(
+            AuditAction.REGISTRATION_CONFIRMED,
+            actor=audit.SYSTEM,
+            correlation_id=uuid.uuid4(),
+            participant=p,
+            target=("registration", f"R-{p.pk}"),
+            event_ref="E-0",
+            metadata={"extra_coin": True},
+        )
+    amounts, extras = split_rotating(50, rows)
+    assert [amounts[r.pk] for r in rows] == [12, 12, 13, 13] and extras == {102, 103}
+    assert sum(amounts.values()) == 50  # never more than the reward
+    amounts, extras = split_rotating(52, rows)  # no remainder: nobody carries an extra coin
+    assert set(amounts.values()) == {13} and extras == set()

@@ -35,6 +35,7 @@ from apps.accounts.integrity import constraint_name
 from apps.accounts.models import Account, AccountState
 from apps.audit import service as audit
 from apps.audit.actions import AuditAction
+from apps.audit.models import AuditLog
 from apps.events.models import RegisterableEvent
 from apps.ledger.engine import Session
 from apps.ledger.sources import Source
@@ -445,6 +446,41 @@ def split_pool(pool: int, count: int) -> list[int]:
     return [base + (1 if index < remainder else 0) for index in range(count)]
 
 
+def extra_coin_counts(account_ids: list[int]) -> dict[int, int]:
+    """ED-C51: how many times each account has already received one of the remainder coins of a team split.
+    Read from the confirmation audit rows (`extra_coin` is recorded on each), so no new column is needed."""
+    from django.db.models import Count
+
+    rows = (
+        AuditLog.objects.filter(
+            action=AuditAction.REGISTRATION_CONFIRMED.value,
+            participant_id__in=account_ids,
+            metadata__extra_coin=True,
+        )
+        .values("participant_id")
+        .annotate(n=Count("id"))
+    )
+    return {row["participant_id"]: row["n"] for row in rows}
+
+
+def split_rotating(pool: int, unpaid: list) -> tuple[dict[int, int], set[int]]:
+    """ED-C26 with the owner's rotation (ED-C51): the total is exactly `pool`. Every unpaid row gets
+    `floor(pool / n)`; the `pool mod n` remainder coins go to the members who have received the fewest
+    remainder coins in earlier splits, the lower registration id first on a tie. Returns the amount for
+    each row id and the set of row ids that carry a remainder coin. With nobody ahead the result equals
+    `split_pool` (13, 13, 12, 12 in ascending id)."""
+    count = len(unpaid)
+    if count == 0 or pool <= 0:
+        return {row.pk: 0 for row in unpaid}, set()
+    base, remainder = divmod(pool, count)
+    chosen: set[int] = set()
+    if remainder:
+        seen = extra_coin_counts([row.participant_id for row in unpaid])
+        order = sorted(unpaid, key=lambda row: (seen.get(row.participant_id, 0), row.pk))
+        chosen = {row.pk for row in order[:remainder]}
+    return {row.pk: base + (1 if row.pk in chosen else 0) for row in unpaid}, chosen
+
+
 def team_net_issued(team) -> int:
     """The coins the team's registrations hold now: every `REGISTRATION_REWARD` posted for one of its
     rows minus
@@ -492,7 +528,7 @@ def confirm_team_locked(
     unpaid = [row for row in waiting if row.base_coins_awarded is None]
     reward = int(event.base_coin_reward)
     pool = max(0, reward - team_net_issued(team))
-    amounts = dict(zip((row.pk for row in unpaid), split_pool(pool, len(unpaid)), strict=True))
+    amounts, extras = split_rotating(pool, unpaid)
     confirmed = 0
     for row in waiting:
         account = session.accounts[row.participant_id]
@@ -522,7 +558,13 @@ def confirm_team_locked(
             event_ref=event.ref,
             previous_status=row.state,
             new_status=RegistrationState.CONFIRMED.value,
-            metadata={**base, "team": team.ref, "base_coins_awarded": share, "ledger_entry": ledger_ref},
+            metadata={
+                **base,
+                "team": team.ref,
+                "base_coins_awarded": share,
+                "ledger_entry": ledger_ref,
+                "extra_coin": row.pk in extras,
+            },
         )
         if row.base_coins_awarded is None:  # a re-confirmed row was told once already
             queue_email(
