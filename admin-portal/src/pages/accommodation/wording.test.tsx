@@ -12,6 +12,11 @@ const sources = import.meta.glob(['./*.tsx', '!./*.test.tsx', '!./testkit.tsx'],
 
 const ALLOWED = { file: './ApplicationDetail.tsx', linePrefix: 'const PAYMENT_RETURN_WORDS = ' }
 
+// Slice 4.13e (owner decision ED-C51, 18 December 2026): the cash record page records cash that the hostel warden
+// pays back, so it must name it. It is the one page allowed the word; it promises nothing and the portal makes no
+// payment. The guard above still holds for every other page, and the page's own wording is checked below.
+const CASH_PAGE = './CashRecords.tsx'
+
 describe('no refund wording', () => {
   const REF = 'AC-ABCDEFGH'
   const detail = (over = {}): Reply => ({ json: { ok: true, application: fakeDetail(REF, over) } })
@@ -73,9 +78,17 @@ describe('no refund wording', () => {
     expect(files.length).toBeGreaterThan(3)
     expect(files.find(([p]) => p === ALLOWED.file)?.[1]).toContain(ALLOWED.linePrefix)
     for (const [path, text] of files) {
+      if (path === CASH_PAGE) continue // checked by its own test below
       // The explicit allow-list: the one line that names such wording, to refuse it in a reason.
       const kept = text.split(/\r?\n/).filter((line) => !(path === ALLOWED.file && line.startsWith(ALLOWED.linePrefix)))
       expect(kept.join('\n'), path).not.toMatch(FORBIDDEN)
     }
+  })
+
+  it('the cash page records money paid back and never promises any', () => {
+    const text = sources[CASH_PAGE] ?? ''
+    expect(text.length).toBeGreaterThan(1000)
+    expect(text).not.toMatch(/will be (paid back|returned)|we will|you will receive|guarantee|automatic/i)
+    expect(text).not.toMatch(/\bpayment\b[^.\n]*\b(gateway|online|card|upi)\b/i)
   })
 })

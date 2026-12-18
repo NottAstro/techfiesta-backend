@@ -147,6 +147,17 @@ INVENTORY: dict[str, Entry] = {
     "accommodation.ApplicationPayment": kept(
         _LEDGER, keep="id application payment_id target_type created_at"
     ),
+    "accommodation.CashEntry": kept(
+        "cash record of the warden's money; append-only (ED-C51, kept at least 180 days)",
+        keep="id ref application account kind amount_paise status collection_date recorded_by recorded_at "
+        "correlation_id corrects",
+        keep_text="warden_name responsible_name reason",
+    ),
+    "accommodation.CashEvent": kept(
+        "cash record events; append-only (ED-C51)",
+        keep="id entry event collection_date by at correlation_id",
+        keep_text="reason",
+    ),
     **group("accommodation", "Settings GenderOption", public()),
     # --- files and sidequest --------------------------------------------------------------------------------
     "files.StoredFile": purge(

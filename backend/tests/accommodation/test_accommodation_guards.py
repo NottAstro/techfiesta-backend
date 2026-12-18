@@ -51,9 +51,38 @@ def test_at_acm_10a_no_module_defines_or_calls_a_refund():
         for path, tree in modules(root):
             # `Reservation.refund()` of the rate limiter gives a counted attempt back; it never moves money.
             allowed = {"refund"} if path.name == "submission.py" else set()
+            # 4.13e (owner decision ED-C51): the cash record writes down cash the warden paid back by hand.
+            # Its refund names are two constants; `test_the_cash_record_moves_no_money` below proves
+            # the two cash modules cannot reach the payments module, so no money moves from here.
+            if path.name in (
+                "cash.py",
+                "cash_views.py",
+                "verify.py",
+            ):  # the kind constant REFUND, the audit action constant
+                allowed = {"ACCOMMODATION_CASH_REFUNDED", "REFUND"}
             found = _names(tree, attributes=root is ACCOMMODATION)
             bad = {n for n in found if re.search(r"refund|chargeback|reimburs", n, re.I)} - allowed
             assert not bad, f"{path.name} defines or calls {bad}"
+
+
+@pytest.mark.srs("FR-ACM-19a", "AT-ACM-10a")
+def test_the_cash_record_moves_no_money():
+    """4.13e: the cash record only writes down what happened outside the system. Neither cash module imports
+    the
+    payments module, the ledger or a payment adapter, so it cannot start, capture or return a payment."""
+    for name in ("cash.py", "cash_views.py"):
+        tree = ast.parse((ACCOMMODATION / name).read_text(encoding="utf-8"))
+        imported = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                imported.add(node.module or "")
+            elif isinstance(node, ast.Import):
+                imported.update(alias.name for alias in node.names)
+        assert not [m for m in imported if m.startswith(("apps.payments", "apps.ledger"))], (name, imported)
+        assert not [m for m in imported if m.endswith(("payable", "selectors"))] or name == "cash_views.py", (
+            name
+        )
+    assert not [n for n in dir(booking_urls) if "payment" in n.lower() and "cash" in n.lower()]
 
 
 @pytest.mark.srs("FR-ACM-19a", "AT-ACM-10a")
@@ -84,6 +113,9 @@ def test_at_acm_09_no_accommodation_or_payments_route_cancels_withdraws_or_refun
     ]
     assert scoped
     for path, name in scoped:
+        # 4.13e: "cancel" on a cash record cancels a written-down record, never a booking or a payment.
+        if path.startswith("api/admin/accommodation/cash/") and name == "admin-accommodation-cash-cancel":
+            continue
         assert not re.search(r"refund|cancel|withdraw|delete", path + name, re.I), (path, name)
     names = {entry.name for entry in booking_urls.urlpatterns}
     assert len(names) == len(booking_urls.urlpatterns)

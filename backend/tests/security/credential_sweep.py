@@ -465,6 +465,16 @@ CLASSIFICATION: dict[str, dict[str, str]] = {
     "accommodation.Occupant": {"gender_code": FIXED, "identity_kind": FIXED},
     "accommodation.ApplicationPayment": {"target_type": FIXED},
     "accommodation.WelfareAccessNote": {"note": FREE},  # review M-4: a short free-text reason
+    # 4.13e (ED-C51): the cash record. `reason` and the two names are short free text typed by an Admin.
+    "accommodation.CashEntry": {
+        "ref": FIXED,
+        "kind": FIXED,
+        "status": FIXED,
+        "warden_name": FREE,
+        "responsible_name": FREE,
+        "reason": FREE,
+    },
+    "accommodation.CashEvent": {"event": FIXED, "reason": FREE},
     "accommodation.OccupantWelfare": {
         "medical_status": FIXED,
         "medical_description": FREE,

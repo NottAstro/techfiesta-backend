@@ -422,6 +422,11 @@ EXPECTED_INVENTORY: dict[str, frozenset[str]] = {
     "admin-accommodation-application-confirm": frozenset({"POST"}),
     "admin-accommodation-application-reject": frozenset({"POST"}),
     "admin-accommodation-application-welfare": frozenset({"POST"}),
+    # 4.13e (owner decisions ED-C49, ED-C51): the cash record of the warden's money, Admin only.
+    "admin-accommodation-cash": frozenset({"GET"}),
+    "admin-accommodation-application-cash": frozenset({"GET", "POST"}),
+    "admin-accommodation-cash-collected": frozenset({"POST"}),
+    "admin-accommodation-cash-cancel": frozenset({"POST"}),
     "admin-accommodation-welfare-lookup": frozenset({"POST"}),
     "admin-accommodation-welfare-disclosures": frozenset({"POST"}),
     "admin-accommodation-participant-gender": frozenset({"POST"}),

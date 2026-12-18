@@ -260,6 +260,11 @@ EXPECTED: dict[str, dict[str, frozenset[str]]] = {
     "admin-accommodation-application-confirm": {"POST": ADMIN_ONLY},
     "admin-accommodation-application-reject": {"POST": ADMIN_ONLY},
     "admin-accommodation-application-welfare": {"POST": ADMIN_ONLY},
+    # 4.13e (owner decisions ED-C49, ED-C51): the cash record of the warden's money.
+    "admin-accommodation-cash": {"GET": ADMIN_ONLY},
+    "admin-accommodation-application-cash": {"GET": ADMIN_ONLY, "POST": ADMIN_ONLY},
+    "admin-accommodation-cash-collected": {"POST": ADMIN_ONLY},
+    "admin-accommodation-cash-cancel": {"POST": ADMIN_ONLY},
     "admin-accommodation-welfare-lookup": {"POST": ADMIN_ONLY},
     "admin-accommodation-welfare-disclosures": {"POST": ADMIN_ONLY},
     "admin-accommodation-participant-gender": {"POST": ADMIN_ONLY},

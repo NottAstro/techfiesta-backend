@@ -159,6 +159,10 @@ class AuditAction(StrEnum):
     ACCOMMODATION_WARDEN_EXPORTED = "accommodation.warden_exported"
     ACCOMMODATION_EMERGENCY_SHEET_DOWNLOADED = "accommodation.emergency_sheet_downloaded"  # 4.13d: counts
     ACCOMMODATION_COMPLETED = "accommodation.completed"
+    ACCOMMODATION_CASH_RECORDED = "accommodation.cash_recorded"  # 4.13e (ED-C51): a warden collection
+    ACCOMMODATION_CASH_COLLECTED = "accommodation.cash_collected"
+    ACCOMMODATION_CASH_CANCELLED = "accommodation.cash_cancelled"
+    ACCOMMODATION_CASH_REFUNDED = "accommodation.cash_refunded"
     # Redemption, inventory and vendors (FR-AUD-1 "Redemption"; 4.12a RD-19). Metadata holds references only,
     # never the QR token, the redemption code, or a personal value (SD-88).
     REDEMPTION_QR_SCANNED = "redemption.qr_scanned"
@@ -369,6 +373,8 @@ REASON_REQUIRED: frozenset[AuditAction] = frozenset(
         AuditAction.ACCOMMODATION_WARDEN_EXPORTED,  # 4.13b WX-11: personal data leaving the system
         AuditAction.ACCOMMODATION_EMERGENCY_SHEET_DOWNLOADED,  # 4.13d: welfare data leaving the system
         AuditAction.ACCOMMODATION_COMPLETED,  # 4.13b WX-18: post-festival application completion
+        AuditAction.ACCOMMODATION_CASH_CANCELLED,  # 4.13e: a cancelled cash record states why
+        AuditAction.ACCOMMODATION_CASH_REFUNDED,  # 4.13e: a cash refund states why
         # 4.4b (AJ-17): the requester's reason, and the reason of a rejection or a cancellation. An approval
         # note is optional.
         AuditAction.COINS_ADJUSTMENT_REQUESTED,

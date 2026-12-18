@@ -15,7 +15,10 @@ counts only (never a personal value):
    has no payment at all;
 6. every CONFIRMED application has one confirmation email per occupant, every REJECTED one a rejection email;
 7. a held application has a welfare row per occupant until its retention period has passed (ED-33);
-8. job health: no unpaid hold more than 10 minutes past its end.
+8. job health: no unpaid hold more than 10 minutes past its end;
+9. the cash record (4.13e): a record names a person of its own application and never a university participant;
+   the cash the warden holds for a person (collected and not cancelled, less refunds not cancelled) is never
+   below zero; a record that corrects another corrects a cancelled one of the same person.
 """
 
 from __future__ import annotations
@@ -30,7 +33,15 @@ from apps.audit.models import AuditLog
 from apps.notifications.models import EmailLog
 
 from . import clock, selectors
-from .models import Application, GenderOption, Occupant, OccupantWelfare, ParticipantGender, Settings
+from .models import (
+    Application,
+    CashEntry,
+    GenderOption,
+    Occupant,
+    OccupantWelfare,
+    ParticipantGender,
+    Settings,
+)
 from .types import HOLDING_STATES
 
 PAID_STATES = ("PAID", "CONFIRMED", "COMPLETED", "REJECTED")
@@ -130,6 +141,43 @@ def problems() -> list[str]:
         )
         if held > (option.capacity or 0):
             found.append(f"gender option {option.code}: held places {held} exceed the capacity")
+    found.extend(_cash_problems())
+    return found
+
+
+def _cash_problems() -> list[str]:
+    from . import cash
+
+    found: list[str] = []
+    held: dict[tuple[int, int], int] = {}
+    entries = list(
+        CashEntry.objects.select_related("application", "account", "corrects")
+        .prefetch_related("events")
+        .order_by("id")
+    )
+    occupants = set(Occupant.objects.values_list("application_id", "account_id"))
+    for entry in entries:
+        where = f"{entry.application.ref}: cash record {entry.ref}"
+        if (entry.application_id, entry.account_id) not in occupants:
+            found.append(f"{where} names a person who is not on the application")
+        if entry.account.participant_type == cash.NMIMS:
+            found.append(f"{where} is for a university participant")
+        status = cash.status_of(entry)
+        key = (entry.application_id, entry.account_id)
+        if status == cash.COLLECTED and entry.kind == cash.COLLECTION:
+            held[key] = held.get(key, 0) + entry.amount_paise
+        elif status == cash.RECORDED and entry.kind == cash.REFUND:
+            held[key] = held.get(key, 0) - entry.amount_paise
+        if entry.corrects_id and (
+            cash.status_of(entry.corrects) != cash.CANCELLED
+            or entry.corrects.account_id != entry.account_id
+            or entry.corrects.application_id != entry.application_id
+        ):
+            found.append(f"{where} corrects a record that is not a cancelled one of the same person")
+    for (application_id, _account), total in held.items():
+        if total < 0:
+            ref = next(e.application.ref for e in entries if e.application_id == application_id)
+            found.append(f"{ref}: the cash held for a person is below zero")
     return found
 
 

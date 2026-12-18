@@ -4,7 +4,7 @@ from django.urls import path
 
 from . import booking_admin_views as admin
 from . import booking_views as participant
-from . import emergency_views, export_views
+from . import cash_views, emergency_views, export_views
 
 REF = "<str:ref>"
 
@@ -26,6 +26,22 @@ urlpatterns = [
         f"accommodation/applications/{REF}/welfare/mine",
         participant.MyWelfareView.as_view(),
         name="accommodation-welfare-mine",
+    ),
+    path("admin/accommodation/cash", cash_views.CashListView.as_view(), name="admin-accommodation-cash"),
+    path(
+        f"admin/accommodation/applications/{REF}/cash",
+        cash_views.ApplicationCashView.as_view(),
+        name="admin-accommodation-application-cash",
+    ),
+    path(
+        "admin/accommodation/cash/<str:ref>/collected",
+        cash_views.CollectedView.as_view(),
+        name="admin-accommodation-cash-collected",
+    ),
+    path(
+        "admin/accommodation/cash/<str:ref>/cancel",
+        cash_views.CancelView.as_view(),
+        name="admin-accommodation-cash-cancel",
     ),
     path("admin/accommodation/settings", admin.SettingsView.as_view(), name="admin-accommodation-settings"),
     path(

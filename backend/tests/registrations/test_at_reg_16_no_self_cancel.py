@@ -67,6 +67,8 @@ def test_the_admin_cancel_routes_are_exactly_the_event_and_the_one_registration_
         "admin-coins-adjustment-cancel",
         "admin-coins-reversal-cancel",
         "admin-privacy-purge-run-cancel",
+        # 4.13e: cancelling a cash-record entry (mandatory reason, then a corrected entry) is not a registration cancel.
+        "admin-accommodation-cash-cancel",
     }
     assert names - others == {
         "admin-event-cancel",

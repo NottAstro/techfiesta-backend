@@ -9,6 +9,7 @@ import { StaffAccounts } from './pages/accounts/StaffAccounts'
 import { AccommodationSettings } from './pages/accommodation/AccommodationSettings'
 import { ApplicationDetail } from './pages/accommodation/ApplicationDetail'
 import { Applications } from './pages/accommodation/Applications'
+import { CashRecords } from './pages/accommodation/CashRecords'
 import { EmergencyLookup } from './pages/accommodation/EmergencyLookup'
 import { GenderOptions } from './pages/accommodation/GenderOptions'
 import { ExternalApprovals } from './pages/approvals/ExternalApprovals'
@@ -176,6 +177,7 @@ export function App() {
           <Route path="/accommodation/requests" element={<HostelRequestsSection />} />
           <Route path="/accommodation/applications" element={<Applications />} />
           <Route path="/accommodation/applications/:ref" element={<ApplicationDetail />} />
+          <Route path="/accommodation/cash" element={<CashRecords />} />
           <Route path="/accommodation/settings" element={<AccommodationSettings />} />
           <Route path="/accommodation/gender-options" element={<GenderOptions />} />
           <Route path="/accommodation/welfare" element={<EmergencyLookup />} />

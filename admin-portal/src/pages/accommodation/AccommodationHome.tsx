@@ -9,6 +9,7 @@ import { NavGate } from '../../components/NavGate'
 const SECTIONS = [
   { to: '/accommodation/requests', label: 'Hostel requests', text: 'Free hostel requests sent from the festival site: approve, waitlist or decline each one.' },
   { to: '/accommodation/applications', label: 'Booking applications', text: 'Accommodation applications: search, review, confirm or reject, and see capacity.' },
+  { to: '/accommodation/cash', label: 'Cash records', text: 'Record the cash that external participants pay the hostel warden, and any cash paid back, on the warden\u2019s behalf.' },
   { to: '/accommodation/settings', label: 'Settings', text: 'The participant intake, the covered nights, who may apply and the welfare information rules.' },
   { to: '/accommodation/gender-options', label: 'Gender options', text: 'The options offered on the booking form, and the number of people each one can take.' },
   { to: '/accommodation/welfare', label: 'Emergency lookup', text: 'Look up one person\u2019s welfare information, download the offline emergency sheet, and record a disclosure.' },

@@ -15,6 +15,7 @@ export const ACCOMMODATION_LINKS = [
   { to: '/accommodation', label: 'Overview', end: true },
   { to: '/accommodation/requests', label: 'Hostel requests', end: true },
   { to: '/accommodation/applications', label: 'Booking applications', end: false },
+  { to: '/accommodation/cash', label: 'Cash records', end: true },
   { to: '/accommodation/settings', label: 'Settings', end: true },
   { to: '/accommodation/gender-options', label: 'Gender options', end: true },
   { to: '/accommodation/welfare', label: 'Emergency lookup', end: true },

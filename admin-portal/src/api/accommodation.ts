@@ -436,3 +436,92 @@ export interface CompleteFestivalOutcome {
 
 export const completeFestivalAccommodation = (reason: string) =>
   api.post<CompleteFestivalOutcome>('/admin/accommodation/complete', { reason: reason.trim() })
+
+// --- Slice 4.13e: the cash record of the hostel warden's money (owner decisions ED-C49, ED-C51) -------------------
+// Source: backend/apps/accommodation/cash_views.py. An Admin records, on the warden's behalf, the amount the warden
+// confirmed; the portal never calculates or suggests an amount. University participants are 0 rupees.
+
+export type CashKind = 'COLLECTION' | 'REFUND'
+export type CashStatus = 'NOT_COLLECTED' | 'COLLECTED' | 'RECORDED' | 'CANCELLED'
+
+export interface CashEntry {
+  ref: string
+  application: string
+  kind: CashKind
+  status: CashStatus
+  amount_paise: number
+  collection_date: string | null
+  warden_name: string
+  responsible_name: string | null
+  reason: string | null
+  corrects: string | null
+  person: { full_name: string; unique_user_id: string | null; category: string }
+  recorded_by: string
+  recorded_at: string
+  cancelled: { at: string; by: string; reason: string } | null
+}
+
+export interface CashPerson {
+  position: number
+  full_name: string
+  unique_user_id: string | null
+  category: string
+  charge_paise: number | null
+  held_paise: number
+  entries: CashEntry[]
+}
+
+export interface ApplicationCash {
+  application: string
+  state: string
+  people: CashPerson[]
+}
+
+export interface CashQuery {
+  page?: number
+  page_size?: number
+  q?: string
+  status?: string
+  kind?: string
+}
+
+export interface CashRecordBody {
+  occupant: number
+  kind: CashKind
+  amount_paise: number
+  status?: 'NOT_COLLECTED' | 'COLLECTED'
+  collection_date?: string
+  warden_name: string
+  warden_confirmed: true
+  responsible_name?: string
+  reason?: string
+  corrects?: string
+}
+
+export const CASH_STATUS_LABEL: Record<CashStatus, string> = {
+  NOT_COLLECTED: 'Not collected',
+  COLLECTED: 'Collected',
+  RECORDED: 'Recorded',
+  CANCELLED: 'Cancelled',
+}
+
+/** Rupees typed by an Admin ("1500" or "1500.50") to paise, or null when it is not a positive amount. */
+export function rupeesToPaise(text: string): number | null {
+  const match = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(text.trim())
+  if (match === null) return null
+  const paise = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0') || 0)
+  return paise > 0 ? paise : null
+}
+
+export const listCash = (q: CashQuery) =>
+  api.get<Page<CashEntry>>(`${BASE}/cash${buildQuery([['page', q.page], ['page_size', q.page_size], ['q', q.q], ['status', q.status], ['kind', q.kind]])}`)
+
+export const getApplicationCash = (ref: string) => api.get<{ ok: true } & ApplicationCash>(`${BASE}/applications/${seg(ref)}/cash`)
+
+export const recordCash = async (ref: string, body: CashRecordBody): Promise<string> =>
+  (await api.post<{ ok: true; ref: string }>(`${BASE}/applications/${seg(ref)}/cash`, body)).ref
+
+export const markCashCollected = (ref: string, collectionDate: string) =>
+  api.post<{ ok: true }>(`${BASE}/cash/${seg(ref)}/collected`, { collection_date: collectionDate, warden_confirmed: true })
+
+export const cancelCash = (ref: string, reason: string) => api.post<{ ok: true }>(`${BASE}/cash/${seg(ref)}/cancel`, { reason })

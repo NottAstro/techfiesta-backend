@@ -771,6 +771,10 @@ KNOWN_CREATION_CALLS = {
     # create
     # the accommodation app's own rows only (options, recorded genders, preferences, applications, occupants,
     # welfare declarations, payment links); no Account is made.
+    "accommodation/cash.py": {
+        "CashEntry.objects.create",
+        "CashEvent.objects.create",
+    },  # 4.13e: an Admin records the warden's cash
     "accommodation/genders.py": {"GenderOption.objects.create", "ParticipantGender.objects.create"},
     "accommodation/payable.py": {"ApplicationPayment.objects.create"},
     "accommodation/preference.py": {"AccommodationPreference.objects.create"},

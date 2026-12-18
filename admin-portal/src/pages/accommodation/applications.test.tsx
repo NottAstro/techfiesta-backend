@@ -26,7 +26,7 @@ describe('navigation', () => {
     expect(calls.filter((c) => c.path.includes('/admin/accommodation'))).toEqual([])
   })
 
-  it.each(['/accommodation', '/accommodation/requests', '/accommodation/applications', '/accommodation/settings', '/accommodation/gender-options', '/accommodation/applications/AC-ABCDEFGH'])('the sub-page %s is gated too', async (path) => {
+  it.each(['/accommodation', '/accommodation/requests', '/accommodation/applications', '/accommodation/cash', '/accommodation/settings', '/accommodation/gender-options', '/accommodation/applications/AC-ABCDEFGH'])('the sub-page %s is gated too', async (path) => {
     const { calls } = installFetch({ 'GET /api/auth/me': meAs('EVENT_COORDINATOR') })
     renderApp(path)
     await screen.findByRole('heading', { level: 1, name: 'No access' })
@@ -45,6 +45,7 @@ describe('section landing page and sub-navigation', () => {
       ['Overview', '/accommodation'],
       ['Hostel requests', '/accommodation/requests'],
       ['Booking applications', '/accommodation/applications'],
+      ['Cash records', '/accommodation/cash'],
       ['Settings', '/accommodation/settings'],
       ['Gender options', '/accommodation/gender-options'],
       ['Emergency lookup', '/accommodation/welfare'],

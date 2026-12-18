@@ -84,6 +84,7 @@ class ClosedReason(StrEnum):
 
 REF_PREFIX = "AC-"
 REF_PATTERN = re.compile(r"^AC-[0-9A-HJKMNP-TV-Z]{8}\Z")
+CASH_REF_PATTERN = re.compile(r"^CS-[0-9A-HJKMNP-TV-Z]{8}\Z")  # 4.13e: a cash record
 CODE_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]{0,23}\Z")  # a gender option code
 UNIQUE_USER_ID_REGEX = re.compile(r"^TF26-[0-9A-HJKMNP-TV-Z]{8}\Z")
 SAP_PATTERN = re.compile(r"^[0-9]{8,12}\Z")

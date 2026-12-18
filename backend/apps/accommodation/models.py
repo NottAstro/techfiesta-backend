@@ -354,3 +354,81 @@ class OccupantWelfare(models.Model):
 
     def __str__(self) -> str:
         return f"Welfare of occupant {self.occupant_id}"
+
+
+class CashEntry(models.Model):
+    """One cash record of the hostel warden's money (4.13e; owner decision ED-C51).
+
+    The portal takes no accommodation payment and computes no amount. An external participant pays the warden
+    in cash and the warden decides the amount; an Admin records, on the warden's behalf, the amount the warden
+    confirmed. A row is never changed or deleted (trigger and REVOKE): its later life is in `CashEvent`. A
+    wrong entry is cancelled with a reason, then a corrected entry is made (`corrects`)."""
+
+    ref = models.CharField(max_length=11)
+    application = models.ForeignKey(Application, on_delete=models.PROTECT, related_name="+")
+    account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=10)  # COLLECTION | REFUND
+    amount_paise = models.BigIntegerField()
+    status = models.CharField(max_length=13)  # at recording: NOT_COLLECTED | COLLECTED | RECORDED (a refund)
+    collection_date = models.DateField(null=True)  # the day the cash changed hands (COLLECTED, REFUND)
+    warden_name = models.CharField(max_length=120)  # the warden who confirmed the amount
+    responsible_name = models.CharField(max_length=120, blank=True, default="")  # a refund: who paid it out
+    reason = models.CharField(max_length=500, blank=True, default="")  # a refund: why
+    corrects = models.ForeignKey("self", null=True, on_delete=models.PROTECT, related_name="+")
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    recorded_at = models.DateTimeField(db_default=Now())
+    correlation_id = models.UUIDField()
+
+    class Meta:
+        db_table = "accommodation_cashentry"
+        constraints = [
+            models.UniqueConstraint(fields=["ref"], name="accommodation_cash_ref_key"),
+            models.CheckConstraint(condition=Q(amount_paise__gt=0), name="accommodation_cash_amount_ck"),
+            models.CheckConstraint(
+                condition=Q(kind="COLLECTION", status__in=["NOT_COLLECTED", "COLLECTED"])
+                | Q(kind="REFUND", status="RECORDED"),
+                name="accommodation_cash_status_ck",
+            ),
+            models.CheckConstraint(
+                condition=Q(collection_date__isnull=False) | Q(status="NOT_COLLECTED"),
+                name="accommodation_cash_date_ck",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind="COLLECTION") | (~Q(reason="") & ~Q(responsible_name="")),
+                name="accommodation_cash_refund_ck",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["application", "account", "id"], name="accom_cash_person_idx"),
+            models.Index(fields=["-id"], name="accom_cash_recent_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return self.ref
+
+
+class CashEvent(models.Model):
+    """What happened to a `CashEntry` after it was recorded: it was collected, or it was cancelled (with a
+    reason). Append-only, like the entry. The entry's present status is its last event (`cash.status_of`)."""
+
+    entry = models.ForeignKey(CashEntry, on_delete=models.PROTECT, related_name="events")
+    event = models.CharField(max_length=9)  # COLLECTED | CANCELLED
+    collection_date = models.DateField(null=True)
+    reason = models.CharField(max_length=500, blank=True, default="")
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(db_default=Now())
+    correlation_id = models.UUIDField()
+
+    class Meta:
+        db_table = "accommodation_cashevent"
+        constraints = [
+            models.UniqueConstraint(fields=["entry", "event"], name="accommodation_cashevent_once_key"),
+            models.CheckConstraint(
+                condition=Q(event="COLLECTED", collection_date__isnull=False)
+                | Q(event="CANCELLED", collection_date__isnull=True, reason__gt=""),
+                name="accommodation_cashevent_ck",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.entry_id} {self.event}"
