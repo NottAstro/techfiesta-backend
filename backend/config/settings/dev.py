@@ -16,5 +16,6 @@ CELERY_WORKER_REDIRECT_STDOUTS = False
 # 4.5: the fake gateway keeps its state in the cache, shared by the server, the worker and
 # `payments_fake_settle`.
 PAYMENT_FAKE_STORE = "cache"
-# DEBUG is true here, so the fake gateway is allowed; development selects it explicitly.
-PAYMENT_PROVIDER = env("TF_PAYMENT_PROVIDER", "fake")
+# No provider by default (payment gateway excluded). TF_PAYMENT_PROVIDER=fake opts in to the fake gateway;
+# the automated walk does that, the demo stack does not.
+PAYMENT_PROVIDER = env("TF_PAYMENT_PROVIDER", "none")

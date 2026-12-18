@@ -241,6 +241,8 @@ run_walk() {
             # a per-run test-only secret, never printed, shared by the server and that command. (4.6b1: the walk
             # also plays the fake gateway for registration payments.)
             "TF_PAYMENT_WEBHOOK_SECRETS=testonly-whsec-$(rnd 16)")
+  # Only the automated walk plays the fake gateway. The demonstration stack (`serve`) has NO payment provider.
+  if [[ "$MODE" == "serve" ]]; then WALK_ENV+=("TF_PAYMENT_PROVIDER=none"); else WALK_ENV+=("TF_PAYMENT_PROVIDER=fake"); fi
   log "walk: migrate the disposable database (owner role), check privileges, add a neutral test campus"
   # `set -e` does not apply inside a subshell on the left of `||`, so the steps are chained explicitly.
   ( cd backend \
