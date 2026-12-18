@@ -1,6 +1,6 @@
 # Phase 4 completion report: demonstration baseline for Team A
 
-Written for the President, the engineering team and Team A. Date of release preparation: 18 December 2026.
+Written for the President, the engineering team and Team A. Date of release preparation: 18 to 19 December 2026.
 
 **Plain statement.** The application is a **verified demonstration baseline**. It is **not production-ready** and nothing has been deployed. The payment gateway is excluded and disabled.
 
@@ -34,7 +34,8 @@ Commits added on top of `afe5529`:
 - `6743bb6` development defaults to no payment provider; only the automated walk opts in to the fake gateway
 - merge of `wip/p4-site-fixes` (public-site integration fixes `9af13ce`, `cee964f`, `d3ab5a3`, `20b7680`, `5d7c812`; Team A handover documents `53c370f`)
 - `fbd5737` portal: close-out report reader works with the Blob used on CI (Node 22)
-- this report
+- `7a66c68` and `e331eb1` three tests made deterministic after the backend CI job caught them (see section C)
+- this report (documentation only)
 
 Branches preserved: all 52 remote branches and all local branches and worktrees. Nothing was deleted, reset or rewritten. `phase-4/business-modules` keeps its stale Antigravity handover folder (it contains personal data and was deliberately not merged). The three modified files in the primary worktree (`redemption/migrations/0001_initial.py`, `0002_composite_keys.py`, `tests/festival/test_identity_migrations.py`) are an old draft, were never committed and are not in this release.
 
@@ -58,11 +59,20 @@ Three kinds of evidence are kept apart on purpose.
 | Public site `npm run build` and `VITE_API=1 npm run build` | both built |
 | Admin Portal `tsc -b`, `vitest run`, `vite build`, `check:bundle` | clean; 85 files, **1,322 of 1,322** passed; build and bundle check passed |
 
-**3. GitHub Actions** (`.github/workflows/ci.yml`, three jobs: backend 150 min limit, frontend, public-site). Run `50357987728` on `72d6a4b`: public-site passed; frontend failed on one test (`reconciliation.test.tsx`, close-out report) because the Node 22 runner's Blob is rejected by the browser `FileReader`; the portal reader was fixed in `fbd5737` and that run was cancelled. The result for the release commit is read from GitHub immediately before `main` is moved (`gh run list --commit <sha>`); `main` is moved only if all three jobs are green.
+**3. GitHub Actions** (`.github/workflows/ci.yml`, three jobs: backend with a 150 minute limit, frontend, public-site). The first runs found real problems, and each was fixed rather than skipped:
+
+| Run | Commit | Result | Cause and fix |
+|---|---|---|---|
+| `50357987728` | `72d6a4b` | frontend failed (cancelled) | The Node 22 runner's Blob is rejected by the browser `FileReader` in the close-out report reader. Fixed in `fbd5737`. |
+| `50359419143` | `d4e930a` | backend failed: 2 tests | Two time-dependent test defects, not product bugs. `test_announcement_schema` built an "equal window" row from two `timezone.now()` calls, which differ by microseconds on a fast clock; it now uses one instant. `test_cash_record` computed "tomorrow" when pytest collected the tests, so a run crossing midnight in Asia/Kolkata made it today; it is now resolved when the test runs. Assertions are unchanged. |
+| `50389595338` | `7a66c68` | backend lint and frontend failed | My own fix broke the 110-column ruff limit, and one SideQuest results test selected a session before the options had loaded (a latent race that only shows on a slow runner). Fixed in `e331eb1`; the test now waits for the option. |
+| `50391384744` | `e331eb1` | **backend, frontend and public-site all passed** | Every job green on the code the release carries. |
+
+The final commit that carries this report differs from `e331eb1` only in documentation. Its own run is read from GitHub immediately before `main` is moved (`gh run list --commit <sha>`); `main` is moved only if all three jobs are green on it.
 
 Honest qualifications:
 - The portal's full test count was last run on Node 24 locally; CI uses Node 22. The one CI-only failure is the one fixed above.
-- Main and race suites were not re-run on the final documentation commits; no backend file changed after `6743bb6`.
+- The local main and race suites ran on `6743bb6`. After it, only three test files changed (`7a66c68`, `e331eb1`), plus frontend and documentation files; the backend job on GitHub ran the full suite on `e331eb1` and passed. A local full run on `e331eb1` was also started; its result is stated in the hand-over message, not here, because it finishes after this report is committed.
 - Lanes 3 to 6 of the test harness are blocked by Windows port reservations on the build machine; lanes 0 to 2 were used.
 - The public site (`frontend/`) has no automated tests yet.
 
