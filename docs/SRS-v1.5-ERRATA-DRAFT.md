@@ -6,11 +6,11 @@ Sources: `AI_DECISION_REGISTER.md` (ED rows, and "Owner decisions of 17 December
 
 ## 1. Team registration reward (ED-C26, owner decision of 12 December)
 
-> **18 December, 11:42 (ED-C48):** the owner approved team registration "as defined in the SRS unless a specific conflict is identified". This row is such a conflict, so it stays a question for the owner: round shares up as v1.4 says, or keep the cap below. Until answered, the build follows the cap and AT-REG-06 stays held.
+> **18 December (ED-C48, ED-C51): resolved by the owner.** The cap below stands: the reward is never exceeded by rounding. The owner also asks that the extra coins rotate across members in later distributions where possible and that the allocation is recorded clearly. The rotation wording is added to the FR-REG-16 row below. SRS v1.4 is unchanged.
 
 | Clause | v1.4 says | Proposed for v1.5 |
 |---|---|---|
-| FR-REG-16 | The Base Coin reward is divided equally among all team members; each share is rounded **up** | The configured reward `R` is the most a team can ever be issued. With `n` members, each receives `floor(R / n)`, and the remainder `R mod n` is given one coin each to the first `R mod n` members in ascending registration ID order |
+| FR-REG-16 | The Base Coin reward is divided equally among all team members; each share is rounded **up** | The configured reward `R` is the most a team can ever be issued. With `n` members, each receives `floor(R / n)`, and the remainder `R mod n` is given one coin each to `R mod n` members. Members who have received fewer extra coins in earlier distributions come first; ties go to the lower registration ID. Each ledger entry records whether it carries an extra coin |
 | Worked example under FR-REG-16 (§5.5) | 50 over 4 = 13 each, 52 issued; the excess is accepted and reported | 50 over 4 = 13, 13, 12, 12; 50 issued. Remove the sentence on the deliberate excess |
 | AT-REG-06 | 13 coins to each member; 4 ledger entries sharing one correlation ID | 13, 13, 12, 12 in ascending registration ID order; 4 ledger entries sharing one correlation ID |
 
@@ -92,7 +92,7 @@ All refunds stay outside the portal. No automated refund path exists (FR-ACM-19a
 
 ## 6. Accommodation is free in the portal; places by gender (ED-C37, ED-C42, ED-C43)
 
-> **18 December, 11:42 (ED-C49):** the owner approved the policy (NMIMS participants pay nothing; other colleges pay cash to the warden; no online payment) and added: the system must record cash collection status, amount, date and who collected or verified it. The "no amount" wording in the FR-ACM-12 row and the removal of "Amount paid" from FR-ACM-21 below therefore describe the build as of 17 December and will change if the owner confirms the cash record. Not built; see the owner summary.
+> **18 December, 11:42 (ED-C49), conditions added at 11:52 (ED-C51):** the owner approved the policy (NMIMS participants pay nothing; other colleges pay cash to the warden; no online payment) and added: the system must record cash collection status, amount, date and who collected or verified it. The "no amount" wording in the FR-ACM-12 row and the removal of "Amount paid" from FR-ACM-21 below therefore describe the build as of 17 December and will change if the owner confirms the cash record. Not built; see the owner summary.
 
 | Clause | v1.4 subject | Proposed for v1.5 |
 |---|---|---|
@@ -114,3 +114,12 @@ All refunds stay outside the portal. No automated refund path exists (FR-ACM-19a
 | FR-TEAM-50 | An email change takes effect only after OTP re-verification | Except an Admin recovery after an in-person identity check: the address is set at once, and control of it is proved by the reset code before the account can be used again |
 | FR-RBAC-14l and section 15 | Forced password reset is for staff accounts | A recovery also forces a password reset on a participant |
 | Section 2.4 and section 15 | No permission row or route for recovery | Add "Restore a taken-over participant account": Admin only, one Admin, written reason, audited. Identity is checked in person (college ID card; external participants a government photo ID) |
+
+## 8. Cash record for external participants (ED-C49, ED-C51)
+
+| Clause | v1.4 says | Proposed for v1.5 |
+|---|---|---|
+| FR-ACM-12, 12a, 12c (as changed in section 6) | A server-computed flat charge, shown before payment | The portal still computes and imposes no charge. For an external participant who pays the hostel warden in cash, an Admin records, on the warden's behalf, the amount the warden confirms. NMIMS participants carry 0 rupees. There is no warden login |
+| FR-ACM-18, 19, 19a | Non-refundable; no refunds | No refund is made through the portal. A refund the warden pays in cash is recorded: amount, date, reason, responsible person |
+| FR-ACM-21 | Warden export columns (section 6 removes the amount) | The export still has no payment column. The cash record is a separate Admin-only list |
+| New requirement | None | Cash records have the statuses Not Collected, Collected and Cancelled. A record holds the amount, collection date, recording Admin and the warden's confirmation. A record is never edited or deleted: a wrong entry is cancelled with a mandatory reason and a corrected entry is made. Kept at least 180 days, or longer where an institutional or legal rule requires |
