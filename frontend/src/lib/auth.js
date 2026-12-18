@@ -158,10 +158,15 @@ export function updateAvatar(cfg) {
   return { ok: true };
 }
 
+/* set when a password change signed this browser out, so the redirect to /login can say why */
+export const flash = { passwordChanged: false };
+
 export async function changePassword(current, next) {
   if (API_ON) {
     const r = await api("/auth/password/change", { method: "POST", body: { current, next } });
-    return r.ok ? { ok: true } : fail({ ...r, field: r.field === "next" ? "next" : "current" });
+    // the backend ends every session of this account on success: forget the local account so the page routes to sign-in
+    if (r.ok) { flash.passwordChanged = true; setAccount(null); return { ok: true, signedOut: true }; }
+    return fail({ ...r, field: r.field === "next" ? "next" : "current" });
   }
   const me = users.find((u) => u.id === sessionId); if (!me) return { ok: false, error: "Not signed in." };
   if ((await hash(current, me.salt)) !== me.pw) return { ok: false, field: "current", error: "That isn’t your current password." };
@@ -171,8 +176,8 @@ export async function changePassword(current, next) {
 }
 
 /* registration passes, kept per account */
-export const getPasses = (userId) => read(PASSES, {})[userId] || [];
-export function addPass(userId, pass) { const all = read(PASSES, {}); all[userId] = [pass, ...(all[userId] || [])]; write(PASSES, all); }
+export const getPasses = (userId) => (API_ON ? [] : read(PASSES, {})[userId] || []);   // preview passes are never shown next to a real account
+export function addPass(userId, pass) { if (API_ON) return; const all = read(PASSES, {}); all[userId] = [pass, ...(all[userId] || [])]; write(PASSES, all); }
 
 /* only follow ?next= to a path inside this site */
 export const safeNext = (params, fallback = "/events") => { const n = params.get("next") || ""; return n.startsWith("/") && !n.startsWith("//") ? n : fallback; };

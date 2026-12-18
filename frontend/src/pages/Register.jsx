@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth, addPass, campusOf } from "../lib/auth.js";
+import { API_ON } from "../lib/api.js";
+import { AccountGate, canParticipate } from "../components/AccountState.jsx";
 import gsap from "gsap";
 import { TLink, useWorldMode, reduceMotion, lenis } from "../lib/app.jsx";
 import { EVENTS, fmtSlot } from "../data/events.js";
 import { FEST, dayLabel } from "../data/fest.js";
 import { pad2 } from "../components/misc.jsx";
-import { LIVE } from "../lib/live.js";
+import { useCatalog } from "../lib/live.js";
 
-/* Front-end only: this walks through the whole flow and validates it, but sends nothing.
-   Wire `submit()` to the real endpoint when registration opens. */
+/* Preview build only (no backend): this walks through the whole flow and validates it, but sends nothing.
+   With the backend on (VITE_API=1) the form is never shown: real checkout is a later release, so the page says
+   registration isn't open and no pass is ever created. */
 const DRAFT = "tf-register-draft";
 const STEPS = ["Events", "You", "Team", "Review"];
 const blank = { events: [], games: [], name: "", email: "", phone: "", campus: "", program: "", year: "", team: "", members: [] };
@@ -28,14 +31,16 @@ function load(user) {
 /* Registering needs an account: anyone signed out is sent to sign in first and brought back here afterwards. */
 export default function Register() {
   const user = useAuth();
+  useCatalog();
   const loc = useLocation();
   if (user === undefined) return <div className="page" aria-busy="true" />;
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
-  if (LIVE.on && !EVENTS.some((e) => e.open)) return <NotOpen />;
+  if (!canParticipate(user)) return <AccountGate user={user} />;
+  if (API_ON) return <NotOpen />;
   return <RegisterForm key={user.id} user={user} />;
 }
 
-/* backend mode, before the team opens registration: say so plainly, nothing is simulated */
+/* backend mode: online registration arrives with a later release. Say so plainly, nothing is simulated */
 function NotOpen() {
   useWorldMode({ type: "ambient", place: "top", label: "The top" });
   return (
@@ -44,7 +49,7 @@ function NotOpen() {
         <header className="auth__head">
           <p className="eyebrow">Registration</p>
           <h1 className="page-title">Registration isn’t open yet</h1>
-          <p className="page-lead">It opens here as soon as event details are confirmed. Star the events you like so they’re ready in your profile when it does.</p>
+          <p className="page-lead">Online registration opens with a later release. Nothing can be registered here yet. Star the events you like so they’re ready in your profile when it does.</p>
         </header>
         <div className="auth__card">
           <TLink to="/events" className="btn btn--solid btn--block">Browse events</TLink>
@@ -112,8 +117,9 @@ function RegisterForm({ user }) {
     if (!ok) return;
     setTried(false);
     if (step < 3) { setStep(step + 1); lenis.scrollTo(0, { duration: 0.8 }); return; }
-    // submit — no backend yet, so we only build the pass locally
-    const id = "TF26-" + Math.random().toString(36).slice(2, 6).toUpperCase();
+    // preview only: no backend, so we only build a demo pass locally (this code never runs with VITE_API=1)
+    if (API_ON) return;
+    const id = "DEMO-" + Math.random().toString(36).slice(2, 6).toUpperCase();
     setDone({ id, ...f });
     addPass(user.id, { id, events: f.events, team: f.team.trim(), at: Date.now() });
     try { localStorage.removeItem(draftKey(user)); } catch { /* ignore */ }
@@ -122,9 +128,9 @@ function RegisterForm({ user }) {
   if (done) return (
     <div className="page register">
       <div className="reg reg--done" ref={panel} data-ui>
-        <p className="mono eyebrow step-in">Your pass</p>
-        <h1 className="page-title step-in">Your pass is ready</h1>
-        <div className="pass step-in" aria-label="Your pass">
+        <p className="mono eyebrow step-in">Preview pass</p>
+        <h1 className="page-title step-in">This is a demo pass, not a registration</h1>
+        <div className="pass step-in" aria-label="Demo pass (preview, not a registration)">
           <div className="pass__l">
             <span className="pass__mark" aria-hidden="true"><i /><i /><i /></span>
             <p className="mono">{FEST.name} ’{FEST.edition.slice(2)} · {FEST.theme}</p>
@@ -133,11 +139,11 @@ function RegisterForm({ user }) {
             <ul>{done.events.map((s) => <li key={s}>{EVENTS.find((e) => e.slug === s).short || EVENTS.find((e) => e.slug === s).title}</li>)}</ul>
           </div>
           <div className="pass__r">
-            <span className="mono">Pass</span><b>{done.id}</b>
+            <span className="mono">Demo pass</span><b>{done.id}</b>
             <span className="mono">{done.team || "Solo"}</span>
           </div>
         </div>
-        <p className="reg__preview mono step-in">Preview build — this form doesn’t send anything yet. When registration opens, it will.</p>
+        <p className="reg__preview mono step-in">Preview build — you are not registered for anything. This pass exists only on this screen and in this browser; nothing was sent.</p>
         <div className="reg__nav step-in"><TLink to="/events" className="btn btn--ghost mono">Back to events</TLink><TLink to="/profile" className="btn btn--solid mono">View my profile</TLink></div>
       </div>
     </div>
@@ -245,7 +251,7 @@ function RegisterForm({ user }) {
 
         <div className="reg__nav">
           {step > 0 ? <button className="btn btn--ghost mono" onClick={() => { setTried(false); setStep(step - 1); }}>← Back</button> : <span />}
-          <button className="btn btn--solid mono" onClick={next} data-cursor="Go">{step < 3 ? `Next: ${STEPS[step + 1]} →` : "Get my pass →"}</button>
+          <button className="btn btn--solid mono" onClick={next} data-cursor="Go">{step < 3 ? `Next: ${STEPS[step + 1]} →` : "Create demo pass →"}</button>
         </div>
       </div>
     </div>

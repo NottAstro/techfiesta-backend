@@ -6,6 +6,7 @@ import { FEST, dayLabel } from "../data/fest.js";
 import LiveArt from "../components/LiveArt.jsx";
 import { pad2 } from "../components/misc.jsx";
 import NotFound from "./NotFound.jsx";
+import { useCatalog, regLabel } from "../lib/live.js";
 
 function icsFor(e) {
   if (!FEST.start || !e.slots.length) return null;
@@ -27,11 +28,15 @@ const TABS = [["about", "About"], ["schedule", "Schedule"], ["know", "Good to kn
 /* One event, on its own page (opened in a new tab). Key facts first, details under tabs, one obvious Register button. */
 export default function EventDetail() {
   const { slug } = useParams();
+  const { ready } = useCatalog();
   const e = bySlug(slug);
   const [tab, setTab] = useState("about");
-  useEffect(() => { setTab("about"); if (e) document.title = `${e.title} — Techfiesta ’26`; }, [slug]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTab("about"); if (e) document.title = `${e.title} — Techfiesta ’26`; }, [slug, e?.title]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // a backend-only event isn't in the built-in list: wait for the catalog before deciding it doesn't exist
+  if (!e && !ready) return <div className="page evp" aria-busy="true"><p className="page-lead" role="status">Loading event…</p></div>;
   if (!e) return <NotFound />;
+  const status = regLabel(e);
   const prev = EVENTS[(e.index - 1 + EVENTS.length) % EVENTS.length];
   const next = EVENTS[(e.index + 1) % EVENTS.length];
   const ics = icsFor(e);
@@ -48,7 +53,7 @@ export default function EventDetail() {
             <p className="evp__kind">{e.category} · {e.by}</p>
             <h1>{e.title}</h1>
             <p className="evp__koan">{e.koan}</p>
-            <TLink to={`/register?event=${e.slug}`} className="btn btn--solid evp__reg-m">Register for this event</TLink>
+            {status ? <span className="btn btn--ghost evp__reg-m btn--off" role="status">{status}</span> : <TLink to={`/register?event=${e.slug}`} className="btn btn--solid evp__reg-m">Register for this event</TLink>}
           </header>
 
           <dl className="evp__facts">
@@ -107,7 +112,7 @@ export default function EventDetail() {
 
         <aside className="evp__side">
           <LiveArt k={e.art} caption={`Fig. ${e.no} · ${e.pdx}`} />
-          <TLink to={`/register?event=${e.slug}`} className="btn btn--solid btn--block">Register for this event</TLink>
+          {status ? <span className="btn btn--ghost btn--block btn--off" role="status">{status}</span> : <TLink to={`/register?event=${e.slug}`} className="btn btn--solid btn--block">Register for this event</TLink>}
           {ics ? <a className="btn btn--ghost btn--block" href={ics} download={`${e.slug}.ics`}>Add to calendar</a> : <span className="btn btn--ghost btn--block btn--off" title="Dates not announced yet">Calendar · dates TBA</span>}
           <a className="btn btn--ghost btn--block" href={ask}>Ask a question</a>
         </aside>

@@ -5,6 +5,7 @@ import { TLink, useWorldMode } from "../lib/app.jsx";
 import { useAuth, campusOf } from "../lib/auth.js";
 import { FEST } from "../data/fest.js";
 import { Err } from "../components/AuthFields.jsx";
+import { AccountGate, canParticipate } from "../components/AccountState.jsx";
 
 /* Hostel accommodation request. The backend has no accommodation module yet, so the request is kept on this device
    (per account) and shown back as "saved"; wire `save()` to the real endpoint when the team opens hostel bookings. */
@@ -67,7 +68,29 @@ export default function Accommodation() {
   const loc = useLocation();
   if (user === undefined) return <div className="page" aria-busy="true" />;
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
+  if (!canParticipate(user)) return <AccountGate user={user} />;
   return <StayForm key={user.id} user={user} />;
+}
+
+/* the backend says 409 + errors.closed_reason while hostel requests are not being taken */
+const isClosed = (res) => res.status === 409 && !!res.errors?.closed_reason;
+
+function ClosedCard() {
+  useWorldMode({ type: "ambient", place: "top", label: "The top" });
+  return (
+    <div className="page auth stay">
+      <div className="auth__wrap">
+        <header className="auth__head">
+          <p className="eyebrow">Hostel accommodation</p>
+          <h1 className="page-title">Hostel requests are not open yet</h1>
+          <p className="page-lead">The team hasn’t opened hostel requests. Nothing can be requested or saved here for now. Check back later, or write to <a href={`mailto:${FEST.email}`}>{FEST.email}</a>.</p>
+        </header>
+        <div className="auth__card">
+          <TLink to="/events" className="btn btn--solid btn--block">Browse events</TLink>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function validate(f, user, w) {
@@ -101,6 +124,7 @@ function StayForm({ user }) {
   const [done, setDone] = useState(saved?.savedAt ? saved : null);
   const [tried, setTried] = useState(false);
   const [loading, setLoading] = useState(API_ON);
+  const [closed, setClosed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [server, setServer] = useState({ error: "", fields: {} });
   const errors = { ...validate(f, user, w), ...server.fields };
@@ -116,6 +140,7 @@ function StayForm({ user }) {
       if (!live) return;
       setLoading(false);
       if (res.ok && res.data.request) { const rec = fromServer(res.data.request); setF({ ...blank, ...rec.form, savedOnce: true }); setDone(rec); }
+      else if (isClosed(res)) setClosed(true);
       else if (!res.ok) setServer({ error: res.error, fields: {} });
     });
     return () => { live = false; };
@@ -135,6 +160,7 @@ function StayForm({ user }) {
       setBusy(true); setServer({ error: "", fields: {} });
       const res = await api("/accommodation/request", { method: "PUT", body: toServer(f) });
       setBusy(false);
+      if (isClosed(res)) { setClosed(true); return; }
       if (!res.ok) {
         const fields = Object.fromEntries(Object.entries(res.errors || {}).filter(([k]) => FIELD[k]).map(([k, v]) => [FIELD[k], v]));
         setServer({ error: Object.keys(fields).length ? "" : res.error, fields });
@@ -154,6 +180,7 @@ function StayForm({ user }) {
       setBusy(true);
       const res = await api("/accommodation/request", { method: "DELETE" });
       setBusy(false);
+      if (isClosed(res)) { setClosed(true); return; }
       if (!res.ok && res.status !== 404) { setServer({ error: res.error, fields: {} }); return; }
     } else {
       try { localStorage.removeItem(KEY + user.id); } catch { /* storage unavailable */ }
@@ -171,6 +198,8 @@ function StayForm({ user }) {
     ["Programme", [user.program, user.year].filter(Boolean).join(" · ") || "Add it in your profile"],
   ];
 
+  if (closed) return <ClosedCard />;
+
   if (loading) {
     return <div className="page auth stay"><div className="auth__wrap auth__wrap--wide"><p className="page-lead" role="status">Loading your hostel request…</p></div></div>;
   }
@@ -182,7 +211,7 @@ function StayForm({ user }) {
         <div className="auth__wrap auth__wrap--wide">
           <header className="auth__head">
             <p className="eyebrow">Hostel accommodation</p>
-            <h1 className="page-title">{API_ON ? "Your request is in" : "Your details are saved"}</h1>
+            <h1 className="page-title">{API_ON ? "Your request is in" : "Preview only: saved on this device"}</h1>
             <p className="page-lead">{API_ON
               ? "The fest team reviews hostel requests and updates the status here. Hostel and check-in details are shared by email once your room is confirmed."
               : "Hostel bookings open together with event registration. Your details are kept ready on this device, and the team shares hostel and check-in details by email once rooms are confirmed."}</p>
@@ -219,6 +248,7 @@ function StayForm({ user }) {
           <p className="eyebrow">Hostel accommodation</p>
           <h1 className="page-title">Stay on campus</h1>
           <p className="page-lead">Coming from another campus? Ask for a hostel room for the fest. Your details come from your profile, so this takes a minute.</p>
+          {!API_ON && <p className="page-lead"><b>Preview build:</b> hostel requests are not open. Nothing is sent to the team; your answers are only kept in this browser.</p>}
         </header>
 
         <form className="auth__card stay__card" onSubmit={save} noValidate>

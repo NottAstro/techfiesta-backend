@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { TLink } from "../lib/app.jsx";
-import { useAuth, logOut, updateProfile, updateAvatar, changePassword, validateProfile, validatePassword, getPasses, campusOf } from "../lib/auth.js";
+import { useAuth, logOut, updateProfile, updateAvatar, changePassword, validateProfile, validatePassword, getPasses, campusOf, flash } from "../lib/auth.js";
 import { useMyList, toggleSaved } from "../lib/mylist.js";
 import { EVENTS, fmtSlot, whenText } from "../data/events.js";
 import { ProfileFields, PasswordField, Err } from "../components/AuthFields.jsx";
@@ -10,6 +10,7 @@ import Avatar from "../components/Avatar.jsx";
 import AvatarEditor from "../components/AvatarEditor.jsx";
 import { avatarFor, PALETTE } from "../lib/avatar.js";
 import { API_ON, api } from "../lib/api.js";
+import { AccountGate, canParticipate } from "../components/AccountState.jsx";
 
 const TABS = [["overview", "Overview"], ...(API_ON ? [["coins", "Coins"]] : []), ["avatar", "Avatar"], ["details", "Details"], ["security", "Security"]];
 
@@ -65,7 +66,8 @@ export default function Profile() {
   const user = useAuth();
   const loc = useLocation();
   if (user === undefined) return <div className="page auth" aria-busy="true" />;
-  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search + loc.hash)}`} replace />;
+  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search + loc.hash)}${flash.passwordChanged ? "&changed=1" : ""}`} replace />;
+  if (!canParticipate(user)) return <AccountGate user={user} />;
   return <ProfileBody user={user} />;
 }
 
@@ -91,6 +93,7 @@ function ProfileBody({ user }) {
     e.preventDefault();
     const n = validatePassword(pw.next); if (n) { setPwErr({ next: n }); return; }
     const r = await changePassword(pw.cur, pw.next);
+    if (r.signedOut) return;   // the backend ended every session: the page is already on its way to sign-in
     if (r.ok) { setPw({ cur: "", next: "" }); setPwErr({}); setPwNote("Password changed."); } else { setPwErr({ [r.field]: r.error }); setPwNote(""); }
   };
 

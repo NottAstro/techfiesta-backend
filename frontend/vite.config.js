@@ -9,8 +9,9 @@ const proxy = { "/api": { target: backend, changeOrigin: false } };
 
 export default defineConfig({
   plugins: [react()],
+  // Use http://localhost:5174 (not 127.0.0.1): the Admin Portal is on 127.0.0.1:5173, and cookies are not port-scoped, so a different host name keeps staff and participant sessions apart.
   // 5173 is the Admin Portal's port; the public site uses 5174 so both run side by side
-  server: { port: 5174, strictPort: true, host: "localhost", proxy },
+  server: { port: 5174, strictPort: true, host: process.env.TF_DEV_HOST || "localhost", proxy },
   preview: { proxy },
   build: { chunkSizeWarningLimit: 1200 }
 });

@@ -9,7 +9,11 @@ const csrf = () => document.cookie.split("; ").find((c) => c.startsWith("csrftok
 /* always resolves to { ok, status, data, error, field, errors } — never throws */
 export async function api(path, { method = "GET", body, form } = {}) {
   const headers = { Accept: "application/json" };
-  if (method !== "GET") headers["X-CSRFToken"] = csrf();
+  if (method !== "GET") {
+    // no CSRF cookie yet (first visit, or it was cleared): GET /auth/me makes Django set one
+    if (!csrf() && path !== "/auth/me") { try { await fetch(BASE + "/auth/me", { credentials: "include", headers: { Accept: "application/json" } }); } catch { /* the request below reports the outage */ } }
+    headers["X-CSRFToken"] = csrf();
+  }
   if (body !== undefined) headers["Content-Type"] = "application/json";
   let res;
   try {
@@ -18,7 +22,10 @@ export async function api(path, { method = "GET", body, form } = {}) {
     return { ok: false, status: 0, error: "Can’t reach the server. Check your connection and try again.", errors: {} };
   }
   let data = {};
-  try { data = await res.json(); } catch { /* empty body */ }
+  let parsed = true;
+  try { data = await res.json(); } catch { parsed = false; }
+  if (res.ok && (!parsed || data === null || typeof data !== "object")) return { ok: false, status: res.status, error: "Unexpected response from the server.", errors: {} };
+  if (!parsed) data = {};
   if (res.ok && data.ok !== false) return { ok: true, status: res.status, data };
   const errors = data.errors || {};
   const field = data.field || Object.keys(errors)[0] || null;

@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { TLink } from "../lib/app.jsx";
-import { logIn, safeNext, useAuth, requestReset, verifyReset, completeReset, validatePassword } from "../lib/auth.js";
+import { logIn, safeNext, useAuth, flash, requestReset, verifyReset, completeReset, validatePassword } from "../lib/auth.js";
 import { API_ON } from "../lib/api.js";
 import { PasswordField, Err } from "../components/AuthFields.jsx";
 
@@ -10,7 +10,8 @@ export default function Login() {
   const [params] = useSearchParams();
   const nav = useNavigate();
   const [id, setId] = useState(""), [pw, setPw] = useState("");
-  const [error, setError] = useState(""), [busy, setBusy] = useState(false), [reset, setReset] = useState(false), [note, setNote] = useState("");
+  const [error, setError] = useState(""), [busy, setBusy] = useState(false), [reset, setReset] = useState(false), [note, setNote] = useState(() => (params.get("changed") === "1" ? "Password changed. Sign in again with your new password." : ""));
+  useEffect(() => { flash.passwordChanged = false; }, []);
   const next = safeNext(params, "/profile");
   const q = params.get("next") ? `?next=${encodeURIComponent(params.get("next"))}` : "";
   if (user === undefined) return <div className="page auth" aria-busy="true" />;

@@ -4,6 +4,7 @@ import { TLink, useWorldMode, reduceMotion } from "../lib/app.jsx";
 import { EVENTS, fmtSlot, toMin } from "../data/events.js";
 import { FEST, dayLabel } from "../data/fest.js";
 import { SplitTitle, pad2 } from "../components/misc.jsx";
+import { useCatalog } from "../lib/live.js";
 
 const START = 10 * 60, END = 18 * 60, SPAN = END - START;
 const HOURS = Array.from({ length: (END - START) / 60 + 1 }, (_, i) => 10 + i);
@@ -12,6 +13,7 @@ const rowsFor = (day) => EVENTS.flatMap((e) => e.slots.filter((s) => s.day === d
 
 /* until the team enters timings, the page says so and lists the confirmed events */
 export default function Schedule() {
+  useCatalog();   // re-render when the backend catalog arrives
   return EVENTS.some((e) => e.slots.length) ? <Timetable /> : <ScheduleTBA />;
 }
 
