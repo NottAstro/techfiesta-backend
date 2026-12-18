@@ -86,7 +86,8 @@ def test_a_draft_may_carry_an_expiry_and_a_published_row_may_not_end_before_it_s
     accepted(published_at=None, expires_at=NOW() + timedelta(days=1))
     accepted(published_at=NOW(), expires_at=NOW() + timedelta(days=1))
     accepted(published_at=NOW(), expires_at=None)
-    refused("content_ann_window", published_at=NOW(), expires_at=NOW())
+    instant = NOW()  # one instant: two NOW() calls differ by microseconds on a fast clock, and that is a valid window
+    refused("content_ann_window", published_at=instant, expires_at=instant)
 
 
 def test_the_title_length_boundaries_are_2_and_150():

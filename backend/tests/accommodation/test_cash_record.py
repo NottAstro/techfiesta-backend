@@ -107,7 +107,7 @@ def test_a_university_participant_is_zero_rupees_and_cannot_be_given_a_cash_reco
     [
         {"warden_confirmed": False},
         {"warden_name": ""},
-        {"collection_date": (timezone.localdate() + timedelta(days=1)).isoformat()},
+        {"collection_date": "TOMORROW"},
         {"status": "COLLECTED", "collection_date": None},
         {"amount_paise": 10**9},
         {"kind": "OTHER"},
@@ -117,6 +117,8 @@ def test_a_university_participant_is_zero_rupees_and_cannot_be_given_a_cash_reco
 )
 def test_a_record_with_a_missing_or_wrong_field_is_refused_and_nothing_is_written(world, overrides):
     _, application, admin = world
+    if overrides.get("collection_date") == "TOMORROW":  # resolved at run time, so a run across midnight stays valid
+        overrides = {**overrides, "collection_date": (timezone.localdate() + timedelta(days=1)).isoformat()}
     assert record(admin, application, **overrides).status_code in (400, 409)
     assert not CashEntry.objects.exists()
 
