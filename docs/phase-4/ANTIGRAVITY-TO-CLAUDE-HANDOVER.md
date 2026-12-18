@@ -3,8 +3,8 @@
 > **Instructions for Claude Code (read before acting):**
 > - **Do not assume Antigravity's in-progress implementation is bug-free.** Inspect `git diff`, run the failing tests directly, and verify every claim against the actual repository.
 > - **Do not repeat completed, verified work on `int/final`.** Continue from the actual Git state below.
-> - **Complete the in-progress `4.8e` Mystery Quest slice first** (fix test/UI issues, complete all verification gates + independent security review, commit under Arindam Gogoi, merge `--no-ff` into `int/final`) before starting `4.9` or any subsequent Phase 4 slice.
-> - **Commit identity:** Repo config `user.name` is currently `leo-leo-691`, while `int/final` history uses `Arindam Gogoi <arindamgogoi.cc2023@gmail.com>`. Always pass `git -c user.name="Arindam Gogoi" -c user.email="arindamgogoi.cc2023@gmail.com"` when committing, with **zero AI co-author trailers**.
+> - **Complete the in-progress `4.8e` Mystery Quest slice first** (fix test/UI issues, complete all verification gates + independent security review, commit under the project author, merge `--no-ff` into `int/final`) before starting `4.9` or any subsequent Phase 4 slice.
+> - **Commit identity:** Repo config `user.name` is currently `leo-leo-691`, while `int/final` history uses `the configured project author identity`. Always pass `git -c user.name="the project author" -c user.email="<configured project email>"` when committing, with **zero AI co-author trailers**.
 > - **Preserve all existing worktrees, branches, and protected invariants** listed in Section G.
 
 ---
@@ -13,13 +13,13 @@
 
 | Item | Verified Value |
 |---|---|
-| Primary Repo Root | `E:\Hackathon 2026\TechFest\techfiesta-backend` (`phase-4/business-modules` @ `72048ca`) |
-| Clean Integration Worktree | `E:\Hackathon 2026\TechFest\wt-int-final` |
+| Primary Repo Root | `<repo-parent>\techfiesta-backend` (`phase-4/business-modules` @ `72048ca`) |
+| Clean Integration Worktree | `<repo-parent>\wt-int-final` |
 | Integration Branch & HEAD | `int/final` @ `c3167fc` (`Merge slice 4.6c2 (team staff rosters, at-risk report, emails and review flags) into int/final`) |
-| Active Feature Worktree | `E:\Hackathon 2026\TechFest\wt-4.8e-mystery` |
+| Active Feature Worktree | `<repo-parent>\wt-4.8e-mystery` |
 | Active Feature Branch & Base | `wip/4.8e-mystery` @ `c3167fc` (dirty uncommitted worktree; `4.8e` implementation + tests + Admin Portal) |
 | Preserved Recent Worktrees | `wt-4.8d-leaderboards` (`wip/4.8d-leaderboards` @ `0a65a4e`), `wt-4.6c2-teams` (`wip/4.6c2-teams` @ `b9be07b`), `wt-4.13b-complete` (`07a7335`), `wt-4.12b2-operators` (`f983ef7`), `wt-4.11a2-topups` (`3a4fb62`), `wt-4.7b2-announcements` (`9f6781c`), `wt-4.6b2-emails` (`7fc8c00`), plus earlier historical worktrees (see `git worktree list`) |
-| Antigravity Recovery Workspace | `C:\Users\arind\.gemini\antigravity\worktrees\techfiesta-backend\techfiesta_handover_recovery` (`72048ca`) |
+| Antigravity Recovery Workspace | `<local recovery workspace>` (`72048ca`) |
 | Background Test Processes | None running; disposable `lane3` Docker PG/Redis containers cleaned up (`docker ps -a` verified empty) |
 
 ---
@@ -35,7 +35,7 @@
 
 ## C. In-Progress Work (`4.8e` — Mystery Quest on `wt-4.8e-mystery`, UNCOMMITTED / UNVERIFIED)
 
-**Do not commit or merge yet.** Implementation and tests are written in `E:\Hackathon 2026\TechFest\wt-4.8e-mystery` (branched from `c3167fc`), `static` passed, and focused tests started uncovering failures/TS test typos when shutdown was requested.
+**Do not commit or merge yet.** Implementation and tests are written in `<repo-parent>\wt-4.8e-mystery` (branched from `c3167fc`), `static` passed, and focused tests started uncovering failures/TS test typos when shutdown was requested.
 
 ### Files Modified in `wt-4.8e-mystery` (44 modified + 12 new/untracked paths)
 - **Migrations & Models:**
@@ -93,7 +93,7 @@
 ## E. Exact Next Actions for Claude Code
 
 1. **Inspect & verify current `wt-4.8e-mystery` state:**
-   - Check `git -C "E:\Hackathon 2026\TechFest\wt-4.8e-mystery" status` and `git diff`.
+   - Check `git -C "<repo-parent>\wt-4.8e-mystery" status` and `git diff`.
    - Note also line endings check: make sure no unrelated files (like `backend/tests/sidequest/...` or `backend/tests/festival/test_identity_migrations.py`) have accidental edits.
 2. **Fix the 2 test issues in `admin-portal/src/pages/sidequest/mystery/mystery.test.tsx`:**
    - Replace `setCsrfCookie()` with `setCsrfCookie('tok')` on lines 85, 105, 123, 144.
@@ -115,7 +115,7 @@
    - Remediate all Critical/High/Medium findings (and applicable Low), re-run affected tests + full gates.
 6. **Commit & integrate `4.8e`:**
    - Write `docs/phase-4/4.8e-SLICE-RECORD.md` and update `docs/phase-4/PHASE-4-EXECUTION-BOARD.md`.
-   - Commit on `wip/4.8e-mystery` (`-c user.name="Arindam Gogoi" -c user.email="arindamgogoi.cc2023@gmail.com"`, no AI co-author trailers).
+   - Commit on `wip/4.8e-mystery` (`-c user.name="the project author" -c user.email="<configured project email>"`, no AI co-author trailers).
    - Merge `--no-ff` into `int/final` inside `wt-int-final`, then run post-integration checks on `int/final`.
 7. **Remaining Phase 4 Roadmap Slices (in dependency order, isolated worktrees off updated `int/final`):**
    - `4.9` — Challenges (`docs/phase-4/4.8d-e-4.9-CP0-PLAN.md` §3, blocked/fail-closed items `OD-09`/`OD-10`/`CL-C1`/`CL-C2` noted).
@@ -143,4 +143,4 @@ From `docs/OPEN_DECISIONS.md`, `docs/AI_DECISION_REGISTER.md`, and `docs/phase-4
 3. **`docs/TECHFIESTA26-ADMIN-PORTAL-SRS.md` (SRS v1.4) MUST NEVER be modified** (and do not touch synced reference files).
 4. **No production DB changes, no GitHub pushes, no deployments, no cloud billing changes.**
 5. **No history rewriting, force-push, deleting existing worktrees/branches, or destructive Git cleanup.**
-6. **Every new local commit MUST be authored & committed by `Arindam Gogoi <arindamgogoi.cc2023@gmail.com>` with no AI co-author trailers.**
+6. **Every new local commit MUST be authored & committed by `the configured project author identity` with no AI co-author trailers.**
