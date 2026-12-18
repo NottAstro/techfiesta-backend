@@ -145,7 +145,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="cashevent",
             constraint=models.CheckConstraint(
-                condition=models.Q(models.Q(("event", "COLLECTED"), ("collection_date__isnull", False)), models.Q(("event", "CANCELLED"), ("collection_date__isnull", True), ("reason__gt", "")), _connector="OR"),
+                condition=models.Q(models.Q(("collection_date__isnull", False), ("event", "COLLECTED")), models.Q(("collection_date__isnull", True), ("event", "CANCELLED"), ("reason__gt", "")), _connector="OR"),
                 name="accommodation_cashevent_ck",
             ),
         ),
