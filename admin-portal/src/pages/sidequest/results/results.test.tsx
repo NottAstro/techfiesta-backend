@@ -54,7 +54,10 @@ describe('upload results', () => {
       'POST /api/staff/sidequest/results/import': { status: 201, json: report },
     }, 'Upload results')
     expect(screen.getByRole('note')).toHaveTextContent(LIMITATION_NOTICE)
-    await user.selectOptions(await screen.findByLabelText('Lab session'), SESSION.ref)
+    const select = await screen.findByLabelText('Lab session')
+    // The select renders before the sessions arrive: wait for the option, or a slow runner selects too early.
+    await waitFor(() => expect(within(select).getByRole('option', { name: new RegExp(SESSION.label) })).toBeInTheDocument())
+    await user.selectOptions(select, SESSION.ref)
     const file = new File(['PK'], 'results.xlsx', { type: 'application/octet-stream' })
     await user.upload(screen.getByLabelText(/Result workbook/), file)
     await user.click(screen.getByRole('button', { name: 'Upload' }))
@@ -76,7 +79,10 @@ describe('upload results', () => {
       'GET /api/staff/sidequest/sessions': ok({ results: [SESSION] }),
       'POST /api/staff/sidequest/results/import': { status: 400, json: { ...envelope('VALIDATION_FAILED', 'The file is missing required columns: External Handle.'), reason: 'MISSING_COLUMNS' } },
     }, 'Upload results')
-    await user.selectOptions(await screen.findByLabelText('Lab session'), SESSION.ref)
+    const select = await screen.findByLabelText('Lab session')
+    // The select renders before the sessions arrive: wait for the option, or a slow runner selects too early.
+    await waitFor(() => expect(within(select).getByRole('option', { name: new RegExp(SESSION.label) })).toBeInTheDocument())
+    await user.selectOptions(select, SESSION.ref)
     await user.upload(screen.getByLabelText(/Result workbook/), new File(['PK'], 'r.xlsx'))
     await user.click(screen.getByRole('button', { name: 'Upload' }))
     expect(await screen.findByText(/missing required columns: External Handle/)).toBeInTheDocument()

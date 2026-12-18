@@ -86,7 +86,8 @@ def test_a_draft_may_carry_an_expiry_and_a_published_row_may_not_end_before_it_s
     accepted(published_at=None, expires_at=NOW() + timedelta(days=1))
     accepted(published_at=NOW(), expires_at=NOW() + timedelta(days=1))
     accepted(published_at=NOW(), expires_at=None)
-    instant = NOW()  # one instant: two NOW() calls differ by microseconds on a fast clock, and that is a valid window
+    # One instant: two NOW() calls differ by microseconds on a fast clock, and that is a valid window.
+    instant = NOW()
     refused("content_ann_window", published_at=instant, expires_at=instant)
 
 
