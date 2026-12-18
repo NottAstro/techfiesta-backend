@@ -3,6 +3,12 @@ Backend and Admin Portal for NMIMS TechFiesta, built with Django REST Framework 
 
 The authoritative specification is [`docs/TECHFIESTA26-ADMIN-PORTAL-SRS.md`](docs/TECHFIESTA26-ADMIN-PORTAL-SRS.md) (v1.4). Analysis, traceability, architecture and the roadmap are in [`docs/`](docs/).
 
+## Start here (Team A and new contributors)
+
+- [`TEAM-A-HANDOVER.md`](TEAM-A-HANDOVER.md): what is complete, what is not, which tasks are yours, what must stay disabled.
+- [`docs/handover/RUNNING.md`](docs/handover/RUNNING.md): install, run, test, troubleshoot (one-command demo stack: `bash scripts/test-isolated.sh serve`).
+- [`docs/handover/DEMO.md`](docs/handover/DEMO.md), [`ENVIRONMENT.md`](docs/handover/ENVIRONMENT.md), [`API-AND-RBAC.md`](docs/handover/API-AND-RBAC.md), [`KNOWN-ISSUES.md`](docs/handover/KNOWN-ISSUES.md), [`COMPLETION-REPORT.md`](docs/handover/COMPLETION-REPORT.md).
+
 ## Repository layout
 
 | Folder | What | Local address |
