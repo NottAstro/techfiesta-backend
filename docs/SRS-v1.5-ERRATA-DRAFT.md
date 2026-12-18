@@ -6,6 +6,8 @@ Sources: `AI_DECISION_REGISTER.md` (ED rows, and "Owner decisions of 17 December
 
 ## 1. Team registration reward (ED-C26, owner decision of 12 December)
 
+> **18 December, 11:42 (ED-C48):** the owner approved team registration "as defined in the SRS unless a specific conflict is identified". This row is such a conflict, so it stays a question for the owner: round shares up as v1.4 says, or keep the cap below. Until answered, the build follows the cap and AT-REG-06 stays held.
+
 | Clause | v1.4 says | Proposed for v1.5 |
 |---|---|---|
 | FR-REG-16 | The Base Coin reward is divided equally among all team members; each share is rounded **up** | The configured reward `R` is the most a team can ever be issued. With `n` members, each receives `floor(R / n)`, and the remainder `R mod n` is given one coin each to the first `R mod n` members in ascending registration ID order |
@@ -90,6 +92,8 @@ All refunds stay outside the portal. No automated refund path exists (FR-ACM-19a
 
 ## 6. Accommodation is free in the portal; places by gender (ED-C37, ED-C42, ED-C43)
 
+> **18 December, 11:42 (ED-C49):** the owner approved the policy (NMIMS participants pay nothing; other colleges pay cash to the warden; no online payment) and added: the system must record cash collection status, amount, date and who collected or verified it. The "no amount" wording in the FR-ACM-12 row and the removal of "Amount paid" from FR-ACM-21 below therefore describe the build as of 17 December and will change if the owner confirms the cash record. Not built; see the owner summary.
+
 | Clause | v1.4 subject | Proposed for v1.5 |
 |---|---|---|
 | FR-ACM-12, 12a, 12c | Server-computed flat charge, shown before payment | The portal takes no accommodation payment and computes no amount. NMIMS students from the university's other campuses pay nothing. External participants pay cash to the hostel warden, who decides the amount; food is included |
@@ -102,6 +106,8 @@ All refunds stay outside the portal. No automated refund path exists (FR-ACM-19a
 | FR-ACM-16, FR-ACM-17 notices | Confirmation wording | Applicants are told to bring a student ID card and Aadhaar or another government photo ID. The same message is in the registration confirmation email. Nothing new is uploaded |
 
 ## 7. Restoring a taken-over participant account (ED-C4, ED-C40)
+
+> **18 December, 11:42 (ED-C50):** the owner approved this workflow as a business decision. Built; tests AT-ACC-15, AT-ACC-48 and AT-ACC-52 pass. Not a security certification.
 
 | Clause | v1.4 says | Proposed for v1.5 |
 |---|---|---|

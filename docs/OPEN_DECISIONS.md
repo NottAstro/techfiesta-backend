@@ -653,6 +653,7 @@ The decisions themselves are in `docs/AI_DECISION_REGISTER.md` (17:00, 17:15, ev
 | Account recovery (ED-C4) | Approved and built (ED-C40) |
 | Offline copy of welfare data (ED-C18) | An Admin-only emergency sheet (ED-C42) |
 | ID documents on campus (D7) | Bring them; no new upload (ED-C43) |
+| Examples A, B, C of 18 December | Business approval recorded (ED-C48, ED-C49, ED-C50). Each leaves a question in Open below |
 
 ### Open
 
@@ -660,6 +661,8 @@ The decisions themselves are in `docs/AI_DECISION_REGISTER.md` (17:00, 17:15, ev
 |---|---|---|
 | SRS v1.5 errata (OD-24, ED-C9) | Owner approval of the draft | SRS v1.4 stays in force |
 | Acceptance of requirements without full test evidence | The owner's exception list. The generated matrix at `3c53d95` shows 93 Partial and 36 Pending of 652 | Not accepted |
+| Team registration reward rule (ED-C48) | Round each share up as SRS v1.4 says, or keep the owner's cap of 12 December (ED-C26) | The cap, as built |
+| Accommodation cash record (ED-C49) | The points in the owner summary, question 2 | No cash record; nothing is built |
 | Values F2, F6, F7 | Supplied by the owner (F6 and F7 approved, values entered later) | Nothing assumed |
 | Payment gateway (OD-01; numbers 27, 36) | Provider choice | No live payments |
 | External sign-up ID upload (D7 follow-up) | Does D7 remove the mandatory upload (FR-TEAM-10, AT-ACC-09)? | Upload stays mandatory |

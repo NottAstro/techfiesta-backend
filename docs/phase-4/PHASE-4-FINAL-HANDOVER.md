@@ -27,6 +27,8 @@ All planned Phase 4 slices are built and integrated, except the live payment gat
 | No warden phone field; emergency procedure text not in the app | Owner: hard-code the number later |
 | Log deletion after 180 days | Nothing in the app does it; hosting must |
 | 180-day retention floor has no database check | Needs a migration the owner has not approved; confirm no stored value is under 180 |
+| Accommodation cash record (owner, 18 Dec 11:42, ED-C49): status, amount, date, collector | Not built; needs the owner's answers on who enters it and how corrections work, then a new slice |
+| Team registration reward: SRS v1.4 rounds up, the build keeps the owner's cap (ED-C48) | Owner to confirm which rule stands |
 | F2, F6, F7 festival values | Entered later by the owner |
 | Intermittent test: `test_credential_audit_trail` can find an empty outbox | The test database clock can run slightly ahead of the host clock; it passes alone. Not changed |
 | Intermittent portal test: result upload can select before options load | Timing in the test; passes on rerun. Not changed |
