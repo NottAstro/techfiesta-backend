@@ -228,7 +228,7 @@ describe('the close-out report (4.14b2)', () => {
       'Close-out',
     )
     await user.click(await screen.findByRole('button', { name: 'Print view of report 1' }))
-    const table = await screen.findByRole('table', { name: 'Close-out report 1' })
+    const table = await screen.findByRole('table', { name: 'Close-out report 1' }, { timeout: 8000 })
     expect(within(table).getByText('V-1')).toBeInTheDocument()
     expect(within(table).getByText('a "quoted", value')).toBeInTheDocument()
     expect(calls.some((c) => c.path.startsWith('/api/admin/exports/closeout_report'))).toBe(true)

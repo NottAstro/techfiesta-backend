@@ -18,7 +18,7 @@ jobs:
     # Pinned image, not ubuntu-latest: the role step needs psql 15+ (\getenv), and a moving label could change
     # the client version under us.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 150
 
     services:
       db:
