@@ -9,8 +9,9 @@ const proxy = { "/api": { target: backend, changeOrigin: false } };
 
 export default defineConfig({
   plugins: [react()],
+  // host: true listens on every interface so both localhost and 127.0.0.1 work (set TF_DEV_HOST=localhost to keep it local-only)
   // 5173 is the Admin Portal's port; the public site uses 5174 so both run side by side
-  server: { port: 5174, strictPort: true, host: "localhost", proxy },
+  server: { port: 5174, strictPort: true, host: process.env.TF_DEV_HOST || true, proxy },
   preview: { proxy },
   build: { chunkSizeWarningLimit: 1200 }
 });
