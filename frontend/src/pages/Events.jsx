@@ -38,7 +38,7 @@ export default function Events() {
         <div className="ev-head__stats">
           <div><b>{EVENTS.length}</b><span>events</span></div>
           <div><b>3</b><span>days</span></div>
-          <div><b>{new Set(EVENTS.map((e) => e.by).filter((b) => b !== "Techfiesta")).size}</b><span>clubs</span></div>
+          <div><b>{new Set(EVENTS.map((e) => e.by).filter((b) => b !== "TechFiesta")).size}</b><span>clubs</span></div>
         </div>
       </header>
 

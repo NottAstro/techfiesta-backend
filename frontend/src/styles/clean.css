@@ -37,7 +37,12 @@ html:not(.world-on) .nav { background: var(--ink); border-bottom: 1px solid var(
 /* ═════════ footer: slim, dark ═════════ */
 .footer { background: var(--ink-2); color: var(--paper); border-top: 1px solid var(--line); padding: clamp(40px, 6vw, 72px) var(--gut) 24px; gap: 36px; }
 .footer__cols { border-top: 0; padding-top: 0; grid-template-columns: 2fr 1fr 1fr; gap: 32px; max-width: var(--max); margin: 0 auto; width: 100%; }
-.footer__brand { font: 700 30px/1 var(--serif); }
+.footer__brand { display: flex; align-items: flex-start; gap: 8px; font: 700 18px/1 var(--serif); }
+.footer__brand .logo { height: 120px; }
+.logo { width: auto; flex: none; }
+.nav__brand .logo { height: 60px; margin: -10px 0; }      /* taller than the bar's text, without making the bar taller */
+.loader__logo { height: clamp(110px, 18vh, 160px); }
+.loader__foot { padding-top: 130px; background: linear-gradient(0deg, rgba(4, 5, 13, 0.94) 55%, transparent); }   /* keeps the spiral from running behind the logo */
 .footer__line { color: var(--muted); margin: 8px 0 16px; max-width: 46ch; }
 .footer__mail { font: 500 17px var(--sans); border-bottom: 1px solid var(--acc); margin-top: 0; }
 .footer__links p { color: var(--muted); font: 500 13px var(--sans); }
@@ -414,16 +419,62 @@ main#page { position: relative; z-index: 1; }
 /* contact: the campus photo, shown as it is, with a thin theme-coloured frame */
 .cpage { max-width: var(--max); margin: 0 auto; display: grid; gap: 32px; padding-bottom: 80px; }
 .cpage__top { display: grid; grid-template-columns: 7fr 5fr; gap: 24px; align-items: stretch; }
-.cpage__photo { position: relative; margin: 0; border-radius: 20px; overflow: hidden; border: 1px solid rgba(168, 178, 255, 0.35); box-shadow: 0 0 0 6px rgba(91, 75, 219, 0.18), 0 24px 60px rgba(4, 5, 13, 0.45); background: var(--ink-2); }
+.cpage__photo { position: relative; margin: 0; border-radius: 16px; overflow: hidden; border: 1px solid rgba(168, 178, 255, 0.35); box-shadow: 0 0 0 6px rgba(91, 75, 219, 0.18), 0 24px 60px rgba(4, 5, 13, 0.45); background: var(--ink-2); }
 .cpage__photo img { display: block; width: 100%; height: 100%; object-fit: cover; aspect-ratio: 4 / 3; }
 .cpage__photo figcaption { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 2px; padding: 40px 24px 20px; background: linear-gradient(0deg, rgba(9, 11, 26, 0.85), transparent); }
 .cpage__photo figcaption b { font: 700 1.25rem var(--serif); }
 .cpage__photo figcaption span { color: rgba(236, 238, 251, 0.85); font-size: 14px; }
-.cpage__info { display: grid; gap: 16px; align-content: start; }
+.cpage__info { display: grid; gap: 16px; grid-template-rows: auto auto 1fr; }
+.cpage__info .cpage__faq { grid-template-rows: auto auto 1fr auto; transition: border-color 0.2s ease; }
+.cpage__qs { display: grid; grid-auto-rows: 1fr; }
+.cpage__qs span { display: flex; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); font-size: clamp(15px, 1.2vw, 18px); line-height: 1.35; color: rgba(236, 238, 251, 0.82); }
+.cpage__go { justify-self: start; color: var(--lilac); border-bottom: 1px solid currentColor; }
+.cpage__faq:hover { border-color: var(--lilac); }
+.faq:focus { outline: none; }
 .cpage__info .contact__card { background: rgba(18, 21, 54, 0.92); border-radius: 16px; padding: 24px; }
 .cpage__bottom { display: grid; grid-template-columns: 7fr 5fr; gap: 24px; align-items: start; }
 .cpage__bottom .contact__form { border-radius: 16px; padding: 28px; position: sticky; top: 96px; }
-@media (max-width: 899px) { .cpage__top, .cpage__bottom { grid-template-columns: 1fr; } .cpage__photo { border-radius: 14px; } .cpage__bottom .contact__form { position: static; } }
+@media (max-width: 899px) { .cpage__top, .cpage__bottom { grid-template-columns: 1fr; } .cpage__bottom .contact__form { position: static; } }
+
+/* contact: college, journey and people, between the photo and the FAQs */
+.cinfo { display: grid; gap: 16px; padding-top: 24px; min-width: 0; }
+.cinfo__title { font: 700 clamp(1.5rem, 2.6vw, 2.1rem)/1.15 var(--serif); }
+.cinfo__lead { color: rgba(236, 238, 251, 0.82); max-width: 60ch; margin-top: -6px; }
+.cinfo .contact__card { background: rgba(18, 21, 54, 0.92); border-radius: 16px; min-width: 0; }
+.cinfo h3 { font: 700 18px/1.3 var(--sans); }
+.cinfo address { font-style: normal; margin-top: 8px; color: rgba(236, 238, 251, 0.82); }
+.cinfo address span { display: block; }
+.cinfo__dim { color: var(--muted); font-size: 14px; }
+.cinfo__tel { justify-self: start; font-weight: 600; border-bottom: 1px solid var(--acc); overflow-wrap: anywhere; transition: color 0.2s ease; }
+.cinfo__address { grid-template-columns: 7fr 5fr; gap: 24px; align-items: center; }
+.cinfo__acts { display: grid; gap: 12px; }
+.cinfo__acts .tiny { min-height: 1.5em; text-align: center; }
+.cinfo__dist { grid-template-columns: 1fr 1.4fr auto; gap: 32px; align-items: center; }
+.cinfo__dist select option { color: var(--ink); }
+.cinfo__km { color: var(--muted); }
+.cinfo__km b { font: 700 clamp(2.6rem, 6vw, 3.6rem)/1.1 var(--serif); color: var(--sun); }
+.cinfo__two, .cinfo__college { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.cinfo__two { align-items: stretch; }
+.cinfo__two .contact__card { align-content: start; }
+.cinfo__places li { display: flex; justify-content: space-between; gap: 16px; padding: 16px 0; border-top: 1px solid var(--line); }
+.cinfo__places li:last-child { padding-bottom: 0; }
+.cinfo__places h4 { margin: 0; font: 600 16px/1.4 var(--sans); }
+.cinfo__places h4 span { color: var(--lilac); font-size: 13px; }
+.cinfo__places .link { display: inline-block; margin-top: 8px; font-size: 14px; }
+.cinfo__away { flex: none; text-align: right; }
+.cinfo__away b { display: block; font-size: 18px; }
+.cinfo__away span { color: var(--muted); font-size: 14px; }
+.cinfo__college { gap: 24px; }
+.cinfo__college dl { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.cinfo__college dt { color: var(--muted); font-size: 14px; }
+.cinfo__wide { grid-column: 1 / -1; }
+.cinfo__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.cinfo__grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cinfo__grid .contact__card { align-content: space-between; }
+@media (hover: hover) and (pointer: fine) { .cinfo__tel:hover { color: var(--sun); } }
+@media (max-width: 1099px) { .cinfo__grid { grid-template-columns: 1fr 1fr; } .cinfo__grid--3 { grid-template-columns: 1fr; } .cinfo__dist { grid-template-columns: 1fr 1fr; gap: 24px; } .cinfo__dist .btn { grid-column: 1 / -1; } }
+@media (max-width: 899px) { .cinfo__address, .cinfo__two, .cinfo__college { grid-template-columns: 1fr; } }
+@media (max-width: 599px) { .cinfo__grid, .cinfo__dist, .cinfo__college dl { grid-template-columns: 1fr; } .cinfo .contact__card { padding: 20px; } .cinfo .btn { padding: 0 16px; white-space: normal; text-align: center; } }
 
 /* profile v2: hero, tabs, passes, avatar editor */
 .prof__hero { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 24px 28px; padding: 28px; margin-bottom: 20px; border-radius: 20px; border: 1px solid var(--line); background: linear-gradient(135deg, color-mix(in srgb, var(--tint) 34%, #121536) 0%, #121536 62%); overflow: hidden; }

@@ -1,3 +1,4 @@
+import Logo from "./Logo.jsx";
 import Avatar from "./Avatar.jsx";
 import { avatarFor } from "../lib/avatar.js";
 import { useLocation } from "react-router-dom";
@@ -13,8 +14,7 @@ export default function Nav({ ready }) {
   return (
     <header className={`nav ${ready ? "is-in" : ""}`}>
       <TLink to="/" className="nav__brand" aria-label={`${FEST.name} home`}>
-        <span className="nav__mark" aria-hidden="true"><i /><i /><i /></span>
-        {FEST.name}<sup>’{FEST.edition.slice(2)}</sup>
+        <Logo alt="" /><sup>’{FEST.edition.slice(2)}</sup>
       </TLink>
       <nav className="nav__links" aria-label="Primary">
         {LINKS.map(([to, label]) => (

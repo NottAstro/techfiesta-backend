@@ -145,7 +145,7 @@ export default function Home({ ready }) {
 
       {/* bottom */}
       <section className="s s-bottom" data-stop={STOP.bottom}>
-        <p className="mono eyebrow">Techfiesta in numbers</p>
+        <p className="mono eyebrow">TechFiesta in numbers</p>
         <p className="bottom__text">
           <span className="n" data-count="3">0</span> days, <span className="n" data-count="15">0</span> events, <span className="n" data-count="7">0</span> clubs and a <span className="n" data-count="24">0</span>-hour hackathon.
         </p>

@@ -1,3 +1,4 @@
+import Logo from "./Logo.jsx";
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { world, lenis, reduceMotion, bootWorld, boot } from "../lib/app.jsx";
@@ -39,7 +40,7 @@ export default function Loader({ onDone }) {
     <div className="loader" ref={root} role="status" aria-label="Loading">
       <TunnelCanvas />
       <div className="loader__foot">
-        <p className="loader__name">{FEST.name} ’{FEST.edition.slice(2)}</p>
+        <Logo className="loader__logo" alt={`${FEST.name} ’${FEST.edition.slice(2)}`} />
         <p className="loader__tag">Every way in leads back to the start</p>
         <div className="loader__bar"><span ref={bar} /></div>
       </div>

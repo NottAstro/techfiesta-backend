@@ -8,7 +8,7 @@ import { TLink, reduceMotion } from "../lib/app.jsx";
 export default function Ask() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [thread, setThread] = useState([{ who: "tf", text: "Ask me anything about Techfiesta — dates, teams, venue, events." }]);
+  const [thread, setThread] = useState([{ who: "tf", text: "Ask me anything about TechFiesta — dates, teams, venue, events." }]);
   const trigger = useRef(null);
   const panel = useRef(null), input = useRef(null), list = useRef(null);
 
@@ -37,7 +37,7 @@ export default function Ask() {
         <span className="mono hide-sm">Have a question?</span><b aria-hidden="true">{open ? "✕" : "?"}</b>
       </button>
       <section className="ask" id="ask" ref={panel} aria-label="Ask a question" data-ui role="dialog">
-        <header className="ask__head"><span className="mono">Techfiesta · answers</span><TLink to="/contact" className="mono link" onClick={() => setOpen(false)}>All FAQs</TLink></header>
+        <header className="ask__head"><span className="mono">TechFiesta · answers</span><TLink to="/contact" className="mono link" onClick={() => setOpen(false)}>All FAQs</TLink></header>
         <div className="ask__list" ref={list} aria-live="polite">
           {thread.map((m, i) => (
             <div key={i} className={`msg msg--${m.who}`}>

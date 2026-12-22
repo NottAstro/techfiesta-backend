@@ -31,7 +31,7 @@ export default function AvatarEditor({ saved, onSave, name }) {
   return <div className="sticker-studio">
     <figure className="sticker-print">
       <Avatar a={draft} size={420} title="Your avatar preview" />
-      <figcaption><strong>{name}</strong><span>Paradox ’26</span></figcaption>
+      <figcaption><strong>{name}</strong><span>Paradox ’27</span></figcaption>
     </figure>
     <section className="sticker-controls">
       <h2>Avatar studio</h2>

@@ -29,7 +29,7 @@ function mapEvent(ev, i, used) {
   const team = ev.min_team_size || ev.max_team_size ? [ev.min_team_size || 1, ev.max_team_size || ev.min_team_size] : null;
   return {
     id: ev.id, slug: ev.slug, title: ev.title, short: GALLERY.find((g) => g.slug === ev.slug)?.short || ev.title.split(/\s[–-]\s/)[0], category: ev.category || "Event",
-    by: ev.organising_club || "Techfiesta", art: fig.art, pdx: fig.pdx, koan: fig.koan,
+    by: ev.organising_club || "TechFiesta", art: fig.art, pdx: fig.pdx, koan: fig.koan,
     desc: plain(ev.description) || "Details for this event are announced soon.", about: "",
     slots: (ev.slots || []).filter((s) => s.day && s.start).map((s) => ({ day: s.day, start: s.start, end: s.end || null, note: [s.venue, s.note].filter(Boolean).join(" · ") || undefined })),
     team, capacity: ev.capacity, left: ev.places_remaining,

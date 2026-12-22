@@ -4,7 +4,7 @@ import { FEST } from "../data/fest.js";
 import { Reveal, SplitTitle } from "../components/misc.jsx";
 import Art from "../components/Art.jsx";
 
-const CLUBS = [...new Set(EVENTS.map((e) => e.by).filter((b) => b !== "Techfiesta"))];
+const CLUBS = [...new Set(EVENTS.map((e) => e.by).filter((b) => b !== "TechFiesta"))];
 const RULES = [
   ["It only works from one angle", "The triangle on the front page is three straight beams. Stand anywhere else and it falls apart. Most good ideas look like that at first."],
   ["Win by losing", "Half of what you build this weekend won’t work. The half that does will be better because of it."],

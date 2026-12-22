@@ -32,7 +32,7 @@ export default function Login() {
     <div className="page auth">
       <div className="auth__wrap">
         <header className="auth__head">
-          <p className="eyebrow">Techfiesta ’26</p>
+          <p className="eyebrow">TechFiesta ’27</p>
           <h1 className="page-title">Welcome back</h1>
           <p className="page-lead">{params.get("next")?.startsWith("/register") ? "Sign in to register for events." : "Sign in to register and see your events."}</p>
         </header>

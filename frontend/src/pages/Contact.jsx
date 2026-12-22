@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
 import gsap from "gsap";
-import { useWorldMode, TLink, reduceMotion } from "../lib/app.jsx";
+import { useWorldMode, TLink, reduceMotion, lenis } from "../lib/app.jsx";
 import { FEST } from "../data/fest.js";
 import { SplitTitle } from "../components/misc.jsx";
 import { FAQ as FAQS } from "../data/faq.js";
+import ContactDetails from "../components/ContactDetails.jsx";
 
 const FAQ = FAQS.map((f) => [f.q, f.a]);
 
@@ -25,6 +26,13 @@ function Item({ q, a, i }) {
   );
 }
 
+/* scrolls to the FAQs and moves keyboard focus there; the offset clears the fixed top bar */
+const toFaq = (e) => {
+  e.preventDefault();
+  const el = document.getElementById("faq");
+  lenis.scrollTo(el.getBoundingClientRect().top + scrollY - 110, { duration: 1.2, immediate: reduceMotion, onComplete: () => el.focus({ preventScroll: true }) });
+};
+
 export default function Contact() {
   useWorldMode({ type: "ambient", place: "broken", label: "Taken apart" });
   const [m, setM] = useState({ name: "", topic: "General", msg: "" });
@@ -33,7 +41,7 @@ export default function Contact() {
     <div className="page contact">
       <header className="page-head">
         <p className="mono eyebrow">Contact and FAQ</p>
-        <SplitTitle text="Questions about Techfiesta" className="page-title" />
+        <SplitTitle text="Questions about TechFiesta" className="page-title" />
       </header>
 
       <section className="cpage" data-ui>
@@ -53,11 +61,19 @@ export default function Contact() {
               <p className="contact__place">{FEST.host}<br />{FEST.city}</p>
               <TLink to="/schedule" className="link">See when to come →</TLink>
             </div>
+            <a className="contact__card cpage__faq" href="#faq" onClick={toFaq}>
+              <span className="mono eyebrow">Got a question?</span>
+              <span className="contact__place">Frequently asked questions</span>
+              <span className="cpage__qs">{FAQ.slice(0, 3).map(([q]) => <span key={q}>{q}</span>)}</span>
+              <span className="cpage__go">See all {FAQ.length} answers ↓</span>
+            </a>
           </aside>
         </div>
 
+        <ContactDetails />
+
         <div className="cpage__bottom">
-          <div className="faq">
+          <div className="faq" id="faq" tabIndex={-1}>
             <p className="mono eyebrow">Frequently asked</p>
             {FAQ.map(([q, a], i) => <Item key={q} q={q} a={a} i={i} />)}
           </div>

@@ -1,3 +1,4 @@
+import Logo from "./components/Logo.jsx";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Routes, Route, useLocation } from "react-router-dom";
 import { AppProvider, boot, bootWorld, setWorldActive, lenis } from "./lib/app.jsx";
@@ -37,7 +38,7 @@ function HomeRoute({ ready }) {
     });
     return () => { on = false; setWorldActive(false); };
   }, []);
-  return up ? <Home ready={ready} /> : <div className="loader" role="status" aria-label="Loading"><TunnelCanvas /><div className="loader__foot"><p className="loader__name">Techfiesta ’26</p></div></div>;
+  return up ? <Home ready={ready} /> : <div className="loader" role="status" aria-label="Loading"><TunnelCanvas /><div className="loader__foot"><Logo className="loader__logo" alt="TechFiesta ’27" /></div></div>;
 }
 
 export default function App() {

@@ -1,4 +1,5 @@
 import { TLink, useApp } from "../lib/app.jsx";
+import Logo from "./Logo.jsx";
 import { FEST } from "../data/fest.js";
 
 export default function Footer() {
@@ -7,7 +8,7 @@ export default function Footer() {
     <footer className="footer">
       <div className="footer__cols">
         <div>
-          <p className="footer__brand">{FEST.name} ’{FEST.edition.slice(2)}</p>
+          <p className="footer__brand"><Logo /><span>’{FEST.edition.slice(2)}</span></p>
           <p className="footer__line">{FEST.tagline}. {FEST.host}, {FEST.city}.</p>
           <a className="footer__mail" href={`mailto:${FEST.email}`}>{FEST.email}</a>
         </div>

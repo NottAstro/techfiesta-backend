@@ -44,7 +44,7 @@ export default function Signup() {
     <div className="page auth">
       <div className="auth__wrap auth__wrap--wide">
         <header className="auth__head">
-          <p className="eyebrow">Techfiesta ’26</p>
+          <p className="eyebrow">TechFiesta ’27</p>
           <h1 className="page-title">Create your account</h1>
           <p className="page-lead">One account to register for events, keep your passes and collect coins. NMIMS students use the SAP ID on their college card.</p>
         </header>
@@ -58,7 +58,7 @@ export default function Signup() {
             <PasswordField label="Password" value={pw} onChange={(e) => setPw(e.target.value)} error={tried ? errors.pw || errors.password : null} autoComplete="new-password" hint="At least 8 characters." />
             <PasswordField label="Confirm password" value={pw2} onChange={(e) => setPw2(e.target.value)} error={tried ? errors.pw2 : null} autoComplete="new-password" />
           </div>
-          {API_ON && <label className="check"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> <span>I agree that Techfiesta may store these details to run my registrations.</span></label>}
+          {API_ON && <label className="check"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> <span>I agree that TechFiesta may store these details to run my registrations.</span></label>}
           <Err>{tried ? errors.consent || errors.form : null}</Err>
           <button className="btn btn--solid btn--block" type="submit" disabled={busy}>{busy ? "Creating account…" : "Create account"}</button>
           <p className="auth__alt">Already have an account? <TLink to={`/login${q}`} className="link">Sign in</TLink></p>

@@ -22,7 +22,7 @@ export const EVENT_INFO = {
       "Learn how stock markets and trading really work",
       "Compete to become the market champion",
     ],
-    note: "Organised by The Finance Club with the Techfiesta team.",
+    note: "Organised by The Finance Club with the TechFiesta team.",
   },
   "fly-race-conquer-drone-o-mania": {
     source: "deck",

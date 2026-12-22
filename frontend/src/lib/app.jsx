@@ -93,7 +93,7 @@ export function AppProvider({ children }) {
   useEffect(() => {
     const onHome = location.pathname === "/";
     const saved = navType === "POP" ? positions.current.get(location.key) : undefined;
-    if (!location.pathname.startsWith("/events/")) document.title = onHome ? "Techfiesta ’26 — Paradox" : `${nameFor(location.pathname)} — Techfiesta ’26`;   // an event page names itself
+    if (!location.pathname.startsWith("/events/")) document.title = onHome ? "TechFiesta ’27 — Paradox" : `${nameFor(location.pathname)} — TechFiesta ’27`;   // an event page names itself
     lenis.options.smoothWheel = onHome && !reduceMotion;        // the dive is smoothed; ordinary pages scroll natively
     lenis.scrollTo(0, { immediate: true, force: true });
     requestAnimationFrame(() => requestAnimationFrame(() => {

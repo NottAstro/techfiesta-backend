@@ -12,7 +12,7 @@ function icsFor(e) {
   if (!FEST.start || !e.slots.length) return null;
   const base = new Date(FEST.start);
   const stamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Techfiesta//EN"];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//TechFiesta//EN"];
   e.slots.forEach((s, k) => {
     const day = new Date(base); day.setDate(base.getDate() + s.day - 1);
     const [h, m] = s.start.split(":").map(Number); const st = new Date(day); st.setHours(h, m, 0, 0);
@@ -31,7 +31,7 @@ export default function EventDetail() {
   const { ready } = useCatalog();
   const e = bySlug(slug);
   const [tab, setTab] = useState("about");
-  useEffect(() => { setTab("about"); if (e) document.title = `${e.title} — Techfiesta ’26`; }, [slug, e?.title]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTab("about"); if (e) document.title = `${e.title} — TechFiesta ’27`; }, [slug, e?.title]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // a backend-only event isn't in the built-in list: wait for the catalog before deciding it doesn't exist
   if (!e && !ready) return <div className="page evp" aria-busy="true"><p className="page-lead" role="status">Loading event…</p></div>;

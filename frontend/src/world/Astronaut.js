@@ -23,7 +23,7 @@ function patch(accent) {
   x.strokeStyle = "#e8e9ff"; x.lineWidth = 6; x.beginPath(); x.arc(128, 128, 112, 0, 7); x.stroke();
   x.strokeStyle = accent; x.lineWidth = 14; x.lineJoin = "round";
   x.beginPath(); x.moveTo(128, 56); x.lineTo(188, 156); x.lineTo(68, 156); x.closePath(); x.stroke();
-  x.fillStyle = "#e8e9ff"; x.font = "600 34px monospace"; x.textAlign = "center"; x.fillText("TF ’26", 128, 206);
+  x.fillStyle = "#e8e9ff"; x.font = "600 34px monospace"; x.textAlign = "center"; x.fillText("TF ’27", 128, 206);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 

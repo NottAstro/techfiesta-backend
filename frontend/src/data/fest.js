@@ -4,14 +4,14 @@
    shows "TBA" and the countdown switches on by itself once set.
    ───────────────────────────────────────────────────────────── */
 export const FEST = {
-  name: "Techfiesta",
-  edition: "2026",
+  name: "TechFiesta",
+  edition: "2027",
   theme: "Paradox",
   formerly: "Ambiora",
   tagline: "The inter-NMIMS technical festival",
   host: "NMIMS Shirpur Campus",
   city: "Shirpur, Maharashtra",
-  email: "ambiora2026@gmail.com",
+  email: "nmims.info@techfiesta.in",
   /** ISO start of Day 01, e.g. "2027-03-05T10:00:00+05:30". null = not announced. */
   start: null,
   /** Per-day date labels, e.g. { 1: "5 March", 2: "6 March", 3: "7 March" }. null = TBA. */
