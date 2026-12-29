@@ -7,6 +7,7 @@ business configuration (FR-CFG-1); secrets and deployment values come from the e
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -128,6 +129,27 @@ def secure_proxy_ssl_header(count: int) -> tuple[str, str] | None:
     proxy, the proxy must OVERWRITE the header and the app must be reachable only through it.
     """
     return ("HTTP_X_FORWARDED_PROTO", "https") if count >= 1 else None
+
+
+def parse_csrf_trusted_origins(origins: list[str]) -> list[str]:
+    """Browser origins, besides the API host, that may send state-changing requests (NFR-SEC-7).
+
+    Each entry is exactly `https://host[:port]`. Wildcards are refused: `https://*.vercel.app` would trust
+    every site hosted there.
+    """
+    for origin in origins:
+        try:
+            parts = urlsplit(origin)
+            valid = parts.scheme == "https" and bool(parts.hostname) and "*" not in origin
+            valid = valid and "@" not in origin and parts.port != 0 and origin == f"https://{parts.netloc}"
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ImproperlyConfigured(
+                "TF_CSRF_TRUSTED_ORIGINS must be a comma list of https://host[:port] origins, "
+                "without paths or wildcards."
+            )
+    return origins
 
 
 # --- Client address behind proxies (FR-RBAC-15, NFR-SEC-8, FR-AUD-2; OD-22) -------------------------------
