@@ -20,6 +20,7 @@ Copy `.env.example` to `.env`. `.env` is git-ignored. Production values come fro
 | `TF_EMAIL_HOST`, `TF_EMAIL_PORT`, `TF_EMAIL_HOST_USER`, `TF_EMAIL_HOST_PASSWORD`, `TF_EMAIL_FROM` | dev prints mail to the worker console | SMTP (production only; decided by OD-02) |
 | `TF_NMIMS_EMAIL_DOMAIN` | `nmims.in` | Official college email domain |
 | `TF_TRUSTED_PROXY_COUNT` | `0` | Number of trusted reverse proxies; required in production |
+| `TF_CSRF_TRUSTED_ORIGINS` | unset | Production: comma list of site origins (`https://host`) allowed to send writes when the site is on another host than the API; no wildcards |
 | `TF_PAYMENT_PROVIDER` | `none` | **Leave at `none`.** `fake` exists only for the automated walk and tests; production refuses it |
 | `TF_PAYMENT_WEBHOOK_SECRETS` | unset | Only meaningful once a provider exists |
 | `TF_PRIVACY_PURGE_ENABLED` | `false` | Production purge stays off until the owner approves |

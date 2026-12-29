@@ -3,7 +3,14 @@
 from django.core.exceptions import ImproperlyConfigured
 
 from .base import *  # noqa: F403
-from .base import MIDDLEWARE, env, parse_trusted_proxy_count, secure_proxy_ssl_header
+from .base import (
+    MIDDLEWARE,
+    env,
+    env_list,
+    parse_csrf_trusted_origins,
+    parse_trusted_proxy_count,
+    secure_proxy_ssl_header,
+)
 
 DEBUG = False
 
@@ -46,6 +53,9 @@ PAYMENT_PROVIDER = env("TF_PAYMENT_PROVIDER", "none")
 if PAYMENT_PROVIDER == "fake":
     raise ImproperlyConfigured("TF_PAYMENT_PROVIDER must not be 'fake' in production (OD-01).")
 
+# The public site may be served from another host that forwards /api here. Django then sees a browser Origin
+# that is not this host and refuses every write with 403 unless that origin is listed. Empty = same host only.
+CSRF_TRUSTED_ORIGINS = parse_csrf_trusted_origins(env_list("TF_CSRF_TRUSTED_ORIGINS"))
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = 31_536_000
