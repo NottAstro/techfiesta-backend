@@ -9,8 +9,10 @@ import "./styles/art.css";
 import "./styles/clean.css";
 import { loadCatalog } from "./lib/live.js";
 
+// useTransitions={false}: React Router 7 renders route changes as low-priority transitions by default, and the 3D
+// world's per-frame work delays those, so the page would change visibly later than the URL. Render them at once, as v6 did.
 createRoot(document.getElementById("root")).render(
-  <BrowserRouter>
+  <BrowserRouter useTransitions={false}>
     <App />
   </BrowserRouter>
 );
